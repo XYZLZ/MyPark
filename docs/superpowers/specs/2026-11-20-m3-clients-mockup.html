@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="es-DO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyPark M3 screens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* ---- Brand direction from the approved M2 mockup (all TODO(brand)), unchanged ---- */
+    --brand-navy: #0b3a75;
+    --brand-navy-deep: #072a57;
+    --brand-orange: #f39a1e;        /* DECORATIVE ONLY */
+    --brand-sky: #eef4fb;
+    --brand-sky-strong: #dce9f8;
+    --nav-active: #1769c9;
+    --on-navy: #ffffff;
+    --on-navy-muted: #c6d4ea;
+    --space-occupied: #c4610a;
+    --space-occupied-tint: #fdeedd;
+    --lot-concrete: #e3e8ef;
+    --lot-lawn: #d3e9c8;
+    --lot-tree: #5c9f62;
+    --shadow-card: 0 10px 28px rgba(11,58,117,.10), 0 1px 2px rgba(11,58,117,.06);
+
+    /* ---- Kept from M1 / M2 ---- */
+    --ink: #14233d;
+    --ink-muted: #4f5d76;
+    --surface: #ffffff;
+    --hairline: #dde3ec;
+    --control-line: #7f8ca3;
+    --danger: #b3261e;
+    --danger-tint: #fbeae9;
+    --disabled-bg: #e3e7ee;
+    --disabled-ink: #5f6c83;
+    --status-open: #1e7a46;  --status-open-tint: #e7f4ec;
+    --status-full: #b3261e;  --status-full-tint: #fbeae9;
+    --status-closed: #4f5d76; --status-closed-tint: #eceff4;
+    --status-stale: #8a5300; --status-stale-tint: #fdf1dc;
+
+    --r-control: 12px;
+    --r-card: 20px;
+    --r-pill: 999px;
+    --t: 180ms cubic-bezier(.22, 1, .36, 1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #cfd8e5; color: var(--ink); font: 400 16px/1.45 Barlow, system-ui, sans-serif; }
+  h1, h2, h3, h4 { text-wrap: balance; }
+  .board { max-width: 1360px; margin: 0 auto; padding: 32px 16px 64px; }
+  .board > h1 { font-size: 26px; line-height: 1.2; font-weight: 700; margin: 0 0 4px; }
+  .board > p { margin: 0 0 8px; color: var(--ink-muted); max-width: 78ch; }
+  .row-title { font-size: 20px; font-weight: 700; margin: 44px 0 2px; }
+  .maps-to { margin: 0 0 14px; font-size: 14px; color: var(--ink-muted); }
+  .maps-to code, .caption code { font-size: 13px; background: rgba(255,255,255,.6); padding: 1px 5px; border-radius: 5px; }
+  .row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .caption { font-size: 14px; color: var(--ink-muted); margin: 8px 0 0; max-width: 64ch; }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+  .todo { display: inline-block; font: 600 10px/1 Barlow, sans-serif; letter-spacing: .04em; text-transform: uppercase; padding: 3px 6px; border-radius: 6px; background: rgba(243,154,30,.18); color: #7a4300; vertical-align: middle; }
+  .on-navy .todo { background: rgba(255,255,255,.16); color: #fff; }
+  .ico { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ico.fill { fill: currentColor; stroke: none; }
+
+  /* Controls (M2) */
+  label.f { display: block; font-weight: 600; font-size: 14px; margin-bottom: 12px; color: var(--brand-navy); }
+  label.f .opt { font-weight: 400; color: var(--ink-muted); }
+  .input { display: block; width: 100%; margin-top: 6px; height: 48px; padding: 0 14px; font: inherit; color: var(--ink);
+           background: var(--surface); border: 1px solid #b9c5d6; border-radius: var(--r-control); }
+  .input:focus { outline: 0; border-color: var(--brand-navy); box-shadow: 0 0 0 3px var(--brand-sky-strong); }
+  .input.err { border-color: var(--danger); }
+  .input[readonly] { background: var(--brand-sky); color: var(--ink-muted); }
+  select.input { appearance: auto; }
+  .hint { display: block; font-weight: 400; color: var(--ink-muted); font-size: 13px; margin-top: 4px; }
+  .ferr { display: block; font-weight: 600; color: var(--danger); font-size: 13px; margin-top: 4px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: var(--r-control);
+         font: 600 16px Barlow, sans-serif; cursor: pointer; border: 0; transition: background-color var(--t), transform var(--t); text-decoration: none; text-align: center; }
+  .btn.primary { background: var(--brand-navy); color: #fff; }
+  .btn.primary:hover { background: #134a91; }
+  .btn.outline { background: var(--surface); color: var(--brand-navy); box-shadow: inset 0 0 0 1.5px var(--brand-navy); }
+  .btn.outline.danger { color: var(--danger); box-shadow: inset 0 0 0 1.5px var(--danger); }
+  .btn.ghost { background: none; color: var(--brand-navy); }
+  .btn.sm { height: 44px; padding: 0 16px; font-size: 15px; }
+  .btn.block { width: 100%; }
+  .btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--brand-navy); }
+  .btn:disabled, .btn.is-disabled { background: var(--disabled-bg); color: var(--disabled-ink); box-shadow: none; cursor: not-allowed; }
+  .btn .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(95,108,131,.3); border-top-color: var(--disabled-ink); animation: s 900ms linear infinite; }
+  a { color: var(--brand-navy); font-weight: 600; text-underline-offset: 2px; }
+  .small { font-size: 14px; color: var(--ink-muted); }
+
+  .mark { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+  .mark svg { width: 40px; height: 40px; flex: 0 0 auto; }
+  .mark .wm { font: 800 18px/1 Barlow, sans-serif; letter-spacing: .03em; }
+  .mark .wm small { display: block; font: 600 11px/1.2 Barlow, sans-serif; letter-spacing: .02em; margin-top: 3px; opacity: .85; text-transform: none; }
+
+  /* Cards and pills (M2) */
+  .card { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); padding: 20px 22px; min-width: 0; }
+  .card-h { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; flex-wrap: wrap; }
+  .card-h h3 { font-size: 20px; font-weight: 700; color: var(--brand-navy); margin: 0; }
+  .card-h .ico { color: var(--brand-navy); width: 24px; height: 24px; }
+  .card-h .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: var(--r-pill); font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .pill .ico { width: 16px; height: 16px; }
+  .pill.ok      { color: var(--status-open);   background: var(--status-open-tint); }
+  .pill.wait    { color: var(--status-stale);  background: var(--status-stale-tint); }
+  .pill.inside  { color: var(--brand-navy);    background: var(--brand-sky-strong); }
+  .pill.off     { color: var(--status-closed); background: var(--status-closed-tint); }
+  .pill.bad     { color: var(--status-full);   background: var(--status-full-tint); }
+  .pill.open i  { display: block; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .pill.open    { color: var(--status-open); background: var(--status-open-tint); }
+  @keyframes s { to { transform: rotate(360deg); } }
+
+  /* Banners */
+  .banner { display: flex; gap: 12px; align-items: flex-start; border-radius: 14px; padding: 12px 14px; }
+  .banner .bi { width: 28px; height: 28px; border-radius: 50%; color: #fff; display: grid; place-items: center; flex: 0 0 auto; font-weight: 800; font-size: 15px; }
+  .banner strong { display: block; }
+  .banner p { margin: 2px 0 0; font-size: 14px; }
+  .banner .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .banner.danger { background: var(--danger-tint); } .banner.danger .bi { background: var(--danger); } .banner.danger strong { color: var(--danger); }
+  .banner.stale { background: var(--status-stale-tint); } .banner.stale .bi { background: var(--status-stale); } .banner.stale strong { color: var(--status-stale); }
+  .banner.info { background: var(--brand-sky); } .banner.info .bi { background: var(--brand-navy); } .banner.info strong { color: var(--brand-navy); }
+  .banner.okb { background: var(--status-open-tint); } .banner.okb .bi { background: var(--status-open); } .banner.okb strong { color: var(--status-open); }
+  .banner.off { background: var(--status-closed-tint); } .banner.off .bi { background: var(--status-closed); } .banner.off strong { color: var(--status-closed); }
+
+  /* ================= Web app shell (M2) ================= */
+  .app { display: grid; grid-template-columns: 228px 1fr; background: var(--brand-sky); border-radius: 18px; overflow: hidden; box-shadow: 0 20px 50px rgba(7,42,87,.18); width: 100%; }
+  .side { position: relative; background: linear-gradient(180deg, var(--brand-navy) 0%, var(--brand-navy-deep) 100%); color: var(--on-navy); padding: 26px 14px 0; display: flex; flex-direction: column; min-height: 100%; overflow: hidden; }
+  .side .mark { color: #fff; padding: 0 8px 26px; }
+  .side nav { display: grid; gap: 6px; }
+  .side nav a { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 16px; border-radius: 12px; color: var(--on-navy); text-decoration: none; font-weight: 500; font-size: 16px; }
+  .side nav a:hover { background: rgba(255,255,255,.08); }
+  .side nav a.on { background: var(--nav-active); font-weight: 700; box-shadow: 0 6px 14px rgba(0,0,0,.18); }
+  .side .art { margin-top: auto; padding-top: 40px; margin-left: -14px; margin-right: -14px; }
+  .side .art svg { display: block; width: 100%; height: auto; }
+  .main { min-width: 0; }
+  .topbar { display: flex; align-items: center; gap: 16px; padding: 16px 28px; background: #fff; border-bottom: 3px solid var(--brand-orange); flex-wrap: wrap; }
+  .topbar h2 { margin: 0; font-size: 24px; font-weight: 800; color: var(--brand-navy); line-height: 1.1; }
+  .topbar .loc { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: 15px; margin-top: 2px; }
+  .topbar .loc .ico { width: 16px; height: 16px; color: var(--brand-navy); }
+  .topbar .end { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .lang { display: flex; gap: 2px; font-size: 14px; }
+  .lang a, .lang strong { display: grid; place-items: center; min-width: 44px; height: 44px; border-radius: var(--r-pill); text-decoration: none; color: var(--brand-navy); }
+  .lang strong { background: var(--brand-sky-strong); }
+  .user { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 6px 0 4px; border-radius: var(--r-pill); color: var(--ink); font-weight: 600; }
+  .avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--brand-navy); color: #fff; display: grid; place-items: center; }
+  .avatar .ico { width: 22px; height: 22px; }
+  .content { padding: 22px 28px 30px; display: grid; gap: 22px; }
+  .page-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .page-h h2 { margin: 0; font-size: 28px; font-weight: 800; color: var(--brand-navy); }
+  .page-h .ico { width: 28px; height: 28px; color: var(--brand-navy); }
+  .page-h .end { margin-left: auto; }
+  .steps { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink-muted); font-weight: 600; flex-wrap: wrap; }
+  .steps b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--brand-sky-strong); color: var(--brand-navy); font-size: 13px; }
+  .steps .cur { color: var(--brand-navy); }
+  .steps .cur b { background: var(--brand-navy); color: #fff; }
+  .steps .done b { background: var(--status-open); color: #fff; }
+  .steps .sep { width: 28px; height: 2px; background: #c3cfdf; border-radius: 1px; }
+  .two-col { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 22px; align-items: start; }
+  .stack { display: grid; gap: 18px; min-width: 0; }
+
+  /* ================= Phone frames ================= */
+  .phone { width: 380px; height: 780px; border: 10px solid #111c30; border-radius: 44px; background: var(--brand-sky); overflow: hidden; display: flex; flex-direction: column; flex: 0 0 auto; position: relative; }
+  .phone.lg { width: 450px; height: 900px; }
+  .phone .scroll { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; scrollbar-width: thin; }
+  .dp { position: absolute; top: 34px; right: 10px; z-index: 5; font: 700 11px Barlow; background: rgba(17,28,48,.8); color: #fff; padding: 2px 7px; border-radius: 6px; }
+  .statusbar { display: flex; justify-content: space-between; padding: 10px 22px 0; font: 700 14px Barlow; color: var(--ink); background: #fff; }
+  .m-screen-h { background: #fff; display: flex; align-items: center; gap: 6px; padding: 8px 6px; border-bottom: 1px solid var(--hairline); }
+  .m-screen-h button { width: 48px; height: 48px; border: 0; background: none; color: var(--brand-navy); display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+  .m-screen-h h2 { margin: 0; font-size: 19px; color: var(--brand-navy); font-weight: 800; }
+  .m-screen-h .sub { margin-left: auto; padding-right: 14px; font-size: 13px; color: var(--ink-muted); font-weight: 600; }
+  .m-top { background: #fff; display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 12px; }
+  .m-top .mark .wm { color: var(--brand-navy); font-size: 16px; }
+  .m-top .mark svg { width: 36px; height: 36px; }
+  .m-body { padding: 14px 16px 20px; display: grid; gap: 14px; position: relative; }  /* 16 dp gutter (M2B-52) */
+  .m-body .card { padding: 16px; }
+  .m-body .card-h h3 { font-size: 18px; }
+  .tabbar { display: flex; background: #fff; border-top: 1px solid var(--hairline); padding: 4px 6px 12px; flex: 0 0 auto; }
+  .tabbar a { flex: 1; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 58px; color: var(--ink-muted); text-decoration: none; font-size: 13px; font-weight: 500; position: relative; }
+  .tabbar a .ico { width: 24px; height: 24px; }
+  .tabbar a.on { color: var(--brand-navy); font-weight: 700; }
+  .tabbar a.on::after { content: ""; position: absolute; bottom: 2px; width: 44px; height: 3px; border-radius: 2px; background: var(--brand-navy); }
+  .m-steps { font-size: 13px; color: var(--ink-muted); font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .m-steps .bar { flex: 1; height: 4px; border-radius: 2px; background: #c3cfdf; }
+  .m-steps .bar.on { background: var(--brand-navy); }
+
+  /* ================= M3 parts ================= */
+  /* Date chips: wrap, never scroll horizontally */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chip { min-height: 48px; min-width: 64px; padding: 6px 12px; border-radius: var(--r-control); border: 1px solid #b9c5d6; background: #fff; color: var(--ink); font: 600 14px/1.15 Barlow; display: grid; place-items: center; text-align: center; cursor: pointer; }
+  .chip small { display: block; font-weight: 500; color: var(--ink-muted); font-size: 12px; }
+  .chip.on { border-color: var(--brand-navy); background: var(--brand-sky); box-shadow: inset 0 0 0 1px var(--brand-navy); color: var(--brand-navy); }
+  .chip.on small { color: var(--brand-navy); }
+  /* Steppers (mobile time) */
+  .steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+  .stepper { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; border: 1px solid #b9c5d6; border-radius: var(--r-control); background: #fff; overflow: hidden; }
+  .stepper button { height: 48px; border: 0; background: var(--brand-sky); color: var(--brand-navy); font: 700 22px/1 Barlow; cursor: pointer; }
+  .stepper output { text-align: center; font: 800 22px Barlow; color: var(--brand-navy); font-variant-numeric: tabular-nums; }
+  .stepper-l { font-size: 12px; color: var(--ink-muted); text-align: center; margin-top: 4px; }
+  .sel-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  /* Vehicle radio rows */
+  .vlist { display: grid; gap: 8px; margin-top: 6px; }
+  .vrow { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border: 1px solid #b9c5d6; border-radius: var(--r-control); background: #fff; cursor: pointer; }
+  .vrow.on { border-color: var(--brand-navy); background: var(--brand-sky); box-shadow: inset 0 0 0 1px var(--brand-navy); }
+  .vrow .dotr { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--control-line); flex: 0 0 auto; display: grid; place-items: center; }
+  .vrow.on .dotr { border-color: var(--brand-navy); }
+  .vrow.on .dotr::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--brand-navy); }
+  .vrow .vt { min-width: 0; }
+  .vrow .vt strong { display: block; color: var(--ink); }
+  .vrow .vt span { font-size: 13px; color: var(--ink-muted); }
+  .plate { display: inline-block; font: 700 13px/1 ui-monospace, Consolas, monospace; letter-spacing: .06em; padding: 5px 7px; border-radius: 6px; background: #fff; color: var(--brand-navy); box-shadow: inset 0 0 0 1.5px var(--brand-navy); white-space: nowrap; }
+  .vrow .plate { margin-left: auto; }
+  /* Quote summary */
+  .quote { background: var(--brand-sky); border-radius: 16px; padding: 14px; display: grid; gap: 8px; }
+  .quote .fee { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .quote .fee b { font: 800 30px/1 Barlow; color: var(--brand-navy); font-variant-numeric: tabular-nums; }
+  .quote .line { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+  .quote .line .ico { width: 18px; height: 18px; color: var(--brand-navy); margin-top: 1px; }
+  .quote .busy { font-size: 13px; color: var(--ink-muted); display: flex; gap: 6px; align-items: center; }
+  /* Countdown card */
+  .countdown { background: var(--brand-navy); color: #fff; border-radius: var(--r-card); padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow-card); }
+  .countdown .ico { width: 28px; height: 28px; }
+  .countdown .t1 { font-size: 14px; color: var(--on-navy-muted); font-weight: 600; }
+  .countdown .t2 { font: 800 32px/1 Barlow; font-variant-numeric: tabular-nums; }
+  .countdown .t3 { margin-left: auto; text-align: right; font-size: 13px; color: var(--on-navy-muted); }
+  .countdown.last { background: var(--status-stale-tint); color: var(--status-stale); }
+  .countdown.last .t1, .countdown.last .t3 { color: var(--status-stale); }
+  .countdown.zero { background: var(--status-closed-tint); color: var(--status-closed); }
+  .countdown.zero .t1, .countdown.zero .t3 { color: var(--status-closed); }
+  .summary-lines { display: grid; gap: 6px; font-size: 14px; }
+  .summary-lines div { display: flex; justify-content: space-between; gap: 10px; }
+  .summary-lines div span:first-child { color: var(--ink-muted); }
+  .summary-lines b { color: var(--brand-navy); text-align: right; }
+  .card-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .testcards { border: 1.5px dashed var(--control-line); background: var(--brand-sky); border-radius: 14px; padding: 10px 12px; }
+  .testcards summary { cursor: pointer; font-weight: 700; color: var(--brand-navy); min-height: 44px; display: flex; align-items: center; gap: 8px; }
+  .testcards ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+  .testcards li button { width: 100%; min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; border: 1px solid #c3cfdf; background: #fff; font: 600 13px Barlow; color: var(--ink); cursor: pointer; text-align: left; flex-wrap: wrap; }
+  .testcards li .mono { font-size: 13px; color: var(--brand-navy); font-weight: 700; }
+  .processing { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 10px 6px; }
+  .processing .ring { width: 54px; height: 54px; border-radius: 50%; border: 5px solid var(--brand-sky-strong); border-top-color: var(--brand-navy); animation: s 1100ms linear infinite; }
+  .processing strong { color: var(--brand-navy); font-size: 18px; }
+  /* QR */
+  .qr-wrap { display: grid; justify-items: center; gap: 10px; text-align: center; position: relative; }
+  .qr-tile { background: #fff; border-radius: var(--r-card); padding: 14px; box-shadow: 0 0 0 1px var(--hairline); position: relative; width: 100%; max-width: 280px; }
+  .qr-tile svg { display: block; width: 100%; height: auto; }
+  .qr-tile.faded svg { opacity: .2; }
+  .qr-tile .lockbadge { position: absolute; inset: 0; display: grid; place-items: center; }
+  .qr-tile .lockbadge span { display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--brand-navy); font-weight: 700; padding: 10px 14px; border-radius: var(--r-pill); box-shadow: var(--shadow-card); font-size: 15px; }
+  .qr-tile .illus { position: absolute; left: 8px; bottom: 6px; font-size: 10px; color: var(--ink-muted); background: rgba(255,255,255,.9); padding: 1px 5px; border-radius: 5px; }
+  .qr-phase { font-weight: 700; color: var(--brand-navy); font-size: 17px; }
+  .qr-sub { font-size: 14px; color: var(--ink-muted); }
+  .bright { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-muted); }
+  .bright .ico { width: 16px; height: 16px; color: var(--brand-orange); stroke: var(--status-stale); }
+  .resv-acts { display: grid; gap: 10px; }
+  .offline-bar { display: flex; align-items: center; gap: 8px; background: var(--status-closed); color: #fff; font-weight: 700; font-size: 14px; padding: 10px 16px; }
+  .offline-bar .ico { width: 18px; height: 18px; }
+  /* History */
+  .hcard { background: #fff; border-radius: 16px; box-shadow: var(--shadow-card); padding: 12px 14px; display: grid; gap: 6px; }
+  .hcard .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hcard .top strong { color: var(--brand-navy); }
+  .hcard .top .pill { margin-left: auto; height: 26px; font-size: 13px; }
+  .hcard .meta { font-size: 13px; color: var(--ink-muted); }
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.tbl caption { text-align: left; font-size: 13px; color: var(--ink-muted); padding-bottom: 8px; }
+  table.tbl th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--brand-navy); font-weight: 700; padding: 10px; background: var(--brand-sky); white-space: nowrap; }
+  table.tbl td { padding: 10px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+  table.tbl td .pill { height: 26px; font-size: 13px; }
+  .tblwrap { overflow-x: auto; border-radius: 12px; }
+  /* Inline confirm (web, CC-22) */
+  .confirm { border-radius: 16px; padding: 14px; background: var(--danger-tint); display: grid; gap: 10px; }
+  .confirm.refund { background: var(--status-open-tint); }
+  .confirm strong { color: var(--ink); }
+  .confirm .btnrow { display: flex; gap: 10px; flex-wrap: wrap; }
+  /* Native alert mock (mobile, CC-22) */
+  .scrim { position: absolute; inset: 0; background: rgba(10,20,40,.45); display: grid; place-items: center; padding: 24px; z-index: 4; }
+  .nalert { background: #fff; border-radius: 6px; width: 100%; max-width: 300px; padding: 20px 22px 10px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+  .nalert h4 { margin: 0 0 8px; font-size: 19px; font-weight: 700; color: var(--ink); }
+  .nalert p { margin: 0 0 12px; font-size: 15px; color: var(--ink-muted); }
+  .nalert .nb { display: flex; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+  .nalert .nb button { min-height: 48px; padding: 0 12px; background: none; border: 0; font: 700 14px Barlow; color: var(--nav-active); text-transform: uppercase; letter-spacing: .03em; cursor: pointer; }
+  .nalert .nb button.destr { color: var(--danger); }
+  /* Toast */
+  .toast { display: flex; align-items: center; gap: 10px; background: var(--brand-navy-deep); color: #fff; border-radius: 16px; padding: 12px 12px 12px 14px; box-shadow: 0 12px 30px rgba(7,42,87,.35); font-size: 14px; }
+  .toast .ico { width: 22px; height: 22px; }
+  .toast b { display: block; font-size: 15px; }
+  .toast .tb { margin-left: auto; display: flex; gap: 4px; flex: 0 0 auto; }
+  .toast .tb a { color: #fff; min-height: 44px; display: grid; place-items: center; padding: 0 8px; }
+  .toast .tb button { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--on-navy-muted); font: 700 18px Barlow; cursor: pointer; }
+  .phone .toast { position: absolute; left: 16px; right: 16px; bottom: 82px; z-index: 3; }
+  /* Receipts */
+  .rlist { display: grid; gap: 0; background: #fff; border-radius: 16px; box-shadow: var(--shadow-card); overflow: hidden; }
+  .rrow { display: grid; grid-template-columns: 40px 1fr auto; gap: 4px 12px; padding: 12px 14px; align-items: start; }
+  .rrow + .rrow { border-top: 1px solid var(--hairline); }
+  .rrow .disc { width: 40px; height: 40px; border-radius: 12px; background: var(--brand-sky); color: var(--brand-navy); display: grid; place-items: center; grid-row: span 2; }
+  .rrow strong { color: var(--ink); }
+  .rrow .amt { font-weight: 800; color: var(--brand-navy); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .rrow .amt.strike { text-decoration: line-through; color: var(--ink-muted); }
+  .rrow .meta { font-size: 13px; color: var(--ink-muted); grid-column: 2 / 4; }
+  .rrow .meta .pill { height: 24px; font-size: 12px; padding: 0 9px; margin-right: 6px; vertical-align: middle; }
+  .rrow .refundl { grid-column: 2 / 4; font-size: 13px; color: var(--status-open); font-weight: 600; }
+  /* Home active card */
+  .active-card { background: #fff; border-radius: var(--r-card); box-shadow: var(--shadow-card); padding: 16px; display: grid; gap: 10px; }
+  .active-card .r1 { display: flex; align-items: center; gap: 12px; }
+  .active-card .disc { width: 52px; height: 52px; border-radius: 50%; background: var(--brand-sky); color: var(--brand-navy); display: grid; place-items: center; flex: 0 0 auto; }
+  .active-card .disc .ico { width: 28px; height: 28px; }
+  .active-card .lbl { font-size: 14px; font-weight: 600; color: var(--ink-muted); }
+  .active-card .big { font: 800 24px/1.1 Barlow; color: var(--brand-navy); }
+  .active-card .r1 .pill { margin-left: auto; align-self: flex-start; }
+  .m-count { background: #fff; border-radius: var(--r-card); box-shadow: var(--shadow-card); padding: 16px; }
+  .m-count .r1 { display: flex; align-items: center; gap: 12px; }
+  .m-count .n { font: 800 56px/0.95 Barlow; color: var(--brand-navy); font-variant-numeric: tabular-nums; }
+  .m-count .lbl { font-size: 15px; font-weight: 600; color: var(--brand-navy); }
+  .m-count .of { font-size: 14px; color: var(--ink-muted); }
+  .m-count .r1 .pill { margin-left: auto; align-self: flex-start; }
+  .m-count .r2 { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hairline); font-size: 14px; color: var(--ink-muted); display: grid; gap: 4px; }
+  .fresh { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--ink-muted); }
+  .fresh .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--status-open); box-shadow: 0 0 0 3px var(--status-open-tint); }
+  .fresh b { color: var(--status-open); font-weight: 700; }
+  .m-hero-mini { background: linear-gradient(90deg, var(--brand-navy-deep), var(--brand-navy)); color: #fff; padding: 18px 16px 44px; position: relative; }
+  .m-hero-mini h2 { margin: 0; font-size: 24px; font-weight: 800; }
+  .m-hero-mini p { margin: 4px 0 0; color: #e6eef9; font-size: 14px; }
+  .m-hero-mini svg { position: absolute; left: 0; bottom: -1px; width: 100%; height: 30px; }
+  .overlap { margin-top: -34px; }
+  /* States strip */
+  .states { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .state-box > span { display: block; font-size: 14px; font-weight: 700; color: var(--ink-muted); margin-bottom: 8px; }
+  .state-box .card { padding: 16px; display: grid; gap: 12px; }
+  .sr-note { padding: 10px 12px; border: 1.5px dashed var(--control-line); border-radius: 12px; font-size: 13px; color: var(--ink-muted); background: var(--brand-sky); }
+  .sr-note strong { color: var(--ink); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .divider { height: 1px; background: var(--hairline); margin: 2px 0; }
+
+  @media (max-width: 1100px) { .two-col { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; }
+    .side { min-height: 0; padding-bottom: 14px; }
+    .side nav { grid-auto-flow: column; overflow-x: auto; }
+    .side .art { display: none; }
+    .content, .topbar { padding-left: 16px; padding-right: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation-duration: 3s !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Icon sprites (M2 set + M3 additions) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><path d="M5.5 17v2M18.5 17v2"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/></symbol>
+  <symbol id="i-carfill" viewBox="0 0 24 24"><path d="M6.2 6.4A2.5 2.5 0 0 1 8.5 5h7a2.5 2.5 0 0 1 2.3 1.4L19.6 10H20a2 2 0 0 1 2 2v4a1 1 0 0 1-1 1h-1v1.5a1.5 1.5 0 0 1-3 0V17H7v1.5a1.5 1.5 0 0 1-3 0V17H3a1 1 0 0 1-1-1v-4a2 2 0 0 1 2-2h.4zM7.4 10h9.2l-1.2-2.6a1 1 0 0 0-.9-.6H9.5a1 1 0 0 0-.9.6zM6.5 15a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3m11 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-sim" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 5v12" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M14 10.3A10 10 0 0 1 19 13M2 9.5a15 15 0 0 1 4.5-2.9M12 5c3.7 0 7.2 1.3 10 3.5"/><circle cx="12" cy="20" r="1"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+  <symbol id="bmark" viewBox="0 0 40 40">
+    <rect x="1" y="1" width="38" height="38" rx="10" fill="#fff"/>
+    <text x="20" y="27" text-anchor="middle" font-family="Barlow, sans-serif" font-weight="800" font-size="24" fill="#0b3a75">B</text>
+    <path d="M7 32c8-4 18-4 26-1" stroke="#f39a1e" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="colonial" viewBox="0 0 228 200">
+    <g fill="none" stroke="#ffffff" stroke-opacity=".22" stroke-width="2">
+      <path d="M0 160V96h228v64"/><path d="M0 96l20-14h40l10-18h20l10 18h60l14-14h40l14 14"/>
+      <path d="M8 160v-30a12 12 0 0 1 24 0v30M42 160v-30a12 12 0 0 1 24 0v30M76 160v-30a12 12 0 0 1 24 0v30M110 160v-30a12 12 0 0 1 24 0v30M144 160v-30a12 12 0 0 1 24 0v30M178 160v-30a12 12 0 0 1 24 0v30"/>
+    </g>
+    <path d="M-10 196C60 150 140 150 240 120" stroke="#1769c9" stroke-width="16" fill="none"/>
+    <path d="M-10 206C70 170 150 166 240 148" stroke="#f39a1e" stroke-width="12" fill="none"/>
+  </symbol>
+</svg>
+
+<template id="tpl-side">
+  <aside class="side on-navy">
+    <a class="mark" href="#"><svg aria-hidden="true"><use href="#bmark"/></svg><span class="wm">BANRESERVAS<small>MyPark <span class="todo">TODO(brand)</span></small></span></a>
+    <nav aria-label="Principal">
+      <a href="#" data-k="home"><svg class="ico"><use href="#i-home"/></svg>Inicio</a>
+      <a href="#" data-k="res"><svg class="ico"><use href="#i-ticket"/></svg>Mis reservas</a>
+      <a href="#" data-k="veh"><svg class="ico"><use href="#i-car"/></svg>Mi Vehículo</a>
+      <a href="#" data-k="rec"><svg class="ico"><use href="#i-receipt"/></svg>Recibos</a>
+      <a href="#" data-k="pro"><svg class="ico"><use href="#i-user"/></svg>Perfil</a>
+      <a href="#"><svg class="ico"><use href="#i-out"/></svg>Cerrar sesión</a>
+    </nav>
+    <div class="art" aria-hidden="true"><svg viewBox="0 0 228 200"><use href="#colonial"/></svg></div>
+  </aside>
+</template>
+<template id="tpl-top">
+  <header class="topbar">
+    <div><h2>Parqueo Banreservas</h2><div class="loc"><svg class="ico"><use href="#i-pin"/></svg>Zona Colonial, Santo Domingo</div></div>
+    <div class="end"><div class="lang"><strong>ES</strong><a href="#">EN</a></div><div class="user"><span class="avatar"><svg class="ico"><use href="#i-user"/></svg></span>Hola, Ana ▾</div></div>
+  </header>
+</template>
+<template id="tpl-tabs">
+  <nav class="tabbar" aria-label="Pestañas">
+    <a href="#" data-k="home"><svg class="ico"><use href="#i-home"/></svg>Inicio</a>
+    <a href="#" data-k="res"><svg class="ico"><use href="#i-ticket"/></svg>Mis reservas</a>
+    <a href="#" data-k="veh"><svg class="ico"><use href="#i-car"/></svg>Vehículos</a>
+    <a href="#" data-k="pro"><svg class="ico"><use href="#i-user"/></svg>Perfil</a>
+  </nav>
+</template>
+
+<main class="board">
+  <h1>MyPark — M3 clients mockup (preview, not final)</h1>
+  <p>Reservations, payments, QR, receipts. Same tokens, shell and components as the approved M2 mockup (no new tokens). Mobile frames are drawn at <strong>360 dp</strong> (the smallest supported width, 16 dp gutter) and, where marked, at a <strong>430 dp</strong> large phone. Every QR here is an <strong>illustrative pattern</strong>, not a real token. Copy is es-DO with “tú”. Sample data: reservation for lun 1 dic, llegada 11:00 a. m., ventana 10:45–11:20 a. m., tarifa RD$150.00.</p>
+
+  <!-- ============================================================ MOBILE: RESERVE + PAY -->
+  <h2 class="row-title">1 · Mobile — Reservar, paso 1 · Pagar, paso 2 (360 dp)</h2>
+  <p class="maps-to">Design §4.2, §5.1–§5.3, M3C-2, M3C-13, M3C-14, M3C-18, M3C-19, M3C-30 · <code>(tabs)/home/reserve/index.tsx</code>, <code>(tabs)/home/reserve/[id]/pay.tsx</code> (stack under Inicio, M3C-43)</p>
+  <div class="row">
+    <!-- 1a step 1 -->
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:12</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><button type="button" aria-label="Volver"><svg class="ico"><use href="#i-back"/></svg></button><h2>Reservar espacio</h2><span class="sub">Paso 1 de 2</span></div>
+        <div class="scroll"><div class="m-body">
+          <div class="m-steps"><span class="bar on"></span><span class="bar"></span></div>
+          <div class="card">
+            <label class="f">Día de llegada</label>
+            <div class="chips" role="radiogroup" aria-label="Día de llegada">
+              <button class="chip on" role="radio" aria-checked="true">Hoy<small>lun 1</small></button>
+              <button class="chip" role="radio">Mañana<small>mar 2</small></button>
+              <button class="chip" role="radio">mié<small>3 dic</small></button>
+              <button class="chip" role="radio">jue<small>4 dic</small></button>
+              <button class="chip" role="radio">vie<small>5 dic</small></button>
+              <button class="chip" role="radio">sáb<small>6 dic</small></button>
+              <button class="chip" role="radio">dom<small>7 dic</small></button>
+              <button class="chip" role="radio">lun<small>8 dic</small></button>
+            </div>
+            <label class="f" style="margin:14px 0 0">Hora de llegada <span class="opt">(cada 5 min)</span></label>
+            <div class="steppers">
+              <div><div class="stepper" role="adjustable" aria-label="Hora, 11 a. m."><button aria-label="Una hora menos">−</button><output>11</output><button aria-label="Una hora más">+</button></div><div class="stepper-l">hora (a. m.)</div></div>
+              <div><div class="stepper" role="adjustable" aria-label="Minutos, 00"><button aria-label="5 minutos menos">−</button><output>:00</output><button aria-label="5 minutos más">+</button></div><div class="stepper-l">minutos</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <label class="f">Vehículo</label>
+            <div class="vlist" role="radiogroup" aria-label="Vehículo">
+              <div class="vrow on" role="radio" aria-checked="true"><span class="dotr"></span><span class="vt"><strong>Toyota Corolla</strong><span>Gris</span></span><span class="plate">A123456</span></div>
+              <div class="vrow" role="radio" aria-checked="false"><span class="dotr"></span><span class="vt"><strong>Honda Civic</strong><span>Azul</span></span><span class="plate">G456789</span></div>
+            </div>
+          </div>
+          <div class="quote" aria-live="polite">
+            <div class="fee"><span class="small" style="color:var(--brand-navy);font-weight:700">Tarifa de reserva</span><b>RD$150.00</b></div>
+            <div class="line"><svg class="ico"><use href="#i-clock"/></svg><span>Puedes entrar de <b>10:45 a. m.</b> a <b>11:20 a. m.</b></span></div>
+            <div class="line"><svg class="ico"><use href="#i-card"/></svg><span>Tendrás <b>10 min</b> para pagar después de continuar.</span></div>
+            <div class="line"><svg class="ico"><use href="#i-info"/></svg><span>Reembolso completo si cancelas antes de las 11:00 a. m.</span></div>
+          </div>
+          <button class="btn primary block">Continuar al pago</button>
+        </div></div>
+      </div>
+      <p class="caption">Date chips wrap into two rows (no horizontal scroll at 360 dp). Time uses steppers (<code>adjustable</code>); the quote runs 400 ms after a change and its result is the source of the window and fee.</p>
+    </div>
+
+    <!-- 1b step 2 ready -->
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:14</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><button type="button" aria-label="Volver"><svg class="ico"><use href="#i-back"/></svg></button><h2>Pagar reserva</h2><span class="sub">Paso 2 de 2</span></div>
+        <div class="scroll"><div class="m-body">
+          <div class="countdown" role="timer" aria-live="off" aria-label="Espacio apartado, quedan 7 minutos 42 segundos">
+            <svg class="ico"><use href="#i-clock"/></svg>
+            <div><div class="t1">Espacio apartado</div><div class="t2">7:42</div></div>
+            <div class="t3">Paga antes de<br>9:22 a. m.</div>
+          </div>
+          <div class="card summary-lines">
+            <div><span>Llegada</span><b>Hoy, 11:00 a. m.</b></div>
+            <div><span>Ventana</span><b>10:45 – 11:20 a. m.</b></div>
+            <div><span>Vehículo</span><b><span class="plate">A123456</span></b></div>
+            <div class="divider"></div>
+            <div><span>Total</span><b style="font-size:20px">RD$150.00</b></div>
+          </div>
+          <div class="card">
+            <label class="f">Número de tarjeta<input class="input num" inputmode="numeric" autocomplete="cc-number" value="4242 4242 4242 4242"></label>
+            <div class="card-row">
+              <label class="f" style="margin:0">Vence (MM/AA)<input class="input num" inputmode="numeric" autocomplete="cc-exp" value="12/30"></label>
+              <label class="f" style="margin:0">CVC<input class="input num" inputmode="numeric" autocomplete="cc-csc" value="123"></label>
+            </div>
+          </div>
+          <details class="testcards" open>
+            <summary><svg class="ico"><use href="#i-info"/></svg>Pago simulado · tarjetas de prueba</summary>
+            <ul>
+              <li><button><span class="mono">4242 4242 4242 4242</span><span>Aprobada</span></button></li>
+              <li><button><span class="mono">4000 0000 0000 0002</span><span>Rechazada</span></button></li>
+              <li><button><span class="mono">4000 0000 0000 9995</span><span>Tarda (procesando)</span></button></li>
+            </ul>
+          </details>
+          <button class="btn primary block">Pagar RD$150.00</button>
+          <button class="btn outline danger block">Cancelar reserva</button>
+        </div></div>
+      </div>
+      <p class="caption">Countdown from <code>payment_due_at</code> by the device clock, not a live region; one announcer speaks at start, 5 min, 1 min and 0 (M3C-30). Card data stays in the form (M3C-12).</p>
+    </div>
+
+    <!-- 1c 402 declined -->
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:15</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><button type="button" aria-label="Volver"><svg class="ico"><use href="#i-back"/></svg></button><h2>Pagar reserva</h2><span class="sub">Paso 2 de 2</span></div>
+        <div class="scroll"><div class="m-body">
+          <div class="countdown" role="timer" aria-live="off"><svg class="ico"><use href="#i-clock"/></svg><div><div class="t1">Espacio apartado</div><div class="t2">6:58</div></div><div class="t3">Sigue corriendo</div></div>
+          <div class="banner danger" role="alert"><span class="bi">!</span><div><strong>Tu tarjeta fue rechazada</strong><p>El banco no aprobó el pago. Revisa los datos o usa otra tarjeta. Tu espacio sigue apartado.</p></div></div>
+          <div class="card">
+            <label class="f">Número de tarjeta<input class="input num err" value="4000 0000 0000 0002"></label>
+            <div class="card-row">
+              <label class="f" style="margin:0">Vence (MM/AA)<input class="input num" value="12/30"></label>
+              <label class="f" style="margin:0">CVC<input class="input num" value="123"></label>
+            </div>
+          </div>
+          <button class="btn primary block">Pagar RD$150.00</button>
+          <button class="btn outline danger block">Cancelar reserva</button>
+          <div class="sr-note"><strong>402 <code>payment.declined</code></strong>: driver stays on step 2; the next “Pagar” uses a <strong>new</strong> Idempotency-Key (M3C-7). A network failure instead shows “Reintentar”, which re-sends the <strong>same</strong> key.</div>
+        </div></div>
+      </div>
+      <p class="caption">Decline keeps the fields and the countdown. <code>card_not_supported</code> reads “Esta tarjeta no se acepta en el pago simulado”.</p>
+    </div>
+
+    <!-- 1d 202 processing -->
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:16</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><button type="button" aria-label="Volver"><svg class="ico"><use href="#i-back"/></svg></button><h2>Pagar reserva</h2><span class="sub">Paso 2 de 2</span></div>
+        <div class="scroll"><div class="m-body">
+          <div class="countdown" role="timer" aria-live="off"><svg class="ico"><use href="#i-clock"/></svg><div><div class="t1">Espacio apartado</div><div class="t2">5:31</div></div><div class="t3">Sigue corriendo</div></div>
+          <div class="card processing" role="status">
+            <div class="ring" aria-hidden="true"></div>
+            <strong>Procesando tu pago…</strong>
+            <span class="small">El banco está tardando más de lo normal. No cierres esta pantalla; te avisamos en cuanto se confirme.</span>
+          </div>
+          <div class="card">
+            <label class="f">Número de tarjeta<input class="input num" readonly value="•••• •••• •••• 9995"></label>
+          </div>
+          <button class="btn primary block is-disabled" disabled><span class="spin"></span>Procesando…</button>
+          <button class="btn outline block is-disabled" disabled>Cancelar reserva</button>
+          <p class="small" style="margin:0">No puedes cancelar mientras el pago está en proceso.</p>
+        </div></div>
+      </div>
+      <p class="caption"><code>202</code>: polls <code>GET /v1/reservations/{id}</code> every <code>Retry-After</code> (2 s), never re-posts; stops on a final state or at <code>payment_due_at</code> (M3C-4, M3C-9).</p>
+    </div>
+  </div>
+
+  <h2 class="row-title">1e · Mobile — Pagar, paso 2 on a large phone (430 dp) · still processing · payment expired</h2>
+  <p class="maps-to">M2B-52 large-phone check; M3C-10 (zero with a pending payment is not “expired”) · <code>(tabs)/home/reserve/[id]/pay.tsx</code></p>
+  <div class="row">
+    <div>
+      <div class="phone lg"><span class="dp">430 dp</span>
+        <div class="statusbar"><span>9:14</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><button type="button" aria-label="Volver"><svg class="ico"><use href="#i-back"/></svg></button><h2>Pagar reserva</h2><span class="sub">Paso 2 de 2</span></div>
+        <div class="scroll"><div class="m-body">
+          <div class="countdown last" role="timer" aria-live="off" aria-label="Último minuto para pagar, quedan 48 segundos"><svg class="ico"><use href="#i-clock"/></svg><div><div class="t1">Último minuto</div><div class="t2">0:48</div></div><div class="t3">Paga antes de<br>9:22 a. m.</div></div>
+          <div class="card summary-lines">
+            <div><span>Llegada</span><b>Hoy, 11:00 a. m.</b></div>
+            <div><span>Ventana</span><b>10:45 – 11:20 a. m.</b></div>
+            <div><span>Vehículo</span><b><span class="plate">A123456</span></b></div>
+            <div class="divider"></div>
+            <div><span>Total</span><b style="font-size:20px">RD$150.00</b></div>
+          </div>
+          <div class="card">
+            <label class="f">Número de tarjeta<input class="input num" value="4242 4242 4242 4242"></label>
+            <div class="card-row">
+              <label class="f" style="margin:0">Vence (MM/AA)<input class="input num" value="12/30"></label>
+              <label class="f" style="margin:0">CVC<input class="input num" value="123"></label>
+            </div>
+          </div>
+          <details class="testcards"><summary><svg class="ico"><use href="#i-info"/></svg>Pago simulado · tarjetas de prueba</summary></details>
+          <button class="btn primary block">Pagar RD$150.00</button>
+          <button class="btn outline danger block">Cancelar reserva</button>
+        </div></div>
+      </div>
+      <p class="caption">Large phone: same 16 dp gutter, content fills the width. Under 1 minute the countdown changes label (“Último minuto”) and tint; not color alone.</p>
+    </div>
+    <div class="stack" style="width:380px">
+      <div class="state-box"><span>Zero with a pending payment (M3C-10)</span>
+        <div class="card">
+          <div class="countdown zero"><svg class="ico"><use href="#i-clock"/></svg><div><div class="t1">Tiempo de pago</div><div class="t2">0:00</div></div></div>
+          <div class="banner stale" role="status"><span class="bi">…</span><div><strong>Seguimos procesando tu pago</strong><p>Te avisaremos aquí y en Mis reservas. No pagues de nuevo.</p><div class="acts"><button class="btn sm outline"><svg class="ico"><use href="#i-refresh"/></svg>Actualizar</button></div></div></div>
+        </div></div>
+      <div class="state-box"><span><code>payment_expired</code> / zero with no payment</span>
+        <div class="card">
+          <div class="countdown zero"><svg class="ico"><use href="#i-clock"/></svg><div><div class="t1">Tiempo de pago</div><div class="t2">0:00</div></div></div>
+          <div class="banner off" role="alert"><span class="bi">!</span><div><strong>Se acabó el tiempo para pagar</strong><p>Liberamos el espacio. No se hizo ningún cobro. Puedes reservar de nuevo con la misma hora y vehículo.</p></div></div>
+          <button class="btn primary block">Reservar de nuevo</button>
+        </div></div>
+      <div class="state-box"><span>After a 202: <code>failed</code> with <code>not_submitted</code> (M3C-45)</span>
+        <div class="card">
+          <div class="banner stale" role="alert"><span class="bi">!</span><div><strong>No se procesó el pago, inténtalo de nuevo</strong><p>No se hizo ningún cobro. Tu espacio sigue apartado.</p></div></div>
+          <button class="btn primary block">Pagar RD$150.00</button>
+        </div></div>
+      <div class="state-box"><span>Network failure (no answer)</span>
+        <div class="card">
+          <div class="banner danger" role="alert"><span class="bi">!</span><div><strong>No pudimos confirmar el pago</strong><p>Revisa tu conexión. Reintentar no te cobrará dos veces.</p><div class="acts"><button class="btn sm primary">Reintentar</button></div></div></div>
+        </div></div>
+    </div>
+  </div>
+
+  <!-- ============================================================ MOBILE: MIS RESERVAS -->
+  <h2 class="row-title">2 · Mobile — Mis reservas: before the window · window open · offline (360 dp)</h2>
+  <p class="maps-to">Design §4.2, §6.1–§6.3, M3C-1, M3C-3, M3C-16, M3C-28, M3C-29 · <code>(tabs)/reservations/index.tsx</code></p>
+  <div class="row">
+    <!-- 2a before window -->
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:30</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><h2 style="padding-left:12px">Mis reservas</h2></div>
+        <div class="scroll"><div class="m-body">
+          <div class="card">
+            <div class="card-h"><h3>Reserva activa</h3><div class="end"><span class="pill ok"><svg class="ico"><use href="#i-check"/></svg>Confirmada</span></div></div>
+            <div class="qr-wrap">
+              <div class="qr-tile faded"><svg class="js-qr" role="img" aria-label="Código QR de tu reserva, todavía no activo"></svg><div class="lockbadge"><span><svg class="ico"><use href="#i-lock"/></svg>Abre a las 10:45 a. m.</span></div><span class="illus">QR ilustrativo</span></div>
+              <div class="qr-sub">Muéstralo en la barrera dentro de tu ventana</div>
+            </div>
+            <div class="summary-lines" style="margin-top:12px">
+              <div><span>Llegada</span><b>Hoy, 11:00 a. m.</b></div>
+              <div><span>Ventana</span><b>10:45 – 11:20 a. m.</b></div>
+              <div><span>Vehículo</span><b><span class="plate">A123456</span></b></div>
+              <div><span>Tarifa</span><b>RD$150.00 · pagada</b></div>
+            </div>
+            <div class="resv-acts" style="margin-top:14px">
+              <button class="btn outline block"><svg class="ico"><use href="#i-swap"/></svg>Cambiar vehículo</button>
+              <button class="btn outline danger block">Cancelar y recibir reembolso de RD$150.00</button>
+            </div>
+          </div>
+          <div class="card-h" style="margin:4px 0 0"><h3>Historial</h3></div>
+          <div class="hcard"><div class="top"><strong>vie 21 nov · 2:00 p. m.</strong><span class="pill ok"><svg class="ico"><use href="#i-flag"/></svg>Completada</span></div><div class="meta">A123456 · RD$150.00 · Entraste 1:52 p. m. · Saliste 4:10 p. m. · Pagaste RD$100.00 en caja</div></div>
+          <div class="hcard"><div class="top"><strong>mar 18 nov · 9:00 a. m.</strong><span class="pill off"><svg class="ico"><use href="#i-ban"/></svg>Cancelada</span></div><div class="meta">G456789 · Reembolsado el 18 nov</div></div>
+          <button class="btn ghost block">Cargar más</button>
+        </div></div>
+        <template class="js-tabs" data-on="res"></template>
+      </div>
+      <p class="caption">Before the window: QR at 20 % opacity with a lock badge; brightness unchanged. The cancel label says refund because it is before the arrival time (M3C-24).</p>
+    </div>
+
+    <!-- 2b window open -->
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>10:52</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><h2 style="padding-left:12px">Mis reservas</h2></div>
+        <div class="scroll"><div class="m-body">
+          <div class="card">
+            <div class="card-h"><h3>Reserva activa</h3><div class="end"><span class="pill ok"><svg class="ico"><use href="#i-check"/></svg>Confirmada</span></div></div>
+            <div class="qr-wrap">
+              <div class="qr-phase">Muéstralo en la barrera de entrada</div>
+              <div class="qr-tile"><svg class="js-qr" role="img" aria-label="Código QR de tu reserva"></svg><span class="illus">QR ilustrativo</span></div>
+              <div class="qr-sub">Válido hasta las 11:20 a. m.</div>
+              <span class="bright"><svg class="ico"><use href="#i-sun"/></svg>Brillo al máximo mientras se muestra</span>
+            </div>
+            <div class="summary-lines" style="margin-top:12px">
+              <div><span>Llegada</span><b>Hoy, 11:00 a. m.</b></div>
+              <div><span>Vehículo</span><b><span class="plate">A123456</span></b></div>
+            </div>
+            <div class="resv-acts" style="margin-top:14px">
+              <button class="btn outline block"><svg class="ico"><use href="#i-swap"/></svg>Cambiar vehículo</button>
+              <button class="btn outline danger block">Cancelar y recibir reembolso de RD$150.00</button>
+            </div>
+          </div>
+        </div></div>
+        <div class="toast" role="status"><svg class="ico"><use href="#i-bell"/></svg><div><b>Tu ventana está abierta</b>Muestra tu QR en la entrada.</div><div class="tb"><button aria-label="Cerrar aviso">×</button></div></div>
+        <template class="js-tabs" data-on="res"></template>
+      </div>
+      <p class="caption">In the window: full QR, brightness up (restored on blur). The toast fires at 10:45 by the device clock (FR-NOTIF-3, M3C-22). Checked in: the same full QR with “Estás en el parqueo. Usa este QR en la caja y en la salida”. If the driver also has a later reservation, the checked-in one and its QR come first and the later one sits below with its own QR block; both are saved for offline (M3C-40).</p>
+    </div>
+
+    <!-- 2c offline -->
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>10:55</span><span>✕ ▮</span></div>
+        <div class="m-screen-h"><h2 style="padding-left:12px">Mis reservas</h2></div>
+        <div class="offline-bar" role="status"><svg class="ico"><use href="#i-wifi-off"/></svg>Sin conexión · QR guardado</div>
+        <div class="scroll"><div class="m-body">
+          <div class="card">
+            <div class="qr-wrap">
+              <div class="qr-phase">Muéstralo en la barrera de entrada</div>
+              <div class="qr-tile"><svg class="js-qr" role="img" aria-label="Código QR guardado de tu reserva"></svg><span class="illus">QR ilustrativo</span></div>
+              <div class="qr-sub">Válido hasta las 11:20 a. m.</div>
+            </div>
+            <div class="summary-lines" style="margin-top:12px">
+              <div><span>Llegada</span><b>Hoy, 11:00 a. m.</b></div>
+              <div><span>Ventana</span><b>10:45 – 11:20 a. m.</b></div>
+              <div><span>Vehículo</span><b><span class="plate">A123456</span></b></div>
+              <div><span>Estado</span><b>Confirmada (última vez en línea 10:41 a. m.)</b></div>
+            </div>
+          </div>
+          <p class="small" style="margin:0;text-align:center">El historial, los cambios y las cancelaciones vuelven cuando tengas conexión.</p>
+          <button class="btn outline block"><svg class="ico"><use href="#i-refresh"/></svg>Reintentar conexión</button>
+        </div></div>
+        <template class="js-tabs" data-on="res"></template>
+      </div>
+      <p class="caption">Offline: only the saved QR and summary from <code>expo-secure-store</code>; history and actions hidden. A cold start with no network reaches the same view from the restore-failed screen (“Ver mi QR guardado”, M3C-28).</p>
+    </div>
+  </div>
+
+  <h2 class="row-title">2d · Mobile — Mis reservas, window open on a large phone (430 dp) · cold start offline</h2>
+  <p class="maps-to">M2B-52 · <code>RestoreFailedScreen</code> → <code>saved-qr.tsx</code></p>
+  <div class="row">
+    <div>
+      <div class="phone lg"><span class="dp">430 dp</span>
+        <div class="statusbar"><span>10:52</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><h2 style="padding-left:12px">Mis reservas</h2></div>
+        <div class="scroll"><div class="m-body">
+          <div class="card">
+            <div class="card-h"><h3>Reserva activa</h3><div class="end"><span class="pill ok"><svg class="ico"><use href="#i-check"/></svg>Confirmada</span></div></div>
+            <div class="qr-wrap">
+              <div class="qr-phase">Muéstralo en la barrera de entrada</div>
+              <div class="qr-tile"><svg class="js-qr" role="img" aria-label="Código QR de tu reserva"></svg><span class="illus">QR ilustrativo</span></div>
+              <div class="qr-sub">Válido hasta las 11:20 a. m.</div>
+              <span class="bright"><svg class="ico"><use href="#i-sun"/></svg>Brillo al máximo mientras se muestra</span>
+            </div>
+            <div class="summary-lines" style="margin-top:12px">
+              <div><span>Llegada</span><b>Hoy, 11:00 a. m.</b></div>
+              <div><span>Vehículo</span><b><span class="plate">A123456</span></b></div>
+            </div>
+            <div class="resv-acts" style="margin-top:14px">
+              <button class="btn outline block"><svg class="ico"><use href="#i-swap"/></svg>Cambiar vehículo</button>
+              <button class="btn outline danger block">Cancelar y recibir reembolso de RD$150.00</button>
+            </div>
+          </div>
+          <div class="card-h" style="margin:4px 0 0"><h3>Historial</h3></div>
+          <div class="hcard"><div class="top"><strong>vie 21 nov · 2:00 p. m.</strong><span class="pill ok"><svg class="ico"><use href="#i-flag"/></svg>Completada</span></div><div class="meta">A123456 · RD$150.00 · Pagaste RD$100.00 en caja</div></div>
+        </div></div>
+        <template class="js-tabs" data-on="res"></template>
+      </div>
+      <p class="caption">The QR caps at 280 dp and centers on large phones; on 360 dp it is <code>width − 2 × 16 − card padding</code>.</p>
+    </div>
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>10:50</span><span>✕ ▮</span></div>
+        <div class="scroll"><div class="m-body" style="padding-top:60px">
+          <div class="card" style="text-align:center;display:grid;gap:12px;justify-items:center">
+            <span style="width:64px;height:64px;border-radius:50%;background:var(--status-closed-tint);color:var(--status-closed);display:grid;place-items:center"><svg class="ico" style="width:34px;height:34px"><use href="#i-wifi-off"/></svg></span>
+            <h3 style="margin:0;color:var(--brand-navy);font-size:20px">No pudimos conectar</h3>
+            <p class="small" style="margin:0">Tu sesión sigue guardada. Reintenta cuando tengas señal.</p>
+            <button class="btn primary block">Reintentar</button>
+            <button class="btn outline block"><svg class="ico"><use href="#i-qr"/></svg>Ver mi QR guardado</button>
+          </div>
+        </div></div>
+      </div>
+      <p class="caption">Cold start offline: the M1 restore-failed screen (CC-17) gains “Ver mi QR guardado” only when a saved record exists. It opens the offline QR view above without a session.</p>
+    </div>
+  </div>
+
+  <!-- ============================================================ MOBILE: VEHICLE, CANCEL, RECEIPTS, HOME -->
+  <h2 class="row-title">3 · Mobile — change vehicle · cancel confirm (refund / no refund) · receipts (360 dp)</h2>
+  <p class="maps-to">M3C-23, M3C-24 (native <code>Alert</code> per CC-22), M3C-25 · <code>(tabs)/reservations/[id]/vehicle.tsx</code>, <code>(tabs)/profile/receipts.tsx</code></p>
+  <div class="row">
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:40</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><button type="button" aria-label="Volver"><svg class="ico"><use href="#i-back"/></svg></button><h2>Cambiar vehículo</h2></div>
+        <div class="scroll"><div class="m-body">
+          <div class="card">
+            <p class="small" style="margin:0 0 10px">Reserva de hoy, 11:00 a. m. Puedes cambiarlo hasta la hora de llegada.</p>
+            <div class="vlist" role="radiogroup" aria-label="Vehículo">
+              <div class="vrow" role="radio" aria-checked="false"><span class="dotr"></span><span class="vt"><strong>Toyota Corolla</strong><span>Gris · actual</span></span><span class="plate">A123456</span></div>
+              <div class="vrow on" role="radio" aria-checked="true"><span class="dotr"></span><span class="vt"><strong>Honda Civic</strong><span>Azul</span></span><span class="plate">G456789</span></div>
+            </div>
+          </div>
+          <div class="banner info"><span class="bi">i</span><div><strong>Tu QR sigue siendo el mismo</strong><p>La tarifa y la ventana no cambian.</p></div></div>
+          <button class="btn primary block">Guardar cambio</button>
+        </div></div>
+        <template class="js-tabs" data-on="res"></template>
+      </div>
+      <p class="caption">A full screen (no modal). <code>409 vehicle_change_closed</code> returns to Mis reservas with a banner.</p>
+    </div>
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:42</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><h2 style="padding-left:12px">Mis reservas</h2></div>
+        <div class="scroll"><div class="m-body"><div class="card" style="height:520px"></div></div></div>
+        <div class="scrim"><div class="nalert" role="alertdialog" aria-labelledby="a1">
+          <h4 id="a1">¿Cancelar la reserva?</h4>
+          <p>Faltan más de 1 h para tu llegada. Te devolveremos <b>RD$150.00</b> a la tarjeta Visa ···· 4242.</p>
+          <div class="nb"><button>Volver</button><button class="destr">Cancelar y reembolsar</button></div>
+        </div></div>
+      </div>
+      <p class="caption">Before the arrival time: refund. Native <code>Alert</code> (CC-22). The result banner reads the server answer (“Reembolso en proceso”).</p>
+    </div>
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>11:06</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><h2 style="padding-left:12px">Mis reservas</h2></div>
+        <div class="scroll"><div class="m-body"><div class="card" style="height:520px"></div></div></div>
+        <div class="scrim"><div class="nalert" role="alertdialog" aria-labelledby="a2">
+          <h4 id="a2">¿Cancelar sin reembolso?</h4>
+          <p>Ya pasó la hora de llegada (11:00 a. m.). Si cancelas ahora, la tarifa de RD$150.00 no se devuelve.</p>
+          <div class="nb"><button>Volver</button><button class="destr">Cancelar sin reembolso</button></div>
+        </div></div>
+      </div>
+      <p class="caption">At or after the arrival time: no refund. A <code>pending_payment</code> reservation reads “Cancelar reserva · No se ha cobrado nada”.</p>
+    </div>
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:50</span><span>●●● ▮</span></div>
+        <div class="m-screen-h"><button type="button" aria-label="Volver"><svg class="ico"><use href="#i-back"/></svg></button><h2>Recibos</h2></div>
+        <div class="scroll"><div class="m-body">
+          <div class="rlist">
+            <div class="rrow"><span class="disc"><svg class="ico"><use href="#i-ticket"/></svg></span><strong>Tarifa de reserva</strong><span class="amt">RD$150.00</span>
+              <span class="meta"><span class="pill ok">Pagado</span>lun 1 dic, 9:14 a. m. · Visa ···· 4242 · MP-00000123</span></div>
+            <div class="rrow"><span class="disc"><svg class="ico"><use href="#i-cash"/></svg></span><strong>Estadía</strong><span class="amt">RD$100.00</span>
+              <span class="meta"><span class="pill ok">Pagado</span>vie 21 nov, 4:05 p. m. · Efectivo · MP-00000118</span></div>
+            <div class="rrow"><span class="disc"><svg class="ico"><use href="#i-ticket"/></svg></span><strong>Tarifa de reserva</strong><span class="amt strike">RD$150.00</span>
+              <span class="meta"><span class="pill inside">Reembolsado</span>mar 18 nov · Visa ···· 4242 · MP-00000111</span>
+              <span class="refundl">Reembolso de RD$150.00 completado el 18 nov</span></div>
+            <div class="rrow"><span class="disc"><svg class="ico"><use href="#i-card"/></svg></span><strong>Tarifa de reserva</strong><span class="amt strike">RD$150.00</span>
+              <span class="meta"><span class="pill bad">Rechazado</span>mar 18 nov · Visa ···· 0002 · Tarjeta rechazada</span></div>
+          </div>
+          <button class="btn outline block">Cargar más</button>
+        </div></div>
+        <template class="js-tabs" data-on="pro"></template>
+      </div>
+      <p class="caption">Under Perfil → “Recibos”. Failed attempts are listed without a receipt number (M3B-37).</p>
+    </div>
+  </div>
+
+  <h2 class="row-title">4 · Mobile — Inicio with the active-reservation card (360 dp)</h2>
+  <p class="maps-to">M3C-26, FR-AVAIL-6 (upcoming line), M2B-25 reservation fee · <code>(tabs)/home</code></p>
+  <div class="row">
+    <div>
+      <div class="phone"><span class="dp">360 dp</span>
+        <div class="statusbar"><span>9:16</span><span>●●● ▮</span></div>
+        <div class="m-top"><span class="mark"><svg aria-hidden="true"><use href="#bmark"/></svg><span class="wm">BANRESERVAS</span></span><span class="avatar" role="img" aria-label="Perfil"><svg class="ico"><use href="#i-user"/></svg></span></div>
+        <div class="m-hero-mini"><h2>Parqueo Banreservas</h2><p>Zona Colonial, Santo Domingo</p>
+          <svg viewBox="0 0 360 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18C100 2 240 2 360 14V30H0z" fill="#f39a1e"/><path d="M0 26C110 10 240 10 360 22V30H0z" fill="#eef4fb"/></svg></div>
+        <div class="scroll"><div class="m-body">
+          <div class="m-count overlap">
+            <div class="r1"><div><div class="lbl">Espacios disponibles</div><div class="n">211</div><div class="of">de 277 · 3 fuera de servicio</div></div><span class="pill open"><i aria-hidden="true"></i>Abierto</span></div>
+            <div class="r2"><span class="fresh"><span class="dot" aria-hidden="true"></span><b>En tiempo real</b> · Último cambio 9:15 a. m.</span><span>6 reservas llegan en las próximas 2 h</span></div>
+          </div>
+          <div class="active-card">
+            <div class="r1"><span class="disc"><svg class="ico"><use href="#i-ticket"/></svg></span><div><div class="lbl">Tu reserva · hoy</div><div class="big">11:00 a. m.</div></div><span class="pill wait"><svg class="ico"><use href="#i-clock"/></svg>Pago pendiente</span></div>
+            <div class="countdown" style="box-shadow:none"><svg class="ico"><use href="#i-clock"/></svg><div><div class="t1">Espacio apartado</div><div class="t2">5:31</div></div></div>
+            <button class="btn primary block">Pagar RD$150.00</button>
+          </div>
+          <div class="state-box"><span style="font-size:13px">Other card states</span>
+            <div class="active-card">
+              <div class="r1"><span class="disc"><svg class="ico"><use href="#i-qr"/></svg></span><div><div class="lbl">Tu ventana está abierta</div><div class="big">hasta 11:20 a. m.</div></div><span class="pill ok"><svg class="ico"><use href="#i-check"/></svg>Confirmada</span></div>
+              <button class="btn primary block"><svg class="ico"><use href="#i-qr"/></svg>Ver QR</button>
+            </div>
+          </div>
+          <div class="active-card">
+            <div class="r1"><span class="disc"><svg class="ico"><use href="#i-cal"/></svg></span><div><div class="lbl">Sin reserva activa</div><div class="big">Reserva tu espacio</div></div></div>
+            <p class="small" style="margin:0">Llega con tu espacio asegurado. Tarifa RD$150.00, reembolsable si cancelas antes de tu hora de llegada.</p>
+            <button class="btn primary block">Reservar</button>
+          </div>
+        </div></div>
+        <template class="js-tabs" data-on="home"></template>
+      </div>
+      <p class="caption">Card states: pending (countdown + Pagar), confirmed before the window (“Llegada 11:00 a. m. · ventana desde 10:45”), window open (Ver QR), checked in (“Dentro desde 11:02 a. m.”), none (Reservar). Tabs: Inicio · Mis reservas · Vehículos · Perfil (M3C-43), 82 dp each at 360 dp; “Reservar” opens the reserve stack under Inicio. The card load also fetches and saves the QR for offline use (M3C-44).</p>
+    </div>
+
+    <!-- Error states mobile -->
+    <div style="flex:1;min-width:300px">
+      <h3 style="margin:0 0 10px;color:var(--brand-navy)">5 · Error states (step 1, mobile and web share the copy)</h3>
+      <p class="maps-to" style="margin-top:0">Design §5.6, M3C-17, M3C-20</p>
+      <div class="states">
+        <div class="state-box"><span><code>reservation.capacity_reached</code></span><div class="card">
+          <div class="banner danger" role="alert"><span class="bi">!</span><div><strong>No quedan espacios para reservar a esa hora</strong><p>Ya se reservaron todos los espacios disponibles para reservas en esa ventana. Prueba otra hora de llegada.</p></div></div>
+          <button class="btn primary block is-disabled" disabled>Continuar al pago</button></div></div>
+        <div class="state-box"><span><code>reservation.active_exists</code> (confirmed)</span><div class="card">
+          <div class="banner info"><span class="bi">i</span><div><strong>Ya tienes una reserva activa</strong><p>Hoy, 11:00 a. m. · A123456. Solo puedes tener una a la vez.</p><div class="acts"><button class="btn sm primary">Ver mi reserva</button></div></div></div>
+          <p class="small" style="margin:0">With a <code>pending_payment</code> reservation, Reservar opens its payment step instead (“Continúa tu pago · 5:31”).</p></div></div>
+        <div class="state-box"><span><code>reservation.blocked_no_shows</code> with date</span><div class="card">
+          <div class="banner danger" role="alert"><span class="bi">!</span><div><strong>No puedes reservar hasta el lun 8 dic, 11:00 a. m.</strong><p>Tuviste varias reservas sin llegar en poco tiempo. Puedes seguir entrando sin reserva si hay espacio.</p></div></div></div></div>
+        <div class="state-box"><span><code>reservation.no_space_now</code></span><div class="card">
+          <div class="banner stale" role="alert"><span class="bi">!</span><div><strong>No hay espacios libres para llegar tan pronto</strong><p>Para llegadas en menos de 15 minutos necesitamos un espacio libre ahora mismo.</p><div class="acts"><button class="btn sm outline">Llegar a las 9:40 a. m.</button></div></div></div></div></div>
+        <div class="state-box"><span><code>reservation.payment_expired</code> (pay)</span><div class="card">
+          <div class="banner off" role="alert"><span class="bi">!</span><div><strong>Se acabó el tiempo para pagar</strong><p>Liberamos el espacio. No se hizo ningún cobro.</p><div class="acts"><button class="btn sm primary">Reservar de nuevo</button></div></div></div></div></div>
+        <div class="state-box"><span>No vehicles</span><div class="card">
+          <div class="banner info"><span class="bi">i</span><div><strong>Agrega un vehículo para reservar</strong><p>La reserva se hace para una placa registrada.</p><div class="acts"><button class="btn sm primary">Agregar vehículo</button></div></div></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ WEB -->
+  <h2 class="row-title">6 · Web — Reservar, paso 1</h2>
+  <p class="maps-to">Design §4.1, §5.1 · <code>(driver)/reservations/new/page.tsx</code></p>
+  <section class="app js-app" data-on="res" aria-label="Web reserve step 1">
+    <div class="main">
+      <div class="content">
+        <div class="page-h"><svg class="ico"><use href="#i-ticket"/></svg><h2>Reservar espacio</h2>
+          <div class="end steps"><span class="cur"><b>1</b> Llegada y vehículo</span><span class="sep"></span><span><b>2</b> Pago</span></div></div>
+        <div class="two-col">
+          <div class="stack">
+            <div class="card">
+              <div class="card-h"><svg class="ico"><use href="#i-cal"/></svg><h3>¿Cuándo llegas?</h3></div>
+              <label class="f">Día</label>
+              <div class="chips" role="radiogroup" aria-label="Día de llegada">
+                <button class="chip on" role="radio" aria-checked="true">Hoy<small>lun 1</small></button><button class="chip">Mañana<small>mar 2</small></button><button class="chip">mié<small>3 dic</small></button><button class="chip">jue<small>4 dic</small></button><button class="chip">vie<small>5 dic</small></button><button class="chip">sáb<small>6 dic</small></button><button class="chip">dom<small>7 dic</small></button><button class="chip">lun<small>8 dic</small></button>
+              </div>
+              <div class="sel-row" style="margin-top:14px;max-width:360px">
+                <label class="f">Hora<select class="input"><option>11 a. m.</option></select></label>
+                <label class="f">Minutos<select class="input"><option>:00</option></select></label>
+              </div>
+              <span class="hint">Cada 5 minutos, desde ahora hasta 7 días.</span>
+            </div>
+            <div class="card">
+              <div class="card-h"><svg class="ico"><use href="#i-car"/></svg><h3>Vehículo</h3></div>
+              <div class="vlist" role="radiogroup" aria-label="Vehículo">
+                <div class="vrow on" role="radio" aria-checked="true"><span class="dotr"></span><span class="vt"><strong>Toyota Corolla</strong><span>Gris</span></span><span class="plate">A123456</span></div>
+                <div class="vrow" role="radio" aria-checked="false"><span class="dotr"></span><span class="vt"><strong>Honda Civic</strong><span>Azul</span></span><span class="plate">G456789</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <div class="card-h"><svg class="ico"><use href="#i-tag"/></svg><h3>Resumen</h3></div>
+              <div class="quote" aria-live="polite">
+                <div class="fee"><span class="small" style="color:var(--brand-navy);font-weight:700">Tarifa de reserva</span><b>RD$150.00</b></div>
+                <div class="line"><svg class="ico"><use href="#i-clock"/></svg><span>Puedes entrar de <b>10:45 a. m.</b> a <b>11:20 a. m.</b></span></div>
+                <div class="line"><svg class="ico"><use href="#i-card"/></svg><span>Tendrás <b>10 min</b> para pagar.</span></div>
+                <div class="line"><svg class="ico"><use href="#i-info"/></svg><span>Reembolso completo si cancelas antes de las 11:00 a. m. Si no llegas antes de las 11:20 a. m., la tarifa no se devuelve.</span></div>
+              </div>
+              <button class="btn primary block" style="margin-top:14px">Continuar al pago</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="row-title">7 · Web — Pagar, paso 2 (with the 402 and 202 states)</h2>
+  <p class="maps-to">Design §5.2–§5.4 · <code>(driver)/reservations/[id]/pay/page.tsx</code></p>
+  <section class="app js-app" data-on="res" aria-label="Web pay step 2">
+    <div class="main">
+      <div class="content">
+        <div class="page-h"><svg class="ico"><use href="#i-card"/></svg><h2>Pagar reserva</h2>
+          <div class="end steps"><span class="done"><b>✓</b> Llegada y vehículo</span><span class="sep"></span><span class="cur"><b>2</b> Pago</span></div></div>
+        <div class="two-col">
+          <div class="stack">
+            <div class="countdown" role="timer" aria-live="off" aria-label="Espacio apartado, quedan 6 minutos 58 segundos"><svg class="ico"><use href="#i-clock"/></svg><div><div class="t1">Espacio apartado</div><div class="t2">6:58</div></div><div class="t3">Paga antes de 9:22 a. m.<br>Tu espacio se libera al llegar a 0:00.</div></div>
+            <div class="banner danger" role="alert"><span class="bi">!</span><div><strong>Tu tarjeta fue rechazada</strong><p>Revisa los datos o usa otra tarjeta. Tu espacio sigue apartado.</p></div></div>
+            <div class="card">
+              <div class="card-h"><svg class="ico"><use href="#i-card"/></svg><h3>Tarjeta</h3></div>
+              <label class="f">Número de tarjeta<input class="input num err" autocomplete="cc-number" value="4000 0000 0000 0002"></label>
+              <div class="card-row" style="max-width:420px">
+                <label class="f">Vence (MM/AA)<input class="input num" autocomplete="cc-exp" value="12/30"></label>
+                <label class="f">CVC<input class="input num" autocomplete="cc-csc" value="123"></label>
+              </div>
+              <div class="btnrow" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary">Pagar RD$150.00</button><button class="btn outline danger">Cancelar reserva</button></div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="card summary-lines">
+              <div class="card-h" style="margin:0 0 6px"><h3>Tu reserva</h3></div>
+              <div><span>Llegada</span><b>Hoy, 11:00 a. m.</b></div>
+              <div><span>Ventana</span><b>10:45 – 11:20 a. m.</b></div>
+              <div><span>Vehículo</span><b><span class="plate">A123456</span></b></div>
+              <div class="divider"></div>
+              <div><span>Total</span><b style="font-size:20px">RD$150.00</b></div>
+            </div>
+            <details class="testcards" open>
+              <summary><svg class="ico"><use href="#i-info"/></svg>Pago simulado · tarjetas de prueba</summary>
+              <ul>
+                <li><button><span class="mono">4242 4242 4242 4242</span><span>Aprobada</span></button></li>
+                <li><button><span class="mono">4000 0000 0000 0002</span><span>Rechazada</span></button></li>
+                <li><button><span class="mono">4000 0000 0000 9995</span><span>Tarda (procesando)</span></button></li>
+              </ul>
+            </details>
+            <div class="state-box"><span>After a <code>202</code> (replaces the card form)</span>
+              <div class="card processing" role="status"><div class="ring" aria-hidden="true"></div><strong>Procesando tu pago…</strong><span class="small">No pagues de nuevo. Te avisamos en cuanto se confirme.</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="row-title">8 · Web — Mis reservas: active reservation, QR side panel, history table, inline cancel</h2>
+  <p class="maps-to">Design §4.1, §6.1, M3C-3, M3C-24 (inline confirm per CC-22) · <code>(driver)/reservations/page.tsx</code>; history rows open <code>reservations/[id]</code> with the same detail block</p>
+  <section class="app js-app" data-on="res" aria-label="Web my reservations">
+    <div class="main">
+      <div class="content">
+        <div class="toast" role="status" style="max-width:520px"><svg class="ico"><use href="#i-bell"/></svg><div><b>Tu ventana está abierta</b>Muestra tu QR en la entrada.</div><div class="tb"><a href="#">Ver QR</a><button aria-label="Cerrar aviso">×</button></div></div>
+        <div class="page-h"><svg class="ico"><use href="#i-ticket"/></svg><h2>Mis reservas</h2><div class="end"><button class="btn sm outline">Nueva reserva</button></div></div>
+        <div class="two-col">
+          <div class="stack">
+            <div class="card">
+              <div class="card-h"><h3>Reserva activa</h3><div class="end"><span class="pill ok"><svg class="ico"><use href="#i-check"/></svg>Confirmada</span></div></div>
+              <div class="summary-lines">
+                <div><span>Llegada</span><b>lun 1 dic, 11:00 a. m.</b></div>
+                <div><span>Ventana de entrada</span><b>10:45 – 11:20 a. m.</b></div>
+                <div><span>Vehículo</span><b>Toyota Corolla gris <span class="plate">A123456</span></b></div>
+                <div><span>Tarifa</span><b>RD$150.00 · Visa ···· 4242</b></div>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn sm outline"><svg class="ico"><use href="#i-swap"/></svg>Cambiar vehículo</button><button class="btn sm outline danger" aria-expanded="true">Cancelar y recibir reembolso de RD$150.00</button></div>
+              <div class="confirm refund" style="margin-top:12px" role="group" aria-label="Confirmar cancelación">
+                <strong>¿Cancelar la reserva?</strong>
+                <span class="small" style="color:var(--ink)">Es antes de tu hora de llegada: te devolvemos RD$150.00 a la Visa ···· 4242. El reembolso puede tardar unos minutos.</span>
+                <div class="btnrow"><button class="btn sm primary">Sí, cancelar y reembolsar</button><button class="btn sm ghost">Volver</button></div>
+              </div>
+              <div class="confirm" style="margin-top:12px" role="group" aria-label="Variante sin reembolso">
+                <strong>Variante a partir de las 11:00 a. m.: ¿Cancelar sin reembolso?</strong>
+                <span class="small" style="color:var(--ink)">Ya pasó la hora de llegada. La tarifa de RD$150.00 no se devuelve.</span>
+                <div class="btnrow"><button class="btn sm outline danger">Cancelar sin reembolso</button><button class="btn sm ghost">Volver</button></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><svg class="ico"><use href="#i-list"/></svg><h3>Historial</h3></div>
+              <div class="tblwrap"><table class="tbl">
+                <caption>Reservas anteriores, la más reciente primero</caption>
+                <thead><tr><th>Llegada</th><th>Vehículo</th><th>Estado</th><th>Tarifa</th><th>Reembolso</th><th>Estadía</th><th><span class="sr">Detalle</span></th></tr></thead>
+                <tbody>
+                  <tr><td>vie 21 nov, 2:00 p. m.</td><td><span class="plate">A123456</span></td><td><span class="pill ok"><svg class="ico"><use href="#i-flag"/></svg>Completada</span></td><td>RD$150.00</td><td>—</td><td>1:52 – 4:10 p. m.<br><span class="small">RD$100.00 en caja</span></td><td><a href="#" aria-label="Ver reserva del 21 nov">Ver</a></td></tr>
+                  <tr><td>mar 18 nov, 9:00 a. m.</td><td><span class="plate">G456789</span></td><td><span class="pill off"><svg class="ico"><use href="#i-ban"/></svg>Cancelada</span></td><td>RD$150.00</td><td>Reembolsado el 18 nov</td><td>—</td><td><a href="#">Ver</a></td></tr>
+                  <tr><td>sáb 8 nov, 6:00 p. m.</td><td><span class="plate">A123456</span></td><td><span class="pill bad"><svg class="ico"><use href="#i-ban"/></svg>No llegaste</span></td><td>RD$150.00</td><td>Sin reembolso</td><td>—</td><td><a href="#">Ver</a></td></tr>
+                  <tr><td>lun 3 nov, 8:30 a. m.</td><td><span class="plate">A123456</span></td><td><span class="pill off"><svg class="ico"><use href="#i-clock"/></svg>No pagada</span></td><td>—</td><td>No aplica</td><td>—</td><td><a href="#">Ver</a></td></tr>
+                </tbody>
+              </table></div>
+              <button class="btn ghost" style="margin-top:8px">Cargar más</button>
+            </div>
+          </div>
+          <div class="stack" style="position:sticky;top:0">
+            <div class="card">
+              <div class="card-h"><svg class="ico"><use href="#i-qr"/></svg><h3>Tu QR</h3></div>
+              <div class="qr-wrap">
+                <div class="qr-phase">Muéstralo en la barrera de entrada</div>
+                <div class="qr-tile" style="max-width:240px"><svg class="js-qr" role="img" aria-label="Código QR de tu reserva"></svg><span class="illus">QR ilustrativo</span></div>
+                <div class="qr-sub">Válido para entrar hasta las 11:20 a. m. Después de entrar, úsalo en la caja y en la salida.</div>
+                <button class="btn sm outline" style="box-shadow:inset 0 0 0 1.5px var(--status-stale);color:var(--status-stale)">Copiar código QR <span class="todo">solo dev</span></button>
+              </div>
+            </div>
+            <div class="state-box"><span>Before the window (same panel)</span>
+              <div class="card"><div class="qr-wrap"><div class="qr-tile faded" style="max-width:180px"><svg class="js-qr" role="img" aria-label="Código QR, todavía no activo"></svg><div class="lockbadge"><span style="font-size:13px"><svg class="ico"><use href="#i-lock"/></svg>Abre a las 10:45 a. m.</span></div></div></div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <p class="caption">No offline mode on web (M3C-3). “Copiar código QR” renders only with <code>NEXT_PUBLIC_DEV_QR_COPY=true</code> in a non-production build (M3C-42), for the one-device console demo; it is never rendered in production. An admin session (<code>403</code>) sees no reservation card or toast (M3C-46).</p>
+
+  <h2 class="row-title">9 · Web — change vehicle · receipts · home active-reservation card</h2>
+  <p class="maps-to">M3C-23, M3C-25, M3C-26 · <code>(driver)/reservations/[id]/vehicle/page.tsx</code>, <code>(driver)/receipts/page.tsx</code>, <code>(public)/page.tsx</code></p>
+  <div class="row">
+    <section class="app js-app" data-on="res" aria-label="Web change vehicle" style="flex:1 1 620px">
+      <div class="main"><div class="content">
+        <div class="page-h"><svg class="ico"><use href="#i-swap"/></svg><h2>Cambiar vehículo</h2></div>
+        <div class="card" style="max-width:560px">
+          <p class="small" style="margin:0 0 10px">Reserva del lun 1 dic, 11:00 a. m. Puedes cambiarlo hasta la hora de llegada.</p>
+          <div class="vlist" role="radiogroup">
+            <div class="vrow"><span class="dotr"></span><span class="vt"><strong>Toyota Corolla</strong><span>Gris · actual</span></span><span class="plate">A123456</span></div>
+            <div class="vrow on"><span class="dotr"></span><span class="vt"><strong>Honda Civic</strong><span>Azul</span></span><span class="plate">G456789</span></div>
+          </div>
+          <div class="banner info" style="margin-top:12px"><span class="bi">i</span><div><strong>Tu QR sigue siendo el mismo</strong><p>La tarifa y la ventana no cambian.</p></div></div>
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn primary">Guardar cambio</button><button class="btn ghost">Volver</button></div>
+        </div>
+      </div></div>
+    </section>
+    <section class="app js-app" data-on="rec" aria-label="Web receipts" style="flex:1 1 620px">
+      <div class="main"><div class="content">
+        <div class="page-h"><svg class="ico"><use href="#i-receipt"/></svg><h2>Recibos</h2></div>
+        <div class="card"><div class="tblwrap"><table class="tbl">
+          <caption>Tus pagos, el más reciente primero</caption>
+          <thead><tr><th>Fecha</th><th>Concepto</th><th>Método</th><th>Estado</th><th>Monto</th><th>Recibo</th></tr></thead>
+          <tbody>
+            <tr><td>lun 1 dic, 9:14 a. m.</td><td>Tarifa de reserva</td><td>Visa ···· 4242</td><td><span class="pill ok">Pagado</span></td><td class="num">RD$150.00</td><td class="mono">MP-00000123</td></tr>
+            <tr><td>vie 21 nov, 4:05 p. m.</td><td>Estadía</td><td>Efectivo</td><td><span class="pill ok">Pagado</span></td><td class="num">RD$100.00</td><td class="mono">MP-00000118</td></tr>
+            <tr><td>mar 18 nov, 8:10 a. m.</td><td>Tarifa de reserva<br><span class="small" style="color:var(--status-open);font-weight:600">Reembolso completado el 18 nov</span></td><td>Visa ···· 4242</td><td><span class="pill inside">Reembolsado</span></td><td class="num">RD$150.00</td><td class="mono">MP-00000111</td></tr>
+            <tr><td>mar 18 nov, 8:08 a. m.</td><td>Tarifa de reserva</td><td>Visa ···· 0002</td><td><span class="pill bad">Rechazado</span></td><td class="num">RD$150.00</td><td>—</td></tr>
+          </tbody>
+        </table></div><button class="btn ghost" style="margin-top:8px">Cargar más</button></div>
+      </div></div>
+    </section>
+  </div>
+
+  <section class="app js-app" data-on="home" aria-label="Web home with active reservation card" style="margin-top:24px">
+    <div class="main"><div class="content">
+      <div class="two-col">
+        <div class="card" style="display:grid;gap:10px">
+          <div class="card-h" style="margin:0"><svg class="ico"><use href="#i-carfill" class="fill"/></svg><h3>Disponibilidad en tiempo real</h3><div class="end"><span class="pill open"><i aria-hidden="true"></i>Abierto</span></div></div>
+          <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><b style="font:800 54px/1 Barlow;color:var(--brand-navy)">211</b><span class="small">de 277 espacios · 3 fuera de servicio</span></div>
+          <span class="fresh"><span class="dot" aria-hidden="true"></span><b>En tiempo real</b> · Último cambio 10:47 a. m. · 6 reservas llegan en las próximas 2 h</span>
+          <p class="small" style="margin:0">The M2 live block, tiles and map are unchanged (shortened here); rates gain “Tarifa de reserva RD$150.00”.</p>
+        </div>
+        <div class="active-card">
+          <div class="r1"><span class="disc"><svg class="ico"><use href="#i-ticket"/></svg></span><div><div class="lbl">Tu reserva · lun 1 dic</div><div class="big">Llegada 11:00 a. m.</div></div><span class="pill ok"><svg class="ico"><use href="#i-check"/></svg>Confirmada</span></div>
+          <div class="summary-lines"><div><span>Ventana</span><b>10:45 – 11:20 a. m.</b></div><div><span>Vehículo</span><b><span class="plate">A123456</span></b></div></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary"><svg class="ico"><use href="#i-qr"/></svg>Ver mi reserva y QR</button></div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+  <p class="caption">Signed-in driver home: the active-reservation card sits next to the live block. With no active reservation it reads “Reserva tu espacio” with “Reservar”.</p>
+
+  <h2 class="row-title">10 · Web — console additions (admin)</h2>
+  <p class="maps-to">M3C-33 · <code>(admin)/admin/simulator</code></p>
+  <div class="row">
+    <div class="card" style="flex:1 1 360px;max-width:460px">
+      <div class="card-h"><svg class="ico"><use href="#i-sim"/></svg><h3>Iniciar escenario</h3></div>
+      <label class="f">Escenario<select class="input"><option>Llegadas con reserva</option><option>Reservas sin llegada</option><option>Día de semana</option></select></label>
+      <span class="hint" style="margin:-6px 0 12px">“Reservas sin llegada” tarda hasta 25 minutos reales en expirar cada reserva.</span>
+    </div>
+    <div class="card" style="flex:1 1 360px;max-width:460px">
+      <div class="card-h"><svg class="ico"><use href="#i-car"/></svg><h3>Inyectar auto</h3></div>
+      <label class="f">Credencial<select class="input"><option>QR de reserva</option><option>Ticket</option><option>Tarjeta de empleado</option></select></label>
+      <label class="f">Código QR <span class="opt">(86 caracteres)</span><input class="input mono" autocomplete="off" placeholder="Pega el texto leído del QR"></label>
+      <button class="btn primary">Inyectar</button>
+    </div>
+  </div>
+  <p class="caption">Dev demo on one device: copy the token with the dev-only button on the web QR panel (M3C-42) and paste it here; the field clears after the request.</p>
+</main>
+
+<script>
+  // Fill the shared shell (sidebar + top bar) and tab bars from templates.
+  document.querySelectorAll('.js-app').forEach(function (app) {
+    var side = document.getElementById('tpl-side').content.cloneNode(true);
+    var on = app.dataset.on;
+    side.querySelectorAll('nav a').forEach(function (a) { if (a.dataset.k === on) { a.classList.add('on'); a.setAttribute('aria-current', 'page'); } });
+    app.insertBefore(side, app.firstChild);
+    var main = app.querySelector('.main');
+    main.insertBefore(document.getElementById('tpl-top').content.cloneNode(true), main.firstChild);
+  });
+  document.querySelectorAll('template.js-tabs').forEach(function (t) {
+    var tabs = document.getElementById('tpl-tabs').content.cloneNode(true);
+    tabs.querySelectorAll('a').forEach(function (a) { if (a.dataset.k === t.dataset.on) { a.classList.add('on'); a.setAttribute('aria-current', 'page'); } });
+    t.replaceWith(tabs);
+  });
+
+  // Illustrative QR pattern: three finder squares + seeded noise. NOT an encoding of any token.
+  function drawQr(svg, seed) {
+    var n = 41, q = 4, size = n + 2 * q, s = seed;
+    function rnd() { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }
+    function finder(x, y) {
+      return 'M' + x + ' ' + y + 'h7v7h-7z M' + (x + 1) + ' ' + (y + 1) + 'v5h5v-5z M' + (x + 2) + ' ' + (y + 2) + 'h3v3h-3z ';
+    }
+    function inFinder(x, y) { return (x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8); }
+    var d = finder(q, q) + finder(q + n - 7, q) + finder(q, q + n - 7);
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      if (inFinder(x, y)) continue;
+      if (x === 6 || y === 6) { if ((x + y) % 2 === 0) d += 'M' + (x + q) + ' ' + (y + q) + 'h1v1h-1z '; continue; }
+      if (rnd() < 0.47) d += 'M' + (x + q) + ' ' + (y + q) + 'h1v1h-1z ';
+    }
+    svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size);
+    svg.innerHTML = '<rect width="' + size + '" height="' + size + '" fill="#fff"/><path fill="#14233d" fill-rule="evenodd" d="' + d + '"/>';
+  }
+  document.querySelectorAll('.js-qr').forEach(function (svg) { drawQr(svg, 20261201); });
+</script>
+</body>
+</html>
