@@ -1,8 +1,18 @@
 import { afterEach, expect, test } from 'vitest';
+import {
+  reservationCheckedInFixture,
+  reservationCompletedFixture,
+  reservationConfirmedFixture,
+  reservationLaterConfirmedFixture,
+  reservationPendingFixture,
+} from '../fixtures/m3';
 import { qrPhase } from './qr';
 import {
   arrivalBounds,
   arrivalOptions,
+  blocksCreate,
+  canChangeVehicle,
+  cancelOutcome,
   ceil5,
   crossedThreshold,
   dayChips,
@@ -10,6 +20,7 @@ import {
   formatCountdown,
   lotDayKey,
   lotInstant,
+  orderActive,
   pollDelayMs,
   secondsLeft,
   suggestNoSpaceArrival,
@@ -106,4 +117,34 @@ test('qrPhase at the window edges', () => {
   expect(qrPhase(confirmed, until)).toBe('closed');
   expect(qrPhase({ status: 'checked_in', ...w }, until + 60_000)).toBe('inside');
   expect(qrPhase({ status: 'cancelled', ...w }, from)).toBeNull();
+});
+
+test('cancelOutcome at arrival - 1 ms and at arrival', () => {
+  const arrival = z(reservationConfirmedFixture.arrival_at);
+  expect(cancelOutcome(reservationConfirmedFixture, arrival - 1)).toBe('refund');
+  expect(cancelOutcome(reservationConfirmedFixture, arrival)).toBe('no_refund');
+  expect(cancelOutcome(reservationPendingFixture, arrival + 1)).toBe('no_charge');
+  expect(cancelOutcome(reservationCompletedFixture, arrival - 1)).toBe('not_allowed');
+  expect(cancelOutcome(reservationCheckedInFixture, arrival - 1)).toBe('not_allowed');
+});
+
+test('canChangeVehicle only while confirmed and before arrival', () => {
+  const arrival = z(reservationConfirmedFixture.arrival_at);
+  expect(canChangeVehicle(reservationConfirmedFixture, arrival - 1)).toBe(true);
+  expect(canChangeVehicle(reservationConfirmedFixture, arrival)).toBe(false);
+  expect(canChangeVehicle(reservationPendingFixture, arrival - 1)).toBe(false);
+  expect(canChangeVehicle(reservationCheckedInFixture, arrival - 1)).toBe(false);
+});
+
+test('orderActive puts checked_in first and does not mutate', () => {
+  const input = [reservationLaterConfirmedFixture, reservationCheckedInFixture];
+  expect(orderActive(input).map((r) => r.status)).toEqual(['checked_in', 'confirmed']);
+  expect(input[0]).toBe(reservationLaterConfirmedFixture);
+  expect(orderActive([reservationLaterConfirmedFixture, reservationConfirmedFixture])[0]).toBe(reservationConfirmedFixture);
+});
+
+test('blocksCreate is true only for pending_payment and confirmed', () => {
+  expect(blocksCreate(reservationPendingFixture)).toBe(true);
+  expect(blocksCreate(reservationConfirmedFixture)).toBe(true);
+  expect(blocksCreate(reservationCheckedInFixture)).toBe(false);
 });

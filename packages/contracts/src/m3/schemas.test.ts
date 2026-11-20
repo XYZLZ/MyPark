@@ -26,7 +26,18 @@ import {
   savedQrPayloadFixture,
 } from '../fixtures/m3';
 import { blockedUntilDetailsSchema, invalidStateDetailsSchema } from './errors';
-import { payDeclinedDetailsSchema, payPendingSchema } from './pay';
+import {
+  IDEMPOTENCY_KEY_PATTERN,
+  TEST_CARDS,
+  cardBrand,
+  formatCardNumber,
+  luhnValid,
+  newIdempotencyKey,
+  parseExpiry,
+  payDeclinedDetailsSchema,
+  payFormSchema,
+  payPendingSchema,
+} from './pay';
 import { QR_TOKEN_PATTERN, reservationQrSchema, savedQrPayloadSchema } from './qr';
 import { quoteSchema } from './quote';
 import { receiptSchema } from './receipt';
@@ -114,4 +125,48 @@ test('payDeclinedDetailsSchema reads payment_id and failure_code', () => {
   const details = payDeclinedDetailsSchema.parse(payDeclinedErrorFixture.error.details);
   expect(details.failure_code).toBe('card_declined');
   expect(details.payment_id).toBe(payPendingFixture.payment.id);
+});
+
+test('luhnValid accepts the three test cards and rejects a changed digit', () => {
+  for (const card of TEST_CARDS) expect(luhnValid(card.number)).toBe(true);
+  expect(luhnValid('4242424242424243')).toBe(false);
+});
+
+test('newIdempotencyKey matches the pattern with and without randomUUID', () => {
+  expect(newIdempotencyKey()).toMatch(IDEMPOTENCY_KEY_PATTERN);
+  expect(newIdempotencyKey({ randomUUID: () => '0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b' })).toMatch(IDEMPOTENCY_KEY_PATTERN);
+  const fallback = newIdempotencyKey({ random: () => 0.5, now: () => 0 });
+  expect(fallback).toBe('0iiiiiiiiiiiiiiii');
+  expect(fallback).toMatch(IDEMPOTENCY_KEY_PATTERN);
+  expect(newIdempotencyKey({ random: () => 0.999999 })).toMatch(IDEMPOTENCY_KEY_PATTERN);
+});
+
+test('formatCardNumber groups visa by 4 and amex 4-6-5', () => {
+  expect(formatCardNumber('4242424242424242')).toBe('4242 4242 4242 4242');
+  expect(formatCardNumber('4242 4242 42')).toBe('4242 4242 42');
+  expect(formatCardNumber('378282246310005')).toBe('3782 822463 10005');
+  expect(cardBrand('5555555555554444')).toBe('mastercard');
+  expect(cardBrand('9')).toBe('other');
+});
+
+test('parseExpiry reads MM/AA', () => {
+  expect(parseExpiry('12/30')).toEqual({ exp_month: 12, exp_year: 2030 });
+  expect(parseExpiry('13/30')).toBeNull();
+  expect(parseExpiry('1230')).toBeNull();
+});
+
+test('payFormSchema maps each failure to its rule', () => {
+  const now = Date.parse('2026-11-30T13:00:00Z');
+  const schema = payFormSchema(now);
+  const first = (input: { card_number: string; expiry: string; cvc: string }) => {
+    const r = schema.safeParse(input);
+    return r.success ? 'ok' : r.error.issues[0]?.message;
+  };
+  const good = { card_number: '4242 4242 4242 4242', expiry: '11/26', cvc: '123' };
+  expect(first(good)).toBe('ok');
+  expect(first({ ...good, card_number: '4242424242424243' })).toBe('luhn');
+  expect(first({ ...good, card_number: '424242424242' })).toBe('number');
+  expect(first({ ...good, expiry: '10/26' })).toBe('card_expiry');
+  expect(first({ ...good, cvc: '12' })).toBe('numeric');
+  expect(schema.parse(good)).toEqual({ card_number: '4242424242424242', exp_month: 11, exp_year: 2026, cvc: '123' });
 });

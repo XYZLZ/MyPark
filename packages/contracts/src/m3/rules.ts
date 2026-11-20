@@ -1,3 +1,6 @@
+import type { Reservation } from './reservation';
+import { ACTIVE_FOR_CREATE } from './reservation';
+
 /** Client constant: no policy endpoint exposes the booking horizon (M3C-18). */
 export const BOOKING_HORIZON_DAYS = 7;
 export const LOT_TIME_ZONE = 'America/Santo_Domingo';
@@ -98,4 +101,27 @@ export function crossedThreshold(prev: number, next: number): 300 | 60 | 0 | nul
 export function pollDelayMs(retryAfter: string | null): number {
   if (retryAfter === null || !/^\d+$/.test(retryAfter)) return 2000;
   return Math.min(10, Math.max(1, Number(retryAfter))) * 1000;
+}
+
+export function cancelOutcome(
+  r: Pick<Reservation, 'status' | 'arrival_at'>,
+  now: number,
+): 'refund' | 'no_refund' | 'no_charge' | 'not_allowed' {
+  if (r.status === 'pending_payment') return 'no_charge';
+  if (r.status === 'confirmed') return now < Date.parse(r.arrival_at) ? 'refund' : 'no_refund';
+  return 'not_allowed';
+}
+
+export function canChangeVehicle(r: Pick<Reservation, 'status' | 'arrival_at'>, now: number): boolean {
+  return r.status === 'confirmed' && now < Date.parse(r.arrival_at);
+}
+
+/** `checked_in` first, then ascending arrival (M3C-40). */
+export function orderActive(list: Reservation[]): Reservation[] {
+  const rank = (r: Reservation) => (r.status === 'checked_in' ? 0 : 1);
+  return [...list].sort((a, b) => rank(a) - rank(b) || Date.parse(a.arrival_at) - Date.parse(b.arrival_at));
+}
+
+export function blocksCreate(r: Pick<Reservation, 'status'>): boolean {
+  return (ACTIVE_FOR_CREATE as readonly string[]).includes(r.status);
 }
