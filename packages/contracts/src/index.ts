@@ -49,3 +49,4 @@ export * from './m3/qr';
 export * from './m3/quote';
 export * from './m3/receipt';
 export * from './m3/reservation';
+export * from './m3/rules';
