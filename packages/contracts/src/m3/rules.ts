@@ -43,7 +43,9 @@ export function lotDayKey(at: number): string {
 
 /** Today through today + 7 lot days. */
 export function dayChips(now: number): string[] {
-  return Array.from({ length: BOOKING_HORIZON_DAYS + 1 }, (_, i) => lotDayKey(now + i * DAY_MS));
+  const days = Array.from({ length: BOOKING_HORIZON_DAYS + 1 }, (_, i) => lotDayKey(now + i * DAY_MS));
+  // A day with no bookable mark (ceil5(now) already past lot midnight) is not offered.
+  return days.filter((day) => arrivalOptions(day, now).length > 0);
 }
 
 export function lotInstant(day: string, hour: number, minute: number): number {
@@ -91,7 +93,8 @@ export const COUNTDOWN_THRESHOLDS = [300, 60, 0] as const;
 
 /** The threshold `next` just reached going down from `prev`, if any (M3C-30). */
 export function crossedThreshold(prev: number, next: number): 300 | 60 | 0 | null {
-  for (const t of COUNTDOWN_THRESHOLDS) {
+  // Ascending, so a jump past several thresholds announces the most urgent one.
+  for (const t of [...COUNTDOWN_THRESHOLDS].reverse()) {
     if (prev > t && next <= t) return t;
   }
   return null;

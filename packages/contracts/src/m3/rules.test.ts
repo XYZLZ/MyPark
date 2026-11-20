@@ -99,6 +99,20 @@ test('crossedThreshold fires once per threshold', () => {
   expect(crossedThreshold(1, 0)).toBe(0);
 });
 
+test('crossedThreshold announces the smallest threshold of a jump', () => {
+  expect(crossedThreshold(301, 59)).toBe(60);
+  expect(crossedThreshold(301, 0)).toBe(0);
+  expect(crossedThreshold(61, 0)).toBe(0);
+});
+
+test('dayChips skips a day with no bookable mark', () => {
+  const now = z('2026-12-01T03:58:00Z'); // 23:58 lot time on 11-30: ceil5 is already 00:00 on 12-01
+  const chips = dayChips(now);
+  expect(chips[0]).toBe('2026-12-01');
+  expect(chips).not.toContain('2026-11-30');
+  expect(chips.every((d) => arrivalOptions(d, now).length > 0)).toBe(true);
+});
+
 test('pollDelayMs defaults and clamps', () => {
   for (const v of [null, 'soon', '-5', '1e3', '']) expect(pollDelayMs(v)).toBe(2000);
   expect(pollDelayMs('0')).toBe(1000);
