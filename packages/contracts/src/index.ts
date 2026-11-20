@@ -45,6 +45,7 @@ export * from './sse/parser';
 export * from './sse/url';
 export * from './m3/errors';
 export * from './m3/pay';
+export * from './m3/pay-flow';
 export * from './m3/qr';
 export * from './m3/quote';
 export * from './m3/receipt';
