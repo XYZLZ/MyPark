@@ -1,6 +1,7 @@
 import {
   errorBody,
   payDeclinedErrorFixture,
+  payPendingFixture,
   reservationConfirmedFixture,
   reservationPendingFixture,
   reservationPendingProcessingFixture,
@@ -22,11 +23,14 @@ import { saveConfirmedQr } from '../useProactiveQrSave';
 import { PayScreen } from './PayScreen';
 import { advance, DUE, NOW, offline, payApi } from './test-utils';
 
-const mockRouter = { push: jest.fn(), replace: jest.fn(), dismissAll: jest.fn(), canDismiss: jest.fn(() => true) };
+const mockRouter = { push: jest.fn(), replace: jest.fn() };
+// The pay screen's own Inicio stack: actions on it carry the screen as source, whatever tab is focused.
+const mockStack = { dispatch: jest.fn() };
 // The screen loses focus when the driver switches tab (the stack stays mounted): `blur` runs the focus effect and its cleanup.
 const mockFocus: { effect: (() => void | (() => void)) | null } = { effect: null };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
+  useNavigation: () => mockStack,
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockFocus.effect = effect;
   },
@@ -69,7 +73,7 @@ const said = () => announce.mock.calls.map(([message]) => message as string);
 beforeEach(() => {
   jest.useFakeTimers({ now: NOW });
   restoreNotify = notifyQuerySynchronously();
-  for (const fn of [mockRouter.push, mockRouter.replace, mockRouter.dismissAll]) fn.mockReset();
+  for (const fn of [mockRouter.push, mockRouter.replace, mockStack.dispatch]) fn.mockReset();
   jest.mocked(saveConfirmedQr).mockClear();
   useToastStore.setState({ current: null });
   announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
@@ -150,16 +154,29 @@ describe('PayScreen', () => {
     expect(screen.getByLabelText(P.card.number)).not.toHaveProp('secureTextEntry', true);
   });
 
-  test('after a 200 the Inicio stack is dismissed and the countdown goes quiet', async () => {
+  test('after a 200 the pay step pops its own stack, then goes to Mis reservas, and the countdown goes quiet', async () => {
     await open({ pay: [confirmed()] });
     await pay();
-    expect(mockRouter.dismissAll).toHaveBeenCalled();
-    expect(mockRouter.dismissAll.mock.invocationCallOrder[0]).toBeLessThan(mockRouter.replace.mock.invocationCallOrder[0]!);
+    expect(mockStack.dispatch).toHaveBeenCalledWith({ type: 'POP_TO_TOP' });
+    expect(mockStack.dispatch.mock.invocationCallOrder[0]).toBeLessThan(mockRouter.replace.mock.invocationCallOrder[0]!);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/reservations');
     announce.mockClear();
     await advance(DUE - NOW + 1000);
     expect(said()).not.toContain(P.announce.min5);
     expect(said()).not.toContain(P.announce.min1);
     expect(said()).not.toContain(P.announce.zero);
+  });
+
+  test('a confirmation found while the driver is on another tab pops the pay step and leaves that tab alone', async () => {
+    const { gets } = await open({ pay: [reply(202, successBody(payPendingFixture))], get: [pendingReply(), confirmed()] });
+    await pay();
+    await blur();
+    await advance(2000);
+    expect(gets().length).toBeGreaterThanOrEqual(2); // the poll found the confirmation (the invalidation may refetch once more)
+    expect(mockStack.dispatch).toHaveBeenCalledWith({ type: 'POP_TO_TOP' });
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(useToastStore.getState().current).toEqual({ id: 'confirmed', message: '¡Reserva confirmada!' });
   });
 
   test('Reintentar sends the same key; a restored edit keeps it and a new card changes it', async () => {

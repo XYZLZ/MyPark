@@ -10,7 +10,7 @@ import {
   type Reservation,
 } from '@mypark/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -83,6 +83,7 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   const { t, i18n } = useTranslation();
   const language = i18n.language as AppLanguage;
   const router = useRouter();
+  const stack = useNavigation();
   const queryClient = useQueryClient();
   const flow = usePayFlow(reservation, { now });
   // A confirmed payment stops the clock and its announcements, even if the screen lingers during navigation.
@@ -146,9 +147,12 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
     // The QR for the barrier, saved now in case the driver goes offline (M3C-44). Only the server's confirmed copy has one.
     if (flow.confirmed) void saveConfirmedQr(flow.confirmed);
     useToastStore.getState().show({ id: 'confirmed', message: t('toast.confirmed') });
-    // A cross-tab replace only switches the tab: pop the Inicio stack first, or this step stays mounted under it.
-    if (router.canDismiss()) router.dismissAll();
-    router.replace('/reservations');
+    // Pop this screen's own Inicio stack: its navigation object sends the action with this route as source, so it works
+    // whatever tab is focused (router.dismissAll would pop the focused tab's stack). A cross-tab replace alone would leave
+    // this step mounted under Inicio.
+    stack.dispatch({ type: 'POP_TO_TOP' });
+    // The driver chose another tab while it was processing: stay there, the toast tells them.
+    if (focused.current) router.replace('/reservations');
     // Runs once per confirmation; the handles are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
