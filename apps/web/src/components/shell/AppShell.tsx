@@ -1,5 +1,6 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { DriverReservationWatch } from '@/features/reservations/DriverReservationWatch';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import type { ShellVariant } from './nav-items';
@@ -14,12 +15,13 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-/** Skip link, navy sidebar, top bar, then `main`. Server component: only `Sidebar` is a client part. */
+/** Skip link, navy sidebar, top bar, then `main`. Server component: `Sidebar` and the driver's reservation watch (the window toast) are the client parts. */
 export function AppShell({ variant, greetingName, languageSwitch, sidebarFooter, children }: AppShellProps) {
   const t = useTranslations('common');
 
   return (
     <>
+      {variant === 'driver' ? <DriverReservationWatch /> : null}
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:text-brand-navy focus:shadow-[0_0_0_3px_var(--color-brand-navy)] focus:outline-none"

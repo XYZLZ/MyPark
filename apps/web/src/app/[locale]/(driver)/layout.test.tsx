@@ -73,8 +73,10 @@ describe('DriverLayout', () => {
 
     await renderLayout({ state: 'ready', user: userFixture });
     fireEvent.click(screen.getByRole('link', { name: 'Español' }));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/me');
-    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ locale: 'es-DO' }) });
+    // The ready shell also reads the active reservations for the window toast; only the PATCH is under test.
+    const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    expect(patches).toHaveLength(1);
+    expect(patches[0]![0]).toBe('/api/v1/me');
+    expect(patches[0]![1]).toMatchObject({ body: JSON.stringify({ locale: 'es-DO' }) });
   });
 });
