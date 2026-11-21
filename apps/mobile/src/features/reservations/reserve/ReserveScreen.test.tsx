@@ -5,6 +5,8 @@ import {
   listBody,
   lotSummaryFixture,
   quoteFixture,
+  reservationCheckedInFixture,
+  reservationConfirmedFixture,
   reservationPendingFixture,
   successBody,
   vehicleFixture,
@@ -326,6 +328,16 @@ describe('refusals', () => {
     expect(screen.getByText(esDO.errors.reservation.blocked_no_shows)).toBeTruthy();
   });
 
+  test('active_exists refetches the active list', async () => {
+    api({ create: () => reply(409, errorBody('reservation.active_exists')) });
+    await ready();
+    const before = callsTo('GET', '/v1/reservations').length;
+    await fireEvent.press(next());
+    await advance(0);
+    await advance(0);
+    expect(callsTo('GET', '/v1/reservations').length).toBe(before + 1);
+  });
+
   test('vehicle.not_found refetches the vehicles', async () => {
     api({ create: () => reply(404, errorBody('vehicle.not_found')) });
     await ready();
@@ -344,6 +356,48 @@ describe('refusals', () => {
 });
 
 describe('active reservation and vehicles', () => {
+  test('pending_payment resumes step 2', async () => {
+    api({ active: [reservationPendingFixture] });
+    await ready();
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(`/home/reserve/${reservationPendingFixture.id}/pay`);
+    expect(screen.queryByRole('button', { name: R.continue })).toBeNull();
+  });
+
+  test('confirmed shows Ya tienes una reserva activa and links to Mis reservas', async () => {
+    api({ active: [reservationConfirmedFixture] });
+    await ready();
+
+    expect(screen.getByText(R.activeExists)).toBeTruthy();
+    // 2026-12-01T15:00Z is 11:00 a. m. in Santo Domingo.
+    expect(normalize(screen.getByText(/Solo puedes tener una a la vez/).props.children)).toBe(
+      'mar 1 dic, 11:00 a. m. · A123456. Solo puedes tener una a la vez.',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: R.activeLink }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/reservations');
+    expect(screen.queryByRole('button', { name: R.continue })).toBeNull();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  test('checked_in does not block the form', async () => {
+    api({ active: [reservationCheckedInFixture] });
+    await ready();
+
+    expect(next().props.accessibilityState).toMatchObject({ disabled: false });
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  test('no vehicles shows Agrega un vehículo para reservar', async () => {
+    api({ vehicles: [] });
+    await ready();
+
+    expect(screen.getByText(R.vehicle.none)).toBeTruthy();
+    expect(screen.getByText(R.vehicle.noneBody)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: R.vehicle.add }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/vehicles/new');
+    expect(screen.queryByRole('button', { name: R.continue })).toBeNull();
+  });
+
   test('the vehicle choice is a radio group of rows at least 48 dp tall', async () => {
     api({ vehicles: [vehicleFixture, { ...vehicleFixture, id: 'b0b0b0b0-0000-4000-8000-000000000002', plate: 'G456789', make: 'Honda', model: 'Civic' }] });
     await ready();

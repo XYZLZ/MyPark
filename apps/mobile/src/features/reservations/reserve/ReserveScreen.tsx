@@ -1,7 +1,9 @@
 import {
   arrivalBounds,
   blockedUntilDetailsSchema,
+  blocksCreate,
   defaultArrival,
+  orderActive,
   suggestNoSpaceArrival,
   toArrivalIso,
   type ApiError,
@@ -117,16 +119,27 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
   const [pastNote, setPastNote] = useState(false);
   const [handledPast, setHandledPast] = useState<ApiError | null>(null);
   const refreshedLot = useRef(false);
+  const leaving = useRef(false);
 
   const vehicles = useQuery({ queryKey: VEHICLES_QUERY_KEY, queryFn: listVehicles });
+  const active = useQuery({
+    queryKey: reservationKeys.active,
+    queryFn: () => listReservations('active'),
+    select: (page) => orderActive(page.items),
+    refetchOnMount: 'always',
+  });
+
   const lotId = lot.lotId;
   const items = vehicles.data?.items ?? [];
   const vehicle = items.find((v) => v.id === vehicleId) ?? items[0] ?? null;
   const input = vehicle && lotId ? { lotId, arrivalIso: toArrivalIso(picked), vehicleId: vehicle.id } : null;
   const { quote, error: quoteError, pending } = useQuote(input);
 
+  const blocker = (active.data ?? []).find(blocksCreate) ?? null;
+
   /** Side effects of a refusal (design 5.6). Safe to run for both the quote and the create. */
   function react(error: ApiError) {
+    if (error.code === 'reservation.active_exists') void queryClient.invalidateQueries({ queryKey: reservationKeys.active });
     if (error.code === 'vehicle.not_found') void queryClient.invalidateQueries({ queryKey: VEHICLES_QUERY_KEY });
     if (error.code === 'lot.not_found' && !refreshedLot.current) {
       refreshedLot.current = true;
@@ -149,6 +162,7 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
         arrival_at: toArrivalIso(Date.parse(body.quote.arrival_at)),
       }),
     onSuccess: (reservation) => {
+      leaving.current = true;
       queryClient.setQueryData(reservationKeys.one(reservation.id), reservation);
       // The raw `{items, page}` of the list, as the list query stores it (ruling C6).
       queryClient.setQueryData<ActivePage>(reservationKeys.active, (prev) => ({
@@ -176,6 +190,11 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
     // `react` only reads refs and stable handles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteError]);
+
+  const pendingId = blocker?.status === 'pending_payment' ? blocker.id : null;
+  useEffect(() => {
+    if (pendingId && !leaving.current) router.replace(`/home/reserve/${pendingId}/pay` as Href);
+  }, [pendingId, router]);
 
   const createError = asApiError(create.error);
   const failure = createError?.code === 'reservation.arrival_in_past' ? quoteError : (createError ?? quoteError);
@@ -210,7 +229,7 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
     );
   }
 
-  if (lot.status === 'error' || (lot.status === 'success' && lotId === null) || vehicles.isError) {
+  if (lot.status === 'error' || (lot.status === 'success' && lotId === null) || vehicles.isError || active.isError) {
     return (
       <ScreenScroll edge="tabBar" header="stack">
         {steps}
@@ -221,13 +240,14 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
           onPress={() => {
             lot.refetch();
             void vehicles.refetch();
+            void active.refetch();
           }}
         />
       </ScreenScroll>
     );
   }
 
-  if (lot.status === 'pending' || vehicles.isPending) {
+  if (lot.status === 'pending' || vehicles.isPending || active.isPending) {
     return (
       <ScreenScroll edge="tabBar" header="stack">
         {steps}
@@ -235,6 +255,44 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-28 w-full" />
         </View>
+      </ScreenScroll>
+    );
+  }
+
+  if (blocker?.status === 'pending_payment') {
+    return (
+      <ScreenScroll edge="tabBar" header="stack">
+        {steps}
+        <ReserveNotice tone="info" title={t('reserve.resume')} />
+      </ScreenScroll>
+    );
+  }
+
+  if (blocker) {
+    const when = `${formatDate(blocker.arrival_at, language)}, ${formatClock(blocker.arrival_at, language)}`;
+    return (
+      <ScreenScroll edge="tabBar" header="stack">
+        {steps}
+        <ReserveNotice
+          tone="info"
+          title={t('reserve.activeExists')}
+          body={t('reserve.activeBody', { when, plate: blocker.vehicle.plate_display })}
+          action={<Button variant="primary" label={t('reserve.activeLink')} onPress={() => router.push('/reservations')} />}
+        />
+      </ScreenScroll>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <ScreenScroll edge="tabBar" header="stack">
+        {steps}
+        <ReserveNotice
+          tone="info"
+          title={t('reserve.vehicle.none')}
+          body={t('reserve.vehicle.noneBody')}
+          action={<Button variant="primary" label={t('reserve.vehicle.add')} onPress={() => router.push('/vehicles/new')} />}
+        />
       </ScreenScroll>
     );
   }
