@@ -421,8 +421,8 @@
         "noCharge": "Reserva cancelada. No se cobró nada."
       }
     },
-    "blockedUntil": "No puedes reservar hasta el {{date}}.",
-    "blockedReason": "Tuviste varias reservas sin llegar en poco tiempo.",
+    "blockedUntil": "No puedes reservar hasta el {{date}}, {{time}}",
+    "blockedReason": "Tuviste varias reservas sin llegar en poco tiempo. Puedes seguir entrando sin reserva si hay espacio.",
     "next": "Próxima reserva: {{date}}",
     "notFound": "No encontramos esa reserva",
     "offline": {

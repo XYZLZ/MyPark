@@ -421,8 +421,8 @@
         "noCharge": "Reservation cancelled. You were not charged."
       }
     },
-    "blockedUntil": "You can't reserve until {{date}}.",
-    "blockedReason": "You had several reservations you did not arrive for in a short time.",
+    "blockedUntil": "You can't reserve until {{date}}, {{time}}",
+    "blockedReason": "You had several reservations you did not arrive for in a short time. You can still enter without a reservation if there is space.",
     "next": "Next reservation: {{date}}",
     "notFound": "We could not find that reservation",
     "offline": {

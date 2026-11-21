@@ -23,7 +23,8 @@ describe('ReserveForm blocked and resume', () => {
     api({ quote: () => jsonResponse(403, blockedNoShowsErrorFixture) });
     await ready();
 
-    expect(normalize(document.body.textContent)).toContain('No puedes reservar hasta el mar 8 dic.');
+    expect(normalize(document.body.textContent)).toContain('No puedes reservar hasta el mar 8 dic, 12:00 a. m.');
+    expect(screen.getByRole('alert').querySelector('strong')).toHaveTextContent('No puedes reservar hasta el mar 8 dic, 12:00 a. m.');
     expect(screen.getByText(esDO.reservations.blockedReason)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: R.continue })).not.toBeInTheDocument();
   });
