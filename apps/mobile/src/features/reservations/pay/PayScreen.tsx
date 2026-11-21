@@ -10,8 +10,8 @@ import {
   type Reservation,
 } from '@mypark/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -107,6 +107,23 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
       lastSent.current = null;
     },
     [reset],
+  );
+
+  // A tab switch leaves the screen but keeps it mounted: the card goes too. Not while an attempt is out or unanswered,
+  // because the retry key depends on the last attempt's card (M3C-7); any other next attempt gets a new key anyway.
+  const phaseRef = useRef(phase);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (phaseRef.current === 'submitting' || phaseRef.current === 'network') return;
+        reset();
+        lastSent.current = null;
+      },
+      [reset],
+    ),
   );
 
   useEffect(() => {

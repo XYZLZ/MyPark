@@ -23,7 +23,19 @@ import { PayScreen } from './PayScreen';
 import { advance, DUE, NOW, offline, payApi } from './test-utils';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+// The screen loses focus when the driver switches tab (the stack stays mounted): `blur` runs the focus effect and its cleanup.
+const mockFocus: { effect: (() => void | (() => void)) | null } = { effect: null };
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    mockFocus.effect = effect;
+  },
+}));
+const blur = () =>
+  act(async () => {
+    const cleanup = mockFocus.effect?.();
+    if (typeof cleanup === 'function') cleanup();
+  });
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
 jest.mock('../useProactiveQrSave', () => ({ saveConfirmedQr: jest.fn(async () => undefined) }));
 
@@ -90,12 +102,35 @@ describe('PayScreen', () => {
   test('double press sends one request', async () => {
     const { posts } = await open({ pay: [() => new Promise(() => undefined)] });
     await pickCard('4242 4242 4242 4242');
-    await fireEvent.press(payButton());
-    await fireEvent.press(screen.getByRole('button', { name: P.submitting }));
-    await fireEvent.press(screen.getByRole('button', { name: P.submitting }));
+    // Both taps land on "Pagar" in the same frame, before validation resolves and the button turns busy.
+    const button = payButton();
+    // An activation (as TalkBack's double tap sends it) calls the Pressable's onPress synchronously, so both run in one act.
+    const click = button.props.onClick as (event: object) => void;
+    await act(async () => {
+      click({ nativeEvent: {} });
+      click({ nativeEvent: {} });
+    });
     await advance(0);
     expect(posts()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: P.submitting })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /^4242 4242/ })).toBeNull();
+  });
+
+  test('leaving the screen clears the card, except while an attempt has no answer', async () => {
+    const { keyOf } = await open({ pay: [reply(402, payDeclinedErrorFixture), offline, offline] });
+    await pay();
+    await blur();
+    expect(screen.getByLabelText(P.card.number)).toHaveDisplayValue('');
+    expect(screen.getByLabelText(P.card.cvc)).toHaveDisplayValue('');
+
+    await pay();
+    expect(screen.getByRole('button', { name: P.retry })).toBeOnTheScreen();
+    await blur();
+    // The retry key depends on the last attempt's card, so it stays until there is an answer (M3C-7).
+    expect(screen.getByLabelText(P.card.number)).toHaveDisplayValue('4242 4242 4242 4242');
+    await fireEvent.press(screen.getByRole('button', { name: P.retry }));
+    await advance(0);
+    expect(keyOf(2)).toBe(keyOf(1));
   });
 
   test('Reintentar sends the same key; a restored edit keeps it and a new card changes it', async () => {
@@ -206,27 +241,29 @@ describe('PayScreen countdown', () => {
     expect(said().filter((message) => message.startsWith('Tienes'))).toEqual([]);
   });
 
-  test('countdown at zero with a pending payment shows still processing, never expired', async () => {
-    jest.setSystemTime(DUE - 3000);
-    await open({ get: [reply(200, successBody(reservationPendingProcessingFixture))] });
-    await advance(4000);
-    expect(screen.getByRole('button', { name: P.refresh })).toBeOnTheScreen();
-    expect(screen.getByText(P.stillProcessingTitle)).toBeOnTheScreen();
-    expect(screen.queryByText(P.expiredTitle)).toBeNull();
-    expect(said()).not.toContain(P.announce.zero);
-  });
+  describe('countdown at zero: pending shows still processing, otherwise expired with Reservar de nuevo', () => {
+    test('a pending payment shows still processing, never expired', async () => {
+      jest.setSystemTime(DUE - 3000);
+      await open({ get: [reply(200, successBody(reservationPendingProcessingFixture))] });
+      await advance(4000);
+      expect(screen.getByRole('button', { name: P.refresh })).toBeOnTheScreen();
+      expect(screen.getByText(P.stillProcessingTitle)).toBeOnTheScreen();
+      expect(screen.queryByText(P.expiredTitle)).toBeNull();
+      expect(said()).not.toContain(P.announce.zero);
+    });
 
-  test('countdown at zero with no payment shows expired with Reservar de nuevo', async () => {
-    jest.setSystemTime(DUE - 3000);
-    queryClient.setQueryData(reservationKeys.active, { items: [reservationPendingFixture], page: { limit: 5, next_cursor: null } });
-    await open();
-    await advance(4000);
-    expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(P.expiredTitle));
-    expect(screen.queryByRole('button', { name: /^Pagar/ })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: P.reserveAgain }));
-    // Step 1 must not find this reservation pending in the cache and bounce back here.
-    expect(queryClient.getQueryData(reservationKeys.active)).toMatchObject({ items: [] });
-    expect(mockRouter.replace).toHaveBeenCalledWith('/home/reserve');
+    test('no payment shows expired, and Reservar de nuevo clears the stale pending reservation', async () => {
+      jest.setSystemTime(DUE - 3000);
+      queryClient.setQueryData(reservationKeys.active, { items: [reservationPendingFixture], page: { limit: 5, next_cursor: null } });
+      await open();
+      await advance(4000);
+      expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(P.expiredTitle));
+      expect(screen.queryByRole('button', { name: /^Pagar/ })).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: P.reserveAgain }));
+      // Step 1 must not find this reservation pending in the cache and bounce back here.
+      expect(queryClient.getQueryData(reservationKeys.active)).toMatchObject({ items: [] });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/home/reserve');
+    });
   });
 
   test('no answer at 0:00 shows no expired copy until the server answers', async () => {
