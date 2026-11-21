@@ -208,6 +208,15 @@ describe('usePayFlow polling after a 202', () => {
     await advance(1);
     expect(result.current.state.phase).toBe('confirmed');
   });
+
+  test('409 payment.in_progress just before the due time ends in still_processing, never expired', async () => {
+    vi.setSystemTime(DUE - 5000);
+    api({ pay: [jsonResponse(409, errorBody('payment.in_progress'), { 'Retry-After': '10' })] });
+    const { result } = setup();
+    await submit(result);
+    await advance(5000);
+    expect(result.current.state.phase).toBe('still_processing');
+  });
 });
 
 describe('usePayFlow invalid state', () => {

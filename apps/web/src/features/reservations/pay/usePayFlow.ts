@@ -108,6 +108,11 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
           return;
         }
         apply({ type: 'failed', code: known.code, details: known.details, retryAfter: retryAfterOf(known) });
+        if (known.code === 'payment.in_progress') {
+          // The 409 has no body, but a payment is in process: if the due time comes before the first
+          // poll, the cached reservation must not read as unpaid (M3C-10). The first poll replaces it.
+          latest.current = { ...latest.current, latest_payment: { id: '', status: 'pending', failure_code: null } };
+        }
         if (known.code === 'reservation.invalid_state') {
           // The server knows the real state. If the refetch fails or shows nothing new, the
           // flow must not stay `submitting`: offer a retry, which replays safely.

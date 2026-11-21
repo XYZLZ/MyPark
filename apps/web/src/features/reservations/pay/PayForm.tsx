@@ -57,7 +57,8 @@ export function PayForm({ id, now = Date.now }: { id: string; now?: () => number
     refetchOnWindowFocus: false,
   });
   const [admitted, setAdmitted] = useState<boolean | null>(null);
-  if (admitted === null && query.isFetchedAfterMount && query.data) setAdmitted(query.data.status === 'pending_payment');
+  // isFetchedAfterMount also counts a failed fetch, so only a successful fresh answer admits (never stale data).
+  if (admitted === null && query.isFetchedAfterMount && query.isSuccess) setAdmitted(query.data.status === 'pending_payment');
 
   useEffect(() => {
     if (admitted === false) router.replace('/reservations');
@@ -69,7 +70,7 @@ export function PayForm({ id, now = Date.now }: { id: string; now?: () => number
       {heading}
       {admitted && query.data ? (
         <PayStep reservation={query.data} now={now} />
-      ) : query.isError && !query.isFetchedAfterMount ? (
+      ) : query.isError ? (
         <ReserveNotice
           tone="danger"
           title={query.error instanceof ApiError ? translateError(translate, query.error) : translate('errors.fallback')}

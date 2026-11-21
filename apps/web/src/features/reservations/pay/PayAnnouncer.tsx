@@ -1,6 +1,6 @@
 import { crossedThreshold } from '@mypark/contracts';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const KEYS = { 300: 'min5', 60: 'min1', 0: 'zero' } as const;
 
@@ -11,7 +11,13 @@ const KEYS = { 300: 'min5', 60: 'min1', 0: 'zero' } as const;
 export function PayAnnouncer({ seconds, processing }: { seconds: number; processing: boolean }) {
   const t = useTranslations('pay');
   const [seen, setSeen] = useState(seconds);
-  const [message, setMessage] = useState(() => t('announce.start'));
+  const [message, setMessage] = useState('');
+
+  // Screen readers skip a live region's first content, so the region mounts empty and then speaks.
+  useEffect(() => {
+    const timer = setTimeout(() => setMessage((current) => current || t('announce.start')), 0);
+    return () => clearTimeout(timer);
+  }, [t]);
 
   // Adjusting state while rendering: compare with the last second seen.
   if (seconds !== seen) {

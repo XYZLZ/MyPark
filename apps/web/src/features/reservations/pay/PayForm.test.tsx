@@ -1,3 +1,4 @@
+import { reservationSchema } from '@mypark/contracts';
 import {
   errorBody,
   payDeclinedErrorFixture,
@@ -42,6 +43,27 @@ async function open(replies: Parameters<typeof payApi>[0] = {}) {
   await advance(0);
   await advance(0);
   return api;
+}
+
+/** A revisit: the pending reservation is already cached before the page mounts. */
+async function openWithCache(replies: Parameters<typeof payApi>[0], beforeAnswer = () => {}) {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const reply = replies.get![0] as Response;
+  payApi({ get: [() => gate.then(() => reply.clone())] });
+  const view = renderWithProviders(<Probe />);
+  probe.client!.setQueryData(['reservation', reservationPendingFixture.id], reservationSchema.parse(reservationPendingFixture));
+  view.rerender(
+    <>
+      <Probe />
+      <PayForm id={reservationPendingFixture.id} />
+    </>,
+  );
+  await advance(0);
+  beforeAnswer();
+  release();
+  await advance(0);
+  await advance(0);
 }
 
 const payButton = () => screen.getByRole('button', { name: /^Pagar/ });
@@ -128,6 +150,23 @@ describe('PayForm', () => {
     await open({ get: [confirmed()] });
     expect(router.replace).toHaveBeenCalledWith('/reservations');
     expect(screen.queryByLabelText(P.card.number)).not.toBeInTheDocument();
+  });
+
+  test('a cached pending reservation shows no form until the fresh answer, and none when it says otherwise', async () => {
+    await openWithCache({ get: [confirmed()] }, () => expect(screen.queryByLabelText(P.card.number)).not.toBeInTheDocument());
+    expect(router.replace).toHaveBeenCalledWith('/reservations');
+    expect(screen.queryByLabelText(P.card.number)).not.toBeInTheDocument();
+  });
+
+  test('a failed load shows the error, even with a cached pending reservation', async () => {
+    await openWithCache({ get: [jsonResponse(404, errorBody('reservation.not_found'))] });
+    expect(screen.getByRole('alert')).toHaveTextContent(esDO.errors.reservation.not_found);
+    expect(screen.queryByLabelText(P.card.number)).not.toBeInTheDocument();
+  });
+
+  test('a failed load with nothing cached shows the error', async () => {
+    await open({ get: [jsonResponse(404, errorBody('reservation.not_found'))] });
+    expect(screen.getByRole('alert')).toHaveTextContent(esDO.errors.reservation.not_found);
   });
 });
 
