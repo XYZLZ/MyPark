@@ -14,6 +14,7 @@ import { renderScreen } from '@/testing/render';
 import { reply } from '@/testing/response';
 
 import { MyReservationsScreen } from './MyReservationsScreen';
+import { SavedQrScreen } from './SavedQrScreen';
 import { useOfflineProbe } from './useOfflineProbe';
 
 const mockRouter = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) };
@@ -187,3 +188,51 @@ describe('offline Mis reservas', () => {
   });
 });
 
+describe('SavedQrScreen', () => {
+  beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(FROM + 60_000));
+
+  test('SavedQrScreen renders the QR from the record and goes back without one', async () => {
+    useAuthStore.getState().setStatus('restoreFailed');
+    // Cold start: no session yet, so the payload's own user is read (ruling C12).
+    seed({ ...savedQrPayloadFixture, user_id: 'last-user' });
+    await renderScreen(<SavedQrScreen />, { language: 'es-DO' });
+    expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
+    expect(screen.getByText('Sin conexión · QR guardado')).toBeTruthy();
+    expect(screen.queryByText('Reservas anteriores')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+
+    memory.clear();
+    mockRouter.back.mockClear();
+    await renderScreen(<SavedQrScreen />, { language: 'es-DO' });
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalledTimes(1));
+  });
+
+  test('a session known to be over hides the QR and leaves', async () => {
+    useAuthStore.getState().setStatus('restoreFailed');
+    seed(savedQrPayloadFixture);
+    await renderScreen(<SavedQrScreen />, { language: 'es-DO' });
+    expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
+    await act(async () => useAuthStore.getState().clearSession('session_ended'));
+    expect(screen.queryByTestId('qr-drawing')).toBeNull();
+    expect(mockRouter.replace).toHaveBeenCalledWith('/');
+  });
+});
+
+test('the token never reaches console', async () => {
+  const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined));
+  jest.spyOn(Date, 'now').mockReturnValue(FROM + 60_000);
+  signIn();
+  connectivity.reportFailure();
+  seed(savedQrPayloadFixture);
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error(TOKEN));
+  await renderScreen(<MyReservationsScreen />);
+  expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
+  await savedQr.write(userFixture.id, { ...record, status: 'checked_in' });
+  await act(async () => useAuthStore.getState().setStatus('restoreFailed'));
+  await renderScreen(<SavedQrScreen />);
+  expect(screen.queryByText(TOKEN)).toBeNull();
+  expect(screen.queryByLabelText(TOKEN)).toBeNull();
+  const logged = spies.flatMap((spy) => spy.mock.calls.flat()).map((arg) => (arg instanceof Error ? `${arg.message} ${arg.stack}` : String(arg)));
+  expect(logged.join('\n')).not.toContain(TOKEN);
+});

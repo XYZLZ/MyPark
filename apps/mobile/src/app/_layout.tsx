@@ -97,6 +97,8 @@ export default function RootLayout() {
           </Stack.Protected>
           {/* Reachable signed in (from Profile) and signed out, so it sits outside the guards. */}
           <Stack.Screen name="(recovery)" />
+          {/* The saved QR after a failed restore (M3C-28): no session yet, so no guard; the screen checks the status itself. */}
+          <Stack.Screen name="saved-qr" />
         </Stack>
       </I18nextProvider>
     </QueryClientProvider>

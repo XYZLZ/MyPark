@@ -1,6 +1,10 @@
+import { savedQrPayloadFixture } from '@mypark/contracts/fixtures';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
 
 import { session } from '@/services/runtime';
+import { SAVED_QR_KEY } from '@/services/savedQr';
+import { useAuthStore } from '@/store/auth';
 import { renderScreen } from '@/testing/render';
 
 import { RestoreFailedScreen } from './RestoreFailedScreen';
@@ -8,11 +12,22 @@ import { RestoreFailedScreen } from './RestoreFailedScreen';
 jest.mock('@/services/runtime', () => ({
   session: { restore: jest.fn(), logout: jest.fn() },
 }));
+const mockRouter = { push: jest.fn() };
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'unlocked-this-device',
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => undefined),
+  deleteItemAsync: jest.fn(async () => undefined),
+}));
 
 const restore = jest.mocked(session.restore);
 const logout = jest.mocked(session.logout);
 
 beforeEach(() => {
+  mockRouter.push.mockClear();
+  useAuthStore.setState(useAuthStore.getInitialState(), true);
+  useAuthStore.getState().setStatus('restoreFailed');
   restore.mockReset().mockResolvedValue(undefined);
   logout.mockReset().mockResolvedValue('revoked');
 });
@@ -42,4 +57,17 @@ test('a double tap on Retry runs one restore', async () => {
   expect(restore).toHaveBeenCalledTimes(1);
   await act(async () => finish());
   await waitFor(() => expect(screen.getByRole('button', { name: 'Log out' }).props.accessibilityState).not.toMatchObject({ disabled: true }));
+});
+
+test('RestoreFailedScreen shows Ver mi QR guardado only with a record', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse(savedQrPayloadFixture.records[0].entry_valid_from));
+  await renderScreen(<RestoreFailedScreen />, { language: 'es-DO' });
+  await waitFor(() => expect(SecureStore.getItemAsync).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: 'Ver mi QR guardado' })).toBeNull();
+
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => (key === SAVED_QR_KEY ? JSON.stringify(savedQrPayloadFixture) : null));
+  await renderScreen(<RestoreFailedScreen />, { language: 'es-DO' });
+  await fireEvent.press(await screen.findByRole('button', { name: 'Ver mi QR guardado' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/saved-qr');
+  jest.restoreAllMocks();
 });
