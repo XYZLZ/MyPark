@@ -671,7 +671,11 @@
     "held": "Espacio apartado · {time}",
     "countdown": {
       "label": "Tiempo para pagar: {minutes} min {seconds} s",
-      "lastMinute": "Último minuto"
+      "lastMinute": "Último minuto",
+      "held": "Espacio apartado",
+      "zero": "Tiempo de pago",
+      "payBefore": "Paga antes de {time}",
+      "release": "Tu espacio se libera al llegar a 0:00."
     },
     "announce": {
       "start": "Tienes 10 minutos para pagar.",
@@ -683,12 +687,13 @@
       "number": "Número de tarjeta",
       "expiry": "Vence (MM/AA)",
       "expiryHint": "Mes y año, por ejemplo 08/29",
-      "cvc": "CVC"
+      "cvc": "CVC",
+      "title": "Tarjeta"
     },
     "submit": "Pagar",
     "submitting": "Procesando…",
     "processing": "Procesando tu pago…",
-    "stillProcessing": "Seguimos procesando tu pago. Actualiza en unos segundos.",
+    "stillProcessing": "Te avisaremos aquí y en Mis reservas. No pagues de nuevo.",
     "notSubmitted": "No se procesó el pago, inténtalo de nuevo.",
     "refresh": "Actualizar estado",
     "declined": {
@@ -698,10 +703,10 @@
     },
     "network": "Revisa tu conexión. Reintentar no te cobrará dos veces.",
     "retry": "Reintentar",
-    "expired": "Se acabó el tiempo para pagar. Liberamos el espacio. No se hizo ningún cobro.",
+    "expired": "Liberamos el espacio. Si hubo un cobro, lo reembolsaremos.",
     "reserveAgain": "Reservar de nuevo",
     "rateLimited": "Hiciste demasiados intentos. Espera {minutes} min e inténtalo de nuevo.",
-    "keyReused": "Esta solicitud de pago ya se usó con otros datos. Revisa los datos e inténtalo de nuevo.",
+    "keyReused": "No pudimos procesar esta solicitud. Inténtalo de nuevo.",
     "inProgress": "Ya estamos procesando este pago. Espera un momento.",
     "testCards": {
       "title": "Pago simulado · tarjetas de prueba",
@@ -709,7 +714,16 @@
       "declined": "Rechazada",
       "processing": "Tarda (procesando)",
       "fill": "Usar esta tarjeta"
-    }
+    },
+    "summary": "Tu reserva",
+    "total": "Total",
+    "submitAmount": "Pagar {amount}",
+    "loading": "Cargando tu reserva…",
+    "processingBody": "No pagues de nuevo. Te avisamos en cuanto se confirme.",
+    "stillProcessingTitle": "Seguimos procesando tu pago",
+    "notSubmittedBody": "No se hizo ningún cobro. Tu espacio sigue apartado.",
+    "networkTitle": "No pudimos confirmar el pago",
+    "expiredTitle": "Se acabó el tiempo para pagar"
   },
   "qr": {
     "label": "QR de tu reserva",

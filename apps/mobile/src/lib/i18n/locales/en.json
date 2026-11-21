@@ -507,7 +507,11 @@
     "held": "Space held · {{time}}",
     "countdown": {
       "label": "Time to pay: {{minutes}} min {{seconds}} s",
-      "lastMinute": "Last minute"
+      "lastMinute": "Last minute",
+      "held": "Space held",
+      "zero": "Time to pay",
+      "payBefore": "Pay before {{time}}",
+      "release": "Your space is released when this reaches 0:00."
     },
     "announce": {
       "start": "You have 10 minutes to pay.",
@@ -519,12 +523,13 @@
       "number": "Card number",
       "expiry": "Expires (MM/YY)",
       "expiryHint": "Month and year, for example 08/29",
-      "cvc": "CVC"
+      "cvc": "CVC",
+      "title": "Card"
     },
     "submit": "Pay",
     "submitting": "Processing…",
     "processing": "Processing your payment…",
-    "stillProcessing": "We are still processing your payment. Refresh in a few seconds.",
+    "stillProcessing": "We'll let you know here and in My reservations. Don't pay again.",
     "notSubmitted": "The payment was not processed. Please try again.",
     "refresh": "Refresh status",
     "declined": {
@@ -534,10 +539,10 @@
     },
     "network": "Check your connection. Retrying will not charge you twice.",
     "retry": "Retry",
-    "expired": "Time to pay is up. We released the space. You were not charged.",
+    "expired": "We released the space. If you were charged, we'll refund it.",
     "reserveAgain": "Reserve again",
     "rateLimited": "You made too many attempts. Wait {{minutes}} min and try again.",
-    "keyReused": "This payment request was already used with different details. Check the details and try again.",
+    "keyReused": "We couldn't process this request. Try again.",
     "inProgress": "We are already processing this payment. Please wait a moment.",
     "testCards": {
       "title": "Simulated payment · test cards",
@@ -545,7 +550,16 @@
       "declined": "Declined",
       "processing": "Slow (processing)",
       "fill": "Use this card"
-    }
+    },
+    "summary": "Your reservation",
+    "total": "Total",
+    "submitAmount": "Pay {{amount}}",
+    "loading": "Loading your reservation…",
+    "processingBody": "Don't pay again. We'll let you know as soon as it's confirmed.",
+    "stillProcessingTitle": "We're still processing your payment",
+    "notSubmittedBody": "You were not charged. Your space is still held.",
+    "networkTitle": "We couldn't confirm the payment",
+    "expiredTitle": "Time to pay is up"
   },
   "qr": {
     "label": "Your reservation QR",
