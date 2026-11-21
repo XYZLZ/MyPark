@@ -11,13 +11,16 @@ type Props = {
   onChange: (value: number) => void;
   /** How a value is shown and spoken (`11`, `:05`). */
   format: (value: number) => string;
+  /** Spoken names of the two buttons (`Una hora menos`, `Una hora más`). */
+  decrementLabel: string;
+  incrementLabel: string;
 };
 
 /**
  * One value with a minus and a plus (48 dp each). It is one `adjustable` for a screen reader: swipe up or down steps through
  * `values`. It stops at the ends rather than wrapping, so the picker never jumps from 11 p. m. to the first hour.
  */
-export function TimeStepper({ label, values, value, onChange, format }: Props) {
+export function TimeStepper({ label, values, value, onChange, format, decrementLabel, incrementLabel }: Props) {
   const index = values.indexOf(value);
   const canDecrement = index > 0;
   const canIncrement = index >= 0 && index < values.length - 1;
@@ -44,7 +47,7 @@ export function TimeStepper({ label, values, value, onChange, format }: Props) {
       className="min-w-0 flex-1"
     >
       <View className="flex-row items-center overflow-hidden rounded-control border border-control-line bg-surface">
-        <Pressable testID="stepper-decrement" accessible={false} disabled={!canDecrement} onPress={() => step(-1)} className={`${buttonClass} ${canDecrement ? '' : 'opacity-40'}`}>
+        <Pressable testID="stepper-decrement" accessible={false} accessibilityLabel={decrementLabel} disabled={!canDecrement} onPress={() => step(-1)} className={`${buttonClass} ${canDecrement ? '' : 'opacity-40'}`}>
           <AppText weight="bold" className="text-xl text-brand-navy">
             −
           </AppText>
@@ -52,7 +55,7 @@ export function TimeStepper({ label, values, value, onChange, format }: Props) {
         <AppText weight="bold" className="flex-1 text-center text-xl text-brand-navy">
           {format(value)}
         </AppText>
-        <Pressable testID="stepper-increment" accessible={false} disabled={!canIncrement} onPress={() => step(1)} className={`${buttonClass} ${canIncrement ? '' : 'opacity-40'}`}>
+        <Pressable testID="stepper-increment" accessible={false} accessibilityLabel={incrementLabel} disabled={!canIncrement} onPress={() => step(1)} className={`${buttonClass} ${canIncrement ? '' : 'opacity-40'}`}>
           <AppText weight="bold" className="text-xl text-brand-navy">
             +
           </AppText>

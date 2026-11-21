@@ -102,7 +102,7 @@ describe('TimeStepper', () => {
 
   test('is adjustable, speaks its value and steps through the values', async () => {
     const onChange = jest.fn();
-    await renderScreen(<TimeStepper label="Minutos" values={[0, 5, 10]} value={5} onChange={onChange} format={format} />);
+    await renderScreen(<TimeStepper label="Minutos" values={[0, 5, 10]} value={5} onChange={onChange} format={format} decrementLabel="5 minutos menos" incrementLabel="5 minutos más" />);
 
     const stepper = screen.getByRole('adjustable', { name: 'Minutos' });
     expect(stepper.props.accessibilityValue).toMatchObject({ text: ':05' });
@@ -119,7 +119,7 @@ describe('TimeStepper', () => {
 
   test('stops at the ends instead of wrapping', async () => {
     const onChange = jest.fn();
-    await renderScreen(<TimeStepper label="Hora" values={[9, 10]} value={10} onChange={onChange} format={String} />);
+    await renderScreen(<TimeStepper label="Hora" values={[9, 10]} value={10} onChange={onChange} format={String} decrementLabel="Una hora menos" incrementLabel="Una hora más" />);
     await fireEvent(screen.getByRole('adjustable'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
     await fireEvent.press(screen.getByTestId('stepper-increment'));
     expect(onChange).not.toHaveBeenCalled();

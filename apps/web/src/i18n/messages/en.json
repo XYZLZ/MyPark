@@ -648,7 +648,11 @@
       "label": "Arrival time",
       "hour": "Hour",
       "minute": "Minutes",
-      "hint": "Every 5 minutes, from now up to 7 days."
+      "hint": "Every 5 minutes, from now up to 7 days.",
+      "hourLess": "One hour earlier",
+      "hourMore": "One hour later",
+      "minuteLess": "5 minutes earlier",
+      "minuteMore": "5 minutes later"
     },
     "vehicle": {
       "title": "Vehicle",

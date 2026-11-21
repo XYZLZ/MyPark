@@ -41,8 +41,9 @@ async function call<T>(req: Omit<HttpRequest, 'auth'>, parse: (body: unknown, st
 
 const reservationPath = (id: string) => `/v1/reservations/${encodeURIComponent(id)}`;
 
-export function quoteReservation(body: QuoteRequest): Promise<Quote> {
-  return call({ method: 'POST', path: '/v1/reservations/quote', body }, parseQuote);
+/** `signal` lets the caller drop a quote that is no longer on screen. */
+export function quoteReservation(body: QuoteRequest, signal?: AbortSignal): Promise<Quote> {
+  return call({ method: 'POST', path: '/v1/reservations/quote', body, signal }, parseQuote);
 }
 
 export function createReservation(body: CreateReservationRequest): Promise<Reservation> {

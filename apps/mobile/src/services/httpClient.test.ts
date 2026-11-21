@@ -412,3 +412,17 @@ test('reports success and network or timeout failures to connectivity', async ()
   expect(connectivity.reportFailure).toHaveBeenCalledTimes(2);
   expect(connectivity.reportSuccess).toHaveBeenCalledTimes(1);
 });
+
+test('a caller signal aborts the request and is not reported as a connectivity failure', async () => {
+  const connectivity = { reportSuccess: jest.fn(), reportFailure: jest.fn() };
+  const fetchImpl = hangingFetch();
+  const client = createHttpClient('http://api.test', fetchImpl, { connectivity });
+  const controller = new AbortController();
+  const pending = client.request({ method: 'GET', path: '/x', signal: controller.signal });
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'ApiError' });
+  expect(connectivity.reportFailure).not.toHaveBeenCalled();
+  // A signal that is already aborted never reaches the server.
+  await expect(client.request({ method: 'GET', path: '/x', signal: controller.signal })).rejects.toMatchObject({ name: 'ApiError' });
+  expect(connectivity.reportFailure).not.toHaveBeenCalled();
+});

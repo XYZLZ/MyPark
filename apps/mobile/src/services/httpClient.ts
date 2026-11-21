@@ -19,6 +19,8 @@ export type HttpRequest = {
   /** Send the bearer and run the 401 refresh flow. Default false. */
   auth?: boolean;
   timeoutMs?: number;
+  /** Cancels the request from outside (a query that is no longer on screen). An aborted request is not a connectivity failure. */
+  signal?: AbortSignal;
 };
 
 export type RequestResult = HttpResponse & { retryAfter: string | null; replayed: boolean };
@@ -111,6 +113,8 @@ export function createHttpClient(
 
   /** One round trip. Abort becomes client.timeout and any other failure client.network. */
   async function send(req: HttpRequest, token: string | null): Promise<RequestResult> {
+    // Already cancelled by the caller: nothing is sent.
+    if (req.signal?.aborted) throw new ApiError({ code: 'client.network', message: 'client.network' });
     const controller = new AbortController();
     if (__DEV__) {
       for (const name of Object.keys(req.headers ?? {})) {
@@ -118,6 +122,8 @@ export function createHttpClient(
       }
     }
     const timer = setTimeout(() => controller.abort(), req.timeoutMs ?? defaultTimeoutMs);
+    const cancel = () => controller.abort();
+    req.signal?.addEventListener('abort', cancel, { once: true });
     const headers: Record<string, string> = { Accept: 'application/json', ...req.headers };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -138,11 +144,12 @@ export function createHttpClient(
       options.connectivity?.reportSuccess();
       return result;
     } catch {
-      options.connectivity?.reportFailure();
+      if (!req.signal?.aborted) options.connectivity?.reportFailure();
       const code: ClientErrorCode = controller.signal.aborted ? 'client.timeout' : 'client.network';
       throw new ApiError({ code, message: code });
     } finally {
       clearTimeout(timer);
+      req.signal?.removeEventListener('abort', cancel);
     }
   }
 
