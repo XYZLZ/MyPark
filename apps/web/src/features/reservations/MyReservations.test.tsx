@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { jsonResponse, stubFetch } from '@/testing/fetch';
 import { renderWithProviders } from '@/testing/render';
 import { MyReservations } from './MyReservations';
+import { ReservationDetail } from './ReservationDetail';
 
 vi.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: vi.fn() }));
 
@@ -193,5 +194,26 @@ describe('MyReservations', () => {
     await advance(Date.parse(reservationConfirmedFixture.hold_window.ends_at) - Date.now());
     expect(screen.getByText('La ventana de entrada terminó')).toBeInTheDocument();
     expect(mock).toHaveBeenCalled();
+  });
+});
+
+describe('ReservationDetail', () => {
+  test('shows a past reservation with its stay and no actions', async () => {
+    api({ one: jsonResponse(200, successBody(reservationCompletedFixture)) });
+    renderWithProviders(<ReservationDetail id={reservationCompletedFixture.id} />);
+    await flush();
+    expect(screen.getByRole('heading', { name: 'Detalle de la reserva' })).toBeInTheDocument();
+    expect(screen.getByText('Completada')).toBeInTheDocument();
+    expect(screen.getByText(/Entraste/)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('img', { name: 'QR de tu reserva' })).toBeNull();
+  });
+
+  test('not_found shows the message and a link back', async () => {
+    api({});
+    renderWithProviders(<ReservationDetail id="missing" />);
+    await flush();
+    expect(screen.getByText('No encontramos esa reserva')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Volver a Mis reservas' })).toHaveAttribute('href', '/es-DO/reservations');
   });
 });
