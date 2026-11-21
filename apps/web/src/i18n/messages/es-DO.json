@@ -607,7 +607,11 @@
     "notFound": "No encontramos esa reserva",
     "offline": {
       "banner": "Sin conexión. Mostramos tu QR guardado.",
-      "empty": "Sin conexión y sin un QR guardado."
+      "empty": "Sin conexión y sin un QR guardado.",
+      "status": "Estado",
+      "note": "El historial, los cambios y las cancelaciones vuelven cuando tengas conexión.",
+      "retry": "Reintentar conexión",
+      "back": "Volver"
     },
     "table": {
       "caption": "Reservas anteriores, la más reciente primero",

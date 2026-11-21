@@ -10,10 +10,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ScreenScroll } from '@/components/ui/ScreenScroll';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useLotId } from '@/features/lot/live/useLotId';
+import { useConnectivity } from '@/services/connectivity';
 import { useAuthStore } from '@/store/auth';
 
 import { HistoryList } from './HistoryList';
 import { reservationKeys } from './keys';
+import { OfflineReservations } from './OfflineReservations';
 import { ReservationCard } from './ReservationCard';
 import { useActiveReservations } from './useActiveReservations';
 import { useEdgeClock } from './useEdgeClock';
@@ -27,10 +29,13 @@ export function MyReservationsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const isDriver = useAuthStore((s) => s.status === 'signedIn' && s.user?.role === 'driver');
+  const userId = useAuthStore((s) => (s.status === 'signedIn' && s.user?.role === 'driver' ? s.user.id : null));
+  const isDriver = userId !== null;
+  // Offline, nothing is requested from here (no list, stream, history or /qr): only the probe checks the connection.
+  const online = useConnectivity() === 'online';
   const { lotId } = useLotId();
-  const active = useActiveReservations({ lotId, enabled: isDriver });
-  const loaded = active.status === 'success' ? active.list : undefined;
+  const active = useActiveReservations({ lotId, enabled: isDriver && online });
+  const loaded = active.status === 'success' && online ? active.list : undefined;
   useProactiveQrSave(loaded);
   const now = useEdgeClock(active.list.flatMap((r) => [r.hold_window.starts_at, r.hold_window.ends_at, r.arrival_at]));
 
@@ -45,6 +50,8 @@ export function MyReservationsScreen() {
     const stillThere = new Set(ids.split('|'));
     if (before.split('|').some((id) => !stillThere.has(id))) void queryClient.invalidateQueries({ queryKey: reservationKeys.past });
   }, [ids, queryClient]);
+
+  if (!online && userId !== null) return <OfflineReservations userId={userId} />;
 
   if (active.status === 'pending') {
     return (

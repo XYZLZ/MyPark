@@ -1,26 +1,61 @@
-import { ApiError } from '@mypark/contracts';
-import { listBody } from '@mypark/contracts/fixtures';
+import { ApiError, type SavedQrRecord } from '@mypark/contracts';
+import { listBody, savedQrPayloadFixture, userFixture } from '@mypark/contracts/fixtures';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react-native';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
 import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
 
 import { connectivity } from '@/services/connectivity';
 import { http } from '@/services/runtime';
+import { SAVED_QR_KEY, savedQr } from '@/services/savedQr';
+import { useAuthStore } from '@/store/auth';
+import { renderScreen } from '@/testing/render';
 import { reply } from '@/testing/response';
 
+import { MyReservationsScreen } from './MyReservationsScreen';
 import { useOfflineProbe } from './useOfflineProbe';
 
+const mockRouter = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) };
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useFocusEffect: jest.fn() }));
+jest.mock('@/features/lot/live/useLotId', () => ({ useLotId: () => ({ lotId: null, status: 'success', refetch: jest.fn() }) }));
+jest.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: jest.fn() }));
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
+jest.mock('expo-brightness', () => ({
+  getBrightnessAsync: jest.fn(async () => 0.5),
+  setBrightnessAsync: jest.fn(async () => undefined),
+  isUsingSystemBrightnessAsync: jest.fn(async () => false),
+  restoreSystemBrightnessAsync: jest.fn(async () => undefined),
+}));
+jest.mock('expo-secure-store', () => {
+  const memory = new Map<string, string>();
+  return {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'unlocked-this-device',
+    memory,
+    getItemAsync: jest.fn(async (key: string) => memory.get(key) ?? null),
+    setItemAsync: jest.fn(async (key: string, value: string) => void memory.set(key, value)),
+    deleteItemAsync: jest.fn(async (key: string) => void memory.delete(key)),
+  };
+});
 
 const request = jest.mocked(http.request);
 const networkDown = () => Promise.reject(new ApiError({ code: 'client.network', message: 'client.network' }));
 const activePage = () => reply(200, { ...listBody([], 1), meta: { request_id: 'r', page: { limit: 1, next_cursor: null } } });
 
-beforeEach(() => {
+const memory = (SecureStore as unknown as { memory: Map<string, string> }).memory;
+const record: SavedQrRecord = savedQrPayloadFixture.records[0];
+const TOKEN = record.token;
+const FROM = Date.parse(record.entry_valid_from);
+const seed = (value: unknown) => memory.set(SAVED_QR_KEY, typeof value === 'string' ? value : JSON.stringify(value));
+const signIn = () => useAuthStore.getState().setSession({ accessToken: 'a', user: { ...userFixture, role: 'driver' }, legalPending: false });
+
+beforeEach(async () => {
+  await savedQr.clear();
+  memory.clear();
   jest.clearAllMocks();
   request.mockReset();
   connectivity.reportSuccess();
+  useAuthStore.setState(useAuthStore.getInitialState(), true);
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -93,3 +128,62 @@ describe('useOfflineProbe', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('offline Mis reservas', () => {
+  beforeEach(() => {
+    signIn();
+    connectivity.reportFailure();
+    jest.spyOn(Date, 'now').mockReturnValue(FROM + 60_000);
+  });
+
+  test('offline Mis reservas shows the saved QR and hides history and actions', async () => {
+    seed(savedQrPayloadFixture);
+    await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
+    expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
+    expect(screen.getByText('Sin conexión · QR guardado')).toBeTruthy();
+    expect(screen.getByText('Muéstralo en la barrera de entrada')).toBeTruthy();
+    expect(screen.getByText(record.plate_display)).toBeTruthy();
+    expect(screen.getByText('Confirmada')).toBeTruthy();
+    expect(screen.getByText('El historial, los cambios y las cancelaciones vuelven cuando tengas conexión.')).toBeTruthy();
+    for (const hidden of ['Reservas anteriores', 'Reservar', 'Cambiar vehículo', 'Pagar']) expect(screen.queryByText(hidden)).toBeNull();
+    expect(screen.queryByText(/^Cancelar/)).toBeNull();
+    // No request storm: the active list, the history and /qr all wait for the connection.
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('offline with no record shows Sin conexión and Reintentar', async () => {
+    request.mockResolvedValue(reply(200, { ...listBody([], 1), meta: { request_id: 'r', page: { limit: 1, next_cursor: null } } }));
+    await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
+    expect(await screen.findByText('Sin conexión y sin un QR guardado.')).toBeTruthy();
+    expect(screen.queryByTestId('qr-drawing')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(connectivity.get()).toBe('online'));
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ path: '/v1/reservations', query: { scope: 'active', limit: '1' } }));
+  });
+
+  test.each<[string, unknown]>([
+    ['not json', 'not json'],
+    ['v 2', { ...savedQrPayloadFixture, v: 2 }],
+    ['an 85-character token', { ...savedQrPayloadFixture, records: [{ ...record, token: TOKEN.slice(1) }] }],
+    ['another user_id', { ...savedQrPayloadFixture, user_id: 'other' }],
+    ['three records', { ...savedQrPayloadFixture, records: [record, { ...record, reservation_id: 'b' }, { ...record, reservation_id: 'c' }] }],
+  ])('a %s payload is deleted and never drawn', async (_name, value) => {
+    seed(value);
+    await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
+    expect(await screen.findByText('Sin conexión y sin un QR guardado.')).toBeTruthy();
+    expect(screen.queryByTestId('qr-drawing')).toBeNull();
+    expect(memory.has(SAVED_QR_KEY)).toBe(false);
+  });
+
+  test('a saved QR before its window opens on time by the device clock', async () => {
+    jest.restoreAllMocks();
+    jest.useFakeTimers({ now: FROM - 60_000 });
+    seed(savedQrPayloadFixture);
+    await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
+    expect(await screen.findByText(/^Abre a/)).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(60_000));
+    expect(screen.queryByText(/^Abre a/)).toBeNull();
+    expect(screen.getByText('Muéstralo en la barrera de entrada')).toBeTruthy();
+  });
+});
+

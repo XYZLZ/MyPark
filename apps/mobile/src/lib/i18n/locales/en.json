@@ -436,7 +436,11 @@
     "notFound": "We could not find that reservation",
     "offline": {
       "banner": "Offline. Showing your saved QR.",
-      "empty": "Offline and no saved QR."
+      "empty": "Offline and no saved QR.",
+      "status": "Status",
+      "note": "History, changes and cancellations come back when you are online.",
+      "retry": "Try to reconnect",
+      "back": "Back"
     },
     "table": {
       "caption": "Past reservations, most recent first",
