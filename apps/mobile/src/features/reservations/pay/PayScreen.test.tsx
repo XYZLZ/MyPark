@@ -1,0 +1,175 @@
+import {
+  errorBody,
+  payDeclinedErrorFixture,
+  reservationConfirmedFixture,
+  reservationPendingFixture,
+  successBody,
+  validationBody,
+} from '@mypark/contracts/fixtures';
+import { QueryClient } from '@tanstack/react-query';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
+
+import esDO from '@/lib/i18n/locales/es-DO.json';
+import { useToastStore } from '@/store/toast';
+import { notifyQuerySynchronously } from '@/testing/query';
+import { renderScreen } from '@/testing/render';
+import { reply } from '@/testing/response';
+
+import { saveConfirmedQr } from '../useProactiveQrSave';
+import { PayScreen } from './PayScreen';
+import { advance, NOW, offline, payApi } from './test-utils';
+
+const mockRouter = { push: jest.fn(), replace: jest.fn() };
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
+jest.mock('../useProactiveQrSave', () => ({ saveConfirmedQr: jest.fn(async () => undefined) }));
+
+const P = esDO.pay;
+const ID = reservationPendingFixture.id;
+const DIGITS = '4242424242424242';
+const pendingReply = () => reply(200, successBody(reservationPendingFixture));
+const confirmed = () => reply(200, successBody(reservationConfirmedFixture));
+
+let queryClient: QueryClient;
+let restoreNotify: () => void;
+let announce: jest.SpyInstance;
+
+async function open(replies: Parameters<typeof payApi>[0] = {}) {
+  const api = payApi({ get: [pendingReply()], ...replies });
+  await renderScreen(<PayScreen id={ID} />, { language: 'es-DO', queryClient });
+  await advance(0);
+  await advance(0);
+  return api;
+}
+
+const payButton = () => screen.getByRole('button', { name: /^Pagar/ });
+const pickCard = (digits: string) => fireEvent.press(screen.getByRole('button', { name: new RegExp(`^${digits}`) }));
+async function pay() {
+  await pickCard('4242 4242 4242 4242');
+  await fireEvent.press(payButton());
+  await advance(0);
+}
+const said = () => announce.mock.calls.map(([message]) => message as string);
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: NOW });
+  restoreNotify = notifyQuerySynchronously();
+  mockRouter.push.mockReset();
+  mockRouter.replace.mockReset();
+  jest.mocked(saveConfirmedQr).mockClear();
+  useToastStore.setState({ current: null });
+  announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+});
+afterEach(() => {
+  announce.mockRestore();
+  restoreNotify();
+  jest.useRealTimers();
+});
+
+describe('PayScreen', () => {
+  test('tapping a test card fills number, 12/30 and 123', async () => {
+    await open();
+    await pickCard('4242 4242 4242 4242');
+    expect(screen.getByLabelText(P.card.number)).toHaveDisplayValue('4242 4242 4242 4242');
+    expect(screen.getByLabelText(P.card.expiry)).toHaveDisplayValue('12/30');
+    expect(screen.getByLabelText(P.card.cvc)).toHaveDisplayValue('123');
+  });
+
+  test('the card fields use the number pad and card autofill', async () => {
+    await open();
+    expect(screen.getByLabelText(P.card.number)).toHaveProp('keyboardType', 'number-pad');
+    expect(screen.getByLabelText(P.card.number)).toHaveProp('autoComplete', 'cc-number');
+    expect(screen.getByLabelText(P.card.expiry)).toHaveProp('textContentType', 'creditCardExpiration');
+    expect(screen.getByLabelText(P.card.cvc)).toHaveProp('autoComplete', 'cc-csc');
+  });
+
+  test('double press sends one request', async () => {
+    const { posts } = await open({ pay: [() => new Promise(() => undefined)] });
+    await pickCard('4242 4242 4242 4242');
+    await fireEvent.press(payButton());
+    await fireEvent.press(screen.getByRole('button', { name: P.submitting }));
+    await fireEvent.press(screen.getByRole('button', { name: P.submitting }));
+    await advance(0);
+    expect(posts()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^4242 4242/ })).toBeNull();
+  });
+
+  test('Reintentar sends the same key; a restored edit keeps it and a new card changes it', async () => {
+    const { keyOf } = await open({ pay: [offline] });
+    await pay();
+    const number = screen.getByLabelText(P.card.number);
+    await fireEvent.changeText(number, '4242 4242 4242 4243');
+    await fireEvent.changeText(number, '4242 4242 4242 4242');
+    await fireEvent.press(screen.getByRole('button', { name: P.retry }));
+    await advance(0);
+    expect(keyOf(1)).toBe(keyOf(0));
+    await pickCard('4000 0000 0000 0002');
+    await fireEvent.press(screen.getByRole('button', { name: P.retry }));
+    await advance(0);
+    expect(keyOf(2)).not.toBe(keyOf(1));
+  });
+
+  test('a 200 invalidates, saves the QR, toasts and goes to Mis reservas', async () => {
+    await open({ pay: [confirmed()] });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+    await pay();
+    for (const queryKey of [['reservations'], ['reservation', ID], ['payments']]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    }
+    expect(saveConfirmedQr).toHaveBeenCalledWith(expect.objectContaining({ id: ID, status: 'confirmed' }));
+    expect(useToastStore.getState().current).toEqual({ id: 'confirmed', message: '¡Reserva confirmada!' });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/reservations');
+  });
+
+  test('a 402 shows the decline as an alert and announces it', async () => {
+    await open({ pay: [reply(402, payDeclinedErrorFixture)] });
+    await pay();
+    expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(P.declined.title));
+    expect(said()).toContain(P.declined.title);
+    expect(payButton()).toBeEnabled();
+  });
+
+  test('a 422 on exp_month shows under the expiry field', async () => {
+    await open({ pay: [reply(422, validationBody([{ field: 'exp_month', rule: 'card_expiry' }]))] });
+    await pay();
+    expect(screen.getByLabelText(`${P.card.expiry}, ${esDO.validation.card_expiry}`)).toBeOnTheScreen();
+  });
+
+  test('the card number is absent from the query and mutation caches after the attempt', async () => {
+    await open({ pay: [reply(402, payDeclinedErrorFixture)] });
+    await pay();
+    const queries = queryClient.getQueryCache().getAll().map((q) => [q.queryKey, q.state.data]);
+    const mutations = queryClient.getMutationCache().getAll().map((m) => m.state.variables);
+    const cached = JSON.stringify([queries, mutations]);
+    expect(cached).not.toContain(DIGITS);
+    expect(cached).not.toContain('4242 4242');
+  });
+
+  test('the card number never reaches console', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => jest.spyOn(console, level).mockImplementation(() => {}));
+    await open({ pay: [offline, reply(402, payDeclinedErrorFixture), confirmed()] });
+    await pay();
+    await fireEvent.press(screen.getByRole('button', { name: P.retry }));
+    await advance(0);
+    await fireEvent.press(payButton());
+    await advance(0);
+    const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
+    spies.forEach((spy) => spy.mockRestore());
+    expect(logged).not.toContain(DIGITS);
+    expect(logged).not.toContain('4242 4242');
+  });
+
+  test('a reservation that is no longer pending on load goes to Mis reservas', async () => {
+    await open({ get: [confirmed()] });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/reservations');
+    expect(screen.queryByLabelText(P.card.number)).toBeNull();
+  });
+
+  test('a failed load shows the error and no form', async () => {
+    await open({ get: [reply(404, errorBody('reservation.not_found'))] });
+    expect(screen.getByRole('alert')).toHaveTextContent(esDO.errors.reservation.not_found);
+    expect(screen.queryByLabelText(P.card.number)).toBeNull();
+  });
+});
