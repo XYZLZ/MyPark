@@ -9,7 +9,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
-import { formatDate } from '@/lib/format/time';
+import { formatClock, formatDate } from '@/lib/format/time';
 import { translateError, type Translator } from '@/lib/i18n/translate-error';
 import { listReservations } from './api';
 import { CancelControl, CancelResult } from './CancelControl';
@@ -29,7 +29,7 @@ export function MyReservations({ lotId, origin, notice }: { lotId?: string; orig
   // A cancelled reservation leaves the active list at once, so its result is kept here.
   const [cancelled, setCancelled] = useState<Reservation[]>([]);
   // A failed cancel can end with a refetch that removes the control (invalid_state), so its message is kept here too.
-  const [failures, setFailures] = useState<Record<string, string>>({});
+  const [failures, setFailures] = useState<Record<string, { reservation: Reservation; message: string }>>({});
   const active = useActiveReservations({ lotId, origin });
   // The clock moves at each window edge and at the arrival time; nothing polls the server for a phase change.
   const queryClient = useQueryClient();
@@ -45,6 +45,7 @@ export function MyReservations({ lotId, origin, notice }: { lotId?: string; orig
     const now = new Set(ids.split('|'));
     if (before.split('|').some((id) => !now.has(id))) void queryClient.invalidateQueries({ queryKey: reservationKeys.past });
   }, [ids, active.status, queryClient]);
+  const dropFailure = (id: string) => setFailures((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)));
   const canReserve = active.status === 'success' && active.list.length > 0 && !active.list.some(blocksCreate);
 
   return (
@@ -69,17 +70,18 @@ export function MyReservations({ lotId, origin, notice }: { lotId?: string; orig
           {cancelled.map((r) => (
             <CancelResult key={r.id} reservation={r} />
           ))}
-          {Object.entries(failures).map(([id, message]) => (
-            <ReserveNotice key={id} tone="danger" title={message} />
+          {Object.entries(failures).map(([id, failure]) => (
+            <CancelFailure key={id} {...failure} onDismiss={() => dropFailure(id)} />
           ))}
           <ActiveSection
             active={active}
             now={now}
             onCancelled={(r) => {
               setCancelled((all) => [...all.filter((x) => x.id !== r.id), r]);
-              setFailures((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== r.id)));
+              dropFailure(r.id);
             }}
-            onFailed={(id, message) => setFailures((all) => ({ ...all, [id]: message }))}
+            onFailed={(reservation, message) => setFailures((all) => ({ ...all, [reservation.id]: { reservation, message } }))}
+            onAttempt={dropFailure}
           />
           <HistorySection />
         </div>
@@ -94,11 +96,13 @@ function ActiveSection({
   now,
   onCancelled,
   onFailed,
+  onAttempt,
 }: {
   active: ReturnType<typeof useActiveReservations>;
   now: number;
   onCancelled: (cancelled: Reservation) => void;
-  onFailed: (id: string, message: string) => void;
+  onFailed: (reservation: Reservation, message: string) => void;
+  onAttempt: (id: string) => void;
 }) {
   const t = useTranslations('reservations');
   const queryClient = useQueryClient();
@@ -135,13 +139,37 @@ function ActiveSection({
                     {t('changeVehicle')}
                   </Link>
                 ) : null}
-                <CancelControl reservation={r} now={now} onCancelled={onCancelled} onFailed={(message) => onFailed(r.id, message)} />
+                <CancelControl
+                  reservation={r}
+                  now={now}
+                  onCancelled={onCancelled}
+                  onFailed={(message) => onFailed(r, message)}
+                  onAttempt={() => onAttempt(r.id)}
+                />
               </>
             ) : undefined
           }
         />
       ))}
     </>
+  );
+}
+
+/** A cancel that failed, named by its reservation: the control may be gone by the time the driver reads it. */
+function CancelFailure({ reservation, message, onDismiss }: { reservation: Reservation; message: string; onDismiss: () => void }) {
+  const t = useTranslations('reservations');
+  const locale = useLocale() as Locale;
+  const when = `${formatDate(reservation.arrival_at, locale)}, ${formatClock(reservation.arrival_at, locale)}`;
+  return (
+    <ReserveNotice
+      tone="danger"
+      title={t('cancel.failed', { when, plate: reservation.vehicle.plate_display, message })}
+      action={
+        <Button variant="outline" className="h-10 px-4 text-sm" onClick={onDismiss}>
+          {t('cancel.dismiss')}
+        </Button>
+      }
+    />
   );
 }
 

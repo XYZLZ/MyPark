@@ -588,7 +588,9 @@
       "confirmRefund": "Yes, cancel and refund",
       "confirmNoCharge": "Yes, cancel",
       "bodyRefund": "It is before your arrival time: we refund {amount}. The refund can take a few minutes.",
-      "bodyNoRefund": "The arrival time has passed. The {amount} fee is not refunded."
+      "bodyNoRefund": "The arrival time has passed. The {amount} fee is not refunded.",
+      "failed": "Could not cancel the reservation of {when} ({plate}): {message}",
+      "dismiss": "Dismiss"
     },
     "blockedUntil": "You can't reserve until {date}, {time}",
     "blockedReason": "You had several reservations you did not arrive for in a short time. You can still enter without a reservation if there is space.",

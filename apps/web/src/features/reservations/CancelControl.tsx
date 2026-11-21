@@ -47,6 +47,7 @@ export function CancelControl({
   disabled = false,
   onCancelled,
   onFailed,
+  onAttempt,
 }: {
   reservation: Reservation;
   now: number;
@@ -55,6 +56,8 @@ export function CancelControl({
   onCancelled?: (cancelled: Reservation) => void;
   /** Like `onCancelled`: a refetch can remove this control, so a parent may keep the error (the control then shows none). */
   onFailed?: (message: string) => void;
+  /** A new attempt starts: a parent holding an earlier error drops it. */
+  onAttempt?: () => void;
 }) {
   const t = useTranslations('reservations');
   const money = useTranslations('money');
@@ -80,6 +83,7 @@ export function CancelControl({
 
   const cancel = useMutation({
     mutationFn: () => cancelReservation(id),
+    onMutate: () => onAttempt?.(),
     onSuccess: (cancelled) => {
       // The token is dead with the reservation; the refund shows up in the receipts.
       queryClient.removeQueries({ queryKey: reservationKeys.qr(id) });

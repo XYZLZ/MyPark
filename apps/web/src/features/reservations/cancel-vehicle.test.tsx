@@ -5,6 +5,7 @@ import {
   reservationCancelledRefundPendingFixture,
   reservationCheckedInFixture,
   reservationConfirmedFixture,
+  reservationLaterConfirmedFixture,
   reservationPendingFixture,
   reservationPendingProcessingFixture,
   reservationQrFixture,
@@ -50,7 +51,8 @@ function Probe() {
 }
 
 type Routes = {
-  cancel?: Response;
+  /** One answer, or several taken in order (the last repeats). */
+  cancel?: Response | Array<Response | (() => Promise<Response>)>;
   patch?: Response;
   active?: unknown[];
   reservation?: unknown;
@@ -70,12 +72,15 @@ function api({
   reservation = reservationConfirmedFixture,
   vehicles = [OWN, OTHER],
 }: Routes = {}) {
+  const queue = Array.isArray(cancel) ? [...cancel] : cancel ? [cancel] : [];
   let done = false; // once cancelled, the reservation is no longer in the active list
   return stubFetch(async (url, init) => {
     const method = init.method ?? 'GET';
     if (method === 'POST' && url.endsWith('/cancel')) {
       done = true;
-      return cancel ?? jsonResponse(200, successBody(reservationCancelledRefundPendingFixture));
+      const next = queue.length > 1 ? queue.shift()! : queue[0];
+      if (!next) return jsonResponse(200, successBody(reservationCancelledRefundPendingFixture));
+      return typeof next === 'function' ? next() : next.clone();
     }
     if (method === 'POST' && url.endsWith('/pay')) return (pay ?? (() => new Promise<Response>(() => {})))();
     if (method === 'PATCH') return patch ?? jsonResponse(200, successBody(reservationConfirmedFixture));
@@ -258,6 +263,65 @@ describe('Mis reservas actions', () => {
     expect(screen.getByText('En el parqueo')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Cancelar/ })).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('Esta reserva no se puede modificar en este estado.');
+  });
+
+  describe('a failed cancel notice', () => {
+    const inProgress = () => jsonResponse(409, errorBody('payment.in_progress'));
+    const cancelFirst = async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: /^Cancelar y recibir/ })[0]!);
+      await click('Sí, cancelar y reembolsar');
+    };
+
+    test('names its reservation and returns focus to the trigger', async () => {
+      api({ cancel: inProgress(), active: [reservationConfirmedFixture], after: [reservationConfirmedFixture] });
+      renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+      await flush();
+      await cancelFirst();
+      expect(normalize(screen.getByRole('alert').textContent)).toMatch(
+        /No se pudo cancelar la reserva del .*11:00.* \(A123456\): Hay un pago en proceso/,
+      );
+      expect(screen.getByRole('button', { name: /^Cancelar y recibir/ })).toHaveFocus();
+    });
+
+    test('can be dismissed', async () => {
+      api({ cancel: inProgress(), active: [reservationConfirmedFixture], after: [reservationConfirmedFixture] });
+      renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+      await flush();
+      await cancelFirst();
+      await click('Cerrar aviso');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    test('is cleared when a new attempt starts', async () => {
+      api({
+        cancel: [inProgress(), () => new Promise<Response>(() => {})],
+        active: [reservationConfirmedFixture],
+        after: [reservationConfirmedFixture],
+      });
+      renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+      await flush();
+      await cancelFirst();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      await cancelFirst();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    test('two failures for two reservations show two labelled notices', async () => {
+      api({
+        cancel: inProgress(),
+        active: [reservationConfirmedFixture, reservationLaterConfirmedFixture],
+        after: [reservationConfirmedFixture, reservationLaterConfirmedFixture],
+      });
+      renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+      await flush();
+      await cancelFirst();
+      fireEvent.click(screen.getAllByRole('button', { name: /^Cancelar y recibir/ })[1]!);
+      await click('Sí, cancelar y reembolsar');
+      const alerts = screen.getAllByRole('alert').map((a) => normalize(a.textContent));
+      expect(alerts).toHaveLength(2);
+      expect(alerts[0]).toMatch(/1 dic/);
+      expect(alerts[1]).toMatch(/2 dic/);
+    });
   });
 
   test('an open confirmation switches to the no-refund copy when the clock passes the arrival time', async () => {

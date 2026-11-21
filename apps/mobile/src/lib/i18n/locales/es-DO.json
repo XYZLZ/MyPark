@@ -424,7 +424,9 @@
       "confirmRefund": "Sí, cancelar y reembolsar",
       "confirmNoCharge": "Sí, cancelar",
       "bodyRefund": "Es antes de tu hora de llegada: te devolvemos {{amount}}. El reembolso puede tardar unos minutos.",
-      "bodyNoRefund": "Ya pasó la hora de llegada. La tarifa de {{amount}} no se devuelve."
+      "bodyNoRefund": "Ya pasó la hora de llegada. La tarifa de {{amount}} no se devuelve.",
+      "failed": "No se pudo cancelar la reserva del {{when}} ({{plate}}): {{message}}",
+      "dismiss": "Cerrar aviso"
     },
     "blockedUntil": "No puedes reservar hasta el {{date}}, {{time}}",
     "blockedReason": "Tuviste varias reservas sin llegar en poco tiempo. Puedes seguir entrando sin reserva si hay espacio.",
