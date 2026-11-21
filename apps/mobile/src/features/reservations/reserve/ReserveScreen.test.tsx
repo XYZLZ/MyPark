@@ -8,6 +8,7 @@ import {
   reservationCheckedInFixture,
   reservationConfirmedFixture,
   reservationPendingFixture,
+  reservationPendingProcessingFixture,
   successBody,
   vehicleFixture,
 } from '@mypark/contracts/fixtures';
@@ -385,6 +386,23 @@ describe('active reservation and vehicles', () => {
 
     expect(mockRouter.replace).toHaveBeenCalledWith(`/home/reserve/${reservationPendingFixture.id}/pay`);
     expect(screen.queryByRole('button', { name: R.continue })).toBeNull();
+  });
+
+  test('a pending_payment past its due time counts as expired: no resume, and it does not block', async () => {
+    // The backend expiry job runs every 30 s, so the active list can still hold it for a moment (M3B worker table).
+    api({ active: [{ ...reservationPendingFixture, payment_due_at: '2026-11-30T13:00:00Z' }] });
+    await ready();
+
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(screen.queryByText(R.resume)).toBeNull();
+    expect(next()).toBeOnTheScreen();
+  });
+
+  test('a past-due pending_payment with a payment in process still resumes step 2', async () => {
+    api({ active: [{ ...reservationPendingProcessingFixture, payment_due_at: '2026-11-30T13:00:00Z' }] });
+    await ready();
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(`/home/reserve/${reservationPendingFixture.id}/pay`);
   });
 
   test('confirmed shows Ya tienes una reserva activa and links to Mis reservas', async () => {

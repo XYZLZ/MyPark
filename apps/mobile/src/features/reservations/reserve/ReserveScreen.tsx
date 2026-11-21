@@ -8,6 +8,7 @@ import {
   toArrivalIso,
   type ApiError,
   type Quote,
+  type Reservation,
   type Vehicle,
 } from '@mypark/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -137,7 +138,11 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
   const input = vehicle && lotId ? { lotId, arrivalIso: toArrivalIso(picked), vehicleId: vehicle.id } : null;
   const { quote, error: quoteError, pending } = useQuote(input);
 
-  const blocker = (active.data ?? []).find(blocksCreate) ?? null;
+  // A pending_payment past its due time with no payment in process is expired; the server's job catches up within 30 s.
+  const clockNow = now();
+  const lapsed = (r: Reservation) =>
+    r.status === 'pending_payment' && Date.parse(r.payment_due_at) <= clockNow && r.latest_payment?.status !== 'pending';
+  const blocker = (active.data ?? []).find((r) => blocksCreate(r) && !lapsed(r)) ?? null;
 
   /** Side effects of a refusal (design 5.6). Safe to run for both the quote and the create. */
   function react(error: ApiError) {
