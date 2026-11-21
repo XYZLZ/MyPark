@@ -633,7 +633,7 @@
       "window": "Puedes entrar de {from} a {to}",
       "timeout": "Tendrás {minutes} min para pagar",
       "adjusted": "Ajustamos tu llegada a {time}",
-      "refund": "Reembolso completo si cancelas antes de {arrival}. Si no llegas antes de {end}, la tarifa no se devuelve."
+      "refund": "Reembolso completo si cancelas antes de {arrival}; si no llegas antes de {end}, la tarifa no se devuelve."
     },
     "continue": "Continuar al pago",
     "activeExists": "Ya tienes una reserva activa",

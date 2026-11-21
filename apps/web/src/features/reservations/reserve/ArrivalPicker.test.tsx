@@ -79,9 +79,20 @@ describe('ArrivalPicker and useQuote', () => {
     await ready();
 
     const group = screen.getByRole('radiogroup', { name: R.date.label });
-    expect(within(group).getByRole('radio', { name: R.date.today })).toBeChecked();
-    expect(within(group).getByRole('radio', { name: R.date.tomorrow })).not.toBeChecked();
+    expect(within(group).getByRole('radio', { name: /^Hoy/ })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: /^Mañana/ })).not.toBeChecked();
     expect(within(group).getAllByRole('radio')).toHaveLength(8);
+    // Two lines per chip, in lot time: Today / Mon 30, then weekday / day and month.
+    const lines = (radio: HTMLElement) => {
+      const chip = radio.nextElementSibling!;
+      return [chip.firstChild!.textContent, chip.querySelector('small')!.textContent];
+    };
+    expect(within(group).getAllByRole('radio').slice(0, 3).map(lines)).toEqual([
+      ['Hoy', 'lun 30'],
+      ['Mañana', 'mar 1'],
+      ['mié', '2 dic'],
+    ]);
+    expect(screen.getByText(R.time.hint)).toBeInTheDocument();
     expect(group.className).toContain('flex-wrap');
     expect(group.className).not.toContain('overflow-x');
     expect(hourSelect()).toBeInTheDocument();

@@ -26,6 +26,12 @@ export function QuoteSummary({ quote, pending, adjusted }: { quote: Quote | null
             })}
           </p>
           <p>{t('timeout', { minutes: quote.payment_timeout_min })}</p>
+          <p className="text-sm text-ink-muted">
+            {t('refund', {
+              arrival: formatClockAt(quote.arrival_at, locale),
+              end: formatClockAt(quote.hold_window.ends_at, locale),
+            })}
+          </p>
           {adjusted ? <p className="text-sm text-ink-muted">{t('adjusted', { time: formatClockAt(quote.arrival_at, locale) })}</p> : null}
         </div>
       ) : pending ? (

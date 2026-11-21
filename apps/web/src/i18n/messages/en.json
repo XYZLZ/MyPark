@@ -633,7 +633,7 @@
       "window": "You can enter from {from} to {to}",
       "timeout": "You will have {minutes} min to pay",
       "adjusted": "We adjusted your arrival to {time}",
-      "refund": "Full refund if you cancel before {arrival}. If you do not arrive by {end}, the fee is not refunded."
+      "refund": "Full refund if you cancel before {arrival}; if you do not arrive by {end}, the fee is not refunded."
     },
     "continue": "Continue to payment",
     "activeExists": "You already have an active reservation",

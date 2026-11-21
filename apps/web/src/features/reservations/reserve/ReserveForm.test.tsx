@@ -1,6 +1,6 @@
 import { toArrivalIso } from '@mypark/contracts';
 import { errorBody, reservationPendingFixture, successBody, vehicleFixture, quoteFixture } from '@mypark/contracts/fixtures';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { describe, expect, test } from 'vitest';
@@ -108,13 +108,31 @@ describe('ReserveForm quote', () => {
     expect(document.querySelector('.bg-brand-sky')).toBeNull();
   });
 
+  test('follows the mockup: steps, refund line, summary column', async () => {
+    api();
+    await ready();
+
+    const steps = screen.getByRole('list', { name: R.step.label });
+    expect(within(steps).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1Llegada y vehículo', '2Pago']);
+    expect(within(steps).getByText(R.step.arrival).closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(normalize(document.body.textContent)).toContain(
+      'Reembolso completo si cancelas antes de las 9:35 a. m.; si no llegas antes de las 9:35 a. m., la tarifa no se devuelve.',
+    );
+    // Two columns from md up, one column below it; nothing scrolls sideways.
+    const form = screen.getByRole('form', { name: R.step1.title });
+    expect(form.className).toContain('md:grid-cols-2');
+    expect(form.className.split(' ')).not.toContain('grid-cols-2'); // one column until md
+    expect(form.className).not.toContain('overflow-x');
+    expect(within(form).getByRole('heading', { name: R.summary })).toBeInTheDocument();
+  });
+
   test('an adjusted arrival updates the picker', async () => {
     api({ quote: () => jsonResponse(200, successBody(quoteAt('2026-12-01T15:05:00Z'))) });
     await ready();
 
     expect(hourSelect().value).toBe('11');
     expect(minuteSelect().value).toBe('5');
-    expect(screen.getByRole('radio', { name: R.date.tomorrow })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Mañana/ })).toBeChecked();
     expect(normalize(document.body.textContent)).toContain('Ajustamos tu llegada a las 11:05 a. m.');
   });
 

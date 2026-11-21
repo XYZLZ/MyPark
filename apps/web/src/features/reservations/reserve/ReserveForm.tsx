@@ -29,8 +29,11 @@ import { QuoteSummary } from './QuoteSummary';
 import { ReserveBlocked } from './ReserveBlocked';
 import { asApiError, isBlockingRefusal, refusalNotice } from './reserve-errors';
 import { ReserveNotice } from './ReserveNotice';
+import { ReserveSteps } from './ReserveSteps';
 import { useQuote } from './useQuote';
 import { VehicleChoice } from './VehicleChoice';
+
+const CARD = 'rounded-panel bg-surface p-5 shadow-sm';
 
 type ActivePage = Awaited<ReturnType<typeof listReservations>>;
 
@@ -133,7 +136,7 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
     next();
   }
 
-  const heading = <PageHeader title={t('title')} />;
+  const heading = <PageHeader title={t('title')} action={<ReserveSteps />} />;
 
   // Blocked by no-shows replaces the whole step (either call can say so).
   if (failure?.code === 'reservation.blocked_no_shows') {
@@ -222,42 +225,41 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
           event.preventDefault();
           if (quote && vehicle && !blocked && !create.isPending) create.mutate({ quote, vehicleId: vehicle.id });
         }}
-        className="flex flex-col gap-5 rounded-panel bg-surface p-5"
+        className="grid gap-4 md:grid-cols-2 md:items-start"
       >
-        <ArrivalPicker now={clock} value={shown} onChange={(at) => change(() => setPicked(at))} />
-        <VehicleChoice
-          vehicles={items}
-          value={vehicle!.id}
-          onChange={(id) => change(() => setVehicleId(id))}
-        />
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={CARD}>
+            <h2 className="mb-3 text-lg font-bold text-brand-navy">{t('when')}</h2>
+            <ArrivalPicker now={clock} value={shown} onChange={(at) => change(() => setPicked(at))} />
+            {pastNote ? <p className="mt-3 text-sm text-ink-muted">{t('arrivalInPast')}</p> : null}
+          </section>
+          <section className={CARD}>
+            <VehicleChoice vehicles={items} value={vehicle!.id} onChange={(id) => change(() => setVehicleId(id))} />
+          </section>
+        </div>
 
-        <QuoteSummary quote={quote} pending={pending} adjusted={adjusted} />
-
-        {pastNote ? <p className="text-sm text-ink-muted">{t('arrivalInPast')}</p> : null}
-        {failure && refusal && failure.code !== 'reservation.arrival_in_past' ? (
-          <ReserveNotice
-            tone={refusal.tone}
-            title={refusal.title}
-            action={
-              failure.code === 'reservation.no_space_now' ? (
-                <Button variant="outline" className="h-10 px-4 text-sm" onClick={() => change(() => setPicked(suggestNoSpaceArrival(now())))}>
-                  {t('noSpaceNow.action', { time: formatClockAt(suggestNoSpaceArrival(now()), locale) })}
-                </Button>
-              ) : null
-            }
-          >
-            {refusal.body}
-          </ReserveNotice>
-        ) : null}
-
-        <Button
-          type="submit"
-          disabled={!quote || blocked}
-          loading={create.isPending}
-          loadingLabel={t('continue')}
-        >
-          {t('continue')}
-        </Button>
+        <section className={`${CARD} flex min-w-0 flex-col gap-4`}>
+          <h2 className="text-lg font-bold text-brand-navy">{t('summary')}</h2>
+          <QuoteSummary quote={quote} pending={pending} adjusted={adjusted} />
+          {failure && refusal && failure.code !== 'reservation.arrival_in_past' ? (
+            <ReserveNotice
+              tone={refusal.tone}
+              title={refusal.title}
+              action={
+                failure.code === 'reservation.no_space_now' ? (
+                  <Button variant="outline" className="h-10 px-4 text-sm" onClick={() => change(() => setPicked(suggestNoSpaceArrival(now())))}>
+                    {t('noSpaceNow.action', { time: formatClockAt(suggestNoSpaceArrival(now()), locale) })}
+                  </Button>
+                ) : null
+              }
+            >
+              {refusal.body}
+            </ReserveNotice>
+          ) : null}
+          <Button type="submit" disabled={!quote || blocked} loading={create.isPending} loadingLabel={t('continue')}>
+            {t('continue')}
+          </Button>
+        </section>
       </form>
     </div>
   );

@@ -3,7 +3,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { inputClass } from '@/components/ui/Field';
 import type { Locale } from '@/i18n/routing';
-import { formatDate } from '@/lib/format/time';
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -11,6 +10,13 @@ const DAY_MS = 24 * 60 * 60_000;
 function lotParts(at: number): { hour: number; minute: number } {
   const iso = toArrivalIso(at);
   return { hour: Number(iso.slice(11, 13)), minute: Number(iso.slice(14, 16)) };
+}
+
+/** Weekday, day and month of an instant in lot time, for the two-line chips (`Hoy` over `lun 1`). */
+function dayParts(at: number, locale: Locale): { weekday: string; day: string; month: string } {
+  const parts = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: LOT_TIME_ZONE }).formatToParts(at);
+  const get = (type: string) => (parts.find((p) => p.type === type)?.value ?? '').replace(/[.]/g, '');
+  return { weekday: get('weekday'), day: get('day'), month: get('month') };
 }
 
 function hourLabel(day: string, hour: number, locale: Locale): string {
@@ -36,7 +42,12 @@ export function ArrivalPicker({ now, value, onChange }: { now: number; value: nu
   const tomorrow = lotDayKey(now + DAY_MS);
 
   const at = (d: string, h: number, m: number) => lotInstant(d, h, m);
-  const dayLabel = (d: string) => (d === today ? t('date.today') : d === tomorrow ? t('date.tomorrow') : formatDate(lotInstant(d, 12, 0), locale));
+  const chipLines = (d: string): [string, string] => {
+    const { weekday, day: dom, month } = dayParts(lotInstant(d, 12, 0), locale);
+    if (d === today) return [t('date.today'), `${weekday} ${dom}`];
+    if (d === tomorrow) return [t('date.tomorrow'), `${weekday} ${dom}`];
+    return [weekday, `${dom} ${month}`];
+  };
 
   function pickDay(next: string) {
     const nextOptions = arrivalOptions(next, now);
@@ -59,7 +70,9 @@ export function ArrivalPicker({ now, value, onChange }: { now: number; value: nu
           {t('date.label')}
         </p>
         <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
-          {dayChips(now).map((d) => (
+          {dayChips(now).map((d) => {
+            const [primary, secondary] = chipLines(d);
+            return (
             <label key={d} className="cursor-pointer">
               <input
                 type="radio"
@@ -68,15 +81,17 @@ export function ArrivalPicker({ now, value, onChange }: { now: number; value: nu
                 onChange={() => pickDay(d)}
                 className="peer sr-only"
               />
-              <span className="inline-flex h-11 items-center rounded-full border border-control-line bg-surface px-4 text-sm font-semibold text-ink peer-checked:border-brand-navy peer-checked:bg-brand-navy peer-checked:text-brand-primary-contrast peer-focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_5px_var(--color-brand-navy)]">
-                {dayLabel(d)}
+              <span className="grid min-h-12 min-w-16 place-items-center rounded-control border border-control-line bg-surface px-3 py-1.5 text-center text-sm leading-tight font-semibold text-ink peer-checked:border-brand-navy peer-checked:bg-brand-sky peer-checked:text-brand-navy peer-checked:shadow-[inset_0_0_0_1px_var(--color-brand-navy)] peer-focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_5px_var(--color-brand-navy)]">
+                {primary}
+                <small className="block text-xs font-medium opacity-75">{secondary}</small>
               </span>
             </label>
-          ))}
+            );
+          })}
         </div>
       </div>
 
-      <fieldset className="flex flex-wrap gap-x-3 gap-y-1.5">
+      <fieldset className="flex min-w-0 flex-wrap gap-x-3 gap-y-1.5">
         <legend className="mb-1.5 text-sm font-medium text-ink">{t('time.label')}</legend>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <label htmlFor={hourId} className="text-sm font-medium text-ink">
@@ -102,6 +117,7 @@ export function ArrivalPicker({ now, value, onChange }: { now: number; value: nu
             ))}
           </select>
         </div>
+        <p className="basis-full text-sm text-ink-muted">{t('time.hint')}</p>
       </fieldset>
     </div>
   );
