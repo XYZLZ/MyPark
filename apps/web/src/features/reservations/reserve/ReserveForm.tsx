@@ -3,7 +3,10 @@
 import {
   type ApiError,
   arrivalBounds,
+  blockedUntilDetailsSchema,
+  blocksCreate,
   defaultArrival,
+  orderActive,
   suggestNoSpaceArrival,
   toArrivalIso,
   type Quote,
@@ -12,10 +15,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClass } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { useRouter } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { formatClockAt } from '@/lib/format/time';
 import type { Translator } from '@/lib/i18n/translate-error';
@@ -24,6 +28,7 @@ import { createReservation, listReservations } from '../api';
 import { reservationKeys } from '../keys';
 import { ArrivalPicker } from './ArrivalPicker';
 import { QuoteSummary } from './QuoteSummary';
+import { ReserveBlocked } from './ReserveBlocked';
 import { asApiError, inlineMessage, isBlockingRefusal } from './reserve-errors';
 import { useQuote } from './useQuote';
 import { VehicleChoice } from './VehicleChoice';
@@ -47,11 +52,19 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
   const leaving = useRef(false);
 
   const vehicles = useQuery({ queryKey: VEHICLES_QUERY_KEY, queryFn: fetchVehicles });
+  const active = useQuery({
+    queryKey: reservationKeys.active,
+    queryFn: ({ signal }) => listReservations('active', { signal }),
+    select: (page) => orderActive(page.items),
+    refetchOnMount: 'always',
+  });
 
   const items = vehicles.data?.items ?? [];
   const vehicle = items.find((v) => v.id === vehicleId) ?? items[0] ?? null;
   const input = vehicle ? { lotId, arrivalIso: toArrivalIso(picked), vehicleId: vehicle.id } : null;
   const { quote, error: quoteError, pending } = useQuote(input);
+
+  const blocker = (active.data ?? []).find(blocksCreate) ?? null;
 
   /** Side effects of a refusal (design 5.6). Safe to run for both the quote and the create. */
   function react(error: ApiError) {
@@ -107,6 +120,11 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteError]);
 
+  const pendingId = blocker?.status === 'pending_payment' ? blocker.id : null;
+  useEffect(() => {
+    if (pendingId && !leaving.current) router.replace(`/reservations/${pendingId}/pay` as Parameters<typeof router.replace>[0]);
+  }, [pendingId, router]);
+
   const createError = asApiError(create.error);
   const failure = createError?.code === 'reservation.arrival_in_past' ? quoteError : (createError ?? quoteError);
 
@@ -118,7 +136,18 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
 
   const heading = <PageHeader title={t('title')} />;
 
-  if (vehicles.isPending) {
+  // Blocked by no-shows replaces the whole step (either call can say so).
+  if (failure?.code === 'reservation.blocked_no_shows') {
+    const details = blockedUntilDetailsSchema.safeParse(failure.details);
+    return (
+      <div>
+        {heading}
+        <ReserveBlocked blockedUntil={details.success ? details.data.blocked_until : null} />
+      </div>
+    );
+  }
+
+  if (vehicles.isPending || active.isPending) {
     return (
       <div>
         {heading}
@@ -130,7 +159,49 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
     );
   }
 
-  if (!vehicle) return <div>{heading}</div>;
+  if (blocker?.status === 'pending_payment') {
+    return (
+      <div>
+        {heading}
+        <p role="status" className="rounded-panel bg-surface p-5 text-ink">
+          {t('resume')}
+        </p>
+      </div>
+    );
+  }
+
+  if (blocker) {
+    return (
+      <div>
+        {heading}
+        <section className="flex flex-col items-start gap-3 rounded-panel bg-surface p-5.5 shadow-sm">
+          <h2 className="text-lg font-bold text-ink">{t('activeExists')}</h2>
+          <Link href="/reservations" className={buttonClass('primary')}>
+            {t('activeLink')}
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div>
+        {heading}
+        <div className="rounded-panel bg-surface">
+          <EmptyState
+            title={t('vehicle.none')}
+            body={translate('vehicles.empty.body')}
+            action={
+              <Link href="/vehicles/new" className={buttonClass('primary')}>
+                {t('vehicle.add')}
+              </Link>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
 
   const shown = quote ? Date.parse(quote.arrival_at) : picked;
   const adjusted = quote !== null && shown !== picked;
