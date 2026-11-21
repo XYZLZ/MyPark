@@ -33,9 +33,10 @@ export function QrPanel({ reservation, now }: { reservation: Reservation; now: n
         return await getReservationQr(id, signal);
       } catch (error) {
         if (error instanceof ApiError && error.code === 'reservation.invalid_state') {
-          // The reservation moved on (cancelled, expired): drop the token and refresh the list.
-          queryClient.removeQueries({ queryKey: reservationKeys.qr(id) });
+          // The reservation moved on (cancelled, expired): refresh its lists. The query is not removed from inside its own
+          // function (that would cancel it and leave the panel loading); the error lands and the panel draws nothing.
           void queryClient.invalidateQueries({ queryKey: reservationKeys.active });
+          void queryClient.invalidateQueries({ queryKey: reservationKeys.one(id) });
         }
         throw error;
       }
@@ -46,7 +47,8 @@ export function QrPanel({ reservation, now }: { reservation: Reservation; now: n
     retry: (count, error) => !(error instanceof ApiError && error.code === 'reservation.invalid_state') && shouldRetry(count, error),
   });
 
-  if (windowPhase === null) return null;
+  const moved = qr.error instanceof ApiError && qr.error.code === 'reservation.invalid_state';
+  if (windowPhase === null || moved) return null;
   // The server's validity window wins once it is known; the hold window is the same until then.
   const phase = qr.data
     ? qrPhase({ status, entry_valid_from: qr.data.entry_valid_from, entry_valid_until: qr.data.entry_valid_until }, now)

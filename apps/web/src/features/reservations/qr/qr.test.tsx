@@ -109,7 +109,7 @@ describe('QrPanel', () => {
     expect(mock).not.toHaveBeenCalled();
   });
 
-  test('the qr query is not kept (gcTime 0) and is dropped on 409 invalid_state', async () => {
+  test('a 409 invalid_state ends loading, draws nothing, asks once and refreshes the lists', async () => {
     const mock = stubFetch(jsonResponse(409, errorBody('reservation.invalid_state')), jsonResponse(200, listBody([], 5)));
     const remove = vi.spyOn(QueryClient.prototype, 'removeQueries');
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
@@ -118,8 +118,12 @@ describe('QrPanel', () => {
     expect(mock).toHaveBeenCalledWith(`/api/v1/reservations/${confirmed.id}/qr`, expect.anything());
     expect(container.querySelector('[role="img"] path')).toBeNull();
     expect(container.innerHTML).not.toContain(TOKEN);
-    expect(remove).toHaveBeenCalledWith({ queryKey: reservationKeys.qr(confirmed.id) });
+    expect(remove).not.toHaveBeenCalled();
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(container.innerHTML).toBe('');
+    expect(mock.mock.calls.filter(([url]) => String(url).endsWith('/qr'))).toHaveLength(1);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: reservationKeys.active });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: reservationKeys.one(confirmed.id) });
   });
 
   test('the query is configured with gcTime 0 and staleTime Infinity', async () => {
