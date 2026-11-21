@@ -131,11 +131,13 @@ export const savedQr = {
     return guarded('read', [], async () => checkedInFirst((await loadValid(userId, now))?.records ?? []));
   },
 
-  write(userId: string, record: SavedQrRecord): Promise<void> {
-    return guarded('write', undefined, async () => {
-      if (isStale(userId) || gone.has(`${userId}:${record.reservation_id}`)) return;
+  /** Resolves `true` only when the record was stored; a skip or a failure resolves `false`. */
+  write(userId: string, record: SavedQrRecord): Promise<boolean> {
+    return guarded('write', false, async () => {
+      if (isStale(userId) || gone.has(`${userId}:${record.reservation_id}`)) return false;
       const others = (await recordsOf(userId)).filter((r) => r.reservation_id !== record.reservation_id);
       await store(userId, keepTwo([record, ...others]));
+      return true;
     });
   },
 
@@ -147,7 +149,11 @@ export const savedQr = {
       const byId = new Map(active.map((r) => [r.id, r]));
       const known = [...(seenActive.get(userId) ?? []), ...records.map((r) => r.reservation_id)];
       for (const id of known) if (!byId.has(id)) gone.add(`${userId}:${id}`);
-      for (const r of active) if (TERMINAL.includes(r.status)) gone.add(`${userId}:${r.id}`);
+      for (const r of active) {
+        // Terminal stays blocked; an id back in the list with a QR (it was only missing) may be saved again.
+        if (TERMINAL.includes(r.status)) gone.add(`${userId}:${r.id}`);
+        else if (hasQr(r.status)) gone.delete(`${userId}:${r.id}`);
+      }
       seenActive.set(userId, new Set(byId.keys()));
       if (records.length === 0) return;
       const next = records.flatMap((record) => {

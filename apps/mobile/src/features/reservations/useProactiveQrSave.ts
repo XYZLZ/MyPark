@@ -35,17 +35,20 @@ async function saveOne(userId: string, reservation: Reservation): Promise<void> 
   try {
     const qr = await getReservationQr(reservation.id);
     // Signed out (or switched account) while the request was in flight: the token must not outlive the session.
-    if (!signedInAs(userId)) return;
-    await savedQr.write(userId, {
-      reservation_id: reservation.id,
-      token: qr.token,
-      entry_valid_from: qr.entry_valid_from,
-      entry_valid_until: qr.entry_valid_until,
-      arrival_at: reservation.arrival_at,
-      plate_display: reservation.vehicle.plate_display,
-      status: reservation.status,
-      saved_at: new Date().toISOString(),
-    });
+    const saved =
+      signedInAs(userId) &&
+      (await savedQr.write(userId, {
+        reservation_id: reservation.id,
+        token: qr.token,
+        entry_valid_from: qr.entry_valid_from,
+        entry_valid_until: qr.entry_valid_until,
+        arrival_at: reservation.arrival_at,
+        plate_display: reservation.vehicle.plate_display,
+        status: reservation.status,
+        saved_at: new Date().toISOString(),
+      }));
+    // Not stored (skipped or failed): a later trigger may fetch again once the reservation is active.
+    if (!saved) fetched.delete(key);
   } catch (error) {
     if (error instanceof ApiError && error.code === 'reservation.invalid_state') {
       await savedQr.remove(reservation.id);

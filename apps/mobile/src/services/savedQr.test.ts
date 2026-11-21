@@ -126,6 +126,26 @@ test('a write for a reservation that sync saw leave the active list is skipped',
   expect(memory.has(SAVED_QR_KEY)).toBe(false);
 });
 
+test('write reports whether it saved', async () => {
+  await expect(savedQr.write(USER, record)).resolves.toBe(true);
+  await savedQr.sync(USER, []);
+  await expect(savedQr.write(USER, record)).resolves.toBe(false);
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('keystore locked'));
+  await expect(savedQr.write(USER, later)).resolves.toBe(false);
+});
+
+test('an id missing from one list and active again can be saved; a terminal id stays blocked', async () => {
+  await savedQr.sync(USER, [reservationConfirmedFixture]);
+  await savedQr.sync(USER, []);
+  await savedQr.sync(USER, [{ ...reservationConfirmedFixture }]);
+  await expect(savedQr.write(USER, record)).resolves.toBe(true);
+
+  const cancelled: Reservation = { ...reservationLaterConfirmedFixture, status: 'cancelled' };
+  await savedQr.sync(USER, [cancelled, reservationConfirmedFixture]);
+  await expect(savedQr.write(USER, later)).resolves.toBe(false);
+  expect(stored()?.records.map((r) => r.reservation_id)).toEqual([record.reservation_id]);
+});
+
 test('read returns the checked_in record first', async () => {
   seed({ ...savedQrPayloadFixture, records: [later, inside] });
   await expect(savedQr.read(USER, NOW)).resolves.toEqual([inside, later]);
@@ -179,7 +199,7 @@ test('a clear whose delete fails leaves a tombstone that the next read deletes',
 
 test('a write failure keeps working and never logs the token', async () => {
   jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error(`cannot store ${TOKEN}`));
-  await expect(savedQr.write(USER, record)).resolves.toBeUndefined();
+  await expect(savedQr.write(USER, record)).resolves.toBe(false);
   jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error(TOKEN));
   await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
   expect(warn.mock.calls).toEqual([['saved_qr.write_failed'], ['saved_qr.read_failed']]);

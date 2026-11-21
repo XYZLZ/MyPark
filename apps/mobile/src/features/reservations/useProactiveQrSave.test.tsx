@@ -193,6 +193,27 @@ test('a /qr answer that lands after the reservation left the active list is not 
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
 });
 
+test('a skipped write allows a later fetch once the reservation is active again', async () => {
+  const qr = deferred();
+  mockRequest.mockReturnValueOnce(qr.promise).mockResolvedValue(reply(200, env(reservationQrFixture)));
+  const { rerender } = await renderHook(({ active }: { active: Reservation[] }) => useProactiveQrSave(active), {
+    wrapper,
+    initialProps: { active: [reservationConfirmedFixture] },
+  });
+  await waitFor(() => expect(calls(QR_PATH)).toBe(1));
+  // A list missing the reservation (for example a short page) lands while /qr is in flight.
+  await rerender({ active: [] });
+  await new Promise((resolve) => setImmediate(resolve));
+  qr.resolve(reply(200, env(reservationQrFixture)));
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+
+  await rerender({ active: [{ ...reservationConfirmedFixture }] });
+  await waitFor(() => expect(stored()?.records).toHaveLength(1));
+  expect(calls(QR_PATH)).toBe(2);
+});
+
 test('the token never reaches console', async () => {
   const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined));
   jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error(`cannot store ${TOKEN}`));
