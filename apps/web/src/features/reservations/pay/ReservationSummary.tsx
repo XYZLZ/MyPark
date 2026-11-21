@@ -1,7 +1,7 @@
 import type { Reservation } from '@mypark/contracts';
 import { useLocale, useTranslations } from 'next-intl';
 import type { Locale } from '@/i18n/routing';
-import { formatClock, formatDate } from '@/lib/format/time';
+import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
 
 /** "Tu reserva": arrival, vehicle, total and the entry window, beside the card form. */
 export function ReservationSummary({ reservation, amount }: { reservation: Reservation; amount: string }) {
@@ -22,8 +22,8 @@ export function ReservationSummary({ reservation, amount }: { reservation: Reser
       </dl>
       <p className="mt-2 text-sm text-ink-muted">
         {t('reservations.window', {
-          from: formatClock(reservation.hold_window.starts_at, locale),
-          to: formatClock(reservation.hold_window.ends_at, locale),
+          from: formatClockAt(reservation.hold_window.starts_at, locale),
+          to: formatClockAt(reservation.hold_window.ends_at, locale),
         })}
       </p>
     </section>

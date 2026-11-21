@@ -3,6 +3,8 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 const QUIET_ZONE = 4;
+/** CSS pixels per module. A whole number keeps every module the same width for a barrier scanner. */
+const MODULE_PX = 5;
 
 /** One `h1v1` square per dark module, as a single path. */
 function modulesPath(token: string): { path: string; size: number } {
@@ -18,11 +20,14 @@ function modulesPath(token: string): { path: string; size: number } {
 
 /**
  * The reservation QR on a white tile, drawn at level M with a 4-module quiet zone (M3C-6).
+ * Drawn at a whole number of pixels per module (37 modules + quiet zone = 45 x 5 = 225 px for the fixture),
+ * so the scanner sees uniform modules; it is never scaled with the container.
  * The token is encoded into the picture only: it is never text, a title or HTML.
  */
-export function QrCode({ token, size = 240 }: { token: string; size?: number }) {
+export function QrCode({ token, modulePx = MODULE_PX }: { token: string; modulePx?: number }) {
   const t = useTranslations('qr');
   const { path, size: view } = useMemo(() => modulesPath(token), [token]);
+  const size = view * modulePx;
   return (
     <svg
       role="img"
@@ -31,8 +36,7 @@ export function QrCode({ token, size = 240 }: { token: string; size?: number }) 
       width={size}
       height={size}
       shapeRendering="crispEdges"
-      className="block h-auto w-full rounded-panel bg-white"
-      style={{ maxWidth: size }}
+      className="mx-auto block max-w-none rounded-panel bg-white"
     >
       <path d={path} fill="#000" />
     </svg>

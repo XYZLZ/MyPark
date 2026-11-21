@@ -78,7 +78,7 @@ describe('ReserveForm quote', () => {
 
     expect(screen.getByText('Tarifa de reserva: RD$150.00')).toBeInTheDocument();
     const text = normalize(document.body.textContent);
-    expect(text).toContain('Puedes entrar de 10:45 a. m. a 11:20 a. m.');
+    expect(text).toContain('Puedes entrar de las 10:45 a. m. a las 11:20 a. m.');
     expect(text).toContain('Tendrás 10 min para pagar');
   });
 

@@ -2,7 +2,7 @@
 
 import { ApiError, lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { shouldRetry } from '@/providers/query-provider';
 import { useLiveLot } from '@/features/lot/live/useLiveLot';
 import { listReservations } from './api';
@@ -30,6 +30,11 @@ const isForbidden = (error: unknown): boolean => error instanceof ApiError && er
 export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveOptions = {}) {
   const queryClient = useQueryClient();
   const live = lotId !== undefined && Boolean(origin);
+  // The clock lives in a ref: an inline `now` must not rebuild the subscription or the timers (it would drop the throttle).
+  const nowRef = useRef(now);
+  useEffect(() => {
+    nowRef.current = now;
+  });
 
   // The stream writes the availability cache; this hook only watches it.
   useLiveLot(lotId ?? '', live ? (origin ?? null) : null);
@@ -52,7 +57,7 @@ export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveO
 
     const run = () => {
       trailing = undefined;
-      lastRun = now();
+      lastRun = nowRef.current();
       void queryClient.invalidateQueries({ queryKey: reservationKeys.active });
     };
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
@@ -62,7 +67,7 @@ export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveO
       const previous = seen;
       seen = next;
       if (previous === null || next === previous || trailing !== undefined) return; // baseline, unchanged, or already queued
-      const wait = lastRun + AVAILABILITY_THROTTLE_MS - now();
+      const wait = lastRun + AVAILABILITY_THROTTLE_MS - nowRef.current();
       if (wait <= 0) run();
       else trailing = setTimeout(run, wait);
     });
@@ -70,7 +75,7 @@ export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveO
       unsubscribe();
       clearTimeout(trailing);
     };
-  }, [live, lotId, queryClient, now]);
+  }, [live, lotId, queryClient]);
 
   // One timer per window edge: the reservation changes state there without any server push.
   const edges = list.flatMap((r) => [r.hold_window.starts_at, r.hold_window.ends_at]).join('|');
@@ -78,12 +83,12 @@ export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveO
     if (edges === '') return;
     const timers: Array<ReturnType<typeof setTimeout>> = [];
     for (const edge of edges.split('|')) {
-      const delay = Date.parse(edge) - now();
+      const delay = Date.parse(edge) - nowRef.current();
       if (!(delay > 0 && delay <= MAX_TIMER_MS)) continue;
       timers.push(setTimeout(() => void queryClient.invalidateQueries({ queryKey: reservationKeys.active }), delay));
     }
     return () => timers.forEach(clearTimeout);
-  }, [edges, queryClient, now]);
+  }, [edges, queryClient]);
 
   return { list, status: query.status, error: query.error, forbidden: isForbidden(query.error) };
 }

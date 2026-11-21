@@ -3,7 +3,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Skeleton } from '@/components/ui/Skeleton';
 import type { Locale } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format/money';
-import { formatClock, formatClockAt } from '@/lib/format/time';
+import { formatClockAt } from '@/lib/format/time';
 
 /** Fee, entry window and payment time for the quote on screen. Always mounted so a change is announced. */
 export function QuoteSummary({ quote, pending, adjusted }: { quote: Quote | null; pending: boolean; adjusted: boolean }) {
@@ -21,8 +21,8 @@ export function QuoteSummary({ quote, pending, adjusted }: { quote: Quote | null
           </p>
           <p>
             {t('window', {
-              from: formatClock(quote.hold_window.starts_at, locale),
-              to: formatClock(quote.hold_window.ends_at, locale),
+              from: formatClockAt(quote.hold_window.starts_at, locale),
+              to: formatClockAt(quote.hold_window.ends_at, locale),
             })}
           </p>
           <p>{t('timeout', { minutes: quote.payment_timeout_min })}</p>

@@ -47,7 +47,11 @@ describe('QrCode', () => {
     // The literal is the cross-client contract (the mobile smoke test asserts the same 37).
     expect(QRCode.create(TOKEN, { errorCorrectionLevel: 'M' }).modules.size).toBe(37);
     const { container } = renderWithProviders(<QrCode token={TOKEN} />);
-    expect(container.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 45 45');
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 45 45');
+    // A whole number of pixels per module (5 x 45), so a barrier scanner sees uniform modules.
+    expect(svg?.getAttribute('width')).toBe('225');
+    expect(svg?.getAttribute('height')).toBe('225');
   });
 });
 

@@ -112,6 +112,29 @@ describe('useActiveReservations', () => {
     expect(mock).toHaveBeenCalledTimes(1);
   });
 
+  test('an inline now neither rebuilds the subscription nor drops the throttled refetch', async () => {
+    const mock = stubFetch(activeList());
+    const subscribe = vi.spyOn(client.getQueryCache(), 'subscribe');
+    const { rerender } = renderHook(() => useActiveReservations({ lotId: LOT, origin: ORIGIN, now: () => Date.now() }), { wrapper });
+    await flush();
+    writeAvailability({}); // baseline
+    await flush();
+    const subscriptions = subscribe.mock.calls.length;
+    writeAvailability({ effective_holds: availabilityOpenFixture.effective_holds + 1 });
+    await flush();
+    expect(mock).toHaveBeenCalledTimes(2);
+
+    writeAvailability({ available: availabilityOpenFixture.available - 1 }); // queued behind the 10 s throttle
+    for (let i = 0; i < 3; i++) {
+      rerender(); // a new inline `now` every render
+      await advance(1_000);
+    }
+    expect(mock).toHaveBeenCalledTimes(2);
+    await advance(7_000);
+    expect(mock).toHaveBeenCalledTimes(3);
+    expect(subscribe.mock.calls.length).toBe(subscriptions);
+  });
+
   test('a server error is not forbidden', async () => {
     stubFetch(jsonResponse(500, errorBody('internal.unexpected')));
     const { result } = render();
