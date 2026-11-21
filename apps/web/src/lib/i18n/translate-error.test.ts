@@ -80,7 +80,7 @@ describe('english interpolation', () => {
     expect(() => translateError(tEn, apiError('rate_limit.exceeded'))).toThrow(/no value passed for \{seconds\}/));
 });
 
-const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)./.test(c));
+const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)\./.test(c));
 const fallbackText = { 'es-DO': 'Algo salió mal. Inténtalo de nuevo.', en: 'Something went wrong. Please try again.' };
 
 describe('M3 error copy', () => {

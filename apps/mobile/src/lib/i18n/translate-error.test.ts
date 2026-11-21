@@ -40,7 +40,7 @@ test('field messages handle rule, errors: and unknown rules', () => {
   expect(translateFieldMessage(es, 'errors:nope.nope')).toBe('Algo salió mal. Inténtalo de nuevo.');
 });
 
-const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)./.test(c));
+const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)\./.test(c));
 const fallbackText = { 'es-DO': 'Algo salió mal. Inténtalo de nuevo.', en: 'Something went wrong. Please try again.' };
 
 describe('M3 error copy', () => {

@@ -93,7 +93,7 @@
       "no_space_now": "No hay espacios libres para llegar tan pronto.",
       "arrival_in_past": "La hora de llegada ya pasó. Elige una hora más tarde.",
       "beyond_horizon": "Puedes reservar hasta 7 días antes.",
-      "invalid_state": "Esta reserva no se puede modificar en su estado actual.",
+      "invalid_state": "Esta reserva no se puede modificar en este estado.",
       "payment_expired": "Se acabó el tiempo para pagar esta reserva.",
       "vehicle_change_closed": "Ya no puedes cambiar el vehículo después de la hora de llegada.",
       "too_early": "Tu reserva todavía no es válida. Llega dentro de tu ventana de entrada.",
@@ -340,7 +340,8 @@
       "closed": "El parqueo está cerrado.",
       "live": "Actualizaciones en tiempo real activas.",
       "stale": "Los datos están desactualizados. Última actualización {{time}}."
-    }
+    },
+    "upcoming": "{{count}} reservas llegan en las próximas 2 h"
   },
   "spaces": {
     "title": "Mapa de espacios",
@@ -366,7 +367,8 @@
     "dailyCap": "Máximo por día",
     "grace": "Salida sin costo",
     "postPayment": "Salir tras pagar",
-    "lostTicket": "Ticket perdido"
+    "lostTicket": "Ticket perdido",
+    "reservationFee": "Tarifa de reserva"
   },
   "money": {
     "dop": "RD${{amount}}"
@@ -476,6 +478,94 @@
     },
     "lotClosed": "El parqueo está cerrado. No se puede reservar por ahora.",
     "arrivalInPast": "Esa hora ya pasó. Elegimos la más próxima.",
-    "beyondHorizon": "Puedes reservar hasta 7 días antes."
+    "beyondHorizon": "Puedes reservar hasta 7 días antes.",
+    "activeLink": "Ver mi reserva"
+  },
+  "pay": {
+    "title": "Pagar reserva",
+    "held": "Espacio apartado · {{time}}",
+    "countdown": {
+      "label": "Tiempo para pagar: {{minutes}} min {{seconds}} s",
+      "lastMinute": "Último minuto"
+    },
+    "announce": {
+      "start": "Tienes 10 minutos para pagar.",
+      "min5": "Quedan 5 minutos para pagar.",
+      "min1": "Queda 1 minuto para pagar.",
+      "zero": "Se acabó el tiempo para pagar."
+    },
+    "card": {
+      "number": "Número de tarjeta",
+      "expiry": "Vence (MM/AA)",
+      "expiryHint": "Mes y año, por ejemplo 08/29",
+      "cvc": "CVC"
+    },
+    "submit": "Pagar",
+    "submitting": "Procesando…",
+    "processing": "Procesando tu pago…",
+    "stillProcessing": "Seguimos procesando tu pago. Actualiza en unos segundos.",
+    "notSubmitted": "No se procesó el pago, inténtalo de nuevo.",
+    "refresh": "Actualizar estado",
+    "declined": {
+      "title": "Tu tarjeta fue rechazada",
+      "card_declined": "El banco no aprobó el pago. Revisa los datos o usa otra tarjeta. Tu espacio sigue apartado.",
+      "card_not_supported": "Esta tarjeta no se acepta en el pago simulado. Usa otra tarjeta. Tu espacio sigue apartado."
+    },
+    "network": "Revisa tu conexión. Reintentar no te cobrará dos veces.",
+    "retry": "Reintentar",
+    "expired": "Se acabó el tiempo para pagar. Liberamos el espacio. No se hizo ningún cobro.",
+    "reserveAgain": "Reservar de nuevo",
+    "rateLimited": "Hiciste demasiados intentos. Espera {{minutes}} min e inténtalo de nuevo.",
+    "keyReused": "Esta solicitud de pago ya se usó con otros datos. Revisa los datos e inténtalo de nuevo.",
+    "inProgress": "Ya estamos procesando este pago. Espera un momento.",
+    "testCards": {
+      "title": "Pago simulado · tarjetas de prueba",
+      "success": "Aprobada",
+      "declined": "Rechazada",
+      "processing": "Tarda (procesando)",
+      "fill": "Usar esta tarjeta"
+    }
+  },
+  "qr": {
+    "label": "QR de tu reserva",
+    "before": "Abre a las {{time}}",
+    "open": "Muéstralo en la barrera de entrada",
+    "openUntil": "Válido hasta las {{time}}",
+    "inside": "Estás en el parqueo. Usa este QR en la caja y en la salida",
+    "closed": "La ventana de entrada terminó",
+    "savedOffline": "Sin conexión · QR guardado",
+    "viewSaved": "Ver mi QR guardado"
+  },
+  "receipts": {
+    "title": "Recibos",
+    "empty": "Aún no tienes pagos",
+    "loadMore": "Cargar más",
+    "kind": {
+      "reservation_fee": "Tarifa de reserva",
+      "parking_fee": "Tarifa de parqueo"
+    },
+    "method": {
+      "card": "Tarjeta",
+      "cash": "Efectivo",
+      "none": "Sin pago"
+    },
+    "status": {
+      "pending": "Pendiente",
+      "succeeded": "Pagado",
+      "failed": "Rechazado",
+      "refunded": "Reembolsado"
+    },
+    "receiptNo": "N.º de recibo",
+    "refund": {
+      "pending": "Reembolso en proceso",
+      "succeeded": "Reembolsado",
+      "failed": "Reembolso con problema; lo estamos revisando"
+    }
+  },
+  "toast": {
+    "windowOpen": "Tu ventana está abierta. Muestra tu QR en la entrada.",
+    "windowOpenAction": "Ver QR",
+    "confirmed": "Pago confirmado. Tu reserva está lista.",
+    "dismiss": "Cerrar"
   }
 }
