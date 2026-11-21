@@ -3,7 +3,7 @@
 import { ApiError, blocksCreate, type Reservation } from '@mypark/contracts';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -27,7 +27,19 @@ export function MyReservations({ lotId, origin }: { lotId?: string; origin?: str
   const t = useTranslations('reservations');
   const active = useActiveReservations({ lotId, origin });
   // The clock moves at each window edge and at the arrival time; nothing polls the server for a phase change.
+  const queryClient = useQueryClient();
   const now = useEdgeClock(active.list.flatMap((r) => [r.hold_window.starts_at, r.hold_window.ends_at, r.arrival_at]));
+  // A reservation that leaves the active set (completed, cancelled, no-show) is a new history row: refetch the history.
+  const ids = active.list.map((r) => r.id).join('|');
+  const previousIds = useRef<string | null>(null);
+  useEffect(() => {
+    if (active.status !== 'success') return;
+    const before = previousIds.current;
+    previousIds.current = ids;
+    if (before === null || before === '') return;
+    const now = new Set(ids.split('|'));
+    if (before.split('|').some((id) => !now.has(id))) void queryClient.invalidateQueries({ queryKey: reservationKeys.past });
+  }, [ids, active.status, queryClient]);
   const canReserve = active.status === 'success' && active.list.length > 0 && !active.list.some(blocksCreate);
 
   return (
@@ -89,7 +101,8 @@ function HistorySection() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.page.next_cursor,
   });
-  const items = history.data?.pages.flatMap((p) => p.items) ?? [];
+  // A refetch of the paged query can return one row on two pages: keep the first.
+  const items = [...new Map((history.data?.pages ?? []).flatMap((p) => p.items).map((r) => [r.id, r] as const)).values()];
 
   let body: ReactNode;
   if (history.status === 'pending') body = <SectionSkeleton />;

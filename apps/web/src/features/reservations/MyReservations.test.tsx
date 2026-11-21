@@ -26,14 +26,19 @@ const meta = { request_id: 'req-1' };
 const page = (items: unknown[], nextCursor: string | null = null) =>
   jsonResponse(200, { data: items, meta: { ...meta, page: { limit: 20, next_cursor: nextCursor } } });
 
-type Routes = { active?: unknown[] | Response; past?: Array<unknown[] | Response>; one?: Response };
+type Routes = { active?: unknown[] | Response; activeNext?: unknown[]; past?: Array<unknown[] | Response>; one?: Response };
 
 /** Routes GETs by scope, in order for `past`; every url is recorded. */
-function api({ active = [], past = [[]], one }: Routes) {
+function api({ active = [], activeNext, past = [[]], one }: Routes) {
   const pastQueue = [...past];
+  let activeCalls = 0;
   return stubFetch(async (url) => {
     if (url.includes('/qr')) return jsonResponse(200, successBody(reservationQrFixture));
-    if (url.includes('scope=active')) return active instanceof Response ? active : page(active);
+    if (url.includes('scope=active')) {
+      activeCalls++;
+      if (activeNext && activeCalls > 1) return page(activeNext);
+      return active instanceof Response ? active : page(active);
+    }
     if (url.includes('scope=past')) {
       const next = pastQueue.length > 1 ? pastQueue.shift()! : pastQueue[0]!;
       return next instanceof Response ? next.clone() : page(next);
@@ -157,6 +162,24 @@ describe('MyReservations', () => {
     expect(screen.getByText('Confirmada')).toBeInTheDocument();
     expect(screen.getByText('No pudimos cargar tus reservas')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  test('a row returned on two pages shows once', async () => {
+    await show({ past: [page(past.slice(0, 2), 'cur-2'), [past[1]!, past[2]!]] });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Cargar más' })));
+    await advance(50);
+    expect(screen.getAllByRole('row')).toHaveLength(4); // header + 3 distinct rows
+  });
+
+  test('a reservation that leaves the active set refetches the history and shows once', async () => {
+    const done = { ...reservationCompletedFixture, id: reservationConfirmedFixture.id };
+    const { mock } = await show({ active: [reservationConfirmedFixture], activeNext: [], past: [[], [done]] });
+    expect(screen.queryAllByRole('row')).toHaveLength(0);
+    await advance(Date.parse(reservationConfirmedFixture.hold_window.ends_at) - Date.now()); // the edge refetches the active list
+    await advance(50);
+    expect(urls(mock).filter((url) => url.includes('scope=past'))).toHaveLength(2);
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    expect(screen.getAllByText('Completada')).toHaveLength(1);
   });
 
   test('an active error leaves the history alone', async () => {
