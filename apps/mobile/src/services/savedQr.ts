@@ -131,6 +131,19 @@ export const savedQr = {
     return guarded('read', [], async () => checkedInFirst((await loadValid(userId, now))?.records ?? []));
   },
 
+  /**
+   * For the saved-QR screen only (ruling C12): before the session is known, after a failed restore, the payload's own user is
+   * read, through the same validation and pruning. Signed in, only that user's records; signed out or restoring, nothing,
+   * so a QR is never shown once the session is known to be over.
+   */
+  readForColdStart(now: number): Promise<SavedQrRecord[]> {
+    return guarded('read', [], async () => {
+      const { status } = useAuthStore.getState();
+      if (status !== 'restoreFailed' && status !== 'signedIn') return [];
+      return checkedInFirst((await loadValid(signedInUser(), now))?.records ?? []);
+    });
+  },
+
   /** Resolves `true` only when the record was stored; a skip or a failure resolves `false`. */
   write(userId: string, record: SavedQrRecord): Promise<boolean> {
     return guarded('write', false, async () => {

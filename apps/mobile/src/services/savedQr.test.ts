@@ -220,3 +220,44 @@ test('two records stay under 2048 bytes', () => {
   const payload: SavedQrPayload = { v: 1, user_id: USER, records: [inside, { ...later, plate_display: 'ABC-1234567' }] };
   expect(new TextEncoder().encode(JSON.stringify(payload)).length).toBeLessThan(2048);
 });
+
+describe('readForColdStart (session not known yet, ruling C12)', () => {
+  afterEach(() => useAuthStore.setState(useAuthStore.getInitialState(), true));
+  const restoreFailed = () => useAuthStore.getState().setStatus('restoreFailed');
+
+  test("a failed restore reads the payload's own user, checked_in first", async () => {
+    restoreFailed();
+    seed({ ...savedQrPayloadFixture, user_id: 'last-user', records: [later, inside] });
+    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([inside, later]);
+  });
+
+  test.each<[string, unknown]>([
+    ['not json', 'not json'],
+    ['v 2', { ...savedQrPayloadFixture, v: 2 }],
+    ['three records', { ...savedQrPayloadFixture, records: [record, later, inside] }],
+  ])('it deletes a corrupt payload through the same validation: %s', async (_name, value) => {
+    restoreFailed();
+    seed(value);
+    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    expect(memory.has(SAVED_QR_KEY)).toBe(false);
+  });
+
+  test('it prunes an expired record', async () => {
+    restoreFailed();
+    seed(savedQrPayloadFixture);
+    await expect(savedQr.readForColdStart(UNTIL + DAY + 1)).resolves.toEqual([]);
+    expect(memory.has(SAVED_QR_KEY)).toBe(false);
+  });
+
+  test('signed in, it reads only the signed-in user', async () => {
+    seed(savedQrPayloadFixture);
+    useAuthStore.getState().setSession({ accessToken: 'a', user: { ...userFixture, id: 'user-b' }, legalPending: false });
+    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+  });
+
+  test.each(['signedOut', 'restoring'] as const)('with the status %s it shows nothing', async (status) => {
+    seed(savedQrPayloadFixture);
+    useAuthStore.getState().setStatus(status);
+    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+  });
+});
