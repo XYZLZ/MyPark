@@ -46,12 +46,15 @@ export function CancelControl({
   now,
   disabled = false,
   onCancelled,
+  onFailed,
 }: {
   reservation: Reservation;
   now: number;
   /** A payment may be in flight; the server would answer `payment.in_progress`. */
   disabled?: boolean;
   onCancelled?: (cancelled: Reservation) => void;
+  /** Like `onCancelled`: a refetch can remove this control, so a parent may keep the error (the control then shows none). */
+  onFailed?: (message: string) => void;
 }) {
   const t = useTranslations('reservations');
   const money = useTranslations('money');
@@ -63,11 +66,17 @@ export function CancelControl({
   const [result, setResult] = useState<Reservation | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
+  const errorRef = useRef<HTMLElement>(null);
   const { id } = reservation;
 
   useEffect(() => {
     if (open) backRef.current?.focus();
   }, [open]);
+
+  // The trigger when it is still there, the message when the refetch took it away.
+  useEffect(() => {
+    if (error) (triggerRef.current ?? errorRef.current)?.focus();
+  }, [error]);
 
   const cancel = useMutation({
     mutationFn: () => cancelReservation(id),
@@ -83,22 +92,24 @@ export function CancelControl({
     },
     onError: (failure) => {
       setOpen(false);
-      if (failure instanceof ApiError && failure.code === 'payment.in_progress') return setError(t('cancel.inProgress'));
+      let message = failure instanceof ApiError ? translateError(translate, failure) : translate('errors.fallback');
+      if (failure instanceof ApiError && failure.code === 'payment.in_progress') message = t('cancel.inProgress');
       if (failure instanceof ApiError && failure.code === 'reservation.invalid_state') {
-        void queryClient.invalidateQueries({
-          queryKey: reservationKeys.one(id),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: reservationKeys.active,
-        });
+        void queryClient.invalidateQueries({ queryKey: reservationKeys.one(id) });
+        void queryClient.invalidateQueries({ queryKey: reservationKeys.active });
       }
-      setError(failure instanceof ApiError ? translateError(translate, failure) : translate('errors.fallback'));
+      if (onFailed) {
+        onFailed(message);
+        triggerRef.current?.focus();
+      } else setError(message);
     },
   });
 
   if (result) return <CancelResult reservation={result} />;
   const outcome = cancelOutcome(reservation, now);
-  if (outcome === 'not_allowed') return null;
+  // After an invalid_state the refetch can make the cancel impossible; the message must outlive that.
+  const errorNotice = error ? <ReserveNotice tone="danger" title={error} titleRef={errorRef} /> : null;
+  if (outcome === 'not_allowed') return errorNotice ? <div className="basis-full">{errorNotice}</div> : null;
 
   const amount = formatMoney(reservation.fee_cents, locale, (value) => money('dop', { amount: value }));
   const copy = {
@@ -177,11 +188,7 @@ export function CancelControl({
           </div>
         </div>
       ) : null}
-      {error ? (
-        <div className="basis-full">
-          <ReserveNotice tone="danger" title={error} />
-        </div>
-      ) : null}
+      {errorNotice ? <div className="basis-full">{errorNotice}</div> : null}
     </div>
   );
 }

@@ -28,6 +28,8 @@ export function MyReservations({ lotId, origin, notice }: { lotId?: string; orig
   const t = useTranslations('reservations');
   // A cancelled reservation leaves the active list at once, so its result is kept here.
   const [cancelled, setCancelled] = useState<Reservation[]>([]);
+  // A failed cancel can end with a refetch that removes the control (invalid_state), so its message is kept here too.
+  const [failures, setFailures] = useState<Record<string, string>>({});
   const active = useActiveReservations({ lotId, origin });
   // The clock moves at each window edge and at the arrival time; nothing polls the server for a phase change.
   const queryClient = useQueryClient();
@@ -67,7 +69,18 @@ export function MyReservations({ lotId, origin, notice }: { lotId?: string; orig
           {cancelled.map((r) => (
             <CancelResult key={r.id} reservation={r} />
           ))}
-          <ActiveSection active={active} now={now} onCancelled={(r) => setCancelled((all) => [...all.filter((x) => x.id !== r.id), r])} />
+          {Object.entries(failures).map(([id, message]) => (
+            <ReserveNotice key={id} tone="danger" title={message} />
+          ))}
+          <ActiveSection
+            active={active}
+            now={now}
+            onCancelled={(r) => {
+              setCancelled((all) => [...all.filter((x) => x.id !== r.id), r]);
+              setFailures((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== r.id)));
+            }}
+            onFailed={(id, message) => setFailures((all) => ({ ...all, [id]: message }))}
+          />
           <HistorySection />
         </div>
         <QrColumn list={active.list} now={now} />
@@ -80,10 +93,12 @@ function ActiveSection({
   active,
   now,
   onCancelled,
+  onFailed,
 }: {
   active: ReturnType<typeof useActiveReservations>;
   now: number;
   onCancelled: (cancelled: Reservation) => void;
+  onFailed: (id: string, message: string) => void;
 }) {
   const t = useTranslations('reservations');
   const queryClient = useQueryClient();
@@ -120,7 +135,7 @@ function ActiveSection({
                     {t('changeVehicle')}
                   </Link>
                 ) : null}
-                <CancelControl reservation={r} now={now} onCancelled={onCancelled} />
+                <CancelControl reservation={r} now={now} onCancelled={onCancelled} onFailed={(message) => onFailed(r.id, message)} />
               </>
             ) : undefined
           }

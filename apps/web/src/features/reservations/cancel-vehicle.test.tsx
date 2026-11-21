@@ -3,6 +3,7 @@ import {
   listBody,
   reservationCancelledNoRefundFixture,
   reservationCancelledRefundPendingFixture,
+  reservationCheckedInFixture,
   reservationConfirmedFixture,
   reservationPendingFixture,
   reservationPendingProcessingFixture,
@@ -54,10 +55,21 @@ type Routes = {
   active?: unknown[];
   reservation?: unknown;
   vehicles?: unknown[];
+  /** What the active list answers after a cancel (default: the reservation is gone). */
+  after?: unknown[];
+  pay?: () => Promise<Response>;
 };
 
 /** Routes by method and path; every call is recorded on the mock. */
-function api({ cancel, patch, active = [], reservation = reservationConfirmedFixture, vehicles = [OWN, OTHER] }: Routes = {}) {
+function api({
+  cancel,
+  patch,
+  active = [],
+  after = [],
+  pay,
+  reservation = reservationConfirmedFixture,
+  vehicles = [OWN, OTHER],
+}: Routes = {}) {
   let done = false; // once cancelled, the reservation is no longer in the active list
   return stubFetch(async (url, init) => {
     const method = init.method ?? 'GET';
@@ -65,10 +77,11 @@ function api({ cancel, patch, active = [], reservation = reservationConfirmedFix
       done = true;
       return cancel ?? jsonResponse(200, successBody(reservationCancelledRefundPendingFixture));
     }
+    if (method === 'POST' && url.endsWith('/pay')) return (pay ?? (() => new Promise<Response>(() => {})))();
     if (method === 'PATCH') return patch ?? jsonResponse(200, successBody(reservationConfirmedFixture));
     if (url.includes('/qr')) return jsonResponse(200, successBody(reservationQrFixture));
     if (url.startsWith('/api/v1/vehicles')) return page(vehicles);
-    if (url.includes('scope=active')) return page(done ? [] : active);
+    if (url.includes('scope=active')) return page(done ? after : active);
     if (url.includes('scope=past')) return page([]);
     if (url.startsWith('/api/v1/reservations/')) return jsonResponse(200, successBody(reservation));
     throw new Error(`unexpected ${method} ${url}`);
@@ -183,6 +196,14 @@ describe('CancelControl', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Hay un pago en proceso; espera a que termine');
   });
 
+  test('after a failure focus goes back to the trigger', async () => {
+    api({ cancel: jsonResponse(409, errorBody('payment.in_progress')) });
+    renderWithProviders(<CancelControl reservation={reservationPendingFixture} now={ARRIVAL - 1} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar reserva' }));
+    await click('Sí, cancelar');
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toHaveFocus();
+  });
+
   test('invalid_state refetches the reservation and the list', async () => {
     api({ cancel: jsonResponse(409, errorBody('reservation.invalid_state')) });
     renderWithProviders(
@@ -220,6 +241,37 @@ describe('Mis reservas actions', () => {
     await click('Sí, cancelar y reembolsar');
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.getByText(/Te reembolsaremos/)).toBeInTheDocument();
+  });
+
+  test('an invalid_state error stays visible when the refetch removes the cancel control', async () => {
+    api({
+      cancel: jsonResponse(409, errorBody('reservation.invalid_state')),
+      active: [reservationConfirmedFixture],
+      after: [reservationCheckedInFixture],
+    });
+    renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: /^Cancelar y recibir/ }));
+    await click('Sí, cancelar y reembolsar');
+    await flush();
+    // The refetch now says checked_in: nothing to cancel, but the driver still reads why.
+    expect(screen.getByText('En el parqueo')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancelar/ })).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Esta reserva no se puede modificar en este estado.');
+  });
+
+  test('an open confirmation switches to the no-refund copy when the clock passes the arrival time', async () => {
+    api({ active: [reservationConfirmedFixture] });
+    renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: /^Cancelar y recibir/ }));
+    expect(screen.getByRole('group')).toHaveTextContent('te devolvemos RD$150.00');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3_600_000)));
+    const group = screen.getByRole('group');
+    expect(group).toHaveTextContent('Ya pasó la hora de llegada');
+    expect(group).not.toHaveTextContent('te devolvemos');
+    expect(screen.getAllByRole('button', { name: 'Cancelar sin reembolso' })).toHaveLength(2); // the trigger and the confirm
+    expect(screen.queryByRole('button', { name: 'Sí, cancelar y reembolsar' })).toBeNull();
   });
 
   test('change vehicle is not offered after arrival', async () => {
@@ -314,9 +366,9 @@ describe('ChangeVehicleForm', () => {
 });
 
 describe('Pay step 2 cancel', () => {
-  const openPay = async (reservation: unknown, routes: Routes = {}) => {
+  const openPay = async (reservation: unknown, routes: Routes = {}, now: () => number = () => Date.parse('2026-11-30T13:02:00Z')) => {
     const mock = api({ ...routes, reservation });
-    renderWithProviders(<PayForm id={ID} now={() => Date.parse('2026-11-30T13:02:00Z')} />);
+    renderWithProviders(<PayForm id={ID} now={now} />);
     await flush();
     await flush();
     return mock;
@@ -342,6 +394,22 @@ describe('Pay step 2 cancel', () => {
 
   test('Cancelar reserva is disabled while a payment is processing', async () => {
     await openPay(reservationPendingProcessingFixture);
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeDisabled();
+  });
+
+  test('Cancelar reserva is disabled while the payment is being submitted', async () => {
+    await openPay(reservationPendingFixture);
+    fireEvent.click(screen.getByRole('button', { name: /4242 4242 4242 4242/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Pagar/ }));
+    await flush();
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeDisabled();
+  });
+
+  test('Cancelar reserva is disabled while the payment is still processing at 0:00', async () => {
+    vi.setSystemTime(Date.parse(reservationPendingFixture.payment_due_at) - 3000);
+    await openPay(reservationPendingProcessingFixture, {}, Date.now);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(4000)));
+    expect(screen.getAllByText('Seguimos procesando tu pago').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeDisabled();
   });
 });
