@@ -9,7 +9,7 @@ export const NOW = Date.parse('2026-11-30T13:02:00Z'); // 9:02 a. m. in Santo Do
 export const LOT_ID = quoteFixture.lot_id;
 export const R = esDO.reserve;
 
-export const normalize = (text: string | null) => (text ?? '').replace(/[s  ]+/g, ' ').trim();
+export const normalize = (text: string | null) => (text ?? '').replace(/[\s  ]+/g, ' ').trim();
 export const quoteAt = (arrival_at: string, fee_cents = 15000) => ({
   ...quoteFixture,
   arrival_at,
