@@ -4,6 +4,7 @@ import {
   ApiError,
   canSubmit,
   initialPayFlow,
+  isPolling,
   newIdempotencyKey,
   payReducer,
   type PayEvent,
@@ -28,6 +29,8 @@ function retryAfterOf(error: ApiError): string | null {
   return typeof header === 'string' ? header : null;
 }
 
+const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 /**
  * The pay step's state machine (design 5.2-5.4) around the shared reducer. Card values arrive only
  * as the `submit` argument and go straight to `payReservation`; nothing here keeps them (M3C-12).
@@ -38,6 +41,7 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
   const queryClient = useQueryClient();
   const id = reservation.id;
   const [state, setState] = useState<PayFlow>(() => initialPayFlow(reservation, now()));
+  const [hidden, setHidden] = useState(isHidden);
   const stateRef = useRef(state);
   const latest = useRef(reservation);
   const mounted = useRef(false);
@@ -123,6 +127,64 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
   );
 
   const fieldsChanged = useCallback(() => apply({ type: 'fields_changed' }), [apply]);
+
+  // Coming back to a polling page runs one refetch at once (Review Focus #2).
+  const resumed = useRef(false);
+  useEffect(() => {
+    const onChange = () => {
+      const next = isHidden();
+      if (!next && isPolling(stateRef.current)) resumed.current = true;
+      setHidden(next);
+    };
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+
+  // Polling (M3C-9): a timer owned by the screen, so it stops at payment_due_at exactly. No timer is
+  // pending while the page is hidden.
+  const polling = isPolling(state);
+  useEffect(() => {
+    if (!polling || hidden) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const due = Date.parse(latest.current.payment_due_at);
+
+    const tick = async (immediate: boolean) => {
+      if (cancelled) return;
+      if (!immediate && now() >= due) {
+        // Reaching the due time: the cached reservation decides (still_processing, or expired).
+        apply({ type: 'server', reservation: latest.current, now: now() });
+        return;
+      }
+      try {
+        await follow();
+      } catch {
+        // Ignored until the next tick (design 5.4).
+      }
+      schedule(false);
+    };
+    const schedule = (immediate: boolean) => {
+      if (cancelled || !isPolling(stateRef.current)) return;
+      const delay = immediate ? 0 : Math.max(0, Math.min(stateRef.current.retryAfterMs, due - now()));
+      timer = setTimeout(() => void tick(immediate), delay);
+    };
+
+    schedule(resumed.current);
+    resumed.current = false;
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [polling, hidden, apply, follow, now]);
+
+  // No answer and the time runs out: the charge may still be pending, so ask the server once (M3C-10).
+  const unanswered = state.phase === 'network';
+  const dueAt = reservation.payment_due_at;
+  useEffect(() => {
+    if (!unanswered || hidden) return;
+    const timer = setTimeout(() => void refresh(), Math.max(0, Date.parse(dueAt) - now()));
+    return () => clearTimeout(timer);
+  }, [unanswered, hidden, dueAt, refresh, now]);
 
   return { state, submit, fieldsChanged, refresh };
 }

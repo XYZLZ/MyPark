@@ -2,8 +2,11 @@ import { type PayRequest, type Reservation, reservationSchema } from '@mypark/co
 import {
   errorBody,
   payDeclinedErrorFixture,
+  payPendingFixture,
   reservationConfirmedFixture,
+  reservationNotSubmittedFixture,
   reservationPendingFixture,
+  reservationPendingProcessingFixture,
   successBody,
 } from '@mypark/contracts/fixtures';
 import { act, renderHook } from '@testing-library/react';
@@ -14,9 +17,11 @@ import { jsonResponse, stubFetch } from '@/testing/fetch';
 import { usePayFlow } from './usePayFlow';
 
 const NOW = Date.parse('2026-11-30T13:02:00Z');
+const DUE = Date.parse(reservationPendingFixture.payment_due_at);
 const BODY: PayRequest = { card_number: '4242424242424242', exp_month: 12, exp_year: 2030, cvc: '123' };
 
 const pending = reservationSchema.parse(reservationPendingFixture);
+const processing = reservationSchema.parse(reservationPendingProcessingFixture);
 const confirmed = () => jsonResponse(200, successBody(reservationConfirmedFixture));
 const offline = () => Promise.reject(new TypeError('offline'));
 
@@ -48,10 +53,19 @@ function setup(reservation: Reservation = pending) {
   return { ...hook, client };
 }
 
+const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const submit = (result: { current: ReturnType<typeof usePayFlow> }) => act(() => result.current.submit(BODY));
+
+let visibility: DocumentVisibilityState = 'visible';
+function setVisibility(next: DocumentVisibilityState) {
+  visibility = next;
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
+  visibility = 'visible';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -114,6 +128,107 @@ describe('usePayFlow key lifecycle', () => {
     });
     expect(posts()).toHaveLength(1);
     await act(async () => release(confirmed()));
+  });
+});
+
+describe('usePayFlow polling after a 202', () => {
+  test('a 202 polls after Retry-After and stops on confirmed', async () => {
+    const { gets } = api({
+      pay: [jsonResponse(202, successBody(payPendingFixture), { 'Retry-After': '2' })],
+      get: [confirmed()],
+    });
+    const { result, client } = setup();
+    await submit(result);
+    expect(result.current.state.phase).toBe('processing');
+    expect(client.getQueryData(['reservation', pending.id])).toMatchObject({ latest_payment: { status: 'pending' } });
+    await advance(1999);
+    expect(gets()).toHaveLength(0);
+    await advance(1);
+    expect(gets()).toHaveLength(1);
+    expect(result.current.state.phase).toBe('confirmed');
+    await advance(10_000);
+    expect(gets()).toHaveLength(1);
+  });
+
+  test('a 202 with Retry-After soon polls after 2 s', async () => {
+    const { gets } = api({
+      pay: [jsonResponse(202, successBody(payPendingFixture), { 'Retry-After': 'soon' })],
+      get: [jsonResponse(200, successBody(reservationPendingProcessingFixture))],
+    });
+    const { result } = setup();
+    await submit(result);
+    await advance(1999);
+    expect(gets()).toHaveLength(0);
+    await advance(1);
+    expect(gets()).toHaveLength(1);
+    await advance(2000);
+    expect(gets()).toHaveLength(2);
+  });
+
+  test('polling stops at payment_due_at with still_processing', async () => {
+    vi.setSystemTime(DUE - 5000);
+    const { gets } = api({ get: [jsonResponse(200, successBody(reservationPendingProcessingFixture))] });
+    const { result } = setup(processing);
+    expect(result.current.state.phase).toBe('processing');
+    await advance(4000);
+    expect(gets()).toHaveLength(2);
+    await advance(1000);
+    expect(result.current.state.phase).toBe('still_processing');
+    await advance(20_000);
+    expect(gets()).toHaveLength(2);
+  });
+
+  test('a network error while polling waits for the next tick', async () => {
+    const { gets } = api({ get: [offline, confirmed()] });
+    const { result } = setup(processing);
+    await advance(2000);
+    expect(result.current.state.phase).toBe('processing');
+    await advance(2000);
+    expect(gets()).toHaveLength(2);
+    expect(result.current.state.phase).toBe('confirmed');
+  });
+
+  test('polling pauses while the page is hidden and settles on return after the due time', async () => {
+    vi.setSystemTime(DUE - 5000);
+    const { gets } = api({ get: [jsonResponse(200, successBody(reservationPendingProcessingFixture))] });
+    const { result } = setup(processing);
+    setVisibility('hidden');
+    await advance(10_000);
+    expect(gets()).toHaveLength(0);
+    expect(result.current.state.phase).toBe('processing');
+    setVisibility('visible');
+    await advance(0);
+    expect(gets()).toHaveLength(1);
+    expect(result.current.state.phase).toBe('still_processing');
+    await advance(10_000);
+    expect(gets()).toHaveLength(1);
+  });
+
+  test('not_submitted after a 202 asks to retry with a new key', async () => {
+    const { keyOf } = api({
+      pay: [jsonResponse(202, successBody(payPendingFixture)), confirmed()],
+      get: [jsonResponse(200, successBody(reservationNotSubmittedFixture))],
+    });
+    const { result } = setup();
+    await submit(result);
+    await advance(2000);
+    expect(result.current.state.phase).toBe('not_submitted');
+    await submit(result);
+    expect(keyOf(1)).not.toBe(keyOf(0));
+  });
+
+  test('409 payment.in_progress goes to processing and polls', async () => {
+    const { gets } = api({
+      pay: [jsonResponse(409, errorBody('payment.in_progress'), { 'Retry-After': '3' })],
+      get: [confirmed()],
+    });
+    const { result } = setup();
+    await submit(result);
+    expect(result.current.state.phase).toBe('processing');
+    await advance(2999);
+    expect(gets()).toHaveLength(0);
+    await advance(1);
+    expect(result.current.state.phase).toBe('confirmed');
   });
 });
 
