@@ -785,6 +785,18 @@
       "pending": "Reembolso en proceso",
       "succeeded": "Reembolsado",
       "failed": "Reembolso con problema; lo estamos revisando"
+    },
+    "loading": "Cargando tus pagos",
+    "loadError": "No pudimos cargar tus pagos",
+    "retry": "Reintentar",
+    "table": {
+      "caption": "Tus pagos, el más reciente primero",
+      "date": "Fecha",
+      "concept": "Concepto",
+      "method": "Método",
+      "status": "Estado",
+      "amount": "Monto",
+      "receipt": "Recibo"
     }
   },
   "toast": {
