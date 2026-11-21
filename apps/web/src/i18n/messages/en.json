@@ -583,7 +583,12 @@
         "refund": "Reservation cancelled. We will refund {amount}.",
         "noRefund": "Reservation cancelled without a refund.",
         "noCharge": "Reservation cancelled. You were not charged."
-      }
+      },
+      "back": "Back",
+      "confirmRefund": "Yes, cancel and refund",
+      "confirmNoCharge": "Yes, cancel",
+      "bodyRefund": "It is before your arrival time: we refund {amount}. The refund can take a few minutes.",
+      "bodyNoRefund": "The arrival time has passed. The {amount} fee is not refunded."
     },
     "blockedUntil": "You can't reserve until {date}, {time}",
     "blockedReason": "You had several reservations you did not arrive for in a short time. You can still enter without a reservation if there is space.",
@@ -613,7 +618,11 @@
     "retry": "Try again",
     "loading": "Loading your reservations",
     "backToList": "Back to My reservations",
-    "detail": "Reservation details"
+    "detail": "Reservation details",
+    "changeVehicleSave": "Save change",
+    "changeVehicleCurrent": "current",
+    "changeVehicleHint": "You can change it until the arrival time.",
+    "changeVehicleNoteBody": "The fee and the window do not change."
   },
   "reserve": {
     "title": "Reserve a space",

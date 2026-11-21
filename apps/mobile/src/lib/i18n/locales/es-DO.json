@@ -419,7 +419,12 @@
         "refund": "Reserva cancelada. Te reembolsaremos {{amount}}.",
         "noRefund": "Reserva cancelada sin reembolso.",
         "noCharge": "Reserva cancelada. No se cobró nada."
-      }
+      },
+      "back": "Volver",
+      "confirmRefund": "Sí, cancelar y reembolsar",
+      "confirmNoCharge": "Sí, cancelar",
+      "bodyRefund": "Es antes de tu hora de llegada: te devolvemos {{amount}}. El reembolso puede tardar unos minutos.",
+      "bodyNoRefund": "Ya pasó la hora de llegada. La tarifa de {{amount}} no se devuelve."
     },
     "blockedUntil": "No puedes reservar hasta el {{date}}, {{time}}",
     "blockedReason": "Tuviste varias reservas sin llegar en poco tiempo. Puedes seguir entrando sin reserva si hay espacio.",
@@ -449,7 +454,11 @@
     "retry": "Reintentar",
     "loading": "Cargando tus reservas",
     "backToList": "Volver a Mis reservas",
-    "detail": "Detalle de la reserva"
+    "detail": "Detalle de la reserva",
+    "changeVehicleSave": "Guardar cambio",
+    "changeVehicleCurrent": "actual",
+    "changeVehicleHint": "Puedes cambiarlo hasta la hora de llegada.",
+    "changeVehicleNoteBody": "La tarifa y la ventana no cambian."
   },
   "reserve": {
     "title": "Reservar espacio",

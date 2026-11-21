@@ -1,0 +1,205 @@
+import {
+  errorBody,
+  listBody,
+  reservationCancelledNoRefundFixture,
+  reservationCancelledRefundPendingFixture,
+  reservationConfirmedFixture,
+  reservationPendingFixture,
+  reservationQrFixture,
+  successBody,
+  vehicleFixture,
+} from '@mypark/contracts/fixtures';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { act, fireEvent, screen } from '@testing-library/react';
+import { useEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { jsonResponse, stubFetch } from '@/testing/fetch';
+import { router } from '@/testing/navigation';
+import { notifyQuerySynchronously } from '@/testing/query';
+import { renderWithProviders } from '@/testing/render';
+import { CancelControl } from './CancelControl';
+
+vi.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: vi.fn() }));
+
+const ARRIVAL = Date.parse(reservationConfirmedFixture.arrival_at); // 11:00 a. m. in Santo Domingo
+const ID = reservationConfirmedFixture.id;
+const OWN = { ...vehicleFixture, id: reservationConfirmedFixture.vehicle.id };
+const OTHER = {
+  ...vehicleFixture,
+  id: '0191a2b3-0000-7000-8000-000000000002',
+  plate: 'G456789',
+  plate_normalized: 'G456789',
+  make: 'Honda',
+  model: 'Civic',
+};
+const page = (items: unknown[]) => jsonResponse(200, listBody(items, 5));
+const normalize = (text: string | null) => (text ?? '').replace(/[\s  ]+/g, ' ').trim();
+
+const probe: { client?: QueryClient } = {};
+function Probe() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    probe.client = queryClient;
+  }, [queryClient]);
+  return null;
+}
+
+type Routes = {
+  cancel?: Response;
+  patch?: Response;
+  active?: unknown[];
+  reservation?: unknown;
+  vehicles?: unknown[];
+};
+
+/** Routes by method and path; every call is recorded on the mock. */
+function api({ cancel, patch, active = [], reservation = reservationConfirmedFixture, vehicles = [OWN, OTHER] }: Routes = {}) {
+  let done = false; // once cancelled, the reservation is no longer in the active list
+  return stubFetch(async (url, init) => {
+    const method = init.method ?? 'GET';
+    if (method === 'POST' && url.endsWith('/cancel')) {
+      done = true;
+      return cancel ?? jsonResponse(200, successBody(reservationCancelledRefundPendingFixture));
+    }
+    if (method === 'PATCH') return patch ?? jsonResponse(200, successBody(reservationConfirmedFixture));
+    if (url.includes('/qr')) return jsonResponse(200, successBody(reservationQrFixture));
+    if (url.startsWith('/api/v1/vehicles')) return page(vehicles);
+    if (url.includes('scope=active')) return page(done ? [] : active);
+    if (url.includes('scope=past')) return page([]);
+    if (url.startsWith('/api/v1/reservations/')) return jsonResponse(200, successBody(reservation));
+    throw new Error(`unexpected ${method} ${url}`);
+  });
+}
+
+const calls = (mock: ReturnType<typeof stubFetch>, method: string) =>
+  mock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
+const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+const click = async (name: string | RegExp) => {
+  fireEvent.click(screen.getByRole('button', { name }));
+  await flush();
+};
+
+let restore: () => void;
+beforeEach(() => {
+  vi.useFakeTimers({ now: ARRIVAL - 3_600_000 });
+  restore = notifyQuerySynchronously();
+  router.push.mockClear();
+  router.replace.mockClear();
+});
+afterEach(() => {
+  restore();
+  vi.useRealTimers();
+});
+
+describe('CancelControl', () => {
+  test('the cancel label offers a refund before arrival and none at arrival', () => {
+    const view = renderWithProviders(<CancelControl reservation={reservationConfirmedFixture} now={ARRIVAL - 1} />);
+    expect(normalize(screen.getByRole('button', { name: /Cancelar/ }).textContent)).toBe('Cancelar y recibir reembolso de RD$150.00');
+    view.unmount();
+    renderWithProviders(<CancelControl reservation={reservationConfirmedFixture} now={ARRIVAL} />);
+    expect(screen.getByRole('button', { name: 'Cancelar sin reembolso' })).toBeInTheDocument();
+    expect(screen.getByText('Ya pasó la hora de llegada')).toBeInTheDocument();
+  });
+
+  test('a pending_payment reservation shows Cancelar reserva with No se ha cobrado nada', () => {
+    renderWithProviders(<CancelControl reservation={reservationPendingFixture} now={ARRIVAL - 1} />);
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeInTheDocument();
+    expect(screen.getByText('No se ha cobrado nada')).toBeInTheDocument();
+  });
+
+  test('a reservation that cannot be cancelled shows nothing', () => {
+    const { container } = renderWithProviders(
+      <CancelControl reservation={{ ...reservationConfirmedFixture, status: 'checked_in' }} now={ARRIVAL - 1} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  test('the confirmation is a labelled group, starts on Volver and Escape closes it', async () => {
+    api();
+    renderWithProviders(<CancelControl reservation={reservationConfirmedFixture} now={ARRIVAL - 1} />);
+    const trigger = screen.getByRole('button', { name: /^Cancelar y recibir/ });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const group = screen.getByRole('group', {
+      name: '¿Cancelar esta reserva?',
+    });
+    expect(group).toHaveTextContent('te devolvemos RD$150.00');
+    expect(screen.getByRole('button', { name: 'Volver' })).toHaveFocus();
+    fireEvent.keyDown(group, { key: 'Escape' });
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  test('the result banner follows the server refund, not the label', async () => {
+    const mock = api({
+      cancel: jsonResponse(200, successBody(reservationCancelledNoRefundFixture)),
+    });
+    renderWithProviders(<CancelControl reservation={reservationConfirmedFixture} now={ARRIVAL - 1} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Cancelar y recibir/ }));
+    await click('Sí, cancelar y reembolsar');
+    expect(calls(mock, 'POST')[0]![0]).toBe(`/api/v1/reservations/${ID}/cancel`);
+    expect(screen.getByText('Reserva cancelada sin reembolso.')).toBeInTheDocument();
+    expect(screen.queryByText(/Te reembolsaremos/)).toBeNull();
+  });
+
+  test('a server refund reads the amount the server answered', async () => {
+    api();
+    renderWithProviders(<CancelControl reservation={reservationConfirmedFixture} now={ARRIVAL - 1} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Cancelar y recibir/ }));
+    await click('Sí, cancelar y reembolsar');
+    expect(normalize(screen.getByText(/Te reembolsaremos/).textContent)).toBe('Reserva cancelada. Te reembolsaremos RD$150.00.');
+  });
+
+  test('cancelling invalidates the lists, the reservation and the payments, and drops the QR', async () => {
+    api();
+    renderWithProviders(
+      <>
+        <Probe />
+        <CancelControl reservation={reservationConfirmedFixture} now={ARRIVAL - 1} />
+      </>,
+    );
+    const invalidate = vi.spyOn(probe.client!, 'invalidateQueries');
+    const remove = vi.spyOn(probe.client!, 'removeQueries');
+    fireEvent.click(screen.getByRole('button', { name: /^Cancelar y recibir/ }));
+    await click('Sí, cancelar y reembolsar');
+    for (const queryKey of [['reservations', 'active'], ['reservations', 'past'], ['reservation', ID], ['payments']]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    }
+    expect(remove).toHaveBeenCalledWith({
+      queryKey: ['reservation', ID, 'qr'],
+    });
+  });
+
+  test('cancel during a pending payment shows the in-progress message', async () => {
+    api({ cancel: jsonResponse(409, errorBody('payment.in_progress')) });
+    renderWithProviders(<CancelControl reservation={reservationPendingFixture} now={ARRIVAL - 1} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar reserva' }));
+    await click('Sí, cancelar');
+    expect(screen.getByRole('alert')).toHaveTextContent('Hay un pago en proceso; espera a que termine');
+  });
+
+  test('invalid_state refetches the reservation and the list', async () => {
+    api({ cancel: jsonResponse(409, errorBody('reservation.invalid_state')) });
+    renderWithProviders(
+      <>
+        <Probe />
+        <CancelControl reservation={reservationConfirmedFixture} now={ARRIVAL - 1} />
+      </>,
+    );
+    const invalidate = vi.spyOn(probe.client!, 'invalidateQueries');
+    fireEvent.click(screen.getByRole('button', { name: /^Cancelar y recibir/ }));
+    await click('Sí, cancelar y reembolsar');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['reservation', ID] });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['reservations', 'active'],
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Esta reserva no se puede modificar en este estado.');
+  });
+
+  test('a disabled control keeps its label and explains why', () => {
+    renderWithProviders(<CancelControl reservation={reservationPendingFixture} now={ARRIVAL - 1} disabled />);
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeDisabled();
+    expect(screen.getByText('Hay un pago en proceso; espera a que termine')).toBeInTheDocument();
+  });
+});
