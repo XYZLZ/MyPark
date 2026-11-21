@@ -1,4 +1,4 @@
-import { ApiError, parseNoContent } from '@mypark/contracts';
+import { ApiError, IDEMPOTENCY_KEY_PATTERN, parseNoContent } from '@mypark/contracts';
 import { hardNavigate } from '@/lib/browser/navigate';
 import { resolveLocale } from '@/i18n/routing';
 
@@ -11,7 +11,23 @@ type ApiInit = {
   bodyText?: string;
   /** Aborts the request, for example the signal TanStack Query passes to a query function. */
   signal?: AbortSignal;
+  /** Sent as `Idempotency-Key`. A key that does not match IDEMPOTENCY_KEY_PATTERN throws before any request. */
+  idempotencyKey?: string;
+  /** Aborts the request after this many milliseconds with `client.timeout`. Combined with `signal`. */
+  timeoutMs?: number;
 };
+
+/** A signal that aborts when either input does. `AbortSignal.any` when the runtime has it, else a manual controller. */
+function combineSignals(a: AbortSignal | undefined, b: AbortSignal): AbortSignal {
+  if (a === undefined) return b;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (a.aborted || b.aborted) abort();
+  a.addEventListener('abort', abort, { once: true });
+  b.addEventListener('abort', abort, { once: true });
+  return controller.signal;
+}
 
 /** The CSRF token the BFF set for this browser, or an empty string. It is readable by script on purpose (spec 5.4). */
 export function readCsrfToken(): string {
@@ -54,40 +70,62 @@ function withRetryAfter(error: unknown, response: Response): unknown {
  */
 export async function apiFetch<T>(
   path: string,
-  parse: (body: unknown, status?: number, text?: string) => T,
+  parse: (body: unknown, status?: number, text?: string, headers?: Headers) => T,
   init: ApiInit = {},
 ): Promise<T> {
-  const { method = 'GET', body, bodyText, signal } = init;
+  const { method = 'GET', body, bodyText, signal, idempotencyKey, timeoutMs } = init;
   if (body !== undefined && bodyText !== undefined) throw new Error('apiFetch: body and bodyText are mutually exclusive');
   const headers = new Headers({ Accept: 'application/json' });
   if (body !== undefined || bodyText !== undefined) headers.set('Content-Type', 'application/json');
   if (method !== 'GET') headers.set('X-CSRF-Token', readCsrfToken());
-
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method,
-      headers,
-      body: bodyText ?? (body === undefined ? undefined : JSON.stringify(body)),
-      credentials: 'same-origin',
-      signal,
-      cache: 'no-store',
-    });
-  } catch {
-    throw new ApiError({ code: 'client.network', message: 'network failure' });
+  if (idempotencyKey !== undefined) {
+    if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) throw new Error('apiFetch: bad idempotency key');
+    headers.set('Idempotency-Key', idempotencyKey);
   }
 
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let effectiveSignal = signal;
+  if (timeoutMs !== undefined) {
+    const timeoutController = new AbortController();
+    timer = setTimeout(() => {
+      timedOut = true;
+      timeoutController.abort();
+    }, timeoutMs);
+    effectiveSignal = combineSignals(signal, timeoutController.signal);
+  }
+  const timeoutError = () => new ApiError({ code: 'client.timeout', message: 'request timed out' });
+
+  let response: Response;
   let parsed: unknown;
   let text = '';
   try {
-    text = await response.text();
-    parsed = text === '' ? undefined : JSON.parse(text);
-  } catch {
-    parsed = undefined;
+    try {
+      response = await fetch(path, {
+        method,
+        headers,
+        body: bodyText ?? (body === undefined ? undefined : JSON.stringify(body)),
+        credentials: 'same-origin',
+        signal: effectiveSignal,
+        cache: 'no-store',
+      });
+    } catch {
+      throw timedOut ? timeoutError() : new ApiError({ code: 'client.network', message: 'network failure' });
+    }
+
+    try {
+      text = await response.text();
+      parsed = text === '' ? undefined : JSON.parse(text);
+    } catch {
+      if (timedOut) throw timeoutError();
+      parsed = undefined;
+    }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 
   try {
-    return parse(parsed, response.status, text);
+    return parse(parsed, response.status, text, response.headers);
   } catch (error) {
     throw withRetryAfter(error, response);
   }

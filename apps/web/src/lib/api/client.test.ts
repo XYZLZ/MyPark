@@ -161,3 +161,57 @@ describe('apiFetch bodyText and raw text parsing', () => {
     expect(seen).toEqual(['{"data":{"n":9007199254740993}}']);
   });
 });
+
+describe('apiFetch idempotency key, headers and timeout', () => {
+  test('sends Idempotency-Key when given and rejects a malformed key without fetching', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, successBody({ ok: true })));
+
+    await apiFetch('/api/v1/x', parseOk, { method: 'POST', body: {}, idempotencyKey: 'key-12345678' });
+    expect(headersOf(fetchMock).get('idempotency-key')).toBe('key-12345678');
+
+    fetchMock.mockClear();
+    await expect(apiFetch('/api/v1/x', parseOk, { method: 'POST', body: {}, idempotencyKey: 'k' })).rejects.toThrow(
+      'apiFetch: bad idempotency key',
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('gives parse the response headers', async () => {
+    stubFetch(jsonResponse(202, successBody({ ok: true }), { 'Retry-After': '2' }));
+    const parse = vi.fn((_b: unknown, _s?: number, _t?: string, h?: Headers) => h?.get('Retry-After'));
+
+    await expect(apiFetch('/api/v1/x', parse)).resolves.toBe('2');
+    expect(parse.mock.calls[0]![3]).toBeInstanceOf(Headers);
+  });
+
+  test('a timeoutMs that fires raises client.timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      stubFetch(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          }),
+      );
+      const result = apiFetch('/api/v1/x', parseOk, { timeoutMs: 20_000 });
+      const assertion = expect(result).rejects.toMatchObject({ code: 'client.timeout' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a caller signal still aborts when timeoutMs is set', async () => {
+    stubFetch(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+    );
+    const controller = new AbortController();
+    const result = apiFetch('/api/v1/x', parseOk, { timeoutMs: 20_000, signal: controller.signal });
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ code: 'client.network' });
+  });
+});
