@@ -1,24 +1,25 @@
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 import { ScreenScroll } from '@/components/ui/ScreenScroll';
-import { listReservations } from '@/features/reservations/api';
-import { reservationKeys } from '@/features/reservations/keys';
+import { ActiveReservationCard } from '@/features/reservations/ActiveReservationCard';
+import { useActiveReservations } from '@/features/reservations/useActiveReservations';
 import { useProactiveQrSave } from '@/features/reservations/useProactiveQrSave';
 import { useAuthStore } from '@/store/auth';
 
 import { HeroPlaceholder } from './components/HeroPlaceholder';
 import { LotHeader } from './components/LotHeader';
+import { useLotId } from './live/useLotId';
 import { LotLive } from './LotLive';
 
 /** The Inicio tab: the live lot for a signed-in driver. */
 export function LotHomeScreen() {
   const { t } = useTranslation();
   const isDriver = useAuthStore((s) => s.status === 'signedIn' && s.user?.role === 'driver');
-  // Raw {items, page} under the shared key (ruling C6); T25 switches this to useActiveReservations (ruling C11).
-  const active = useQuery({ queryKey: reservationKeys.active, queryFn: () => listReservations('active'), enabled: isDriver });
-  useProactiveQrSave(active.data?.items);
+  const { lotId } = useLotId();
+  // The one subscription to the active list on this screen: it feeds the card and the proactive QR save (ruling C11).
+  const active = useActiveReservations({ lotId, enabled: isDriver });
+  useProactiveQrSave(active.status === 'success' ? active.list : undefined);
   return (
     <ScreenScroll
       edge="tabBar"
@@ -38,7 +39,11 @@ export function LotHomeScreen() {
       }
     >
       <HeroPlaceholder />
-      <LotLive mapHref="/home/map" cardClassName="-mt-14" />
+      <LotLive
+        mapHref="/home/map"
+        cardClassName="-mt-14"
+        actions={isDriver ? <ActiveReservationCard lotId={lotId} active={active} /> : undefined}
+      />
     </ScreenScroll>
   );
 }

@@ -15,7 +15,7 @@ import { LotHomeScreen } from './LotHomeScreen';
 import { LotMapScreen } from './LotMapScreen';
 import { cellSize, MAP_CARD_PADDING, MAP_COLUMNS, MAP_GAP } from './map-layout';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), Redirect: () => null }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: jest.fn(), Redirect: () => null }));
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
 jest.mock('@/features/lot/live/useLiveLot', () => ({
   useLiveLot: () => ({ status: 'live', lastFrameAt: 0, spacesReady: true }),
