@@ -22,12 +22,23 @@ export function bffError(status: number, code: string): NextResponse {
   );
 }
 
-const PASSTHROUGH_HEADERS = ['content-type', 'retry-after', 'x-request-id'] as const;
+/** A 422 built here for a query parameter or header that failed its allow-list pattern: field and rule only, never the value. */
+export function bffValidationError(field: string, rule: string): NextResponse {
+  return NextResponse.json(
+    {
+      error: { code: 'validation.failed', message: 'validation.failed', details: { fields: [{ field, rule }] } },
+      meta: { request_id: crypto.randomUUID() },
+    },
+    { status: 422, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+
+const PASSTHROUGH_HEADERS = ['content-type', 'retry-after', 'idempotent-replayed', 'x-request-id'] as const;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
 /**
- * The upstream answer as a BFF response: status, body, `Retry-After` and
- * `X-Request-Id` pass through. Nothing else does, `Set-Cookie` least of all.
+ * The upstream answer as a BFF response: status, body, `Retry-After`,
+ * `Idempotent-Replayed` and `X-Request-Id` pass through. Nothing else does, `Set-Cookie` least of all.
  */
 export function passthrough(upstream: Response, body: string): NextResponse {
   const headers = new Headers({ 'Cache-Control': 'no-store' });

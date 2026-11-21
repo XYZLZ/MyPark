@@ -60,8 +60,8 @@ describe('routing and CSRF', () => {
     e.path.split('/').map((part) => (part === ':id' ? ID : part)),
   ]);
 
-  test('covers all 14 mutating allow-list routes', () => {
-    expect(mutating).toHaveLength(14);
+  test('covers all 19 mutating allow-list routes', () => {
+    expect(mutating).toHaveLength(19);
   });
 
   test.each(mutating)('%s %j requires Origin and a matching CSRF token', async (method, segments) => {
@@ -141,7 +141,7 @@ describe('proxying', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test('forwards the body and content type, and never the query string', async () => {
+  test('forwards the body and content type', async () => {
     fetchMock.mockResolvedValue(upstreamOk());
     const body = { plate: 'A123456', make: 'Kia', model: 'Rio', color: 'Red' };
     await handleBff(bffRequest('/api/v1/vehicles?debug=1', { method: 'POST', cookies: SESSION, body }), ['vehicles']);
@@ -344,5 +344,162 @@ describe('cookie clearing', () => {
     expect(wrong.status).toBe(403);
     expect(wrong.cookies.get('mp_access')).toBeUndefined();
     expect(wrong.headers.getSetCookie()).toEqual([]);
+  });
+});
+
+describe('M3 routes', () => {
+  const ID = '7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a';
+  const KEY = 'abcdefgh';
+  const m3: Array<[string, string[], string]> = [
+    ['POST', ['reservations', 'quote'], '/v1/reservations/quote'],
+    ['POST', ['reservations'], '/v1/reservations'],
+    ['GET', ['reservations'], '/v1/reservations'],
+    ['GET', ['reservations', ID], `/v1/reservations/${ID}`],
+    ['PATCH', ['reservations', ID], `/v1/reservations/${ID}`],
+    ['POST', ['reservations', ID, 'pay'], `/v1/reservations/${ID}/pay`],
+    ['GET', ['reservations', ID, 'qr'], `/v1/reservations/${ID}/qr`],
+    ['POST', ['reservations', ID, 'cancel'], `/v1/reservations/${ID}/cancel`],
+    ['GET', ['payments'], '/v1/payments'],
+  ];
+  const get = (query: string, segments = ['reservations']) =>
+    handleBff(bffRequest(`/api/v1/${segments.join('/')}${query}`, { cookies: SESSION }), segments);
+  const pay = (headers: Record<string, string> = {}) =>
+    handleBff(bffRequest(`/api/v1/reservations/${ID}/pay`, { method: 'POST', cookies: SESSION, body: {}, headers }), ['reservations', ID, 'pay']);
+  const fields = async (res: NextResponse) => ((await res.json()) as { error: { code: string; details: { fields: unknown[] } } });
+
+  test.each(m3)('%s %j reaches the API with the bearer', async (method, segments, path) => {
+    fetchMock.mockResolvedValue(upstreamOk());
+    const res = await handleBff(bffRequest(`/api/v1/${segments.join('/')}`, { method, cookies: SESSION, body: method === 'GET' ? undefined : {} }), segments);
+    expect(res.status).toBe(200);
+    expect(upstreamCall().url).toBe(`http://api.test${path}`);
+    expect(upstreamCall().headers.get('authorization')).toBe('Bearer access-1');
+  });
+
+  test('allowed query is forwarded; unknown params are dropped', async () => {
+    fetchMock.mockResolvedValue(upstreamOk());
+    await get('?scope=past&limit=20&x=1');
+    expect(upstreamCall().url).toBe('http://api.test/v1/reservations?scope=past&limit=20');
+    await get('?limit=50&cursor=abc_-9&scope=active&debug=1', ['payments']);
+    expect(upstreamCall(1).url).toBe('http://api.test/v1/payments?limit=50&cursor=abc_-9');
+  });
+
+  test('an M3 route without a query allow-list drops the whole query', async () => {
+    fetchMock.mockResolvedValue(upstreamOk());
+    await get(`?scope=past`, ['reservations', ID]);
+    expect(upstreamCall().url).toBe(`http://api.test/v1/reservations/${ID}`);
+  });
+
+  test.each([
+    ['?scope=all', 'scope', 'oneof'],
+    ['?scope=active&scope=past', 'scope', 'oneof'],
+    ['?limit=51', 'limit', 'numeric'],
+    ['?limit=0', 'limit', 'numeric'],
+    ['?limit=1&limit=2', 'limit', 'numeric'],
+    ['?cursor=a%2Bb', 'cursor', 'cursor'],
+    ['?cursor=', 'cursor', 'cursor'],
+    [`?cursor=${'a'.repeat(173)}`, 'cursor', 'cursor'],
+  ])('a bad query %s is 422 with field and rule, no upstream', async (query, field, rule) => {
+    const res = await get(query);
+    expect(res.status).toBe(422);
+    const body = await fields(res);
+    expect(body.error.code).toBe('validation.failed');
+    expect(body.error.details.fields).toEqual([{ field, rule }]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('Idempotency-Key is forwarded on pay when it matches', async () => {
+    fetchMock.mockResolvedValue(upstreamOk());
+    await pay({ 'Idempotency-Key': KEY });
+    expect(upstreamCall().headers.get('idempotency-key')).toBe(KEY);
+  });
+
+  test('a bad Idempotency-Key on pay is 422 with field and rule, no upstream, and the value is not echoed', async () => {
+    const res = await pay({ 'Idempotency-Key': 'bad key!' });
+    expect(res.status).toBe(422);
+    const text = JSON.stringify(await res.json());
+    expect(text).toContain('"field":"Idempotency-Key"');
+    expect(text).toContain('"rule":"idempotency_key"');
+    expect(text).not.toContain('bad key');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('Idempotency-Key is not forwarded on other routes', async () => {
+    fetchMock.mockResolvedValue(upstreamOk());
+    await handleBff(
+      bffRequest('/api/v1/reservations/quote', { method: 'POST', cookies: SESSION, body: {}, headers: { 'Idempotency-Key': KEY } }),
+      ['reservations', 'quote'],
+    );
+    expect(upstreamCall().headers.has('idempotency-key')).toBe(false);
+  });
+
+  test('a pay without a key is forwarded without one', async () => {
+    fetchMock.mockResolvedValue(upstreamOk());
+    await pay();
+    expect(upstreamCall().headers.has('idempotency-key')).toBe(false);
+  });
+
+  test('passes Idempotent-Replayed and Retry-After through on pay', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify(successBody({})), {
+        status: 202,
+        headers: { 'content-type': 'application/json', 'retry-after': '3', 'idempotent-replayed': 'true' },
+      }),
+    );
+    const res = await pay({ 'Idempotency-Key': KEY });
+    expect(res.status).toBe(202);
+    expect(res.headers.get('retry-after')).toBe('3');
+    expect(res.headers.get('idempotent-replayed')).toBe('true');
+  });
+
+  test('passes Retry-After through on a pay 429', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify(errorBody('rate_limit.exceeded')), {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '12' },
+      }),
+    );
+    const res = await pay({ 'Idempotency-Key': KEY });
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('12');
+  });
+
+  test('pay uses a 15 s timeout; other M3 routes 5 s', async () => {
+    fetchMock.mockImplementation(async () => upstreamOk());
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await pay({ 'Idempotency-Key': KEY });
+    expect(timeout).toHaveBeenLastCalledWith(15_000);
+    await get('');
+    expect(timeout).toHaveBeenLastCalledWith(5_000);
+    timeout.mockRestore();
+  });
+
+  test('pay answers 502 when the upstream is unreachable', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+    expect((await pay({ 'Idempotency-Key': KEY })).status).toBe(502);
+  });
+
+  test("another driver's reservation 404 passes through", async () => {
+    const body = errorBody('reservation.not_found');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status: 404, headers: { 'content-type': 'application/json' } }));
+    const res = await get('', ['reservations', ID]);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(body);
+  });
+
+  test('the QR answer is never cacheable', async () => {
+    fetchMock.mockResolvedValue(upstreamOk());
+    const res = await get('', ['reservations', ID, 'qr']);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test.each([
+    [['reservations', '..%2Fme']],
+    [['reservations', 'not-a-uuid', 'pay']],
+    [['reservations', ID, 'qr', 'extra']],
+    [['payments', ID]],
+  ])('crafted path %j is 404 without calling upstream', async (segments) => {
+    const res = await handleBff(bffRequest(`/api/v1/${segments.join('/')}`, { method: 'POST', cookies: SESSION, body: {} }), segments);
+    expect(res.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies } from '@/lib/session/cookies';
-import { matchBffRoute } from './allowlist';
+import { buildUpstreamQuery, matchBffRoute, pickForwardHeaders } from './allowlist';
 import { verifyMutation } from './csrf';
 import { LOGOUT_ALL_UNCONFIRMED, LOGOUT_ALL_UNCONFIRMED_STATUS } from './logout-all';
-import { apiUrl, bffError, forwardedHeaders, passthrough } from './upstream';
+import { apiUrl, bffError, bffValidationError, forwardedHeaders, passthrough } from './upstream';
 
 const MUTATIONS = new Set(['POST', 'PATCH', 'DELETE']);
 const NO_BODY = new Set(['GET', 'HEAD']);
@@ -31,7 +31,12 @@ export async function handleBff(request: NextRequest, segments: string[]): Promi
     if (denied) return denied;
   }
 
-  const headers: Record<string, string> = { Accept: 'application/json', ...forwardedHeaders(request) };
+  const query = buildUpstreamQuery(route, request.nextUrl.searchParams);
+  if (!query.ok) return bffValidationError(query.field, query.rule);
+  const picked = pickForwardHeaders(route, request.headers);
+  if (!picked.ok) return bffValidationError(picked.field, picked.rule);
+
+  const headers: Record<string, string> = { Accept: 'application/json', ...forwardedHeaders(request), ...picked.headers };
 
   if (route.auth === 'bearer') {
     const access = request.cookies.get(ACCESS_COOKIE)?.value;
@@ -60,7 +65,7 @@ export async function handleBff(request: NextRequest, segments: string[]): Promi
 
   let response: NextResponse;
   try {
-    const upstream = await fetch(apiUrl(route.upstreamPath), {
+    const upstream = await fetch(query.search ? `${apiUrl(route.upstreamPath)}?${query.search}` : apiUrl(route.upstreamPath), {
       method: request.method,
       headers,
       body,

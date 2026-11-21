@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ARGON2_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, matchBffRoute } from './allowlist';
+import { ARGON2_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, PAY_TIMEOUT_MS, buildUpstreamQuery, matchBffRoute, pickForwardHeaders } from './allowlist';
 
 const ID = '7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a';
 const LOT = '0b6f6f4e-8f2e-4c8e-9d63-5f1f0a1b2c3d';
@@ -24,6 +24,15 @@ const rows: Array<[string, string[], string, 'public' | 'bearer']> = [
   ['GET', ['vehicles', ID], `/v1/vehicles/${ID}`, 'bearer'],
   ['PATCH', ['vehicles', ID], `/v1/vehicles/${ID}`, 'bearer'],
   ['DELETE', ['vehicles', ID], `/v1/vehicles/${ID}`, 'bearer'],
+  ['POST', ['reservations', 'quote'], '/v1/reservations/quote', 'bearer'],
+  ['POST', ['reservations'], '/v1/reservations', 'bearer'],
+  ['GET', ['reservations'], '/v1/reservations', 'bearer'],
+  ['GET', ['reservations', ID], `/v1/reservations/${ID}`, 'bearer'],
+  ['PATCH', ['reservations', ID], `/v1/reservations/${ID}`, 'bearer'],
+  ['POST', ['reservations', ID, 'pay'], `/v1/reservations/${ID}/pay`, 'bearer'],
+  ['GET', ['reservations', ID, 'qr'], `/v1/reservations/${ID}/qr`, 'bearer'],
+  ['POST', ['reservations', ID, 'cancel'], `/v1/reservations/${ID}/cancel`, 'bearer'],
+  ['GET', ['payments'], '/v1/payments', 'bearer'],
 ];
 
 describe('matchBffRoute', () => {
@@ -97,6 +106,7 @@ describe('matchBffRoute', () => {
     }
     for (const [method, segments] of rows) {
       if (argon2.some(([m, s]) => m === method && s.join('/') === segments.join('/'))) continue;
+      if (segments[2] === 'pay') continue; // PAY_TIMEOUT_MS, asserted in M3 entries
       expect(matchBffRoute(method, segments)?.timeoutMs, `${method} ${segments.join('/')}`).toBe(5_000);
     }
   });
@@ -112,5 +122,44 @@ describe('matchBffRoute', () => {
     expect(matchBffRoute('POST', ['auth', 'logout-all'])?.signalUnconfirmed).toBe(true);
     expect(matchBffRoute('POST', ['auth', 'logout'])?.signalUnconfirmed).toBe(false);
     expect(matchBffRoute('DELETE', ['me'])?.signalUnconfirmed).toBe(false);
+  });
+});
+
+describe('M3 entries', () => {
+  test('pay has the pay timeout and the Idempotency-Key header list; others default', () => {
+    expect(PAY_TIMEOUT_MS).toBe(15_000);
+    expect(matchBffRoute('POST', ['reservations', ID, 'pay'])).toMatchObject({ timeoutMs: PAY_TIMEOUT_MS });
+    expect(Object.keys(matchBffRoute('POST', ['reservations', ID, 'pay'])!.forwardHeaders!)).toEqual(['Idempotency-Key']);
+    expect(matchBffRoute('GET', ['reservations'])).toMatchObject({ timeoutMs: DEFAULT_TIMEOUT_MS });
+  });
+
+  test('M3 denials: wrong methods and unlisted siblings', () => {
+    expect(matchBffRoute('DELETE', ['reservations', ID])).toBeNull();
+    expect(matchBffRoute('GET', ['reservations', ID, 'pay'])).toBeNull();
+    expect(matchBffRoute('POST', ['payments'])).toBeNull();
+    expect(matchBffRoute('GET', ['payments', ID])).toBeNull();
+    expect(matchBffRoute('GET', ['reservations', 'quote'])).toBeNull();
+  });
+
+  test('buildUpstreamQuery keeps allowed params and drops the rest', () => {
+    const route = matchBffRoute('GET', ['reservations'])!;
+    expect(buildUpstreamQuery(route, new URLSearchParams('limit=5&x=1&scope=past'))).toEqual({ ok: true, search: 'scope=past&limit=5' });
+    expect(buildUpstreamQuery(route, new URLSearchParams(''))).toEqual({ ok: true, search: '' });
+    expect(buildUpstreamQuery(matchBffRoute('GET', ['me'])!, new URLSearchParams('a=1'))).toEqual({ ok: true, search: '' });
+    expect(buildUpstreamQuery(route, new URLSearchParams('scope=x'))).toEqual({ ok: false, field: 'scope', rule: 'oneof' });
+  });
+
+  test('pickForwardHeaders allows absent, rejects a bad value', () => {
+    const route = matchBffRoute('POST', ['reservations', ID, 'pay'])!;
+    expect(pickForwardHeaders(route, new Headers())).toEqual({ ok: true, headers: {} });
+    expect(pickForwardHeaders(route, new Headers({ 'Idempotency-Key': 'abcdefgh', Authorization: 'x' }))).toEqual({
+      ok: true,
+      headers: { 'Idempotency-Key': 'abcdefgh' },
+    });
+    expect(pickForwardHeaders(route, new Headers({ 'Idempotency-Key': 'short' }))).toEqual({
+      ok: false,
+      field: 'Idempotency-Key',
+      rule: 'idempotency_key',
+    });
   });
 });
