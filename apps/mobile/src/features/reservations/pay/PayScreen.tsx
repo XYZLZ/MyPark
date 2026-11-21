@@ -32,6 +32,8 @@ import { getReservation, listReservations } from '../api';
 import { paymentKeys, reservationKeys } from '../keys';
 import { ReserveNotice } from '../reserve/ReserveNotice';
 import { ReserveSteps } from '../reserve/ReserveSteps';
+import { cancelFailureText, cancelMessage } from '../cancel';
+import { CancelControl } from '../CancelControl';
 import { saveConfirmedQr } from '../useProactiveQrSave';
 import { CARD_FIELDS, EMPTY_CARD, onCardFields, sameCard, type CardFields } from './card-fields';
 import { CountdownCard } from './CountdownCard';
@@ -43,6 +45,8 @@ import { usePayFlow } from './usePayFlow';
 
 type ActivePage = Awaited<ReturnType<typeof listReservations>>;
 const CARD = 'gap-3 rounded-panel border border-hairline bg-surface p-4';
+/** "Cancelar reserva" stays visible but off while a payment may be in process (design 5.2: the server would answer `payment.in_progress`). */
+const cancelBlocked = (p: PayFlow['phase']) => p === 'submitting' || p === 'processing' || p === 'still_processing';
 /** An attempt is out or unanswered: its retry key depends on the card, so the card stays (M3C-7). */
 const holdsCard = (p: PayFlow['phase']) => p === 'submitting' || p === 'network';
 
@@ -93,6 +97,8 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   const form = useForm<CardFields, unknown, PayRequest>({ resolver: zodResolver(schema), defaultValues: EMPTY_CARD });
   // The fields sent with the last attempt, in memory only (never storage, cache, params, logs or toasts).
   const lastSent = useRef<CardFields | null>(null);
+  // A failed cancel stays on screen, named by its reservation, until the driver dismisses it or tries again.
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const { phase } = flow.state;
   const waiting = phase === 'processing' || phase === 'still_processing';
@@ -181,6 +187,13 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
     }
   }
 
+  /** The reservation is cancelled, so there is nothing left to pay: leave like a confirmation does (own Inicio stack, not the focused tab's). */
+  function cancelled(done: Reservation) {
+    void queryClient.invalidateQueries({ queryKey: reservationKeys.all });
+    useToastStore.getState().show({ id: 'cancelled', message: cancelMessage(done, t, language) });
+    stack.dispatch({ type: 'POP_TO_TOP' });
+  }
+
   /** Step 1 again. This reservation leaves the cached active list first, or step 1 would send the driver straight back. */
   function reserveAgain() {
     queryClient.setQueryData<ActivePage>(reservationKeys.active, (prev) =>
@@ -246,6 +259,23 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
             onPress={pay}
           />
         </>
+      ) : null}
+      {view === 'expired' || view === 'confirmed' ? null : (
+        <CancelControl
+          reservation={reservation}
+          now={now()}
+          disabled={cancelBlocked(view)}
+          onCancelled={cancelled}
+          onFailed={(message) => setCancelError(cancelFailureText(reservation, message, t, language))}
+          onAttempt={() => setCancelError(null)}
+        />
+      )}
+      {cancelError ? (
+        <ReserveNotice
+          tone="danger"
+          title={cancelError}
+          action={<Button variant="outline" label={t('reservations.cancel.dismiss')} onPress={() => setCancelError(null)} />}
+        />
       ) : null}
     </ScreenScroll>
   );
