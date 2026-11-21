@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { formatMoney } from './money';
-import { formatClock, formatLogTime } from './time';
+import { formatClock, formatClockAt, formatDate, formatLogTime } from './time';
 
 // es-DO times use narrow no-break spaces (`a. m.`); compare on plain spaces.
 const normalize = (text: string) => text.replace(/[\s  ]+/g, ' ');
@@ -65,5 +65,38 @@ describe('formatLogTime', () => {
   test('midnight is 00, not 24, and an invalid time gives an empty string', () => {
     expect(formatLogTime('2026-11-15T04:05:09Z', 'en')).toBe('00:05:09');
     expect(formatLogTime('nope', 'en')).toBe('');
+  });
+});
+
+describe('formatDate', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('formatDate ignores the machine time zone', () => {
+    vi.stubEnv('TZ', 'Europe/Madrid');
+    // 2026-12-01 is a Tuesday; 15:00Z is 11:00 in Santo Domingo.
+    expect(normalize(formatDate('2026-12-01T15:00:00Z', 'es-DO'))).toBe('mar 1 dic');
+    expect(normalize(formatDate('2026-12-01T15:00:00Z', 'en'))).toBe('Tue, Dec 1');
+    // 02:00Z on the 2nd is still the evening of the 1st in Santo Domingo.
+    expect(normalize(formatDate('2026-12-02T02:00:00Z', 'es-DO'))).toBe('mar 1 dic');
+    expect(formatDate('nope', 'en')).toBe('');
+  });
+});
+
+describe('formatClockAt', () => {
+  test('uses "la" for 1:xx and 13:xx and "las" for every other hour', () => {
+    // Santo Domingo is UTC-4 all year.
+    expect(normalize(formatClockAt('2026-12-01T05:00:00Z', 'es-DO'))).toBe('la 1:00 a. m.');
+    expect(normalize(formatClockAt('2026-12-01T17:05:00Z', 'es-DO'))).toBe('la 1:05 p. m.');
+    expect(normalize(formatClockAt('2026-12-01T19:00:00Z', 'es-DO'))).toBe('las 3:00 p. m.');
+    expect(normalize(formatClockAt('2026-12-01T16:00:00Z', 'es-DO'))).toBe('las 12:00 p. m.');
+    expect(normalize(formatClockAt('2026-12-01T04:30:00Z', 'es-DO'))).toBe('las 12:30 a. m.');
+    expect(normalize(formatClockAt('2026-12-01T21:00:00Z', 'es-DO'))).toBe('las 5:00 p. m.');
+  });
+
+  test('English has no article and an invalid time gives an empty string', () => {
+    expect(normalize(formatClockAt('2026-12-01T17:00:00Z', 'en'))).toBe('1:00 PM');
+    expect(formatClockAt('nope', 'es-DO')).toBe('');
   });
 });

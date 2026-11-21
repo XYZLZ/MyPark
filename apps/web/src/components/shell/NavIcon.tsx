@@ -7,6 +7,18 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
       <path d="M5 10v10h5v-6h4v6h5V10" />
     </>
   ),
+  reservations: (
+    <>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4" />
+    </>
+  ),
+  receipts: (
+    <>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 8h6M9 12h6" />
+    </>
+  ),
   vehicle: (
     <>
       <path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11" />

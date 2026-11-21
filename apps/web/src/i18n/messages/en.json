@@ -12,7 +12,9 @@
     "nav": {
       "label": "Main navigation",
       "home": "Home",
+      "reservations": "My reservations",
       "vehicle": "My Vehicle",
+      "receipts": "Receipts",
       "profile": "Profile",
       "admin": "Administration",
       "simulator": "Simulator",

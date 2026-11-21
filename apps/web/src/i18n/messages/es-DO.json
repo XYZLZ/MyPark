@@ -12,7 +12,9 @@
     "nav": {
       "label": "Navegación principal",
       "home": "Inicio",
+      "reservations": "Mis reservas",
       "vehicle": "Mi Vehículo",
+      "receipts": "Recibos",
       "profile": "Perfil",
       "admin": "Administración",
       "simulator": "Simulador",
@@ -562,7 +564,7 @@
       "summary": "Entraste {entered} · Saliste {exited} · Pagaste {amount} en caja"
     },
     "window": "Puedes entrar de {from} a {to}",
-    "windowUntil": "hasta las {time}",
+    "windowUntil": "hasta {time}",
     "arrival": "Llegada",
     "vehicle": "Vehículo",
     "fee": "Tarifa de reserva",
@@ -628,7 +630,7 @@
       "fee": "Tarifa de reserva: {amount}",
       "window": "Puedes entrar de {from} a {to}",
       "timeout": "Tendrás {minutes} min para pagar",
-      "adjusted": "Ajustamos tu llegada a las {time}"
+      "adjusted": "Ajustamos tu llegada a {time}"
     },
     "continue": "Continuar al pago",
     "activeExists": "Ya tienes una reserva activa",
@@ -636,7 +638,7 @@
     "capacityReached": "No quedan espacios para reservar a esa hora. Prueba otra hora.",
     "noSpaceNow": {
       "text": "No hay espacios libres para llegar tan pronto.",
-      "action": "Llegar a las {time}"
+      "action": "Llegar a {time}"
     },
     "lotClosed": "El parqueo está cerrado. No se puede reservar por ahora.",
     "arrivalInPast": "Esa hora ya pasó. Elegimos la más próxima.",
@@ -690,9 +692,9 @@
   },
   "qr": {
     "label": "QR de tu reserva",
-    "before": "Abre a las {time}",
+    "before": "Abre a {time}",
     "open": "Muéstralo en la barrera de entrada",
-    "openUntil": "Válido hasta las {time}",
+    "openUntil": "Válido hasta {time}",
     "inside": "Estás en el parqueo. Usa este QR en la caja y en la salida",
     "closed": "La ventana de entrada terminó",
     "savedOffline": "Sin conexión · QR guardado",
