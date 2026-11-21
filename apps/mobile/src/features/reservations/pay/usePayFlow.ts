@@ -2,6 +2,7 @@ import {
   ApiError,
   canSubmit,
   initialPayFlow,
+  isPolling,
   newIdempotencyKey,
   payReducer,
   type PayEvent,
@@ -11,6 +12,7 @@ import {
 } from '@mypark/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { getReservation, payReservation } from '../api';
 import { reservationKeys } from '../keys';
@@ -34,6 +36,15 @@ const withPendingPayment = (r: Reservation): Reservation => ({
 });
 
 const isFinal = (r: Reservation) => r.status === 'confirmed' || r.status === 'checked_in';
+
+/** payment_due_at in ms, or null when it does not parse (a delay is never computed from NaN). */
+function dueMs(r: Reservation): number | null {
+  const at = Date.parse(r.payment_due_at);
+  return Number.isFinite(at) ? at : null;
+}
+
+/** No timer runs while the app is not in the foreground. An unknown state (before the first event) counts as active. */
+const isAway = () => AppState.currentState === 'background' || AppState.currentState === 'inactive';
 
 /**
  * The pay step's state machine (design 5.2-5.4) around the shared reducer, as on web. Card values arrive only as the
@@ -144,6 +155,76 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
   );
 
   const fieldsChanged = useCallback(() => apply({ type: 'fields_changed' }), [apply]);
+
+  // Coming back to the foreground while polling runs one refetch at once (Review Focus #2).
+  const [away, setAway] = useState(isAway);
+  const resumed = useRef(false);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      const nowAway = next === 'background' || next === 'inactive';
+      if (!nowAway && isPolling(stateRef.current)) resumed.current = true;
+      setAway(nowAway);
+    });
+    return () => subscription.remove();
+  }, []);
+
+  // Polling (M3C-9): a timer owned by the screen, so it stops at payment_due_at exactly. No timer is pending in the background.
+  const polling = isPolling(state);
+  useEffect(() => {
+    if (!polling || away) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const due = dueMs(latest.current);
+
+    const tick = async (immediate: boolean) => {
+      if (cancelled) return;
+      if (!immediate && due !== null && now() >= due) {
+        // Reaching the due time: the cached reservation decides (still_processing, or expired).
+        apply({ type: 'server', reservation: latest.current, now: now() });
+        return;
+      }
+      try {
+        await follow();
+      } catch {
+        // Ignored until the next tick (design 5.4).
+      }
+      schedule(false);
+    };
+    const schedule = (immediate: boolean) => {
+      if (cancelled || !isPolling(stateRef.current)) return;
+      const wait = stateRef.current.retryAfterMs;
+      const delay = immediate ? 0 : Math.max(0, due === null ? wait : Math.min(wait, due - now()));
+      timer = setTimeout(() => void tick(immediate), delay);
+    };
+
+    schedule(resumed.current);
+    resumed.current = false;
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [polling, away, apply, follow, now]);
+
+  // No answer and the time runs out: the charge may still be pending, so ask the server once (M3C-10).
+  // Only an answer that shows no payment ends in expired. A failed check cannot rule out a late success,
+  // so it shows still_processing, whose Actualizar asks again.
+  const unanswered = state.phase === 'network';
+  const due = dueMs(reservation);
+  useEffect(() => {
+    if (!unanswered || away || due === null) return;
+    const timer = setTimeout(async () => {
+      try {
+        await follow();
+      } catch {
+        apply({ type: 'server', reservation: withPendingPayment(latest.current), now: now() });
+        return;
+      }
+      if (stateRef.current.phase === 'network') {
+        apply({ type: 'failed', code: 'reservation.payment_expired', details: {}, retryAfter: null });
+      }
+    }, Math.max(0, due - now()));
+    return () => clearTimeout(timer);
+  }, [unanswered, away, due, follow, apply, now]);
 
   return { state, confirmed, submit, fieldsChanged, refresh };
 }
