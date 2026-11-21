@@ -5,6 +5,7 @@ import {
   reservationCancelledRefundPendingFixture,
   reservationConfirmedFixture,
   reservationPendingFixture,
+  reservationPendingProcessingFixture,
   reservationQrFixture,
   successBody,
   vehicleFixture,
@@ -19,6 +20,7 @@ import { notifyQuerySynchronously } from '@/testing/query';
 import { renderWithProviders } from '@/testing/render';
 import { CancelControl } from './CancelControl';
 import { MyReservations } from './MyReservations';
+import { PayForm } from './pay/PayForm';
 
 vi.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: vi.fn() }));
 
@@ -233,5 +235,38 @@ describe('Mis reservas actions', () => {
     renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" notice="vehicle_change_closed" />);
     await flush();
     expect(screen.getByText('Ya no puedes cambiar el vehículo de esta reserva.')).toBeInTheDocument();
+  });
+});
+
+describe('Pay step 2 cancel', () => {
+  const openPay = async (reservation: unknown, routes: Routes = {}) => {
+    const mock = api({ ...routes, reservation });
+    renderWithProviders(<PayForm id={ID} now={() => Date.parse('2026-11-30T13:02:00Z')} />);
+    await flush();
+    await flush();
+    return mock;
+  };
+
+  test('Cancelar reserva is enabled while the form is ready and refunds nothing', async () => {
+    const mock = await openPay(reservationPendingFixture, {
+      cancel: jsonResponse(
+        200,
+        successBody({
+          ...reservationCancelledNoRefundFixture,
+          refund_reason: null,
+        }),
+      ),
+    });
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar reserva' }));
+    await click('Sí, cancelar');
+    expect(calls(mock, 'POST')).toHaveLength(1);
+    expect(router.replace).toHaveBeenCalledWith('/reservations');
+    expect(screen.getByText('Reserva cancelada. No se cobró nada.')).toBeInTheDocument();
+  });
+
+  test('Cancelar reserva is disabled while a payment is processing', async () => {
+    await openPay(reservationPendingProcessingFixture);
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeDisabled();
   });
 });

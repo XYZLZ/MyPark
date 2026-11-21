@@ -25,6 +25,7 @@ import { formatMoney } from '@/lib/format/money';
 import { translateError, translateFieldMessage, type Translator } from '@/lib/i18n/translate-error';
 import { useToast } from '@/providers/toast-provider';
 import { getReservation } from '../api';
+import { CancelControl, useCancelMessage } from '../CancelControl';
 import { paymentKeys, reservationKeys } from '../keys';
 import { ReserveNotice } from '../reserve/ReserveNotice';
 import { ReserveSteps } from '../reserve/ReserveSteps';
@@ -99,6 +100,7 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   const locale = useLocale() as Locale;
   const money = useTranslations('money');
   const flow = usePayFlow(reservation, { now });
+  const cancelMessage = useCancelMessage();
   const { seconds } = useCountdown(reservation.payment_due_at, now);
   const [schema] = useState(() => payFormSchema(now()));
   const form = useForm<CardFields, unknown, PayRequest>({ resolver: zodResolver(schema), defaultValues: EMPTY });
@@ -207,6 +209,22 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
             </Button>
           </form>
         ) : null}
+        {view === 'expired' || view === 'confirmed' ? null : (
+          // A payment may be in flight while submitting or waiting, and the server would refuse (payment.in_progress).
+          <div className="flex flex-wrap gap-2.5">
+            <CancelControl
+              reservation={reservation}
+              now={now()}
+              disabled={view === 'submitting' || waiting}
+              onCancelled={(cancelled) => {
+                reset();
+                lastSent.current = null;
+                toast.show({ id: 'cancelled', message: cancelMessage(cancelled) });
+                router.replace('/reservations');
+              }}
+            />
+          </div>
+        )}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <ReservationSummary reservation={reservation} amount={amount} />
