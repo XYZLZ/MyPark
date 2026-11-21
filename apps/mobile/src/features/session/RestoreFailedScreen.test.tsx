@@ -13,7 +13,8 @@ jest.mock('@/services/runtime', () => ({
   session: { restore: jest.fn(), logout: jest.fn() },
 }));
 const mockRouter = { push: jest.fn() };
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+// Focus runs once, on mount, as it does when the screen first shows.
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]) }));
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'unlocked-this-device',
   getItemAsync: jest.fn(async () => null),

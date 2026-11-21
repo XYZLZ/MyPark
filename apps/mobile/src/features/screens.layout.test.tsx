@@ -23,7 +23,7 @@ import { RestoreFailedScreen } from './session/RestoreFailedScreen';
 import { VehicleFormScreen } from './vehicles/VehicleFormScreen';
 import { VehiclesScreen } from './vehicles/VehiclesScreen';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() }), useFocusEffect: jest.fn() }));
 jest.mock('@/services/runtime', () => ({
   http: { request: jest.fn() },
   session: { logout: jest.fn(), signOutLocal: jest.fn(), applyTokens: jest.fn(), restore: jest.fn() },

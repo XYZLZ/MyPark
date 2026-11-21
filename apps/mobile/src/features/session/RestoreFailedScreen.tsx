@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -19,15 +19,18 @@ export function RestoreFailedScreen() {
   const [retrying, setRetrying] = useState(false);
   const [hasSavedQr, setHasSavedQr] = useState(false);
 
-  useEffect(() => {
-    let live = true;
-    void savedQr.readForColdStart(Date.now()).then((records) => {
-      if (live) setHasSavedQr(records.length > 0);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
+  // Checked again on every focus: back from the saved-QR screen, a record pruned there no longer offers the button.
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void savedQr.readForColdStart(Date.now()).then((records) => {
+        if (live) setHasSavedQr(records.length > 0);
+      });
+      return () => {
+        live = false;
+      };
+    }, []),
+  );
 
   async function retry() {
     if (retrying) return;

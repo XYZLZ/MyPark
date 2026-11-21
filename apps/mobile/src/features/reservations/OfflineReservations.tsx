@@ -1,8 +1,8 @@
 import type { SavedQrRecord } from '@mypark/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +19,11 @@ import { probeOnce } from './useOfflineProbe';
 /** The offline bar (mockup 2c): a crossed-out signal drawn with views, decorative, and the text that says it. */
 export function OfflineBar() {
   const { t } = useTranslation();
+  const label = t('qr.savedOffline');
+  // Android reads the live region; iOS needs an explicit announcement (as Banner does).
+  useEffect(() => {
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(label);
+  }, [label]);
   return (
     <View accessibilityRole="text" accessibilityLiveRegion="polite" className="flex-row items-center gap-2 bg-status-closed px-4 py-3">
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-4 w-4 items-center justify-center">
@@ -26,7 +31,7 @@ export function OfflineBar() {
         <View className="absolute h-5 w-0.5 rotate-45 bg-white" />
       </View>
       <AppText weight="bold" className="min-w-0 flex-1 text-white">
-        {t('qr.savedOffline')}
+        {label}
       </AppText>
     </View>
   );
