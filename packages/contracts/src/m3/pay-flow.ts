@@ -58,6 +58,10 @@ function declinedCode(value: unknown): FailureCode {
 }
 
 function fromServer(state: PayFlow, r: Reservation, now: number): PayFlow {
+  // A background refetch that shows nothing new must not re-enable Pagar mid-request
+  // or drop the key a network retry needs.
+  const inFlight = state.phase === 'submitting' || state.phase === 'network';
+  if (inFlight && r.status === 'pending_payment' && r.latest_payment === null) return state;
   switch (r.status) {
     case 'confirmed':
     case 'checked_in':
@@ -76,8 +80,9 @@ function fromServer(state: PayFlow, r: Reservation, now: number): PayFlow {
         if (p.failure_code === 'not_submitted') return { ...state, phase: 'not_submitted', failureCode: null };
         return { ...state, phase: 'declined', failureCode: p.failure_code ?? 'card_declined' };
       }
-      // A succeeded payment on a still-pending reservation: the confirmation is on its way.
-      return { ...state, phase: 'processing', failureCode: null };
+      // A succeeded or refunded payment on a still-pending reservation: the confirmation is on its way.
+      const phase = now < Date.parse(r.payment_due_at) ? 'processing' : 'still_processing';
+      return { ...state, phase, failureCode: null };
     }
     default:
       return { ...state, phase: 'expired', failureCode: null };

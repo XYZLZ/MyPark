@@ -175,3 +175,39 @@ test('the flow state never holds card fields', () => {
     expect(Object.keys(s).sort()).toEqual(keys);
   }
 });
+
+test('a succeeded payment on a pending reservation stops polling at payment_due_at', () => {
+  const succeeded = {
+    ...reservationPendingFixture,
+    latest_payment: { id: 'p1', status: 'succeeded' as const, failure_code: null },
+  };
+  expect(initialPayFlow(succeeded, early).phase).toBe('processing');
+  const late = initialPayFlow(succeeded, due);
+  expect(late.phase).toBe('still_processing');
+  expect(isPolling(late)).toBe(false);
+});
+
+test('a refetch with no payment does not leave submitting or network', () => {
+  const server: PayEvent = { type: 'server', reservation: reservationPendingFixture, now: early };
+  const submitting = run(fresh(), submitWith('k1'));
+  expect(payReducer(submitting, server)).toEqual(submitting);
+  const network = run(submitting, { type: 'no_answer' });
+  const after = payReducer(network, server);
+  expect(after).toEqual(network);
+  expect(payReducer(after, submitWith('k2')).key).toBe('k1');
+});
+
+test('a confirmed reservation ends submitting and network', () => {
+  const server: PayEvent = { type: 'server', reservation: reservationConfirmedFixture, now: early };
+  expect(run(fresh(), submitWith('k1'), server).phase).toBe('confirmed');
+  expect(run(fresh(), submitWith('k1'), { type: 'no_answer' }, server).phase).toBe('confirmed');
+});
+
+test('a failed payment with no failure code is a card_declined decline', () => {
+  const r = {
+    ...reservationPendingFixture,
+    latest_payment: { id: 'p1', status: 'failed' as const, failure_code: null },
+  };
+  const s = initialPayFlow(r, early);
+  expect([s.phase, s.failureCode]).toEqual(['declined', 'card_declined']);
+});
