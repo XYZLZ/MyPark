@@ -34,9 +34,11 @@ import { ReserveNotice } from '../reserve/ReserveNotice';
 import { ReserveSteps } from '../reserve/ReserveSteps';
 import { saveConfirmedQr } from '../useProactiveQrSave';
 import { CARD_FIELDS, EMPTY_CARD, onCardFields, sameCard, type CardFields } from './card-fields';
+import { CountdownCard } from './CountdownCard';
 import { PayResult } from './PayResult';
 import { TestCardPanel } from './TestCardPanel';
 import { useCountdown } from './useCountdown';
+import { usePayAnnouncer, type ZeroMeaning } from './usePayAnnouncer';
 import { usePayFlow } from './usePayFlow';
 
 type ActivePage = Awaited<ReturnType<typeof listReservations>>;
@@ -93,7 +95,9 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   // keeps the screen; anything else has run out (M3C-10).
   const held = waiting || phase === 'network' || phase === 'submitting' || phase === 'confirmed';
   const view: PayFlow['phase'] = seconds === 0 && !held ? 'expired' : phase;
+  const zero: ZeroMeaning = waiting ? 'processing' : phase === 'network' ? 'unanswered' : 'over';
   const editable = view === 'ready' || view === 'submitting' || view === 'declined' || view === 'not_submitted' || view === 'network';
+  usePayAnnouncer(seconds, zero);
 
   // Card data leaves memory with the screen (M3C-12).
   const { reset } = form;
@@ -169,6 +173,7 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
 
   return (
     <ScreenScroll edge="tabBar" header="stack">
+      <CountdownCard seconds={seconds} dueAt={reservation.payment_due_at} />
       <ReserveSteps current="payment" />
       <PayResult view={view} state={flow.state} onRefresh={() => void flow.refresh()} onReserveAgain={reserveAgain} />
       <View className={CARD}>

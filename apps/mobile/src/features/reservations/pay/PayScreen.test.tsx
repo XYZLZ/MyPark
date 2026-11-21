@@ -3,11 +3,12 @@ import {
   payDeclinedErrorFixture,
   reservationConfirmedFixture,
   reservationPendingFixture,
+  reservationPendingProcessingFixture,
   successBody,
   validationBody,
 } from '@mypark/contracts/fixtures';
 import { QueryClient } from '@tanstack/react-query';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 
 import esDO from '@/lib/i18n/locales/es-DO.json';
@@ -16,9 +17,10 @@ import { notifyQuerySynchronously } from '@/testing/query';
 import { renderScreen } from '@/testing/render';
 import { reply } from '@/testing/response';
 
+import { reservationKeys } from '../keys';
 import { saveConfirmedQr } from '../useProactiveQrSave';
 import { PayScreen } from './PayScreen';
-import { advance, NOW, offline, payApi } from './test-utils';
+import { advance, DUE, NOW, offline, payApi } from './test-utils';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
@@ -171,5 +173,75 @@ describe('PayScreen', () => {
     await open({ get: [reply(404, errorBody('reservation.not_found'))] });
     expect(screen.getByRole('alert')).toHaveTextContent(esDO.errors.reservation.not_found);
     expect(screen.queryByLabelText(P.card.number)).toBeNull();
+  });
+});
+
+describe('PayScreen countdown', () => {
+  test('announces at start, 5 min, 1 min and 0, and the card is not a live region', async () => {
+    await open();
+    const timer = screen.getByRole('timer');
+    expect(timer).not.toHaveProp('accessibilityLiveRegion');
+    expect(timer).toHaveProp('accessibilityLabel', `${P.countdown.held}. Tiempo para pagar: 8 min 0 s`);
+    expect(said()).toEqual(['Tienes 8 minutos para pagar.']);
+    await advance(179_000);
+    expect(said()).toHaveLength(1);
+    await advance(1000);
+    expect(said().at(-1)).toBe(P.announce.min5);
+    await advance(240_000);
+    expect(said().at(-1)).toBe(P.announce.min1);
+    await advance(60_000);
+    expect(said()).toContain(P.announce.zero);
+  });
+
+  test('the start notice says 1 minuto in the singular', async () => {
+    jest.setSystemTime(DUE - 50_000);
+    await open();
+    expect(said()).toEqual(['Tienes 1 minuto para pagar.']);
+  });
+
+  test('no start notice with no time left', async () => {
+    jest.setSystemTime(DUE);
+    await open();
+    expect(screen.getByRole('timer')).toHaveTextContent(/0:00/);
+    expect(said().filter((message) => message.startsWith('Tienes'))).toEqual([]);
+  });
+
+  test('countdown at zero with a pending payment shows still processing, never expired', async () => {
+    jest.setSystemTime(DUE - 3000);
+    await open({ get: [reply(200, successBody(reservationPendingProcessingFixture))] });
+    await advance(4000);
+    expect(screen.getByRole('button', { name: P.refresh })).toBeOnTheScreen();
+    expect(screen.getByText(P.stillProcessingTitle)).toBeOnTheScreen();
+    expect(screen.queryByText(P.expiredTitle)).toBeNull();
+    expect(said()).not.toContain(P.announce.zero);
+  });
+
+  test('countdown at zero with no payment shows expired with Reservar de nuevo', async () => {
+    jest.setSystemTime(DUE - 3000);
+    queryClient.setQueryData(reservationKeys.active, { items: [reservationPendingFixture], page: { limit: 5, next_cursor: null } });
+    await open();
+    await advance(4000);
+    expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(P.expiredTitle));
+    expect(screen.queryByRole('button', { name: /^Pagar/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: P.reserveAgain }));
+    // Step 1 must not find this reservation pending in the cache and bounce back here.
+    expect(queryClient.getQueryData(reservationKeys.active)).toMatchObject({ items: [] });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/home/reserve');
+  });
+
+  test('no answer at 0:00 shows no expired copy until the server answers', async () => {
+    jest.setSystemTime(DUE - 3000);
+    let answer: () => void = () => {};
+    await open({
+      pay: [offline],
+      get: [pendingReply(), () => new Promise((resolve) => (answer = () => resolve(reply(200, successBody(reservationPendingProcessingFixture)))))],
+    });
+    await pay();
+    await advance(3000);
+    expect(screen.queryByText(P.expiredTitle)).toBeNull();
+    expect(said()).not.toContain(P.announce.zero);
+    await act(async () => answer());
+    await advance(0);
+    expect(screen.getByRole('button', { name: P.refresh })).toBeOnTheScreen();
   });
 });
