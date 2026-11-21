@@ -12,6 +12,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useAuthStore } from '@/store/auth';
 
 import { SAVED_QR_KEY, savedQr } from './savedQr';
+import { REFRESH_TOKEN_KEY, tokenStorage } from './tokenStorage';
 
 jest.mock('expo-secure-store', () => {
   const memory = new Map<string, string>();
@@ -223,10 +224,14 @@ test('two records stay under 2048 bytes', () => {
 
 describe('readForColdStart (session not known yet, ruling C12)', () => {
   afterEach(() => useAuthStore.setState(useAuthStore.getInitialState(), true));
-  const restoreFailed = () => useAuthStore.getState().setStatus('restoreFailed');
+  /** A cold start that could not reach the server: the stored refresh token says whose session it is. */
+  const restoreFailed = async (owner: string = USER) => {
+    await tokenStorage.set('refresh-0', owner);
+    useAuthStore.getState().setStatus('restoreFailed');
+  };
 
-  test("a failed restore reads the payload's own user, checked_in first", async () => {
-    restoreFailed();
+  test("a failed restore reads the token owner's payload, checked_in first", async () => {
+    await restoreFailed('last-user');
     seed({ ...savedQrPayloadFixture, user_id: 'last-user', records: [later, inside] });
     await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([inside, later]);
   });
@@ -236,17 +241,35 @@ describe('readForColdStart (session not known yet, ruling C12)', () => {
     ['v 2', { ...savedQrPayloadFixture, v: 2 }],
     ['three records', { ...savedQrPayloadFixture, records: [record, later, inside] }],
   ])('it deletes a corrupt payload through the same validation: %s', async (_name, value) => {
-    restoreFailed();
+    await restoreFailed();
     seed(value);
     await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
     expect(memory.has(SAVED_QR_KEY)).toBe(false);
   });
 
   test('it prunes an expired record', async () => {
-    restoreFailed();
+    await restoreFailed();
     seed(savedQrPayloadFixture);
     await expect(savedQr.readForColdStart(UNTIL + DAY + 1)).resolves.toEqual([]);
     expect(memory.has(SAVED_QR_KEY)).toBe(false);
+  });
+
+  test("another user's payload is deleted and not returned when the stored token is B's (R1)", async () => {
+    await restoreFailed('user-b');
+    seed(savedQrPayloadFixture);
+    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    expect(memory.has(SAVED_QR_KEY)).toBe(false);
+  });
+
+  test.each<[string, string | null]>([
+    ['an old-format token', 'refresh-0'],
+    ['no token', null],
+  ])('with %s the owner is unknown: nothing is returned and the payload is kept', async (_name, raw) => {
+    if (raw !== null) memory.set(REFRESH_TOKEN_KEY, raw);
+    useAuthStore.getState().setStatus('restoreFailed');
+    seed(savedQrPayloadFixture);
+    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    expect(memory.has(SAVED_QR_KEY)).toBe(true);
   });
 
   test('signed in, it reads only the signed-in user', async () => {

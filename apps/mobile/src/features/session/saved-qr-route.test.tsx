@@ -7,6 +7,7 @@ import Index from '@/app/index';
 import RestoreFailedRoute from '@/app/restore-failed';
 import SavedQrRoute from '@/app/saved-qr';
 import { SAVED_QR_KEY } from '@/services/savedQr';
+import { REFRESH_TOKEN_KEY } from '@/services/tokenStorage';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
 
@@ -44,9 +45,13 @@ jest.mock('expo-secure-store', () => {
 
 const Empty = () => null;
 
+afterEach(() => jest.restoreAllMocks());
+
 test('saved-qr is reachable while the auth status is restoreFailed', async () => {
   const { memory } = jest.requireMock<{ memory: Map<string, string> }>('expo-secure-store');
   memory.set(SAVED_QR_KEY, JSON.stringify({ ...savedQrPayloadFixture, user_id: 'last-user' }));
+  // The stored session belongs to the payload's user (R1).
+  memory.set(REFRESH_TOKEN_KEY, JSON.stringify({ v: 1, token: 'refresh-0', owner: 'last-user' }));
   jest.spyOn(Date, 'now').mockReturnValue(Date.parse(savedQrPayloadFixture.records[0].entry_valid_from) + 60_000);
   useSettingsStore.setState({ hydrated: true, language: 'en' });
   useAuthStore.setState(useAuthStore.getInitialState(), true);
@@ -65,5 +70,4 @@ test('saved-qr is reachable while the auth status is restoreFailed', async () =>
   await act(async () => router.push('/saved-qr'));
   expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
   expect(screen.getByText('Offline · saved QR')).toBeTruthy();
-  jest.restoreAllMocks();
 });

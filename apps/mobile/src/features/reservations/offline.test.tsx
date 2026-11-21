@@ -9,6 +9,8 @@ import { AppState } from 'react-native';
 import { connectivity } from '@/services/connectivity';
 import { http } from '@/services/runtime';
 import { SAVED_QR_KEY, savedQr } from '@/services/savedQr';
+import { createSessionService } from '@/services/session';
+import { tokenStorage } from '@/services/tokenStorage';
 import { useAuthStore } from '@/store/auth';
 import { renderScreen } from '@/testing/render';
 import { reply } from '@/testing/response';
@@ -191,9 +193,15 @@ describe('offline Mis reservas', () => {
 describe('SavedQrScreen', () => {
   beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(FROM + 60_000));
 
-  test('SavedQrScreen renders the QR from the record and goes back without one', async () => {
+  /** A cold start that could not reach the server, with the stored refresh token of `owner`. */
+  const coldStart = async (owner: string) => {
+    await tokenStorage.set('refresh-0', owner);
     useAuthStore.getState().setStatus('restoreFailed');
-    // Cold start: no session yet, so the payload's own user is read (ruling C12).
+  };
+
+  test('SavedQrScreen renders the QR from the record and goes back without one', async () => {
+    // Cold start: no session yet, so the token owner's payload is read (ruling C12, R1).
+    await coldStart('last-user');
     seed({ ...savedQrPayloadFixture, user_id: 'last-user' });
     await renderScreen(<SavedQrScreen />, { language: 'es-DO' });
     expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
@@ -208,14 +216,26 @@ describe('SavedQrScreen', () => {
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalledTimes(1));
   });
 
-  test('a session known to be over hides the QR and leaves', async () => {
-    useAuthStore.getState().setStatus('restoreFailed');
+  test("A's record with B's stored token draws nothing (R1)", async () => {
+    await coldStart('user-b');
     seed(savedQrPayloadFixture);
     await renderScreen(<SavedQrScreen />, { language: 'es-DO' });
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('qr-drawing')).toBeNull();
+    expect(memory.has(SAVED_QR_KEY)).toBe(false);
+  });
+
+  test('a session known to be over hides the QR, deletes it and leaves', async () => {
+    await coldStart(userFixture.id);
+    seed(savedQrPayloadFixture);
+    // The real session service: a definitive 401 on the retried restore ends the session through signOutLocal (T17).
+    const session = createSessionService({ http, storage: tokenStorage, store: useAuthStore, queryClient: new QueryClient(), savedQr, onUserLocale: jest.fn() });
+    await renderScreen(<SavedQrScreen />, { language: 'es-DO' });
     expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
-    await act(async () => useAuthStore.getState().clearSession('session_ended'));
+    await act(async () => session.signOutLocal('session_ended'));
     expect(screen.queryByTestId('qr-drawing')).toBeNull();
     expect(mockRouter.replace).toHaveBeenCalledWith('/');
+    expect(memory.has(SAVED_QR_KEY)).toBe(false);
   });
 });
 
@@ -229,8 +249,10 @@ test('the token never reaches console', async () => {
   await renderScreen(<MyReservationsScreen />);
   expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
   await savedQr.write(userFixture.id, { ...record, status: 'checked_in' });
+  await tokenStorage.set('refresh-0', userFixture.id);
   await act(async () => useAuthStore.getState().setStatus('restoreFailed'));
   await renderScreen(<SavedQrScreen />);
+  expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
   expect(screen.queryByText(TOKEN)).toBeNull();
   expect(screen.queryByLabelText(TOKEN)).toBeNull();
   const logged = spies.flatMap((spy) => spy.mock.calls.flat()).map((arg) => (arg instanceof Error ? `${arg.message} ${arg.stack}` : String(arg)));

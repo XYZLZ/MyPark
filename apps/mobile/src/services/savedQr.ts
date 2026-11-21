@@ -3,6 +3,8 @@ import * as SecureStore from 'expo-secure-store';
 
 import { useAuthStore } from '@/store/auth';
 
+import { readTokenOwner } from './tokenStorage';
+
 /** One fixed key (M3C-16): SecureStore cannot list keys, so per-user keys could not be cleared. The payload carries `user_id`. */
 export const SAVED_QR_KEY = 'mypark.saved_qr.v1';
 
@@ -132,15 +134,19 @@ export const savedQr = {
   },
 
   /**
-   * For the saved-QR screen only (ruling C12): before the session is known, after a failed restore, the payload's own user is
-   * read, through the same validation and pruning. Signed in, only that user's records; signed out or restoring, nothing,
-   * so a QR is never shown once the session is known to be over.
+   * For the saved-QR path only (ruling C12): before the session is known, after a failed restore, the records of the user
+   * who owns the stored refresh token (R1), through the same validation and pruning, so another user's payload is deleted.
+   * Signed in, only that user's records; signed out or restoring, nothing, so a QR is never shown once the session is over.
+   * An unknown owner (a token from before owners were stored) shows nothing but keeps the payload: the next successful
+   * restore rewrites the token with its owner, and the signed-in read then checks the payload against that user.
    */
   readForColdStart(now: number): Promise<SavedQrRecord[]> {
     return guarded('read', [], async () => {
       const { status } = useAuthStore.getState();
       if (status !== 'restoreFailed' && status !== 'signedIn') return [];
-      return checkedInFirst((await loadValid(signedInUser(), now))?.records ?? []);
+      const owner = status === 'signedIn' ? signedInUser() : await readTokenOwner();
+      if (owner === null) return [];
+      return checkedInFirst((await loadValid(owner, now))?.records ?? []);
     });
   },
 

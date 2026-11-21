@@ -68,7 +68,7 @@ function setup(options: { stored?: string | null; signedIn?: boolean; fetchImpl?
   const api = createApi();
   const storage = {
     get: jest.fn<Promise<string | null>, []>().mockResolvedValue(options.stored === undefined ? 'refresh-0' : options.stored),
-    set: jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined),
+    set: jest.fn<Promise<void>, [string, string?]>().mockResolvedValue(undefined),
     remove: jest.fn<Promise<void>, []>().mockResolvedValue(undefined),
   } satisfies TokenStorage;
   const http: HttpClient = createHttpClient(BASE, options.fetchImpl ?? api.fetchImpl);
@@ -216,7 +216,7 @@ describe('refresh()', () => {
       return r;
     });
     await until(() => env.storage.set.mock.calls.length > 0);
-    expect(env.storage.set).toHaveBeenCalledWith('refresh-1');
+    expect(env.storage.set).toHaveBeenCalledWith('refresh-1', tokenResponseFixture.user.id);
     expect(settled).toBe(false);
     expect(useAuthStore.getState().accessToken).toBe('access-0');
     release();
@@ -485,6 +485,8 @@ describe('restore (spec 6.4)', () => {
     await env.session.restore();
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', notice: null });
     expect(env.api.fetchImpl).not.toHaveBeenCalled();
+    // A payload left by a session whose token was never stored (memory-only) cannot outlive it (R1).
+    expect(env.savedQr.clear).toHaveBeenCalledTimes(1);
   });
 
   test('a rejected read is signedOut with a best-effort delete', async () => {
@@ -494,6 +496,7 @@ describe('restore (spec 6.4)', () => {
     expect(useAuthStore.getState().status).toBe('signedOut');
     expect(env.storage.remove).toHaveBeenCalled();
     expect(env.api.fetchImpl).not.toHaveBeenCalled();
+    expect(env.savedQr.clear).toHaveBeenCalledTimes(1);
   });
 
   test('200 is signedIn with legalPending from the response and the access token set', async () => {
@@ -501,7 +504,7 @@ describe('restore (spec 6.4)', () => {
     refreshOk(env, { legal_acceptance_required: true, user: { ...userFixture, locale: 'en' } });
     await env.session.restore();
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedIn', accessToken: 'access-1', legalPending: true });
-    expect(env.storage.set).toHaveBeenCalledWith('refresh-1');
+    expect(env.storage.set).toHaveBeenCalledWith('refresh-1', tokenResponseFixture.user.id);
     expect(env.onUserLocale).toHaveBeenCalledWith('en');
   });
 
@@ -580,7 +583,7 @@ describe('secure-store failure outcomes (spec 6.4)', () => {
     const env = setup({ signedIn: false });
     useAuthStore.getState().setStatus('signedOut');
     await env.session.applyTokens(tokens(1, { user: { ...userFixture, locale: 'en' }, legal_acceptance_required: true }));
-    expect(env.storage.set).toHaveBeenCalledWith('refresh-1');
+    expect(env.storage.set).toHaveBeenCalledWith('refresh-1', tokenResponseFixture.user.id);
     expect(env.onUserLocale).toHaveBeenCalledWith('en');
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedIn', accessToken: 'access-1', legalPending: true });
   });

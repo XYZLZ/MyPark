@@ -109,7 +109,8 @@ export function createSessionService(deps: SessionDeps): SessionService {
     }
     let stored = true;
     try {
-      await storage.set(tokens.refresh_token);
+      // The owner goes with the token: a cold start offline shows only that user's saved QR (R1).
+      await storage.set(tokens.refresh_token, tokens.user.id);
     } catch {
       // The stored token is now stale and would revoke the session on the next start (CC-17).
       stored = false;
@@ -242,10 +243,13 @@ export function createSessionService(deps: SessionDeps): SessionService {
       } catch {
         await removeStoredToken();
         store.getState().clearSession();
+        await deps.savedQr?.clear();
         return;
       }
       if (token === null) {
+        // No stored session (signed out, or a session that was memory-only): no saved QR may outlive it (R1).
         store.getState().clearSession();
+        await deps.savedQr?.clear();
         return;
       }
       const outcome = await refresh();
