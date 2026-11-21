@@ -1,0 +1,160 @@
+import type { Reservation, SavedQrPayload, SavedQrRecord } from '@mypark/contracts';
+import {
+  reservationCheckedInFixture,
+  reservationConfirmedFixture,
+  reservationLaterConfirmedFixture,
+  reservationQrFixture,
+  savedQrPayloadFixture,
+  userFixture,
+} from '@mypark/contracts/fixtures';
+import * as SecureStore from 'expo-secure-store';
+
+import { SAVED_QR_KEY, savedQr } from './savedQr';
+
+jest.mock('expo-secure-store', () => {
+  const memory = new Map<string, string>();
+  return {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'unlocked-this-device',
+    memory,
+    getItemAsync: jest.fn(async (key: string) => memory.get(key) ?? null),
+    setItemAsync: jest.fn(async (key: string, value: string) => void memory.set(key, value)),
+    deleteItemAsync: jest.fn(async (key: string) => void memory.delete(key)),
+  };
+});
+
+const memory = (SecureStore as unknown as { memory: Map<string, string> }).memory;
+const USER = userFixture.id;
+const TOKEN = reservationQrFixture.token;
+const record: SavedQrRecord = savedQrPayloadFixture.records[0];
+const UNTIL = Date.parse(record.entry_valid_until);
+const NOW = Date.parse('2026-12-01T15:00:00Z');
+
+const later: SavedQrRecord = {
+  ...record,
+  reservation_id: reservationLaterConfirmedFixture.id,
+  entry_valid_from: reservationLaterConfirmedFixture.hold_window.starts_at,
+  entry_valid_until: reservationLaterConfirmedFixture.hold_window.ends_at,
+  arrival_at: reservationLaterConfirmedFixture.arrival_at,
+  saved_at: '2026-11-30T14:00:00Z',
+};
+const inside: SavedQrRecord = { ...record, status: 'checked_in' };
+
+const seed = (value: unknown) => memory.set(SAVED_QR_KEY, typeof value === 'string' ? value : JSON.stringify(value));
+const stored = () => JSON.parse(memory.get(SAVED_QR_KEY) ?? 'null') as SavedQrPayload | null;
+
+let warn: jest.SpyInstance;
+beforeEach(() => {
+  memory.clear();
+  jest.clearAllMocks();
+  warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => warn.mockRestore());
+
+test('write then read returns the record', async () => {
+  await savedQr.write(USER, record);
+  await expect(savedQr.read(USER, NOW)).resolves.toEqual([record]);
+  expect(stored()).toEqual(savedQrPayloadFixture);
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(SAVED_QR_KEY, expect.any(String), {
+    keychainAccessible: 'unlocked-this-device',
+  });
+});
+
+test.each<[string, unknown]>([
+  ['not json', 'not json'],
+  ['v 2', { ...savedQrPayloadFixture, v: 2 }],
+  ['an 85-character token', { ...savedQrPayloadFixture, records: [{ ...record, token: TOKEN.slice(1) }] }],
+  ['another user_id', { ...savedQrPayloadFixture, user_id: 'other' }],
+  ['three records', { ...savedQrPayloadFixture, records: [record, later, inside] }],
+  ['an extra field', { ...savedQrPayloadFixture, records: [{ ...record, extra: 1 }] }],
+])('read deletes a corrupt, foreign or wrong-version payload: %s', async (_name, value) => {
+  seed(value);
+  await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(SAVED_QR_KEY, expect.anything());
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+});
+
+test('a foreign payload is never merged into a write', async () => {
+  seed({ ...savedQrPayloadFixture, user_id: 'other', records: [later] });
+  await savedQr.write(USER, record);
+  expect(stored()).toEqual(savedQrPayloadFixture);
+});
+
+test('read drops a confirmed record 24 h after its window', async () => {
+  seed({ ...savedQrPayloadFixture, records: [inside, later] });
+  const laterUntil = Date.parse(later.entry_valid_until);
+  await expect(savedQr.read(USER, laterUntil + 24 * 3_600_000)).resolves.toEqual([inside, later]);
+  await expect(savedQr.read(USER, laterUntil + 24 * 3_600_000 + 1)).resolves.toEqual([inside]);
+  expect(stored()?.records).toEqual([inside]);
+
+  seed(savedQrPayloadFixture);
+  await expect(savedQr.read(USER, UNTIL + 24 * 3_600_000 + 1)).resolves.toEqual([]);
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+});
+
+test('read returns the checked_in record first', async () => {
+  seed({ ...savedQrPayloadFixture, records: [later, inside] });
+  await expect(savedQr.read(USER, NOW)).resolves.toEqual([inside, later]);
+});
+
+test('write keeps the checked_in record and the newest other, at most two', async () => {
+  await savedQr.write(USER, inside);
+  await savedQr.write(USER, later);
+  const third: SavedQrRecord = { ...later, reservation_id: 'res-3', saved_at: '2026-11-30T15:00:00Z' };
+  await savedQr.write(USER, third);
+  expect(stored()?.records).toEqual([inside, third]);
+  // Upsert by reservation_id: a new token for the same reservation replaces the old record.
+  await savedQr.write(USER, { ...inside, saved_at: '2026-12-01T16:00:00Z' });
+  expect(stored()?.records.map((r) => r.reservation_id)).toEqual([inside.reservation_id, third.reservation_id]);
+});
+
+test('two concurrent writes keep both records', async () => {
+  await Promise.all([savedQr.write(USER, inside), savedQr.write(USER, later)]);
+  expect(stored()?.records).toHaveLength(2);
+});
+
+test('sync deletes terminal and absent reservations and updates the plate', async () => {
+  seed({ ...savedQrPayloadFixture, records: [record, later] });
+  const moved: Reservation = {
+    ...reservationCheckedInFixture,
+    vehicle: { ...reservationCheckedInFixture.vehicle, plate_display: 'B999999' },
+  };
+  await savedQr.sync(USER, [moved]);
+  expect(stored()?.records).toEqual([{ ...record, status: 'checked_in', plate_display: 'B999999' }]);
+
+  await savedQr.sync(USER, [{ ...reservationConfirmedFixture, status: 'completed', completed_at: '2026-12-01T17:00:00Z' }]);
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+});
+
+test('remove deletes one record and clear deletes everything', async () => {
+  seed({ ...savedQrPayloadFixture, records: [record, later] });
+  await savedQr.remove(record.reservation_id);
+  expect(stored()?.records).toEqual([later]);
+  await savedQr.clear();
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+});
+
+test('a clear whose delete fails leaves a tombstone that the next read deletes', async () => {
+  seed(savedQrPayloadFixture);
+  jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error('keystore locked'));
+  await savedQr.clear();
+  expect(memory.get(SAVED_QR_KEY)).toBe('');
+  await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+});
+
+test('a write failure keeps working and never logs the token', async () => {
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error(`cannot store ${TOKEN}`));
+  await expect(savedQr.write(USER, record)).resolves.toBeUndefined();
+  jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error(TOKEN));
+  await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+  expect(warn.mock.calls).toEqual([['saved_qr.write_failed'], ['saved_qr.read_failed']]);
+  // The queue keeps going after a failure.
+  await savedQr.write(USER, record);
+  await expect(savedQr.read(USER, NOW)).resolves.toEqual([record]);
+  expect(JSON.stringify(warn.mock.calls)).not.toContain(TOKEN);
+});
+
+test('two records stay under 2048 bytes', () => {
+  const payload: SavedQrPayload = { v: 1, user_id: USER, records: [inside, { ...later, plate_display: 'ABC-1234567' }] };
+  expect(new TextEncoder().encode(JSON.stringify(payload)).length).toBeLessThan(2048);
+});

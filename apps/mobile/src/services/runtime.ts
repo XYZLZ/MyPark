@@ -6,6 +6,7 @@ import { useSettingsStore } from '@/store/settings';
 
 import { connectivity } from './connectivity';
 import { createHttpClient } from './httpClient';
+import { savedQr } from './savedQr';
 import { createAuthAdapter, createSessionService } from './session';
 import { tokenStorage } from './tokenStorage';
 
@@ -18,6 +19,7 @@ export const session = createSessionService({
   storage: tokenStorage,
   store: useAuthStore,
   queryClient,
+  savedQr,
   // The account's language wins after login and restore; the choice is kept for the next start.
   onUserLocale: (locale) => useSettingsStore.getState().setLanguage(locale),
 });

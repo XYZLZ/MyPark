@@ -75,6 +75,7 @@ function setup(options: { stored?: string | null; signedIn?: boolean; fetchImpl?
   const queryClient = new QueryClient();
   const clear = jest.spyOn(queryClient, 'clear');
   const onUserLocale = jest.fn();
+  const savedQr = { clear: jest.fn<Promise<void>, []>().mockResolvedValue(undefined) };
   const clock = { t: 1_000_000 };
   const session: SessionService = createSessionService({
     http,
@@ -82,13 +83,14 @@ function setup(options: { stored?: string | null; signedIn?: boolean; fetchImpl?
     store: useAuthStore,
     queryClient,
     onUserLocale,
+    savedQr,
     now: () => clock.t,
   });
   http.setAuthAdapter(createAuthAdapter(session, useAuthStore));
   if (options.signedIn !== false) {
     useAuthStore.getState().setSession({ accessToken: 'access-0', user: userFixture, legalPending: false });
   }
-  return { api, storage, http, queryClient, clear, onUserLocale, clock, session };
+  return { api, storage, http, queryClient, clear, onUserLocale, clock, session, savedQr };
 }
 
 /** Polls a condition by yielding to the event loop; real response parsing needs more than microtasks. */
@@ -424,6 +426,29 @@ describe('signOutLocal', () => {
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', notice: 'session_ended' });
   });
 
+  test.each<[string, (env: Env) => Promise<unknown>]>([
+    ['logout', (env) => {
+      env.api.on(LOGOUT, () => new Response(null, { status: 204 }));
+      return env.session.logout();
+    }],
+    ['logout-all', (env) => {
+      env.api.on('POST /v1/auth/logout-all', () => new Response(null, { status: 204 }));
+      return env.session.logout('all');
+    }],
+    // Delete account and reset password call signOutLocal directly once the server has answered.
+    ['delete account', (env) => env.session.signOutLocal()],
+    ['session_ended', (env) => {
+      env.api.on('GET /v1/me', () => json(401, errorBody('auth.unauthenticated')));
+      env.api.on(REFRESH, () => json(401, errorBody('auth.refresh_invalid')));
+      return env.http.request({ method: 'GET', path: '/v1/me', auth: true });
+    }],
+  ])('signOutLocal clears the saved QR: %s', async (_name, signOut) => {
+    const env = setup();
+    await signOut(env);
+    expect(env.savedQr.clear).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe('signedOut');
+  });
+
   test('no tombstone is written when the delete works', async () => {
     const env = setup();
     await env.session.signOutLocal();
@@ -437,6 +462,7 @@ describe('signOutLocal', () => {
     });
     await expect(env.session.signOutLocal('session_ended')).rejects.toThrow('boom');
     expect(env.storage.remove).toHaveBeenCalled();
+    expect(env.savedQr.clear).toHaveBeenCalled();
     spy.mockRestore();
   });
 

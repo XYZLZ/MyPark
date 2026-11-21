@@ -33,6 +33,8 @@ export type SessionDeps = {
   store: typeof useAuthStore;
   queryClient: QueryClient;
   onUserLocale(locale: AppLanguage): void;
+  /** The saved reservation QRs (M3C-16), cleared on every sign-out. Its `clear` never throws. */
+  savedQr?: { clear(): Promise<void> };
   now?: () => number;
 };
 
@@ -148,6 +150,7 @@ export function createSessionService(deps: SessionDeps): SessionService {
       queryClient.clear();
     } finally {
       await removeStoredToken();
+      await deps.savedQr?.clear();
     }
   }
 
