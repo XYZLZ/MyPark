@@ -108,6 +108,18 @@ describe('LotLive map readiness', () => {
 });
 
 describe('LotLive home layout', () => {
+  test('the reservation card sits under the tiles in the live column, and the upcoming line shows', () => {
+    const upcoming = { ...snapshot(), availability: { ...snapshot().availability, upcoming_reservations_2h: 3 } };
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={upcoming} reservationCard={<p data-slot="card">card</p>} />,
+      { locale: 'es-DO' },
+    );
+    const live = container.querySelector('[data-slot="live"]')!;
+    expect(live.querySelector('[data-slot="tiles"]')!.compareDocumentPosition(live.querySelector('[data-slot="card"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('3 reservas llegan en las próximas 2 h')).toBeInTheDocument();
+  });
+
+
   test('DOM order is tiles, actions, map, info and rates; the lg classes place the columns', () => {
     const { container } = renderWithProviders(
       <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} actions={<div data-slot="actions"><button type="button">Acciones</button></div>} />,
@@ -118,7 +130,8 @@ describe('LotLive home layout', () => {
     for (let i = 1; i < order.length; i++) {
       expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(slot('tiles').className).toContain('lg:col-start-2 lg:row-start-1');
+    expect(slot('live').className).toContain('lg:col-start-2 lg:row-start-1');
+    expect(slot('live')).toContainElement(slot('tiles'));
     expect(slot('map').className).toContain('lg:col-start-1 lg:row-start-3');
     expect(slot('info').className).toContain('lg:col-start-2 lg:row-span-2 lg:row-start-2');
     expect(slot('map')).toContainElement(screen.getByRole('region', { name: 'Mapa del parqueo, desplazable' }));

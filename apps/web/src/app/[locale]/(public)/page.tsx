@@ -13,10 +13,12 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const [store, { notice }] = await Promise.all([cookies(), searchParams]);
 
+  const signedIn = hasSessionHint(store);
+
   // Only the one known notice is shown; anything else in the URL is ignored.
   return (
     <PublicHome
-      signedIn={hasSessionHint(store)}
+      signedIn={signedIn}
       notice={notice === LOGOUT_ALL_FAILED_NOTICE ? 'logout_all_failed' : undefined}
       lot={(actions) => (
         <Suspense
@@ -29,7 +31,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             </>
           }
         >
-          <LotSection variant="home" actions={actions} className="lg:col-start-2 lg:row-start-1" />
+          <LotSection variant="home" signedIn={signedIn} actions={actions} className="lg:col-start-2 lg:row-start-1" />
         </Suspense>
       )}
     />

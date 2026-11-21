@@ -18,7 +18,7 @@ const NOW = Date.parse('2026-11-15T14:50:00Z');
 const figures = availabilityFigures(availabilityReducedFixture);
 
 describe('RatesList', () => {
-  test('RatesList shows the six lines in RD$', () => {
+  test('RatesList shows the seven lines in RD$, the reservation fee last', () => {
     renderWithProviders(<RatesList tariff={{ ...tariffFixture, reservation_fee_cents: 12345 }} />, { locale: 'es-DO' });
 
     const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
@@ -29,9 +29,9 @@ describe('RatesList', () => {
       'Salida sin costo10 min',
       'Salir tras pagar15 min',
       'Ticket perdidoRD$500.00',
+      'Tarifa de reservaRD$123.45',
     ]);
     expect(screen.getByRole('heading', { level: 2, name: 'Tarifas' })).toBeInTheDocument();
-    expect(screen.queryByText(/123\.45/)).not.toBeInTheDocument();
   });
 
   test('RatesList prints minutes in English too', () => {
@@ -40,6 +40,22 @@ describe('RatesList', () => {
     expect(screen.getByText('RD$50.00')).toBeInTheDocument();
     expect(screen.getByText('10 min')).toBeInTheDocument();
     expect(screen.getByText('15 min')).toBeInTheDocument();
+  });
+});
+
+describe('CountCard', () => {
+  test('CountCard shows 3 reservas llegan en las próximas 2 h', () => {
+    renderWithProviders(<CountCard figures={figures} status="open" upcoming={3} />, { locale: 'es-DO' });
+
+    expect(screen.getByText('3 reservas llegan en las próximas 2 h')).toBeInTheDocument();
+  });
+
+  test('CountCard shows no upcoming line at zero or when it is not given', () => {
+    const view = renderWithProviders(<CountCard figures={figures} status="open" upcoming={0} />, { locale: 'en' });
+    expect(screen.queryByText(/arriving in the next 2 h/)).not.toBeInTheDocument();
+
+    view.rerender(<CountCard figures={figures} status="open" />);
+    expect(screen.queryByText(/arriving in the next 2 h/)).not.toBeInTheDocument();
   });
 });
 

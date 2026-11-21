@@ -4,7 +4,7 @@ import type { Locale } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format/money';
 import { Icon } from './icons';
 
-/** The six rate lines (M2B-25). The reservation fee stays hidden until M3. */
+/** The seven rate lines (M2B-25): the six parking rates and the reservation fee. */
 export function RatesList({ tariff }: { tariff: Tariff }) {
   const t = useTranslations('tariff');
   const tMoney = useTranslations('money');
@@ -21,6 +21,7 @@ export function RatesList({ tariff }: { tariff: Tariff }) {
     [t('grace'), minutes(tariff.exit_grace_minutes)],
     [t('postPayment'), minutes(tariff.post_payment_exit_minutes)],
     [t('lostTicket'), money(tariff.lost_ticket_cents)],
+    [t('reservationFee'), money(tariff.reservation_fee_cents)],
   ];
 
   return (

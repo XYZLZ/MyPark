@@ -16,6 +16,7 @@ import { RatesList } from './components/RatesList';
 import { SpaceMap, type ZoomLevel } from './components/SpaceMap';
 import { SpacesSummary } from './components/SpacesSummary';
 import { StatTiles } from './components/StatTiles';
+import { UpcomingLine } from './components/UpcomingLine';
 import { ZoomControls } from './components/ZoomControls';
 import type { LotSnapshot } from './server';
 
@@ -48,6 +49,8 @@ type LotLiveProps = {
   snapshot: LotSnapshot;
   /** Home only: rendered between the counter and the map (DOM order), placed by `PublicHome`. */
   actions?: ReactNode;
+  /** Home only: the signed-in driver's reservation card, under the live counter. */
+  reservationCard?: ReactNode;
 };
 
 /**
@@ -55,7 +58,7 @@ type LotLiveProps = {
  * writes availability and spaces into the cache, and the figures come only from availability
  * (the gate counter), never from the map (M2B-15).
  */
-export function LotLive({ variant, lotId, apiOrigin, snapshot, actions }: LotLiveProps) {
+export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservationCard }: LotLiveProps) {
   const t = useTranslations('availability');
   const tSpaces = useTranslations('spaces');
   const [zoom, setZoom] = useState<ZoomLevel>(1);
@@ -125,7 +128,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions }: LotLiv
   if (variant === 'compact') {
     return (
       <section className="rounded-panel bg-surface p-4.5 shadow-sm">
-        <CountCard figures={figures} status={availability.status} />
+        <CountCard figures={figures} status={availability.status} upcoming={availability.upcoming_reservations_2h} />
         <div className="mt-3">{freshness}</div>
         {announcer}
         <div className="mt-4">
@@ -140,12 +143,18 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions }: LotLiv
   // counter and the info and rates take the second column, the actions and the map the first.
   return (
     <>
-      <section data-slot="tiles" className="overflow-hidden rounded-panel bg-brand-sky-strong shadow-sm lg:col-start-2 lg:row-start-1">
-        <h2 className="sr-only">{t('title')}</h2>
-        <StatTiles figures={figures} status={availability.status} />
-        <div className="border-t border-hairline bg-surface px-4 py-2.5">{freshness}</div>
-        {announcer}
-      </section>
+      <div data-slot="live" className="grid content-start gap-5.5 lg:col-start-2 lg:row-start-1">
+        <section data-slot="tiles" className="overflow-hidden rounded-panel bg-brand-sky-strong shadow-sm">
+          <h2 className="sr-only">{t('title')}</h2>
+          <StatTiles figures={figures} status={availability.status} />
+          <div className="grid gap-1 border-t border-hairline bg-surface px-4 py-2.5">
+            {freshness}
+            <UpcomingLine count={availability.upcoming_reservations_2h} />
+          </div>
+          {announcer}
+        </section>
+        {reservationCard}
+      </div>
       {actions}
       <section data-slot="map" className="rounded-panel bg-surface px-5.5 py-5 shadow-sm lg:col-start-1 lg:row-start-3">
         <div className="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-1">
