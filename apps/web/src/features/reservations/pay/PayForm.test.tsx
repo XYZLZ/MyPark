@@ -115,6 +115,17 @@ describe('PayForm', () => {
     expect(keyOf(2)).not.toBe(keyOf(1));
   });
 
+  test('editing a card field and restoring it keeps the retry key', async () => {
+    const { keyOf } = await open({ pay: [offline, offline] });
+    await pay();
+    const number = screen.getByLabelText(P.card.number);
+    fireEvent.change(number, { target: { value: '4242 4242 4242 4243' } });
+    fireEvent.change(number, { target: { value: '4242 4242 4242 4242' } });
+    fireEvent.click(screen.getByRole('button', { name: P.retry }));
+    await advance(0);
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
   test('a 200 confirms, toasts and goes to Mis reservas', async () => {
     await open({ pay: [confirmed()] });
     const invalidate = vi.spyOn(probe.client!, 'invalidateQueries');
@@ -226,6 +237,28 @@ describe('PayForm countdown', () => {
     act(() => answer());
     await advance(0);
     expect(screen.getByRole('button', { name: P.refresh })).toBeInTheDocument();
+  });
+
+  test('no answer at 0:00 and a failed check never says the time is over', async () => {
+    vi.setSystemTime(DUE - 3000);
+    await open({ pay: [offline], get: [jsonResponse(200, successBody(reservationPendingFixture)), offline] });
+    await pay();
+    await advance(3000);
+    expect(document.body).not.toHaveTextContent('Liberamos el espacio');
+    expect(announcer()).not.toHaveTextContent(P.announce.zero);
+    expect(screen.getByRole('button', { name: P.refresh })).toBeInTheDocument();
+  });
+
+  test('the start notice says 1 minuto in the singular', async () => {
+    vi.setSystemTime(DUE - 50_000);
+    await open();
+    expect(announcer()).toHaveTextContent('Tienes 1 minuto para pagar.');
+  });
+
+  test('no start notice with no time left', async () => {
+    vi.setSystemTime(DUE);
+    await open();
+    expect(announcer()).toBeEmptyDOMElement();
   });
 
   test('countdown at zero with no payment shows Se acabó el tiempo para pagar and Reservar de nuevo', async () => {

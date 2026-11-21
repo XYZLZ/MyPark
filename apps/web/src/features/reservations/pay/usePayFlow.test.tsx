@@ -280,6 +280,17 @@ describe('usePayFlow timing', () => {
     expect(result.current.state.phase).toBe('expired');
   });
 
+  test('a failed check at the due time after no answer stays still_processing, and Actualizar follows the server', async () => {
+    vi.setSystemTime(DUE - 5000);
+    api({ pay: [offline], get: [offline, confirmed()] });
+    const { result } = setup();
+    await submit(result);
+    await advance(5000);
+    expect(result.current.state.phase).toBe('still_processing');
+    await act(() => result.current.refresh());
+    expect(result.current.state.phase).toBe('confirmed');
+  });
+
   test('a junk payment_due_at still waits Retry-After before polling', async () => {
     const junk = { ...payPendingFixture, reservation: { ...payPendingFixture.reservation, payment_due_at: 'junk' } };
     const { gets } = api({

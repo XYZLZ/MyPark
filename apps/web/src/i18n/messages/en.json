@@ -678,7 +678,8 @@
       "release": "Your space is released when this reaches 0:00."
     },
     "announce": {
-      "start": "You have {minutes} minutes to pay.",
+      "start_one": "You have {count} minute to pay.",
+      "start_other": "You have {count} minutes to pay.",
       "min5": "5 minutes left to pay.",
       "min1": "1 minute left to pay.",
       "zero": "Time to pay is up."

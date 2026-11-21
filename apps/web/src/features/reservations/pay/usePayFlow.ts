@@ -35,6 +35,12 @@ function dueMs(r: Reservation): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
+/** The reservation as the client must assume it: a payment may be in process (M3C-10). */
+const withPendingPayment = (r: Reservation): Reservation => ({
+  ...r,
+  latest_payment: { id: r.latest_payment?.id ?? '', status: 'pending', failure_code: null },
+});
+
 const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 /**
@@ -124,7 +130,7 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
         if (known.code === 'payment.in_progress') {
           // The 409 has no body, but a payment is in process: if the due time comes before the first
           // poll, the cached reservation must not read as unpaid (M3C-10). The first poll replaces it.
-          latest.current = { ...latest.current, latest_payment: { id: '', status: 'pending', failure_code: null } };
+          latest.current = withPendingPayment(latest.current);
         }
         if (known.code === 'reservation.invalid_state') {
           // The server knows the real state. If the refetch fails or shows nothing new, the
@@ -197,19 +203,25 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
   }, [polling, hidden, apply, follow, now]);
 
   // No answer and the time runs out: the charge may still be pending, so ask the server once (M3C-10).
-  // Whatever it says decides; if it shows no payment, or cannot be reached, the time is over.
+  // Only an answer that shows no payment ends in expired. A failed check cannot rule out a late success,
+  // so it shows still_processing, whose Actualizar asks again.
   const unanswered = state.phase === 'network';
   const due = dueMs(reservation);
   useEffect(() => {
     if (!unanswered || hidden || due === null) return;
     const timer = setTimeout(async () => {
-      await refresh();
+      try {
+        await follow();
+      } catch {
+        apply({ type: 'server', reservation: withPendingPayment(latest.current), now: now() });
+        return;
+      }
       if (stateRef.current.phase === 'network') {
         apply({ type: 'failed', code: 'reservation.payment_expired', details: {}, retryAfter: null });
       }
     }, Math.max(0, due - now()));
     return () => clearTimeout(timer);
-  }, [unanswered, hidden, due, refresh, apply, now]);
+  }, [unanswered, hidden, due, follow, apply, now]);
 
   return { state, submit, fieldsChanged, refresh };
 }

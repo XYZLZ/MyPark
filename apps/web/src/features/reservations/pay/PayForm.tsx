@@ -102,7 +102,8 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   const { seconds } = useCountdown(reservation.payment_due_at, now);
   const [schema] = useState(() => payFormSchema(now()));
   const form = useForm<CardFields, unknown, PayRequest>({ resolver: zodResolver(schema), defaultValues: EMPTY });
-  const attempted = useRef(false);
+  // The fields sent with the last attempt, in memory only (never storage, cache, URL, logs or toasts).
+  const lastSent = useRef<CardFields | null>(null);
   const titleRef = useRef<HTMLElement>(null);
 
   const { phase, notice } = flow.state;
@@ -114,27 +115,20 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   const zero: ZeroMeaning = waiting ? 'processing' : phase === 'network' ? 'unanswered' : 'over';
   const editable = view === 'ready' || view === 'submitting' || view === 'declined' || view === 'not_submitted' || view === 'network';
 
-  // Any card change after an attempt means the next press needs a new key (M3C-7).
-  const { fieldsChanged } = flow;
-  const { subscribe } = form;
-  useEffect(
-    () =>
-      subscribe({
-        formState: { values: true },
-        callback: () => {
-          if (attempted.current) fieldsChanged();
-        },
-      }),
-    [subscribe, fieldsChanged],
-  );
-
   // Card data leaves memory with the screen (M3C-12).
   const { reset } = form;
-  useEffect(() => () => reset(), [reset]);
+  useEffect(
+    () => () => {
+      reset();
+      lastSent.current = null;
+    },
+    [reset],
+  );
 
   useEffect(() => {
     if (phase !== 'confirmed') return;
     reset();
+    lastSent.current = null;
     void queryClient.invalidateQueries({ queryKey: reservationKeys.all });
     void queryClient.invalidateQueries({ queryKey: reservationKeys.one(reservation.id) });
     void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
@@ -149,10 +143,17 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
     titleRef.current?.focus();
   }, [view, notice]);
 
-  // The body goes straight to the flow; Reintentar re-reads the form, nothing else keeps it (M3C-12).
+  // The body goes straight to the flow; Reintentar re-reads the form (M3C-12). Only fields that differ
+  // from the last attempt's need a new key (M3C-7): an edit that is undone keeps the retry key.
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     void form.handleSubmit(async (body) => {
-      attempted.current = true;
+      if (!canSubmit(flow.state)) return;
+      const values = form.getValues();
+      const sent = lastSent.current;
+      if (sent && (sent.card_number !== values.card_number || sent.expiry !== values.expiry || sent.cvc !== values.cvc)) {
+        flow.fieldsChanged();
+      }
+      lastSent.current = { ...values };
       try {
         await flow.submit(body);
       } catch (error) {

@@ -514,7 +514,8 @@
       "release": "Tu espacio se libera al llegar a 0:00."
     },
     "announce": {
-      "start": "Tienes {{minutes}} minutos para pagar.",
+      "start_one": "Tienes {{count}} minuto para pagar.",
+      "start_other": "Tienes {{count}} minutos para pagar.",
       "min5": "Quedan 5 minutos para pagar.",
       "min1": "Queda 1 minuto para pagar.",
       "zero": "Se acabó el tiempo para pagar."
