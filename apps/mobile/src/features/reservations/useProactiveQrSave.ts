@@ -14,6 +14,7 @@ const fetched = new Set<string>();
 
 export function resetProactiveQrForTests(): void {
   fetched.clear();
+  generation.clear();
 }
 
 // Sign-out clears the saved QRs, so the next sign-in in this app run must fetch them again.
@@ -50,17 +51,28 @@ async function rememberQr(userId: string, reservation: Reservation, qr: Reservat
 /** One `GET /qr` at a time per reservation: the proactive save and a QR block that mount together share the request. */
 const inFlight = new Map<string, Promise<ReservationQr>>();
 
-/** Fetches the reservation's QR and saves it (M3C-1, M3C-16). Rejects as `getReservationQr` does; a 409 is the caller's to handle. */
-export function fetchAndRememberQr(userId: string, reservation: Reservation): Promise<ReservationQr> {
+/** Bumped by a `fresh` fetch: an answer from an older generation is returned but never saved over a newer token. */
+const generation = new Map<string, number>();
+
+/**
+ * Fetches the reservation's QR and saves it (M3C-1, M3C-16). Rejects as `getReservationQr` does; a 409 is the caller's to handle.
+ * `fresh` (after the server rotated the token) never joins a request started before, and makes any such request's late
+ * answer unable to write its old token.
+ */
+export function fetchAndRememberQr(userId: string, reservation: Reservation, { fresh = false } = {}): Promise<ReservationQr> {
   const key = `${userId}:${reservation.id}`;
   const running = inFlight.get(key);
-  if (running) return running;
+  if (running && !fresh) return running;
+  const mine = (generation.get(key) ?? 0) + (fresh ? 1 : 0);
+  generation.set(key, mine);
   const request = getReservationQr(reservation.id).then(async (qr) => {
-    await rememberQr(userId, reservation, qr);
+    if (generation.get(key) === mine) await rememberQr(userId, reservation, qr);
     return qr;
   });
   inFlight.set(key, request);
-  const clear = () => void inFlight.delete(key);
+  const clear = () => {
+    if (inFlight.get(key) === request) inFlight.delete(key);
+  };
   request.then(clear, clear);
   return request;
 }

@@ -55,12 +55,13 @@ export function ChangeVehicleScreen({ id, now = Date.now }: { id: string; now?: 
       queryClient.setQueryData<ActivePage>(reservationKeys.active, (prev) =>
         prev ? { ...prev, items: prev.items.map((r) => (r.id === updated.id ? updated : r)) } : prev,
       );
-      // The server rotates the QR nonce with the plate: a mounted block fetches the new token, and the saved record gets the
-      // new token and plate. If that fails the old record would hold a dead token, so it goes (offline shows nothing instead).
+      // The server rotates the QR nonce with the plate, so the saved token is dead from now on. It goes first (not marked gone,
+      // the reservation is still active), then a fresh fetch saves the new token and plate. If that does not store anything
+      // (offline, a failed write), nothing is left to show a dead QR at the gate.
       for (const queryKey of [reservationKeys.qr(id), reservationKeys.one(id), reservationKeys.active]) {
         void queryClient.invalidateQueries({ queryKey });
       }
-      if (userId) fetchAndRememberQr(userId, updated).catch(() => savedQr.remove(id));
+      if (userId) void savedQr.remove(id).then(() => fetchAndRememberQr(userId, updated, { fresh: true })).catch(() => undefined);
       router.dismissTo('/reservations');
     },
     onError: (failure) => {

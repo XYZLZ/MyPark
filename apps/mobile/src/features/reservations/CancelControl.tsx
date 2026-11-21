@@ -1,4 +1,5 @@
 import { cancelOutcome, type Reservation } from '@mypark/contracts';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -32,6 +33,12 @@ export function CancelControl({
   const { t, i18n } = useTranslation();
   const language = i18n.language as AppLanguage;
   const cancel = useCancelReservation({ onCancelled, onFailed });
+  // A second tap during the dialog must not open a second one; `disabled` can also change while it is open.
+  const asking = useRef(false);
+  const blocked = useRef(disabled);
+  useEffect(() => {
+    blocked.current = disabled;
+  });
   const outcome = cancelOutcome(reservation, now);
   if (outcome === 'not_allowed') return null;
 
@@ -39,8 +46,13 @@ export function CancelControl({
   const hint = disabled ? t('reservations.cancel.inProgress') : copy.hint;
 
   async function press() {
-    if (cancel.isPending || disabled) return;
-    if (!(await confirmCancel(reservation, now, t, language))) return;
+    if (asking.current || cancel.isPending || blocked.current) return;
+    asking.current = true;
+    try {
+      if (!(await confirmCancel(reservation, now, t, language)) || blocked.current) return;
+    } finally {
+      asking.current = false;
+    }
     onAttempt?.();
     cancel.mutate(reservation.id);
   }

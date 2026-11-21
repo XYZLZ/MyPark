@@ -23,6 +23,7 @@ import { reply } from '@/testing/response';
 
 import { ChangeVehicleScreen } from './ChangeVehicleScreen';
 import { MyReservationsScreen } from './MyReservationsScreen';
+import { fetchAndRememberQr, resetProactiveQrForTests } from './useProactiveQrSave';
 
 const mockRouter = { push: jest.fn(), dismissTo: jest.fn() };
 const mockParams: { notice?: string } = {};
@@ -78,6 +79,7 @@ let alert: jest.SpyInstance;
 beforeEach(() => {
   jest.clearAllMocks();
   delete mockParams.notice;
+  resetProactiveQrForTests();
   request.mockReset();
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   useAuthStore.getState().setSession({ accessToken: 'access-0', user: { ...userFixture, role: 'driver' }, legalPending: false });
@@ -150,10 +152,23 @@ describe('cancel', () => {
     api();
     await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
     await fireEvent.press(await cancelButton(/^Cancelar y recibir reembolso/));
+    const activeGets = () => request.mock.calls.filter(([req]) => req.path === '/v1/reservations' && req.query?.scope === 'active').length;
+    const before = activeGets();
     await choose(0, 1);
     await waitFor(() => expect(remove).toHaveBeenCalledWith(ID, userFixture.id));
-    const activeGets = request.mock.calls.filter(([req]) => req.path === '/v1/reservations' && req.query?.scope === 'active');
-    await waitFor(() => expect(activeGets.length).toBeGreaterThan(0));
+    await waitFor(() => expect(activeGets()).toBeGreaterThan(before));
+  });
+
+  test('two quick taps ask once and send one cancel', async () => {
+    api();
+    await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
+    const button = await cancelButton(/^Cancelar y recibir reembolso/);
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    expect(alert).toHaveBeenCalledTimes(1);
+    await choose(0, 1);
+    await waitFor(() => expect(cancelPosts()).toHaveLength(1));
+    expect(alert).toHaveBeenCalledTimes(1);
   });
 
   test('a failed cancel names its reservation, can be dismissed, and keeps the card', async () => {
@@ -176,11 +191,11 @@ const CURRENT = { ...vehicleFixture, id: reservationConfirmedFixture.vehicle.id,
 const switched = { ...reservationConfirmedFixture, vehicle: { ...reservationConfirmedFixture.vehicle, id: OTHER.id, plate_display: 'G456789', make: 'Honda', model: 'Civic', color: 'Azul' } };
 
 type Patch = ReturnType<typeof reply> | (() => ReturnType<typeof reply>);
-function vehicleApi(patch: Patch = reply(200, successBody(switched))) {
+function vehicleApi(patch: Patch = reply(200, successBody(switched)), qr: () => Promise<ReturnType<typeof reply>> | ReturnType<typeof reply> = () => reply(200, successBody({ ...reservationQrFixture, token: ROTATED }))) {
   request.mockImplementation(async (req: HttpRequest) => {
     if (req.method === 'PATCH') return typeof patch === 'function' ? patch() : patch;
     if (req.path === '/v1/vehicles') return reply(200, listBody([CURRENT, OTHER], 20));
-    if (req.path.endsWith('/qr')) return reply(200, successBody({ ...reservationQrFixture, token: ROTATED }));
+    if (req.path.endsWith('/qr')) return qr();
     if (req.path === `/v1/reservations/${ID}`) return reply(200, successBody(reservationConfirmedFixture));
     return reply(404, errorBody('reservation.not_found'));
   });
@@ -217,6 +232,53 @@ describe('change vehicle', () => {
     await waitFor(() => expect(write).toHaveBeenCalledWith(userFixture.id, expect.objectContaining({ reservation_id: ID, plate_display: 'G456789', token: ROTATED })));
     // The active cache keeps its raw {items, page} shape with the updated reservation.
     expect(queryClient.getQueryData(['reservations', 'active'])).toMatchObject({ items: [{ id: ID, vehicle: { plate_display: 'G456789' } }], page: { limit: 5 } });
+  });
+
+  async function saveOther(queryClient?: QueryClient) {
+    await renderScreen(<ChangeVehicleScreen id={ID} />, { language: 'es-DO', queryClient });
+    await fireEvent.press(await screen.findByRole('radio', { name: /G456789/ }));
+    await fireEvent.press(save());
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith('/reservations'));
+  }
+
+  test('the old saved QR goes before the refresh, and stays gone when the refresh stores nothing', async () => {
+    const order: string[] = [];
+    const remove = jest.spyOn(savedQr, 'remove').mockImplementation(async () => void order.push('remove'));
+    const write = jest.spyOn(savedQr, 'write').mockImplementation(async () => (order.push('write'), false));
+    vehicleApi();
+    await saveOther();
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    // Not marked gone: no user id, the reservation is still active.
+    expect(remove).toHaveBeenCalledWith(ID);
+    expect(order).toEqual(['remove', 'write']);
+  });
+
+  test('a failing /qr leaves no saved record behind', async () => {
+    const remove = jest.spyOn(savedQr, 'remove').mockResolvedValue(undefined);
+    const write = jest.spyOn(savedQr, 'write').mockResolvedValue(true);
+    vehicleApi(undefined, () => reply(500, errorBody('internal')));
+    await saveOther();
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(ID));
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test('a /qr request started before the change cannot write its old token over the new one', async () => {
+    jest.spyOn(savedQr, 'remove').mockResolvedValue(undefined);
+    const write = jest.spyOn(savedQr, 'write').mockResolvedValue(true);
+    let late: () => void = () => undefined;
+    let calls = 0;
+    vehicleApi(undefined, () => {
+      calls += 1;
+      if (calls > 1) return reply(200, successBody({ ...reservationQrFixture, token: ROTATED }));
+      return new Promise((resolve) => (late = () => resolve(reply(200, successBody(reservationQrFixture)))));
+    });
+    // The block's save started before the PATCH and is still waiting.
+    const old = fetchAndRememberQr(userFixture.id, reservationConfirmedFixture);
+    await saveOther();
+    await waitFor(() => expect(write).toHaveBeenCalledWith(userFixture.id, expect.objectContaining({ token: ROTATED })));
+    late();
+    await old;
+    expect(write.mock.calls.map(([, record]) => record.token)).toEqual([ROTATED]);
   });
 
   test('vehicle_change_closed returns with the banner', async () => {
