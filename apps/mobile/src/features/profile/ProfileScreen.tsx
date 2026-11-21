@@ -126,6 +126,12 @@ export function ProfileScreen() {
         </View>
       )}
 
+      <Section title={t('receipts.title')}>
+        <View className="items-start">
+          <TextLink label={t('receipts.title')} onPress={() => router.push('/profile/receipts')} />
+        </View>
+      </Section>
+
       <Section title={t('profile.languageTitle')}>
         <LanguageSwitch value={i18n.language as AppLanguage} onChange={(language) => void changeLanguage(language)} />
       </Section>

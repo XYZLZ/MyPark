@@ -105,3 +105,9 @@ test('a double tap on log out calls the service once', async () => {
 
   expect(logout).toHaveBeenCalledTimes(1);
 });
+
+test('Perfil links to Recibos', async () => {
+  await loaded();
+  await fireEvent.press(screen.getByRole('link', { name: 'Receipts' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/profile/receipts');
+});

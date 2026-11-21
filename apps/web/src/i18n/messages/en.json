@@ -807,6 +807,7 @@
     "loading": "Loading your payments",
     "loadError": "We could not load your payments",
     "retry": "Retry",
+    "offline": "Your payments need a connection. They come back when you are online.",
     "table": {
       "caption": "Your payments, most recent first",
       "date": "Date",

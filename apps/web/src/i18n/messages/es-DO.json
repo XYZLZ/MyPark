@@ -807,6 +807,7 @@
     "loading": "Cargando tus pagos",
     "loadError": "No pudimos cargar tus pagos",
     "retry": "Reintentar",
+    "offline": "Tus pagos necesitan conexión. Vuelven cuando estés en línea.",
     "table": {
       "caption": "Tus pagos, el más reciente primero",
       "date": "Fecha",
