@@ -8,6 +8,7 @@
   },
   "nav": {
     "home": "Inicio",
+    "reservations": "Mis reservas",
     "vehicles": "Vehículos",
     "profile": "Perfil"
   },
@@ -400,7 +401,7 @@
       "summary": "Entraste {{entered}} · Saliste {{exited}} · Pagaste {{amount}} en caja"
     },
     "window": "Puedes entrar de {{from}} a {{to}}",
-    "windowUntil": "hasta las {{time}}",
+    "windowUntil": "hasta {{time}}",
     "arrival": "Llegada",
     "vehicle": "Vehículo",
     "fee": "Tarifa de reserva",
@@ -489,7 +490,7 @@
       "fee": "Tarifa de reserva: {{amount}}",
       "window": "Puedes entrar de {{from}} a {{to}}",
       "timeout": "Tendrás {{minutes}} min para pagar",
-      "adjusted": "Ajustamos tu llegada a las {{time}}",
+      "adjusted": "Ajustamos tu llegada a {{time}}",
       "refund": "Reembolso completo si cancelas antes de {{arrival}}; si no llegas antes de {{end}}, la tarifa no se devuelve."
     },
     "continue": "Continuar al pago",
@@ -502,7 +503,7 @@
     "noSpaceNow": {
       "title": "No hay espacios libres para llegar tan pronto",
       "body": "Para llegadas en menos de 15 minutos necesitamos un espacio libre ahora mismo.",
-      "action": "Llegar a las {{time}}"
+      "action": "Llegar a {{time}}"
     },
     "lotClosed": {
       "title": "El parqueo está cerrado",
@@ -585,9 +586,9 @@
   },
   "qr": {
     "label": "QR de tu reserva",
-    "before": "Abre a las {{time}}",
+    "before": "Abre a {{time}}",
     "open": "Muéstralo en la barrera de entrada",
-    "openUntil": "Válido hasta las {{time}}",
+    "openUntil": "Válido hasta {{time}}",
     "inside": "Estás en el parqueo. Usa este QR en la caja y en la salida",
     "closed": "La ventana de entrada terminó",
     "savedOffline": "Sin conexión · QR guardado",

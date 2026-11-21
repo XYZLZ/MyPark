@@ -8,6 +8,7 @@
   },
   "nav": {
     "home": "Home",
+    "reservations": "My reservations",
     "vehicles": "Vehicles",
     "profile": "Profile"
   },
