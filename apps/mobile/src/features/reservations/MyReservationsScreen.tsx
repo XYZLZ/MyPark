@@ -1,6 +1,7 @@
+import type { Reservation } from '@mypark/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -11,12 +12,16 @@ import { ScreenScroll } from '@/components/ui/ScreenScroll';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useLotId } from '@/features/lot/live/useLotId';
 import { useConnectivity } from '@/services/connectivity';
+import type { AppLanguage } from '@/lib/i18n';
 import { useAuthStore } from '@/store/auth';
 
+import { cancelFailureText, cancelMessage } from './cancel';
+import { CancelControl } from './CancelControl';
 import { HistoryList } from './HistoryList';
 import { reservationKeys } from './keys';
 import { OfflineReservations } from './OfflineReservations';
 import { ReservationCard } from './ReservationCard';
+import { ReserveNotice } from './reserve/ReserveNotice';
 import { useActiveReservations } from './useActiveReservations';
 import { useEdgeClock } from './useEdgeClock';
 import { useProactiveQrSave } from './useProactiveQrSave';
@@ -26,9 +31,15 @@ import { useProactiveQrSave } from './useProactiveQrSave';
  * past ones below. The clock moves at window edges and at arrival only, so a phase changes on time without a per-second render.
  */
 export function MyReservationsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language as AppLanguage;
   const router = useRouter();
   const queryClient = useQueryClient();
+  // A cancelled reservation leaves the active list at once, so its result is kept here. So is a failed cancel, per reservation:
+  // an invalid_state refetch can remove the card that started it, and the message must say which reservation it was about.
+  const [cancelled, setCancelled] = useState<Reservation[]>([]);
+  const [failures, setFailures] = useState<Record<string, { reservation: Reservation; message: string }>>({});
+  const dropFailure = (id: string) => setFailures(({ [id]: _dropped, ...rest }) => rest);
   const userId = useAuthStore((s) => (s.status === 'signedIn' && s.user?.role === 'driver' ? s.user.id : null));
   const isDriver = userId !== null;
   // Offline, nothing is requested from here (no list, stream, history or /qr): only the probe checks the connection.
@@ -75,6 +86,17 @@ export function MyReservationsScreen() {
 
   return (
     <ScreenScroll edge="tabBar" header="stack">
+      {cancelled.map((r) => (
+        <ReserveNotice key={r.id} tone="info" title={cancelMessage(r, t, language)} />
+      ))}
+      {Object.entries(failures).map(([id, failure]) => (
+        <ReserveNotice
+          key={id}
+          tone="danger"
+          title={cancelFailureText(failure.reservation, failure.message, t, language)}
+          action={<Button variant="outline" label={t('reservations.cancel.dismiss')} onPress={() => dropFailure(id)} />}
+        />
+      ))}
       {active.list.length === 0 ? (
         <EmptyState
           title={t('reservations.none.title')}
@@ -82,7 +104,25 @@ export function MyReservationsScreen() {
           action={<Button variant="primary" label={t('reservations.none.cta')} onPress={() => router.push('/home/reserve')} />}
         />
       ) : (
-        active.list.map((r) => <ReservationCard key={r.id} reservation={r} now={now} />)
+        active.list.map((r) => (
+          <ReservationCard
+            key={r.id}
+            reservation={r}
+            now={now}
+            actions={
+              <CancelControl
+                reservation={r}
+                now={now}
+                onCancelled={(done) => {
+                  setCancelled((all) => [...all.filter((x) => x.id !== done.id), done]);
+                  dropFailure(done.id);
+                }}
+                onFailed={(message) => setFailures((all) => ({ ...all, [r.id]: { reservation: r, message } }))}
+                onAttempt={() => dropFailure(r.id)}
+              />
+            }
+          />
+        ))
       )}
       <HistoryList />
     </ScreenScroll>

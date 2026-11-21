@@ -1,5 +1,6 @@
 import type { Reservation } from '@mypark/contracts';
 import { useRouter, type Href } from 'expo-router';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -32,8 +33,9 @@ function Line({ label, children }: { label: string; children: string }) {
 /**
  * One reservation as a card: status, the QR when it has one, arrival, entry window, vehicle, fee, refund and stay (FR-RES-12).
  * Mis reservas shows it for each active reservation and the detail screen for any status. `now` is the edge clock, in ms.
+ * `actions` holds the change vehicle and cancel controls, which only Mis reservas passes.
  */
-export function ReservationCard({ reservation, now }: { reservation: Reservation; now: number }) {
+export function ReservationCard({ reservation, now, actions }: { reservation: Reservation; now: number; actions?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const language = i18n.language as AppLanguage;
@@ -67,6 +69,7 @@ export function ReservationCard({ reservation, now }: { reservation: Reservation
       {status === 'pending_payment' ? (
         <Button variant="primary" label={t('pay.submit')} onPress={() => router.push(`/home/reserve/${encodeURIComponent(reservation.id)}/pay` as Href)} />
       ) : null}
+      {actions}
     </View>
   );
 }
