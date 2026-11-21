@@ -159,10 +159,16 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
   // Coming back to the foreground while polling runs one refetch at once (Review Focus #2).
   const [away, setAway] = useState(isAway);
   const resumed = useRef(false);
+  // Only a real trip to the background earns the immediate refetch; a brief `inactive` (a system sheet) just pauses.
+  const wasBackground = useRef(false);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       const nowAway = next === 'background' || next === 'inactive';
-      if (!nowAway && isPolling(stateRef.current)) resumed.current = true;
+      if (next === 'background') wasBackground.current = true;
+      if (next === 'active') {
+        if (wasBackground.current && isPolling(stateRef.current)) resumed.current = true;
+        wasBackground.current = false;
+      }
       setAway(nowAway);
     });
     return () => subscription.remove();

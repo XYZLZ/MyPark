@@ -228,6 +228,19 @@ describe('usePayFlow polling after a 202', () => {
     expect(gets()).toHaveLength(1);
   });
 
+  test('coming back from inactive (not background) resumes the normal poll without an extra refetch', async () => {
+    const { gets } = api({ get: [stillPending()] });
+    await setup(processing);
+    await setAppState('inactive');
+    await advance(5000);
+    expect(gets()).toHaveLength(0);
+    await setAppState('active');
+    await advance(0);
+    expect(gets()).toHaveLength(0);
+    await advance(2000);
+    expect(gets()).toHaveLength(1);
+  });
+
   test('not_submitted after a 202 asks to retry with a new key', async () => {
     const { keyOf } = api({
       pay: [reply(202, successBody(payPendingFixture)), confirmed()],
