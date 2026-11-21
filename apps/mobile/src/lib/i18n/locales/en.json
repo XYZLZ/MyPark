@@ -454,32 +454,53 @@
     "time": {
       "label": "Arrival time",
       "hour": "Hour",
-      "minute": "Minutes"
+      "minute": "Minutes",
+      "hint": "Every 5 minutes, from now up to 7 days."
     },
     "vehicle": {
       "title": "Vehicle",
       "none": "Add a vehicle to reserve",
-      "add": "Add vehicle"
+      "add": "Add vehicle",
+      "noneBody": "A reservation is made for a registered plate."
     },
     "quote": {
       "loading": "Calculating the fee…",
       "fee": "Reservation fee: {{amount}}",
       "window": "You can enter from {{from}} to {{to}}",
       "timeout": "You will have {{minutes}} min to pay",
-      "adjusted": "We adjusted your arrival to {{time}}"
+      "adjusted": "We adjusted your arrival to {{time}}",
+      "refund": "Full refund if you cancel before {{arrival}}. If you do not arrive by {{end}}, the fee is not refunded."
     },
     "continue": "Continue to payment",
     "activeExists": "You already have an active reservation",
     "resume": "Continue your payment",
-    "capacityReached": "There are no spaces left to reserve at that time. Try another time.",
+    "capacityReached": {
+      "title": "There are no spaces left to reserve at that time",
+      "body": "All the spaces available for reservations in that window are taken. Try another arrival time."
+    },
     "noSpaceNow": {
-      "text": "There are no free spaces for an arrival this soon.",
+      "title": "There are no free spaces for an arrival this soon",
+      "body": "For arrivals in under 15 minutes we need a space that is free right now.",
       "action": "Arrive at {{time}}"
     },
-    "lotClosed": "The lot is closed. Reservations are not available right now.",
+    "lotClosed": {
+      "title": "The lot is closed",
+      "body": "Reservations are not available right now."
+    },
     "arrivalInPast": "That time has passed. We picked the earliest one.",
-    "beyondHorizon": "You can reserve up to 7 days ahead.",
-    "activeLink": "View my reservation"
+    "beyondHorizon": {
+      "title": "You can reserve up to 7 days ahead",
+      "body": "Pick a date within the next 7 days."
+    },
+    "activeLink": "View my reservation",
+    "step": {
+      "label": "Reservation steps",
+      "arrival": "Arrival and vehicle",
+      "payment": "Payment"
+    },
+    "when": "When are you arriving?",
+    "summary": "Summary",
+    "activeBody": "{{when}} · {{plate}}. You can only have one at a time."
   },
   "pay": {
     "title": "Pay for your reservation",

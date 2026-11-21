@@ -14,18 +14,20 @@ export const asApiError = (error: unknown): ApiError | null => (error instanceof
 
 export const isBlockingRefusal = (error: ApiError | null): boolean => error !== null && BLOCKING.has(error.code);
 
-/** The inline text for a step 1 refusal. `t` is the `reserve` namespace; `translate` has no namespace. */
-export function inlineMessage(error: ApiError, t: Translator, translate: Translator): string {
+export type Refusal = { tone: 'danger' | 'stale'; title: string; body: string | null };
+
+/** The notice for a step 1 refusal. `t` is the `reserve` namespace; `translate` has no namespace. */
+export function refusalNotice(error: ApiError, t: Translator, translate: Translator): Refusal {
   switch (error.code) {
     case 'reservation.capacity_reached':
-      return t('capacityReached');
+      return { tone: 'danger', title: t('capacityReached.title'), body: t('capacityReached.body') };
     case 'reservation.no_space_now':
-      return t('noSpaceNow.text');
+      return { tone: 'stale', title: t('noSpaceNow.title'), body: t('noSpaceNow.body') };
     case 'reservation.lot_closed':
-      return t('lotClosed');
+      return { tone: 'danger', title: t('lotClosed.title'), body: t('lotClosed.body') };
     case 'reservation.beyond_horizon':
-      return t('beyondHorizon');
+      return { tone: 'danger', title: t('beyondHorizon.title'), body: t('beyondHorizon.body') };
     default:
-      return translateError(translate, error);
+      return { tone: 'danger', title: translateError(translate, error), body: null };
   }
 }

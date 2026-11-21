@@ -14,14 +14,12 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { Banner } from '@/components/ui/Banner';
 import { Button, buttonClass } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
-import { formatClockAt } from '@/lib/format/time';
+import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
 import type { Translator } from '@/lib/i18n/translate-error';
 import { fetchVehicles, VEHICLES_QUERY_KEY } from '@/features/vehicles/api';
 import { createReservation, listReservations } from '../api';
@@ -29,7 +27,8 @@ import { reservationKeys } from '../keys';
 import { ArrivalPicker } from './ArrivalPicker';
 import { QuoteSummary } from './QuoteSummary';
 import { ReserveBlocked } from './ReserveBlocked';
-import { asApiError, inlineMessage, isBlockingRefusal } from './reserve-errors';
+import { asApiError, isBlockingRefusal, refusalNotice } from './reserve-errors';
+import { ReserveNotice } from './ReserveNotice';
 import { useQuote } from './useQuote';
 import { VehicleChoice } from './VehicleChoice';
 
@@ -171,15 +170,21 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
   }
 
   if (blocker) {
+    const when = `${formatDate(blocker.arrival_at, locale)}, ${formatClock(blocker.arrival_at, locale)}`;
     return (
       <div>
         {heading}
-        <section className="flex flex-col items-start gap-3 rounded-panel bg-surface p-5.5 shadow-sm">
-          <h2 className="text-lg font-bold text-ink">{t('activeExists')}</h2>
-          <Link href="/reservations" className={buttonClass('primary')}>
-            {t('activeLink')}
-          </Link>
-        </section>
+        <ReserveNotice
+          tone="info"
+          title={t('activeExists')}
+          action={
+            <Link href="/reservations" className={`${buttonClass('primary')} h-10 px-4 text-sm`}>
+              {t('activeLink')}
+            </Link>
+          }
+        >
+          {t('activeBody', { when, plate: blocker.vehicle.plate_display })}
+        </ReserveNotice>
       </div>
     );
   }
@@ -188,17 +193,17 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
     return (
       <div>
         {heading}
-        <div className="rounded-panel bg-surface">
-          <EmptyState
-            title={t('vehicle.none')}
-            body={translate('vehicles.empty.body')}
-            action={
-              <Link href="/vehicles/new" className={buttonClass('primary')}>
-                {t('vehicle.add')}
-              </Link>
-            }
-          />
-        </div>
+        <ReserveNotice
+          tone="info"
+          title={t('vehicle.none')}
+          action={
+            <Link href="/vehicles/new" className={`${buttonClass('primary')} h-10 px-4 text-sm`}>
+              {t('vehicle.add')}
+            </Link>
+          }
+        >
+          {t('vehicle.noneBody')}
+        </ReserveNotice>
       </div>
     );
   }
@@ -206,6 +211,7 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
   const shown = quote ? Date.parse(quote.arrival_at) : picked;
   const adjusted = quote !== null && shown !== picked;
   const blocked = isBlockingRefusal(createError);
+  const refusal = failure ? refusalNotice(failure, t, translate) : null;
 
   return (
     <div>
@@ -228,19 +234,20 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
         <QuoteSummary quote={quote} pending={pending} adjusted={adjusted} />
 
         {pastNote ? <p className="text-sm text-ink-muted">{t('arrivalInPast')}</p> : null}
-        {failure && failure.code !== 'reservation.arrival_in_past' ? (
-          <Banner tone="error">
-            <p>{inlineMessage(failure, t, translate)}</p>
-            {failure.code === 'reservation.no_space_now' ? (
-              <Button
-                variant="outline"
-                className="mt-2"
-                onClick={() => change(() => setPicked(suggestNoSpaceArrival(now())))}
-              >
-                {t('noSpaceNow.action', { time: formatClockAt(suggestNoSpaceArrival(now()), locale) })}
-              </Button>
-            ) : null}
-          </Banner>
+        {failure && refusal && failure.code !== 'reservation.arrival_in_past' ? (
+          <ReserveNotice
+            tone={refusal.tone}
+            title={refusal.title}
+            action={
+              failure.code === 'reservation.no_space_now' ? (
+                <Button variant="outline" className="h-10 px-4 text-sm" onClick={() => change(() => setPicked(suggestNoSpaceArrival(now())))}>
+                  {t('noSpaceNow.action', { time: formatClockAt(suggestNoSpaceArrival(now()), locale) })}
+                </Button>
+              ) : null
+            }
+          >
+            {refusal.body}
+          </ReserveNotice>
         ) : null}
 
         <Button

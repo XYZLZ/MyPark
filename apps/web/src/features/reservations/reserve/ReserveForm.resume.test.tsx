@@ -59,6 +59,8 @@ describe('ReserveForm blocked and resume', () => {
     await ready();
 
     expect(screen.getByText(R.activeExists)).toBeInTheDocument();
+    // The existing reservation's day, time and plate (2026-12-01T15:00Z is 11:00 a. m. in Santo Domingo).
+    expect(normalize(document.body.textContent)).toContain('mar 1 dic, 11:00 a. m. · A123456. Solo puedes tener una a la vez.');
     expect(screen.getByRole('link', { name: R.activeLink })).toHaveAttribute('href', '/es-DO/reservations');
     expect(screen.queryByRole('button', { name: R.continue })).not.toBeInTheDocument();
   });
@@ -76,6 +78,7 @@ describe('ReserveForm blocked and resume', () => {
     await ready();
 
     expect(screen.getByText(R.vehicle.none)).toBeInTheDocument();
+    expect(screen.getByText(R.vehicle.noneBody)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: R.vehicle.add })).toHaveAttribute('href', '/es-DO/vehicles/new');
     expect(screen.queryByRole('button', { name: R.continue })).not.toBeInTheDocument();
   });

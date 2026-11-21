@@ -618,32 +618,53 @@
     "time": {
       "label": "Hora de llegada",
       "hour": "Hora",
-      "minute": "Minutos"
+      "minute": "Minutos",
+      "hint": "Cada 5 minutos, desde ahora hasta 7 días."
     },
     "vehicle": {
       "title": "Vehículo",
       "none": "Agrega un vehículo para reservar",
-      "add": "Agregar vehículo"
+      "add": "Agregar vehículo",
+      "noneBody": "La reserva se hace para una placa registrada."
     },
     "quote": {
       "loading": "Calculando la tarifa…",
       "fee": "Tarifa de reserva: {amount}",
       "window": "Puedes entrar de {from} a {to}",
       "timeout": "Tendrás {minutes} min para pagar",
-      "adjusted": "Ajustamos tu llegada a {time}"
+      "adjusted": "Ajustamos tu llegada a {time}",
+      "refund": "Reembolso completo si cancelas antes de {arrival}. Si no llegas antes de {end}, la tarifa no se devuelve."
     },
     "continue": "Continuar al pago",
     "activeExists": "Ya tienes una reserva activa",
     "resume": "Continúa tu pago",
-    "capacityReached": "No quedan espacios para reservar a esa hora. Prueba otra hora.",
+    "capacityReached": {
+      "title": "No quedan espacios para reservar a esa hora",
+      "body": "Ya se reservaron todos los espacios disponibles para reservas en esa ventana. Prueba otra hora de llegada."
+    },
     "noSpaceNow": {
-      "text": "No hay espacios libres para llegar tan pronto.",
+      "title": "No hay espacios libres para llegar tan pronto",
+      "body": "Para llegadas en menos de 15 minutos necesitamos un espacio libre ahora mismo.",
       "action": "Llegar a {time}"
     },
-    "lotClosed": "El parqueo está cerrado. No se puede reservar por ahora.",
+    "lotClosed": {
+      "title": "El parqueo está cerrado",
+      "body": "No se puede reservar por ahora."
+    },
     "arrivalInPast": "Esa hora ya pasó. Elegimos la más próxima.",
-    "beyondHorizon": "Puedes reservar hasta 7 días antes.",
-    "activeLink": "Ver mi reserva"
+    "beyondHorizon": {
+      "title": "Puedes reservar hasta 7 días antes",
+      "body": "Elige una fecha dentro de los próximos 7 días."
+    },
+    "activeLink": "Ver mi reserva",
+    "step": {
+      "label": "Pasos de la reserva",
+      "arrival": "Llegada y vehículo",
+      "payment": "Pago"
+    },
+    "when": "¿Cuándo llegas?",
+    "summary": "Resumen",
+    "activeBody": "{when} · {plate}. Solo puedes tener una a la vez."
   },
   "pay": {
     "title": "Pagar reserva",

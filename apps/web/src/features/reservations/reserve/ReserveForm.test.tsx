@@ -165,14 +165,16 @@ describe('ReserveForm quote', () => {
 
   test.each([
     ['reservation.capacity_reached', esDO.reserve.capacityReached],
-    ['reservation.no_space_now', esDO.reserve.noSpaceNow.text],
+    ['reservation.no_space_now', esDO.reserve.noSpaceNow],
     ['reservation.lot_closed', esDO.reserve.lotClosed],
     ['reservation.beyond_horizon', esDO.reserve.beyondHorizon],
-  ])('%s shows its inline message', async (code, message) => {
+  ])('%s shows its title and explanation', async (code, message) => {
     api({ quote: () => jsonResponse(409, errorBody(code)) });
     await ready();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('alert')).toHaveTextContent(message.title);
+    expect(screen.getByRole('alert')).toHaveTextContent(message.body);
+    expect(screen.getByRole('alert').querySelector('strong')).toHaveTextContent(message.title);
     expect(next()).toBeDisabled();
   });
 
@@ -183,7 +185,7 @@ describe('ReserveForm quote', () => {
     await advance(0);
     await advance(0);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(R.capacityReached);
+    expect(screen.getByRole('alert')).toHaveTextContent(R.capacityReached.title);
     expect(next()).toBeDisabled();
     fireEvent.change(minuteSelect(), { target: { value: '45' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
