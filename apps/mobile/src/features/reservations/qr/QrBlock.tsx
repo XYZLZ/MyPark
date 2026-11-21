@@ -11,7 +11,7 @@ import { useAuthStore } from '@/store/auth';
 
 import { getReservationQr } from '../api';
 import { reservationKeys } from '../keys';
-import { QrTile, qrSize } from './QrTile';
+import { QrTile, qrRoom } from './QrTile';
 import { useBrightness } from './useBrightness';
 
 type Phase = NonNullable<ReturnType<typeof qrPhase>>;
@@ -33,7 +33,7 @@ function Lock() {
 function QrView({ phase, source, pending, failed }: { phase: Phase; source: Source | null; pending: boolean; failed: boolean }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language as AppLanguage;
-  const size = qrSize(useWindowDimensions().width);
+  const size = qrRoom(useWindowDimensions().width);
   // A QR that is not shown in its open window does not raise the screen (M3C-29): faded, closed or not drawn at all.
   useBrightness(source !== null && (phase === 'open' || phase === 'inside'));
 
