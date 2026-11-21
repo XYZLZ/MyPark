@@ -1,0 +1,90 @@
+import { lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
+
+import { useLiveLot } from '@/features/lot/live/useLiveLot';
+
+import { listReservations } from './api';
+import { reservationKeys } from './keys';
+
+const AVAILABILITY_THROTTLE_MS = 10_000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const EMPTY: Reservation[] = [];
+
+const selectOrdered = (page: { items: Reservation[] }) => orderActive(page.items);
+
+/**
+ * The driver's active reservations, kept fresh by the rules in design 6.4 (M3C-21): a refetch when the app returns to the
+ * foreground (the root `focusManager`) and when this tab gains focus, one when the lot's availability changes (at most once
+ * per 10 s), and one at each hold window edge. The cache holds the raw `{items, page}` (ruling C6); ordering is in `select`.
+ * `list` is the ordered list (a stable reference once loaded, so `useProactiveQrSave` can take it).
+ */
+export function useActiveReservations({ lotId = null, enabled = true, now = Date.now }: { lotId?: string | null; enabled?: boolean; now?: () => number } = {}) {
+  const queryClient = useQueryClient();
+  // The clock lives in a ref: an inline `now` must not rebuild the subscription or the timers (it would drop the throttle).
+  const nowRef = useRef(now);
+  useEffect(() => {
+    nowRef.current = now;
+  });
+
+  // The stream writes the availability cache; this hook only watches it.
+  useLiveLot(enabled ? lotId : null);
+
+  const query = useQuery({ queryKey: reservationKeys.active, queryFn: () => listReservations('active'), select: selectOrdered, enabled });
+  const list = query.data ?? EMPTY;
+
+  // Gaining focus again (the tab, or back from the pay step) refetches; the first focus is the mount, which already fetches.
+  const focusedBefore = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current && enabled) void queryClient.invalidateQueries({ queryKey: reservationKeys.active });
+      focusedBefore.current = true;
+    }, [enabled, queryClient]),
+  );
+
+  useEffect(() => {
+    if (!enabled || lotId === null) return;
+    const key = lotQueryKeys.availability(lotId);
+    const read = (a: Availability | undefined) => (a ? `${a.available}:${a.effective_holds}` : null);
+    let seen = read(queryClient.getQueryData<Availability>(key));
+    let lastRun = Number.NEGATIVE_INFINITY;
+    let trailing: ReturnType<typeof setTimeout> | undefined;
+
+    const run = () => {
+      trailing = undefined;
+      lastRun = nowRef.current();
+      void queryClient.invalidateQueries({ queryKey: reservationKeys.active });
+    };
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return;
+      if (event.query.queryHash !== JSON.stringify(key)) return;
+      const next = read(event.query.state.data as Availability | undefined);
+      const previous = seen;
+      seen = next;
+      if (previous === null || next === previous || trailing !== undefined) return; // baseline, unchanged, or already queued
+      const wait = lastRun + AVAILABILITY_THROTTLE_MS - nowRef.current();
+      if (wait <= 0) run();
+      else trailing = setTimeout(run, wait);
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(trailing);
+    };
+  }, [enabled, lotId, queryClient]);
+
+  // One timer per window edge: the reservation changes state there without any server push.
+  const edges = list.flatMap((r) => [r.hold_window.starts_at, r.hold_window.ends_at]).join('|');
+  useEffect(() => {
+    if (edges === '') return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const edge of edges.split('|')) {
+      const delay = Date.parse(edge) - nowRef.current();
+      if (!(delay > 0 && delay <= MAX_TIMER_MS)) continue;
+      timers.push(setTimeout(() => void queryClient.invalidateQueries({ queryKey: reservationKeys.active }), delay));
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [edges, queryClient]);
+
+  return { list, status: query.status, isFetching: query.isFetching, refetch: query.refetch };
+}
