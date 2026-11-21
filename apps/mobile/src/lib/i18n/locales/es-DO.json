@@ -77,8 +77,8 @@
       "space_unknown": "Código de espacio desconocido para este estacionamiento."
     },
     "payment": {
-      "declined": "El pago fue rechazado. Revise la tarjeta o pruebe con otra.",
-      "in_progress": "Otro intento de pago todavía se está procesando.",
+      "declined": "El pago fue rechazado. Revisa la tarjeta o prueba con otra.",
+      "in_progress": "Hay un pago en proceso; espera a que termine.",
       "not_found": "No encontramos ese pago."
     },
     "rate_limit": {
@@ -86,18 +86,18 @@
     },
     "reservation": {
       "not_found": "No encontramos esa reserva.",
-      "capacity_reached": "El parqueo está completamente reservado a esa hora. Pruebe con otra hora de llegada.",
-      "active_exists": "Ya tiene una reserva activa.",
-      "blocked_no_shows": "No puede reservar por ahora debido a llegadas no realizadas. Intente más tarde.",
-      "lot_closed": "El parqueo está cerrado.",
-      "no_space_now": "No hay espacios libres para una llegada tan próxima.",
-      "arrival_in_past": "La hora de llegada ya pasó.",
-      "beyond_horizon": "Esa hora de llegada es demasiado lejana para reservar.",
+      "capacity_reached": "No quedan espacios para reservar a esa hora. Prueba otra hora.",
+      "active_exists": "Ya tienes una reserva activa.",
+      "blocked_no_shows": "No puedes reservar por ahora porque tuviste varias reservas sin llegar.",
+      "lot_closed": "El parqueo está cerrado. No se puede reservar por ahora.",
+      "no_space_now": "No hay espacios libres para llegar tan pronto.",
+      "arrival_in_past": "La hora de llegada ya pasó. Elige una hora más tarde.",
+      "beyond_horizon": "Puedes reservar hasta 7 días antes.",
       "invalid_state": "Esta reserva no se puede modificar en su estado actual.",
-      "payment_expired": "Se agotó el tiempo para pagar esta reserva.",
-      "vehicle_change_closed": "El vehículo ya no se puede cambiar después de la hora de llegada.",
-      "too_early": "La reserva todavía no es válida. Llegue dentro de su ventana de reserva.",
-      "window_closed": "La ventana de la reserva ya terminó."
+      "payment_expired": "Se acabó el tiempo para pagar esta reserva.",
+      "vehicle_change_closed": "Ya no puedes cambiar el vehículo después de la hora de llegada.",
+      "too_early": "Tu reserva todavía no es válida. Llega dentro de tu ventana de entrada.",
+      "window_closed": "La ventana de tu reserva ya terminó."
     },
     "session": {
       "logout_unconfirmed": "No pudimos confirmar que tu sesión se cerró. Si te preocupa, cambia tu contraseña."
@@ -370,5 +370,112 @@
   },
   "money": {
     "dop": "RD${{amount}}"
+  },
+  "reservations": {
+    "title": "Mis reservas",
+    "active": "Reserva activa",
+    "history": "Reservas anteriores",
+    "none": {
+      "title": "Reserva tu espacio",
+      "cta": "Reservar"
+    },
+    "status": {
+      "pending_payment": "Pago pendiente",
+      "confirmed": "Confirmada",
+      "checked_in": "En el parqueo",
+      "completed": "Completada",
+      "cancelled": "Cancelada",
+      "expired_unpaid": "No pagada",
+      "expired_no_show": "No llegaste"
+    },
+    "refund": {
+      "pending": "Reembolso en proceso",
+      "succeeded": "Reembolsado el {{date}}",
+      "failed": "Reembolso con problema; lo estamos revisando",
+      "none_after_arrival": "Sin reembolso (cancelada después de la llegada)"
+    },
+    "stay": {
+      "summary": "Entraste {{entered}} · Saliste {{exited}} · Pagaste {{amount}} en caja"
+    },
+    "window": "Puedes entrar de {{from}} a {{to}}",
+    "windowUntil": "hasta las {{time}}",
+    "arrival": "Llegada",
+    "vehicle": "Vehículo",
+    "fee": "Tarifa de reserva",
+    "changeVehicle": "Cambiar vehículo",
+    "changeVehicleNote": "Tu QR sigue siendo el mismo",
+    "changeVehicleClosed": "Ya no puedes cambiar el vehículo de esta reserva.",
+    "cancel": {
+      "refund": "Cancelar y recibir reembolso de {{amount}}",
+      "noRefund": "Cancelar sin reembolso",
+      "noRefundHint": "Ya pasó la hora de llegada",
+      "noCharge": "Cancelar reserva",
+      "noChargeHint": "No se ha cobrado nada",
+      "confirm": "¿Cancelar esta reserva?",
+      "inProgress": "Hay un pago en proceso; espera a que termine",
+      "done": {
+        "refund": "Reserva cancelada. Te reembolsaremos {{amount}}.",
+        "noRefund": "Reserva cancelada sin reembolso.",
+        "noCharge": "Reserva cancelada. No se cobró nada."
+      }
+    },
+    "blockedUntil": "No puedes reservar hasta el {{date}}.",
+    "blockedReason": "Tuviste varias reservas sin llegar en poco tiempo.",
+    "next": "Próxima reserva: {{date}}",
+    "notFound": "No encontramos esa reserva",
+    "offline": {
+      "banner": "Sin conexión. Mostramos tu QR guardado.",
+      "empty": "Sin conexión y sin un QR guardado."
+    },
+    "table": {
+      "caption": "Reservas anteriores, la más reciente primero",
+      "date": "Fecha",
+      "arrival": "Llegada",
+      "vehicle": "Vehículo",
+      "status": "Estado",
+      "fee": "Tarifa",
+      "refund": "Reembolso",
+      "stay": "Estadía",
+      "view": "Ver"
+    }
+  },
+  "reserve": {
+    "title": "Reservar espacio",
+    "step1": {
+      "title": "Reservar, paso 1"
+    },
+    "date": {
+      "label": "Fecha de llegada",
+      "today": "Hoy",
+      "tomorrow": "Mañana"
+    },
+    "time": {
+      "label": "Hora de llegada",
+      "hour": "Hora",
+      "minute": "Minutos"
+    },
+    "vehicle": {
+      "title": "Vehículo",
+      "none": "Agrega un vehículo para reservar",
+      "add": "Agregar vehículo"
+    },
+    "quote": {
+      "loading": "Calculando la tarifa…",
+      "fee": "Tarifa de reserva: {{amount}}",
+      "window": "Puedes entrar de {{from}} a {{to}}",
+      "timeout": "Tendrás {{minutes}} min para pagar",
+      "adjusted": "Ajustamos tu llegada a las {{time}}"
+    },
+    "continue": "Continuar al pago",
+    "activeExists": "Ya tienes una reserva activa",
+    "resume": "Continúa tu pago",
+    "capacityReached": "No quedan espacios para reservar a esa hora. Prueba otra hora.",
+    "noSpaceNow": {
+      "text": "No hay espacios libres para llegar tan pronto.",
+      "action": "Llegar a las {{time}}"
+    },
+    "lotClosed": "El parqueo está cerrado. No se puede reservar por ahora.",
+    "arrivalInPast": "Esa hora ya pasó. Elegimos la más próxima.",
+    "beyondHorizon": "Puedes reservar hasta 7 días antes."
   }
 }

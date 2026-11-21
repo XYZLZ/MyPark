@@ -78,7 +78,7 @@
     },
     "payment": {
       "declined": "The payment was declined. Check the card or try another one.",
-      "in_progress": "Another payment attempt is still being processed.",
+      "in_progress": "A payment is being processed. Wait for it to finish.",
       "not_found": "We could not find that payment."
     },
     "rate_limit": {
@@ -86,18 +86,18 @@
     },
     "reservation": {
       "not_found": "We could not find that reservation.",
-      "capacity_reached": "The lot is fully reserved for that time. Try another arrival time.",
+      "capacity_reached": "There are no spaces left to reserve at that time. Try another time.",
       "active_exists": "You already have an active reservation.",
-      "blocked_no_shows": "You cannot reserve right now because of missed arrivals. Try again later.",
-      "lot_closed": "The lot is closed.",
+      "blocked_no_shows": "You cannot reserve right now because you had several reservations you did not arrive for.",
+      "lot_closed": "The lot is closed. Reservations are not available right now.",
       "no_space_now": "There are no free spaces for an arrival this soon.",
-      "arrival_in_past": "The arrival time has already passed.",
-      "beyond_horizon": "That arrival time is too far ahead to reserve.",
+      "arrival_in_past": "The arrival time has already passed. Pick a later time.",
+      "beyond_horizon": "You can reserve up to 7 days ahead.",
       "invalid_state": "This reservation cannot be changed in its current state.",
       "payment_expired": "The time to pay for this reservation has run out.",
       "vehicle_change_closed": "The vehicle can no longer be changed after the arrival time.",
-      "too_early": "The reservation is not valid yet. Arrive within your hold window.",
-      "window_closed": "The reservation window has ended."
+      "too_early": "Your reservation is not valid yet. Arrive within your entry window.",
+      "window_closed": "Your reservation window has ended."
     },
     "session": {
       "logout_unconfirmed": "We could not confirm that your session was closed. If you are worried, change your password."
@@ -370,5 +370,112 @@
   },
   "money": {
     "dop": "RD${{amount}}"
+  },
+  "reservations": {
+    "title": "My reservations",
+    "active": "Active reservation",
+    "history": "Past reservations",
+    "none": {
+      "title": "Reserve your space",
+      "cta": "Reserve"
+    },
+    "status": {
+      "pending_payment": "Payment pending",
+      "confirmed": "Confirmed",
+      "checked_in": "In the lot",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "expired_unpaid": "Unpaid",
+      "expired_no_show": "No show"
+    },
+    "refund": {
+      "pending": "Refund in progress",
+      "succeeded": "Refunded on {{date}}",
+      "failed": "Refund problem; we are looking into it",
+      "none_after_arrival": "No refund (cancelled after arrival)"
+    },
+    "stay": {
+      "summary": "You entered {{entered}} · You left {{exited}} · You paid {{amount}} at the cashier"
+    },
+    "window": "You can enter from {{from}} to {{to}}",
+    "windowUntil": "until {{time}}",
+    "arrival": "Arrival",
+    "vehicle": "Vehicle",
+    "fee": "Reservation fee",
+    "changeVehicle": "Change vehicle",
+    "changeVehicleNote": "Your QR stays the same",
+    "changeVehicleClosed": "You can no longer change the vehicle on this reservation.",
+    "cancel": {
+      "refund": "Cancel and get a {{amount}} refund",
+      "noRefund": "Cancel without refund",
+      "noRefundHint": "The arrival time has passed",
+      "noCharge": "Cancel reservation",
+      "noChargeHint": "You have not been charged",
+      "confirm": "Cancel this reservation?",
+      "inProgress": "A payment is being processed. Wait for it to finish",
+      "done": {
+        "refund": "Reservation cancelled. We will refund {{amount}}.",
+        "noRefund": "Reservation cancelled without a refund.",
+        "noCharge": "Reservation cancelled. You were not charged."
+      }
+    },
+    "blockedUntil": "You can't reserve until {{date}}.",
+    "blockedReason": "You had several reservations you did not arrive for in a short time.",
+    "next": "Next reservation: {{date}}",
+    "notFound": "We could not find that reservation",
+    "offline": {
+      "banner": "Offline. Showing your saved QR.",
+      "empty": "Offline and no saved QR."
+    },
+    "table": {
+      "caption": "Past reservations, most recent first",
+      "date": "Date",
+      "arrival": "Arrival",
+      "vehicle": "Vehicle",
+      "status": "Status",
+      "fee": "Fee",
+      "refund": "Refund",
+      "stay": "Stay",
+      "view": "View"
+    }
+  },
+  "reserve": {
+    "title": "Reserve a space",
+    "step1": {
+      "title": "Reserve, step 1"
+    },
+    "date": {
+      "label": "Arrival date",
+      "today": "Today",
+      "tomorrow": "Tomorrow"
+    },
+    "time": {
+      "label": "Arrival time",
+      "hour": "Hour",
+      "minute": "Minutes"
+    },
+    "vehicle": {
+      "title": "Vehicle",
+      "none": "Add a vehicle to reserve",
+      "add": "Add vehicle"
+    },
+    "quote": {
+      "loading": "Calculating the fee…",
+      "fee": "Reservation fee: {{amount}}",
+      "window": "You can enter from {{from}} to {{to}}",
+      "timeout": "You will have {{minutes}} min to pay",
+      "adjusted": "We adjusted your arrival to {{time}}"
+    },
+    "continue": "Continue to payment",
+    "activeExists": "You already have an active reservation",
+    "resume": "Continue your payment",
+    "capacityReached": "There are no spaces left to reserve at that time. Try another time.",
+    "noSpaceNow": {
+      "text": "There are no free spaces for an arrival this soon.",
+      "action": "Arrive at {{time}}"
+    },
+    "lotClosed": "The lot is closed. Reservations are not available right now.",
+    "arrivalInPast": "That time has passed. We picked the earliest one.",
+    "beyondHorizon": "You can reserve up to 7 days ahead."
   }
 }

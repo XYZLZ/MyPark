@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { checkCatalog, checkParity, checkSharedNamespaces, diffKeys, readConstArray } from './check-i18n-parity.mjs';
+import { checkCatalog, checkParity, checkSharedNamespaces, diffKeys, readConstArray, SHARED_NAMESPACES } from './check-i18n-parity.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'i18n-parity-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -203,6 +203,17 @@ test('checkSharedNamespaces ignores app-only namespaces', () =>
     checkSharedNamespaces(sharedDirs('shared-app-only', { common: { nav: { simulator: 'x' } }, lot: { title: 'a' } }, { lot: { title: 'a' }, tabs: { home: 'h' } })),
     [],
   ));
+
+test('SHARED_NAMESPACES includes the m3 namespaces', () =>
+  assert.deepEqual(SHARED_NAMESPACES, [
+    'lot', 'availability', 'spaces', 'tariff', 'money', 'reservations', 'reserve', 'pay', 'qr', 'receipts', 'toast',
+  ]));
+
+test('checkSharedNamespaces reports a reserve key missing on mobile', () => {
+  const problems = checkSharedNamespaces(sharedDirs('shared-reserve', { reserve: { title: 'a' } }, {}));
+  assert.equal(problems.length, 2); // one per locale file
+  assert.ok(problems.every((p) => /reserve\.title/.test(p) && /only on web/.test(p)), problems.join('\n'));
+});
 
 test('checkSharedNamespaces passes on the real repo', () => assert.deepEqual(checkSharedNamespaces(), []));
 

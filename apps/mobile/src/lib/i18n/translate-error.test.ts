@@ -1,4 +1,4 @@
-import { ApiError } from '@mypark/contracts';
+import { ApiError, ERROR_CODES } from '@mypark/contracts';
 
 import { initI18n } from './index';
 import { translateError, translateFieldMessage } from './translate-error';
@@ -38,4 +38,24 @@ test('field messages handle rule, errors: and unknown rules', () => {
   expect(translateFieldMessage(es, 'errors:vehicle.plate_taken')).toBe('Esa placa ya está registrada.');
   expect(translateFieldMessage(es, 'brand_new_rule:3')).toBe('Revisa este campo.');
   expect(translateFieldMessage(es, 'errors:nope.nope')).toBe('Algo salió mal. Inténtalo de nuevo.');
+});
+
+const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)./.test(c));
+const fallbackText = { 'es-DO': 'Algo salió mal. Inténtalo de nuevo.', en: 'Something went wrong. Please try again.' };
+
+describe('M3 error copy', () => {
+  test('there are 17 M3 codes', () => expect(M3_CODES).toHaveLength(17));
+
+  test.each(['es-DO', 'en'] as const)('every M3 code has its own %s message', (locale) => {
+    const tr = locale === 'en' ? en : es;
+    for (const code of M3_CODES) expect(translateError(tr, apiError(code))).not.toBe(fallbackText[locale]);
+  });
+
+  test('M3 error copy uses tú and parqueo', () => {
+    const offenders = M3_CODES.filter((code) => {
+      const text = translateError(es, apiError(code));
+      return /\b(Pruebe|Intente|Llegue|Revise|usted)\b|\bYa tiene\b|\bNo puede\b|estacionamiento/i.test(text);
+    });
+    expect(offenders).toEqual([]);
+  });
 });

@@ -186,7 +186,7 @@ function checkPlaceholders(apps, isChecked = isCatalogKey) {
   return problems;
 }
 
-export const SHARED_NAMESPACES = ['lot', 'availability', 'spaces', 'tariff', 'money'];
+export const SHARED_NAMESPACES = ['lot', 'availability', 'spaces', 'tariff', 'money', 'reservations', 'reserve', 'pay', 'qr', 'receipts', 'toast'];
 
 /** Keys in the shared namespaces that exist in one app's locale file but not the other's. */
 export function checkSharedNamespaces(dirs = LOCALE_DIRS) {

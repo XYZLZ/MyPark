@@ -1,4 +1,4 @@
-import { ApiError } from '@mypark/contracts';
+import { ApiError, ERROR_CODES } from '@mypark/contracts';
 import { describe, expect, test } from 'vitest';
 import en from '@/i18n/messages/en.json';
 import esDO from '@/i18n/messages/es-DO.json';
@@ -78,4 +78,24 @@ describe('english interpolation', () => {
 
   test('a placeholder with no value fails instead of leaking a raw token', () =>
     expect(() => translateError(tEn, apiError('rate_limit.exceeded'))).toThrow(/no value passed for \{seconds\}/));
+});
+
+const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)./.test(c));
+const fallbackText = { 'es-DO': 'Algo salió mal. Inténtalo de nuevo.', en: 'Something went wrong. Please try again.' };
+
+describe('M3 error copy', () => {
+  test('there are 17 M3 codes', () => expect(M3_CODES).toHaveLength(17));
+
+  test.each(['es-DO', 'en'] as const)('every M3 code has its own %s message', (locale) => {
+    const tr = locale === 'en' ? tEn : t;
+    for (const code of M3_CODES) expect(translateError(tr, apiError(code))).not.toBe(fallbackText[locale]);
+  });
+
+  test('M3 error copy uses tú and parqueo', () => {
+    for (const code of M3_CODES) {
+      const text = translateError(t, apiError(code));
+      expect(text, code).not.toMatch(/\b(Pruebe|Intente|Llegue|Revise|usted)\b|\bYa tiene\b|\bNo puede\b/);
+      expect(text, code).not.toMatch(/estacionamiento/i);
+    }
+  });
 });
