@@ -3,8 +3,20 @@ import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 
 /** The driver's vehicles as a radio group. Native radios keep the arrow keys and the group semantics. */
-export function VehicleChoice({ vehicles, value, onChange }: { vehicles: Vehicle[]; value: string; onChange(id: string): void }) {
+export function VehicleChoice({
+  vehicles,
+  value,
+  onChange,
+  currentId,
+}: {
+  vehicles: Vehicle[];
+  value: string;
+  onChange(id: string): void;
+  /** Marks the vehicle a reservation already has (change vehicle). */
+  currentId?: string;
+}) {
   const t = useTranslations('reserve.vehicle');
+  const r = useTranslations('reservations');
   const labelId = useId();
   const name = useId();
 
@@ -28,6 +40,7 @@ export function VehicleChoice({ vehicles, value, onChange }: { vehicles: Vehicle
               <span className="font-semibold">{vehicle.plate}</span>
               <span className="text-sm text-ink-muted">
                 {vehicle.make} {vehicle.model} · {vehicle.color}
+                {vehicle.id === currentId ? ` · ${r('changeVehicleCurrent')}` : ''}
               </span>
             </span>
           </label>

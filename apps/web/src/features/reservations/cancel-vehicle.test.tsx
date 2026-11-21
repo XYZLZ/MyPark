@@ -14,11 +14,12 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { jsonResponse, stubFetch } from '@/testing/fetch';
+import { jsonResponse, sentBody, stubFetch } from '@/testing/fetch';
 import { router } from '@/testing/navigation';
 import { notifyQuerySynchronously } from '@/testing/query';
 import { renderWithProviders } from '@/testing/render';
 import { CancelControl } from './CancelControl';
+import { ChangeVehicleForm } from './ChangeVehicleForm';
 import { MyReservations } from './MyReservations';
 import { PayForm } from './pay/PayForm';
 
@@ -235,6 +236,80 @@ describe('Mis reservas actions', () => {
     renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" notice="vehicle_change_closed" />);
     await flush();
     expect(screen.getByText('Ya no puedes cambiar el vehículo de esta reserva.')).toBeInTheDocument();
+  });
+});
+
+describe('ChangeVehicleForm', () => {
+  const open = async (routes: Routes = {}) => {
+    const mock = api(routes);
+    renderWithProviders(
+      <>
+        <Probe />
+        <ChangeVehicleForm id={ID} />
+      </>,
+    );
+    await flush();
+    await flush();
+    return mock;
+  };
+
+  test('lists the vehicles with the current one checked and the QR note', async () => {
+    await open();
+    expect(screen.getByRole('radio', { name: /A123456/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /G456789/ })).not.toBeChecked();
+    expect(screen.getByText('Tu QR sigue siendo el mismo')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar cambio' })).toBeDisabled();
+  });
+
+  test('change vehicle saves, refreshes the QR and returns', async () => {
+    const mock = await open();
+    const invalidate = vi.spyOn(probe.client!, 'invalidateQueries');
+    fireEvent.click(screen.getByRole('radio', { name: /G456789/ }));
+    await click('Guardar cambio');
+    expect(calls(mock, 'PATCH')[0]![0]).toBe(`/api/v1/reservations/${ID}`);
+    expect(
+      sentBody(
+        mock,
+        mock.mock.calls.findIndex(([, init]) => init?.method === 'PATCH'),
+      ),
+    ).toEqual({ vehicle_id: OTHER.id });
+    // The server rotates the QR nonce, so a mounted panel must fetch the new token.
+    for (const queryKey of [
+      ['reservation', ID, 'qr'],
+      ['reservation', ID],
+      ['reservations', 'active'],
+    ]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    }
+    expect(router.push).toHaveBeenCalledWith('/reservations');
+  });
+
+  test('vehicle_change_closed goes back to Mis reservas with the notice', async () => {
+    await open({
+      patch: jsonResponse(409, errorBody('reservation.vehicle_change_closed')),
+    });
+    fireEvent.click(screen.getByRole('radio', { name: /G456789/ }));
+    await click('Guardar cambio');
+    expect(router.push).toHaveBeenCalledWith('/reservations?notice=vehicle_change_closed');
+  });
+
+  test('vehicle.not_found refetches the vehicles and shows the message inline', async () => {
+    const mock = await open({
+      patch: jsonResponse(404, errorBody('vehicle.not_found')),
+    });
+    const before = mock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/vehicles')).length;
+    fireEvent.click(screen.getByRole('radio', { name: /G456789/ }));
+    await click('Guardar cambio');
+    expect(screen.getByRole('alert')).toHaveTextContent('No encontramos ese vehículo.');
+    expect(mock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/vehicles')).length).toBeGreaterThan(before);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  test('change vehicle is not offered after arrival: it goes back with the notice', async () => {
+    vi.setSystemTime(ARRIVAL);
+    await open();
+    expect(router.replace).toHaveBeenCalledWith('/reservations?notice=vehicle_change_closed');
+    expect(screen.queryByRole('button', { name: 'Guardar cambio' })).toBeNull();
   });
 });
 
