@@ -2,28 +2,34 @@ import { crossedThreshold } from '@mypark/contracts';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 
-const KEYS = { 300: 'min5', 60: 'min1', 0: 'zero' } as const;
+const KEYS = { 300: 'min5', 60: 'min1' } as const;
+
+/** What 0:00 means right now: a payment in process, an attempt still unanswered, or time over. */
+export type ZeroMeaning = 'processing' | 'unanswered' | 'over';
 
 /**
- * One polite announcer for the pay step (ruling C7): the start sentence on mount, then only the
- * 5 min, 1 min and 0 thresholds (M3C-30). At 0 with a payment in process it never says "expired".
+ * One polite announcer for the pay step (ruling C7): the start sentence with the minutes left, then
+ * only the 5 min, 1 min and 0 thresholds (M3C-30). At 0 it never says "expired" while a payment may
+ * be in process, and stays quiet while an unanswered attempt is being checked.
  */
-export function PayAnnouncer({ seconds, processing }: { seconds: number; processing: boolean }) {
+export function PayAnnouncer({ seconds, zero }: { seconds: number; zero: ZeroMeaning }) {
   const t = useTranslations('pay');
   const [seen, setSeen] = useState(seconds);
   const [message, setMessage] = useState('');
 
   // Screen readers skip a live region's first content, so the region mounts empty and then speaks.
+  const [startMinutes] = useState(() => Math.ceil(seconds / 60));
   useEffect(() => {
-    const timer = setTimeout(() => setMessage((current) => current || t('announce.start')), 0);
+    const timer = setTimeout(() => setMessage((current) => current || t('announce.start', { minutes: startMinutes })), 0);
     return () => clearTimeout(timer);
-  }, [t]);
+  }, [t, startMinutes]);
 
   // Adjusting state while rendering: compare with the last second seen.
   if (seconds !== seen) {
     setSeen(seconds);
     const crossed = crossedThreshold(seen, seconds);
-    if (crossed !== null) setMessage(crossed === 0 && processing ? t('stillProcessingTitle') : t(`announce.${KEYS[crossed]}`));
+    if (crossed === 300 || crossed === 60) setMessage(t(`announce.${KEYS[crossed]}`));
+    else if (crossed === 0 && zero !== 'unanswered') setMessage(zero === 'processing' ? t('stillProcessingTitle') : t('announce.zero'));
   }
 
   return (

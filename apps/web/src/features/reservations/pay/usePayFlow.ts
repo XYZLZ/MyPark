@@ -29,6 +29,12 @@ function retryAfterOf(error: ApiError): string | null {
   return typeof header === 'string' ? header : null;
 }
 
+/** payment_due_at in ms, or null when it does not parse (a delay is never computed from NaN). */
+function dueMs(r: Reservation): number | null {
+  const at = Date.parse(r.payment_due_at);
+  return Number.isFinite(at) ? at : null;
+}
+
 const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 /**
@@ -37,15 +43,22 @@ const isHidden = () => typeof document !== 'undefined' && document.visibilitySta
  * A `validation.failed` answer is re-thrown so the form can put it on its fields.
  */
 export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
-  const { now = Date.now, newKey = newIdempotencyKey } = deps;
+  const { now: nowDep = Date.now, newKey = newIdempotencyKey } = deps;
   const queryClient = useQueryClient();
   const id = reservation.id;
-  const [state, setState] = useState<PayFlow>(() => initialPayFlow(reservation, now()));
+  const [state, setState] = useState<PayFlow>(() => initialPayFlow(reservation, nowDep()));
   const [hidden, setHidden] = useState(isHidden);
   const stateRef = useRef(state);
   const latest = useRef(reservation);
   const mounted = useRef(false);
   const inFlight = useRef(false);
+
+  // An inline `now` changes identity each render; the timers read it through a ref so they never restart.
+  const nowRef = useRef(nowDep);
+  useEffect(() => {
+    nowRef.current = nowDep;
+  }, [nowDep]);
+  const now = useCallback(() => nowRef.current(), []);
 
   useEffect(() => {
     mounted.current = true;
@@ -152,11 +165,11 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
     if (!polling || hidden) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const due = Date.parse(latest.current.payment_due_at);
+    const due = dueMs(latest.current);
 
     const tick = async (immediate: boolean) => {
       if (cancelled) return;
-      if (!immediate && now() >= due) {
+      if (!immediate && due !== null && now() >= due) {
         // Reaching the due time: the cached reservation decides (still_processing, or expired).
         apply({ type: 'server', reservation: latest.current, now: now() });
         return;
@@ -170,7 +183,8 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
     };
     const schedule = (immediate: boolean) => {
       if (cancelled || !isPolling(stateRef.current)) return;
-      const delay = immediate ? 0 : Math.max(0, Math.min(stateRef.current.retryAfterMs, due - now()));
+      const wait = stateRef.current.retryAfterMs;
+      const delay = immediate ? 0 : Math.max(0, due === null ? wait : Math.min(wait, due - now()));
       timer = setTimeout(() => void tick(immediate), delay);
     };
 
@@ -183,13 +197,19 @@ export function usePayFlow(reservation: Reservation, deps: Deps = {}) {
   }, [polling, hidden, apply, follow, now]);
 
   // No answer and the time runs out: the charge may still be pending, so ask the server once (M3C-10).
+  // Whatever it says decides; if it shows no payment, or cannot be reached, the time is over.
   const unanswered = state.phase === 'network';
-  const dueAt = reservation.payment_due_at;
+  const due = dueMs(reservation);
   useEffect(() => {
-    if (!unanswered || hidden) return;
-    const timer = setTimeout(() => void refresh(), Math.max(0, Date.parse(dueAt) - now()));
+    if (!unanswered || hidden || due === null) return;
+    const timer = setTimeout(async () => {
+      await refresh();
+      if (stateRef.current.phase === 'network') {
+        apply({ type: 'failed', code: 'reservation.payment_expired', details: {}, retryAfter: null });
+      }
+    }, Math.max(0, due - now()));
     return () => clearTimeout(timer);
-  }, [unanswered, hidden, dueAt, refresh, now]);
+  }, [unanswered, hidden, due, refresh, apply, now]);
 
   return { state, submit, fieldsChanged, refresh };
 }

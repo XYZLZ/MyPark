@@ -30,7 +30,7 @@ import { ReserveNotice } from '../reserve/ReserveNotice';
 import { ReserveSteps } from '../reserve/ReserveSteps';
 import { CardField, digitsOnly, formatExpiry, onCardFields } from './CardField';
 import { CountdownCard } from './CountdownCard';
-import { PayAnnouncer } from './PayAnnouncer';
+import { PayAnnouncer, type ZeroMeaning } from './PayAnnouncer';
 import { ReservationSummary } from './ReservationSummary';
 import { ResultBanner } from './ResultBanner';
 import { TestCardPanel } from './TestCardPanel';
@@ -107,8 +107,11 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
 
   const { phase, notice } = flow.state;
   const waiting = phase === 'processing' || phase === 'still_processing';
-  // At 0:00 only a payment in process keeps the screen; anything else has run out (M3C-10).
-  const view: PayFlow['phase'] = seconds === 0 && !waiting && phase !== 'submitting' && phase !== 'confirmed' ? 'expired' : phase;
+  // At 0:00 only a payment in process, or an unanswered attempt the hook is checking with the server,
+  // keeps the screen; anything else has run out (M3C-10).
+  const held = waiting || phase === 'network' || phase === 'submitting' || phase === 'confirmed';
+  const view: PayFlow['phase'] = seconds === 0 && !held ? 'expired' : phase;
+  const zero: ZeroMeaning = waiting ? 'processing' : phase === 'network' ? 'unanswered' : 'over';
   const editable = view === 'ready' || view === 'submitting' || view === 'declined' || view === 'not_submitted' || view === 'network';
 
   // Any card change after an attempt means the next press needs a new key (M3C-7).
@@ -158,11 +161,13 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
     })(event);
   }
 
+  /** Fills a test card. A field that already holds the value is left alone, so the retry key survives (M3C-7). */
   function pick(number: string) {
     const options = { shouldValidate: form.formState.isSubmitted };
-    form.setValue('card_number', formatCardNumber(number), options);
-    form.setValue('expiry', TEST_CARD_FILL.expiry, options);
-    form.setValue('cvc', TEST_CARD_FILL.cvc, options);
+    const fill = { card_number: formatCardNumber(number), ...TEST_CARD_FILL } satisfies CardFields;
+    for (const name of ['card_number', 'expiry', 'cvc'] as const) {
+      if (form.getValues(name) !== fill[name]) form.setValue(name, fill[name], options);
+    }
   }
 
   const amount = formatMoney(reservation.fee_cents, locale, (value) => money('dop', { amount: value }));
@@ -204,9 +209,9 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <ReservationSummary reservation={reservation} amount={amount} />
-        {editable ? <TestCardPanel onPick={pick} /> : null}
+        {editable && view !== 'submitting' ? <TestCardPanel onPick={pick} /> : null}
       </div>
-      <PayAnnouncer seconds={seconds} processing={waiting} />
+      <PayAnnouncer seconds={seconds} zero={zero} />
     </div>
   );
 }

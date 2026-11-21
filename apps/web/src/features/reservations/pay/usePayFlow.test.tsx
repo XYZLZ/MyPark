@@ -242,3 +242,55 @@ describe('usePayFlow invalid state', () => {
     expect(result.current.state.phase).not.toBe('submitting');
   });
 });
+
+describe('usePayFlow timing', () => {
+  test('an inline now and frequent re-renders do not starve the poll timer', async () => {
+    const { gets } = api({
+      pay: [jsonResponse(202, successBody(payPendingFixture))],
+      get: [jsonResponse(200, successBody(reservationPendingProcessingFixture))],
+    });
+    const { result, rerender } = setup();
+    await submit(result);
+    for (let i = 0; i < 5; i += 1) {
+      await advance(500);
+      rerender();
+    }
+    expect(gets()).toHaveLength(1);
+  });
+
+  test('no answer at the due time asks the server once and follows a pending payment', async () => {
+    vi.setSystemTime(DUE - 5000);
+    const { gets } = api({ pay: [offline], get: [jsonResponse(200, successBody(reservationPendingProcessingFixture))] });
+    const { result } = setup();
+    await submit(result);
+    expect(result.current.state.phase).toBe('network');
+    await advance(4999);
+    expect(gets()).toHaveLength(0);
+    await advance(1);
+    expect(gets()).toHaveLength(1);
+    expect(result.current.state.phase).toBe('still_processing');
+  });
+
+  test('no answer at the due time with no payment on the server ends expired', async () => {
+    vi.setSystemTime(DUE - 5000);
+    api({ pay: [offline], get: [jsonResponse(200, successBody(reservationPendingFixture))] });
+    const { result } = setup();
+    await submit(result);
+    await advance(5000);
+    expect(result.current.state.phase).toBe('expired');
+  });
+
+  test('a junk payment_due_at still waits Retry-After before polling', async () => {
+    const junk = { ...payPendingFixture, reservation: { ...payPendingFixture.reservation, payment_due_at: 'junk' } };
+    const { gets } = api({
+      pay: [jsonResponse(202, successBody(junk))],
+      get: [jsonResponse(200, successBody({ ...reservationPendingProcessingFixture, payment_due_at: 'junk' }))],
+    });
+    const { result } = setup();
+    await submit(result);
+    await advance(1999);
+    expect(gets()).toHaveLength(0);
+    await advance(1);
+    expect(gets()).toHaveLength(1);
+  });
+});

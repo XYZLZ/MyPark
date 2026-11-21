@@ -678,7 +678,7 @@
       "release": "Your space is released when this reaches 0:00."
     },
     "announce": {
-      "start": "You have 10 minutes to pay.",
+      "start": "You have {minutes} minutes to pay.",
       "min5": "5 minutes left to pay.",
       "min1": "1 minute left to pay.",
       "zero": "Time to pay is up."
@@ -764,7 +764,7 @@
   "toast": {
     "windowOpen": "Your window is open. Show your QR at the entry.",
     "windowOpenAction": "View QR",
-    "confirmed": "Payment confirmed. Your reservation is ready.",
+    "confirmed": "Reservation confirmed!",
     "dismiss": "Close"
   }
 }

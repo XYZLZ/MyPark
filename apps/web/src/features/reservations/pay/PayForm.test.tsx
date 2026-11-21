@@ -8,7 +8,7 @@ import {
   successBody,
   validationBody,
 } from '@mypark/contracts/fixtures';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -117,9 +117,26 @@ describe('PayForm', () => {
 
   test('a 200 confirms, toasts and goes to Mis reservas', async () => {
     await open({ pay: [confirmed()] });
+    const invalidate = vi.spyOn(probe.client!, 'invalidateQueries');
     await pay();
     expect(router.replace).toHaveBeenCalledWith('/reservations');
-    expect(screen.getByText(esDO.toast.confirmed)).toBeInTheDocument();
+    expect(screen.getByText('¡Reserva confirmada!')).toBeInTheDocument();
+    for (const queryKey of [['reservations'], ['reservation', reservationPendingFixture.id], ['payments']]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    }
+  });
+
+  test('the test cards are hidden while paying, and re-picking the same card keeps the retry key', async () => {
+    let fail: () => void = () => {};
+    const { keyOf } = await open({ pay: [() => new Promise<Response>((_, reject) => (fail = () => reject(new TypeError('offline')))), offline] });
+    await pay();
+    expect(screen.queryByRole('button', { name: /4242 4242/ })).not.toBeInTheDocument();
+    act(() => fail());
+    await advance(0);
+    pickCard('4242 4242 4242 4242');
+    fireEvent.click(screen.getByRole('button', { name: P.retry }));
+    await advance(0);
+    expect(keyOf(1)).toBe(keyOf(0));
   });
 
   test('the card number is absent from the query cache, mutation cache and localStorage after the attempt', async () => {
@@ -174,9 +191,9 @@ describe('PayForm countdown', () => {
   test('the countdown is not a live region and announces at 5 min, 1 min and 0', async () => {
     await open();
     expect(screen.getByRole('timer')).toHaveAttribute('aria-live', 'off');
-    expect(announcer()).toHaveTextContent(P.announce.start);
+    expect(announcer()).toHaveTextContent('Tienes 8 minutos para pagar.');
     await advance(179_000);
-    expect(announcer()).toHaveTextContent(P.announce.start);
+    expect(announcer()).toHaveTextContent('Tienes 8 minutos para pagar.');
     await advance(1000);
     expect(announcer()).toHaveTextContent(P.announce.min5);
     await advance(240_000);
@@ -192,6 +209,23 @@ describe('PayForm countdown', () => {
     expect(screen.getByRole('button', { name: P.refresh }).closest('[role="status"]')).toHaveTextContent(P.stillProcessingTitle);
     expect(announcer()).toHaveTextContent(P.stillProcessingTitle);
     expect(document.body).not.toHaveTextContent('Se acabó el tiempo');
+  });
+
+  test('no answer at 0:00 shows no expired copy until the server answers', async () => {
+    vi.setSystemTime(DUE - 3000);
+    let answer: () => void = () => {};
+    const late = jsonResponse(200, successBody(reservationPendingProcessingFixture));
+    await open({
+      pay: [offline],
+      get: [jsonResponse(200, successBody(reservationPendingFixture)), () => new Promise<Response>((resolve) => (answer = () => resolve(late)))],
+    });
+    await pay();
+    await advance(3000);
+    expect(document.body).not.toHaveTextContent('Se acabó el tiempo');
+    expect(announcer()).not.toHaveTextContent(P.announce.zero);
+    act(() => answer());
+    await advance(0);
+    expect(screen.getByRole('button', { name: P.refresh })).toBeInTheDocument();
   });
 
   test('countdown at zero with no payment shows Se acabó el tiempo para pagar and Reservar de nuevo', async () => {
