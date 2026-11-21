@@ -19,7 +19,7 @@ import { SAVED_QR_KEY, savedQr } from '@/services/savedQr';
 import { useAuthStore } from '@/store/auth';
 import { reply } from '@/testing/response';
 
-import { resetProactiveQrForTests, useForegroundQrSave, useProactiveQrSave } from './useProactiveQrSave';
+import { resetProactiveQrForTests, saveConfirmedQr, useForegroundQrSave, useProactiveQrSave } from './useProactiveQrSave';
 
 const mockRequest = jest.fn<Promise<unknown>, [HttpRequest]>();
 jest.mock('@/services/runtime', () => ({ http: { request: (req: HttpRequest) => mockRequest(req) } }));
@@ -224,4 +224,14 @@ test('the token never reaches console', async () => {
   const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
   expect(logged).toContain('saved_qr.write_failed');
   expect(logged).not.toContain(TOKEN);
+});
+
+test('the pay step saves the new QR and keeps the other saved record', async () => {
+  mockRequest.mockResolvedValue(reply(200, env(reservationQrFixture)));
+  await saveConfirmedQr(reservationCheckedInFixture);
+  await saveConfirmedQr({ ...reservationLaterConfirmedFixture, status: 'pending_payment' });
+  expect(stored()?.records).toHaveLength(1);
+  await saveConfirmedQr(reservationLaterConfirmedFixture);
+  expect(stored()?.records.map((r) => r.reservation_id).sort()).toEqual([reservationCheckedInFixture.id, reservationLaterConfirmedFixture.id].sort());
+  expect(calls(`/v1/reservations/${reservationLaterConfirmedFixture.id}/qr`)).toBe(1);
 });

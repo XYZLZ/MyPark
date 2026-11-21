@@ -254,8 +254,10 @@ describe('create', () => {
       vehicle_id: vehicleFixture.id,
       arrival_at: toArrivalIso(Date.parse('2026-11-30T13:35:00Z')),
     });
-    expect(mockRouter.push).toHaveBeenCalledWith(`/home/reserve/${reservationPendingFixture.id}/pay`);
-    expect(mockRouter.replace).not.toHaveBeenCalled();
+    // Replace, not push: back from step 2 goes to Inicio, never to a step 1 that would bounce the driver to pay again.
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith(`/home/reserve/${reservationPendingFixture.id}/pay`);
+    expect(mockRouter.push).not.toHaveBeenCalled();
     expect(queryClient.getQueryData(reservationKeys.one(reservationPendingFixture.id))).toEqual(reservationPendingFixture);
     // The list query stores the raw `{items, page}` (ruling C6).
     expect(queryClient.getQueryData(reservationKeys.active)).toEqual({

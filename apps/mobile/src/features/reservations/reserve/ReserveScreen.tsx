@@ -173,7 +173,8 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
         items: [reservation, ...(prev?.items ?? []).filter((r) => r.id !== reservation.id)],
         page: prev?.page ?? { limit: 5, next_cursor: null },
       }));
-      router.push(`/home/reserve/${reservation.id}/pay` as Href);
+      // Step 2 takes this screen's place, so back from pay goes to Inicio and never to a step 1 that holds a pending reservation.
+      router.replace(`/home/reserve/${reservation.id}/pay` as Href);
     },
     onError: (error) => {
       const known = asApiError(error);

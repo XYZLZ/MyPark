@@ -71,6 +71,12 @@ async function saveActive(userId: string, active: Reservation[]): Promise<void> 
 const currentDriverId = (s: ReturnType<typeof useAuthStore.getState>) =>
   s.status === 'signedIn' && s.user?.role === 'driver' ? s.user.id : null;
 
+/** Right after the pay step confirms: saves that reservation's QR and leaves every other saved record alone (no sync). */
+export async function saveConfirmedQr(reservation: Reservation): Promise<void> {
+  const userId = currentDriverId(useAuthStore.getState());
+  if (userId && (reservation.status === 'confirmed' || reservation.status === 'checked_in')) await saveOne(userId, reservation);
+}
+
 /** Saves the QR of every active reservation that has one, for offline use at the barrier (M3C-1, M3C-44). */
 export function useProactiveQrSave(active: Reservation[] | undefined): void {
   const userId = useAuthStore(currentDriverId);

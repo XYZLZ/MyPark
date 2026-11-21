@@ -31,6 +31,8 @@ export function ScreenScroll({
       // All padding is explicit; "automatic" would add the iOS top safe area again under a full-bleed banner.
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
+      // iOS insets the content above the keyboard so a focused field (the card form) scrolls into view; Android resizes the window.
+      automaticallyAdjustKeyboardInsets
       className="flex-1 bg-surface"
       contentContainerStyle={{ ...padding, gap: 16 }}
     >
