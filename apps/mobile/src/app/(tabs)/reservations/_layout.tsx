@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { tokens } from '@/design/tokens';
 
-/** The Mis reservas tab: the list, with the reservation detail pushed inside the tab (a later task adds it). */
+/** The Mis reservas tab: the list, with the reservation detail pushed inside the tab. */
 export default function ReservationsLayout() {
   const { t } = useTranslation();
   return (
@@ -15,6 +15,7 @@ export default function ReservationsLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ title: t('reservations.title') }} />
+      <Stack.Screen name="[id]/index" options={{ title: t('reservations.detail') }} />
     </Stack>
   );
 }

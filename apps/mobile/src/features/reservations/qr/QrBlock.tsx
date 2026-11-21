@@ -52,7 +52,7 @@ function QrView({ phase, source, pending, failed }: { phase: Phase; source: Sour
           {phase === 'inside' ? t('qr.inside') : t('qr.open')}
         </AppText>
       ) : null}
-      <View className="items-center justify-center rounded-xl border border-hairline bg-white p-4">
+      <View className="items-center justify-center overflow-hidden rounded-lg border border-hairline bg-white">
         {source ? (
           <View testID="qr-drawing" style={{ opacity: faded ? 0.2 : 1 }}>
             <QrTile token={source.token} size={size} />
