@@ -22,7 +22,7 @@ import { saveConfirmedQr } from '../useProactiveQrSave';
 import { PayScreen } from './PayScreen';
 import { advance, DUE, NOW, offline, payApi } from './test-utils';
 
-const mockRouter = { push: jest.fn(), replace: jest.fn() };
+const mockRouter = { push: jest.fn(), replace: jest.fn(), dismissAll: jest.fn(), canDismiss: jest.fn(() => true) };
 // The screen loses focus when the driver switches tab (the stack stays mounted): `blur` runs the focus effect and its cleanup.
 const mockFocus: { effect: (() => void | (() => void)) | null } = { effect: null };
 jest.mock('expo-router', () => ({
@@ -69,8 +69,7 @@ const said = () => announce.mock.calls.map(([message]) => message as string);
 beforeEach(() => {
   jest.useFakeTimers({ now: NOW });
   restoreNotify = notifyQuerySynchronously();
-  mockRouter.push.mockReset();
-  mockRouter.replace.mockReset();
+  for (const fn of [mockRouter.push, mockRouter.replace, mockRouter.dismissAll]) fn.mockReset();
   jest.mocked(saveConfirmedQr).mockClear();
   useToastStore.setState({ current: null });
   announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
@@ -131,6 +130,36 @@ describe('PayScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: P.retry }));
     await advance(0);
     expect(keyOf(2)).toBe(keyOf(1));
+  });
+
+  test('an answer that lands while the screen is away clears the card', async () => {
+    let answer: () => void = () => {};
+    await open({ pay: [() => new Promise((resolve) => (answer = () => resolve(reply(402, payDeclinedErrorFixture))))] });
+    await pay();
+    await blur();
+    expect(screen.getByLabelText(P.card.number)).toHaveDisplayValue('4242 4242 4242 4242');
+    await act(async () => answer());
+    await advance(0);
+    expect(screen.getByLabelText(P.card.number)).toHaveDisplayValue('');
+    expect(screen.getByLabelText(P.card.cvc)).toHaveDisplayValue('');
+  });
+
+  test('the CVC is masked', async () => {
+    await open();
+    expect(screen.getByLabelText(P.card.cvc)).toHaveProp('secureTextEntry', true);
+    expect(screen.getByLabelText(P.card.number)).not.toHaveProp('secureTextEntry', true);
+  });
+
+  test('after a 200 the Inicio stack is dismissed and the countdown goes quiet', async () => {
+    await open({ pay: [confirmed()] });
+    await pay();
+    expect(mockRouter.dismissAll).toHaveBeenCalled();
+    expect(mockRouter.dismissAll.mock.invocationCallOrder[0]).toBeLessThan(mockRouter.replace.mock.invocationCallOrder[0]!);
+    announce.mockClear();
+    await advance(DUE - NOW + 1000);
+    expect(said()).not.toContain(P.announce.min5);
+    expect(said()).not.toContain(P.announce.min1);
+    expect(said()).not.toContain(P.announce.zero);
   });
 
   test('Reintentar sends the same key; a restored edit keeps it and a new card changes it', async () => {

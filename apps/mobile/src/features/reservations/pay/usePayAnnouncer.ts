@@ -11,9 +11,9 @@ const say = (message: string) => AccessibilityInfo.announceForAccessibility(mess
 /**
  * The pay step's spoken countdown (M3C-30): the start sentence with the minutes left, then only the 5 min, 1 min and 0
  * thresholds. At 0 it never says the time is over while a payment may be in process, and stays quiet while an unanswered
- * attempt is being checked with the server.
+ * attempt is being checked with the server. `quiet` (a confirmed payment) stops every announcement.
  */
-export function usePayAnnouncer(seconds: number, zero: ZeroMeaning): void {
+export function usePayAnnouncer(seconds: number, zero: ZeroMeaning, quiet = false): void {
   const { t } = useTranslation();
   const started = useRef(false);
   const seen = useRef(seconds);
@@ -29,8 +29,9 @@ export function usePayAnnouncer(seconds: number, zero: ZeroMeaning): void {
   useEffect(() => {
     const crossed = crossedThreshold(seen.current, seconds);
     seen.current = seconds;
+    if (quiet) return;
     if (crossed === 300) say(t('pay.announce.min5'));
     else if (crossed === 60) say(t('pay.announce.min1'));
     else if (crossed === 0 && zero !== 'unanswered') say(zero === 'processing' ? t('pay.stillProcessingTitle') : t('pay.announce.zero'));
-  }, [seconds, zero, t]);
+  }, [seconds, zero, quiet, t]);
 }

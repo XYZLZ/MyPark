@@ -43,6 +43,8 @@ import { usePayFlow } from './usePayFlow';
 
 type ActivePage = Awaited<ReturnType<typeof listReservations>>;
 const CARD = 'gap-3 rounded-panel border border-hairline bg-surface p-4';
+/** An attempt is out or unanswered: its retry key depends on the card, so the card stays (M3C-7). */
+const holdsCard = (p: PayFlow['phase']) => p === 'submitting' || p === 'network';
 
 /** Pay, step 2 (design 5.2). Only a reservation fetched fresh on this visit can show the form. */
 export function PayScreen({ id, now = Date.now }: { id: string; now?: () => number }) {
@@ -83,7 +85,9 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   const router = useRouter();
   const queryClient = useQueryClient();
   const flow = usePayFlow(reservation, { now });
-  const { seconds } = useCountdown(reservation.payment_due_at, now);
+  // A confirmed payment stops the clock and its announcements, even if the screen lingers during navigation.
+  const done = flow.state.phase === 'confirmed';
+  const { seconds } = useCountdown(reservation.payment_due_at, now, !done);
   const [schema] = useState(() => payFormSchema(now()));
   const form = useForm<CardFields, unknown, PayRequest>({ resolver: zodResolver(schema), defaultValues: EMPTY_CARD });
   // The fields sent with the last attempt, in memory only (never storage, cache, params, logs or toasts).
@@ -97,7 +101,7 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   const view: PayFlow['phase'] = seconds === 0 && !held ? 'expired' : phase;
   const zero: ZeroMeaning = waiting ? 'processing' : phase === 'network' ? 'unanswered' : 'over';
   const editable = view === 'ready' || view === 'submitting' || view === 'declined' || view === 'not_submitted' || view === 'network';
-  usePayAnnouncer(seconds, zero);
+  usePayAnnouncer(seconds, zero, done);
 
   // Card data leaves memory with the screen (M3C-12).
   const { reset } = form;
@@ -112,18 +116,24 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
   // A tab switch leaves the screen but keeps it mounted: the card goes too. Not while an attempt is out or unanswered,
   // because the retry key depends on the last attempt's card (M3C-7); any other next attempt gets a new key anyway.
   const phaseRef = useRef(phase);
+  const focused = useRef(true);
+  const forgetCard = useCallback(() => {
+    reset();
+    lastSent.current = null;
+  }, [reset]);
   useEffect(() => {
     phaseRef.current = phase;
-  }, [phase]);
+    // An answer that lands while the driver is on another tab ends the attempt: the card goes now.
+    if (!focused.current && !holdsCard(phase)) forgetCard();
+  }, [phase, forgetCard]);
   useFocusEffect(
-    useCallback(
-      () => () => {
-        if (phaseRef.current === 'submitting' || phaseRef.current === 'network') return;
-        reset();
-        lastSent.current = null;
-      },
-      [reset],
-    ),
+    useCallback(() => {
+      focused.current = true;
+      return () => {
+        focused.current = false;
+        if (!holdsCard(phaseRef.current)) forgetCard();
+      };
+    }, [forgetCard]),
   );
 
   useEffect(() => {
@@ -136,6 +146,8 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
     // The QR for the barrier, saved now in case the driver goes offline (M3C-44). Only the server's confirmed copy has one.
     if (flow.confirmed) void saveConfirmedQr(flow.confirmed);
     useToastStore.getState().show({ id: 'confirmed', message: t('toast.confirmed') });
+    // A cross-tab replace only switches the tab: pop the Inicio stack first, or this step stays mounted under it.
+    if (router.canDismiss()) router.dismissAll();
     router.replace('/reservations');
     // Runs once per confirmation; the handles are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -185,6 +197,7 @@ function PayStep({ reservation, now }: { reservation: Reservation; now: () => nu
       autoComplete={CARD_FIELDS[name].autoComplete}
       textContentType={CARD_FIELDS[name].textContentType}
       editable={view !== 'submitting'}
+      secureTextEntry={name === 'cvc'}
     />
   );
 
