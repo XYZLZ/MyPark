@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabIcon } from '@/components/ui/TabIcon';
 import { TabLabel } from '@/components/ui/TabLabel';
+import { Toast } from '@/components/ui/Toast';
 import { tabBarStyle } from '@/design/layout';
 import { tokens } from '@/design/tokens';
 import { useForegroundQrSave } from '@/features/reservations/useProactiveQrSave';
@@ -43,6 +44,8 @@ export default function TabsLayout() {
           />
         ))}
       </Tabs>
+      {/* Above the bar on every tab (the confirmed payment, the window toast). */}
+      <Toast />
     </View>
   );
 }
