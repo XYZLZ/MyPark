@@ -28,7 +28,15 @@
     "signedInSubtitle": "Administra los vehículos de tu cuenta.",
     "logIn": "Iniciar sesión",
     "signUp": "Crear cuenta",
-    "vehicles": "Vehículos"
+    "vehicles": "Vehículos",
+    "card": {
+      "label": "Tu reserva · {date}",
+      "arrival": "Llegada {time}",
+      "windowOpen": "Tu ventana está abierta",
+      "insideSince": "Dentro desde {time}",
+      "noneLabel": "Sin reserva activa",
+      "noneBody": "Llega con tu espacio asegurado. Tarifa {fee}, reembolsable si cancelas antes de tu hora de llegada."
+    }
   },
   "notFound": {
     "title": "Página no encontrada",

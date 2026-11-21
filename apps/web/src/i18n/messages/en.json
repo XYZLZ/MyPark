@@ -28,7 +28,15 @@
     "signedInSubtitle": "Manage the vehicles on your account.",
     "logIn": "Log in",
     "signUp": "Sign up",
-    "vehicles": "Vehicles"
+    "vehicles": "Vehicles",
+    "card": {
+      "label": "Your reservation · {date}",
+      "arrival": "Arrival {time}",
+      "windowOpen": "Your window is open",
+      "insideSince": "Inside since {time}",
+      "noneLabel": "No active reservation",
+      "noneBody": "Arrive with your space secured. Fee {fee}, refundable if you cancel before your arrival time."
+    }
   },
   "notFound": {
     "title": "Page not found",
