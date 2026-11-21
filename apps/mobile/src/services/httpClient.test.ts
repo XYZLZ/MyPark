@@ -80,7 +80,7 @@ test('request sends method, JSON body and Accept', async () => {
   const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(200, { data: 1 }));
   const client = createHttpClient('http://api.test/', fetchImpl);
   const res = await client.request({ method: 'POST', path: '/v1/vehicles', body: { plate: 'A1' } });
-  expect(res).toEqual({ status: 200, body: { data: 1 }, retryAfter: null });
+  expect(res).toEqual({ status: 200, body: { data: 1 }, retryAfter: null, replayed: false });
   const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
   expect(url).toBe('http://api.test/v1/vehicles');
   expect(init.method).toBe('POST');
@@ -118,6 +118,7 @@ test('a 204 resolves with an undefined body', async () => {
     status: 204,
     body: undefined,
     retryAfter: null,
+    replayed: false,
   });
 });
 
@@ -128,7 +129,7 @@ test('exposes Retry-After', async () => {
 });
 
 test('unwrap copies Retry-After into the ApiError details', () => {
-  const res = { status: 429, body: errorBody('rate_limit.exceeded', { retry_after_seconds: 5 }), retryAfter: '30' };
+  const res = { status: 429, body: errorBody('rate_limit.exceeded', { retry_after_seconds: 5 }), retryAfter: '30', replayed: false };
   let thrown: unknown;
   try {
     unwrap(res, parseEnvelope(z.object({})));
@@ -141,9 +142,9 @@ test('unwrap copies Retry-After into the ApiError details', () => {
 });
 
 test('unwrap returns the parsed data and leaves details alone without a header', () => {
-  const ok = { status: 200, body: { data: { a: 1 }, meta: { request_id: 'r1' } }, retryAfter: null };
+  const ok = { status: 200, body: { data: { a: 1 }, meta: { request_id: 'r1' } }, retryAfter: null, replayed: false };
   expect(unwrap(ok, parseEnvelope(z.object({ a: z.number() })))).toEqual({ a: 1 });
-  const bad = { status: 429, body: errorBody('rate_limit.exceeded'), retryAfter: null };
+  const bad = { status: 429, body: errorBody('rate_limit.exceeded'), retryAfter: null, replayed: false };
   expect(() => unwrap(bad, parseEnvelope(z.object({})))).toThrow(expect.objectContaining({ details: {} }));
 });
 
@@ -361,4 +362,53 @@ describe('late 401s after a refresh already ran', () => {
     expect(headerOf(fetchImpl.mock.calls[0], 'Authorization')).toBe('Bearer new');
     expect(adapter.refresh).not.toHaveBeenCalled();
   });
+});
+
+test('sends the Idempotency-Key header and encodes the query string', async () => {
+  const fetchImpl = jest.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, {}));
+  const client = createHttpClient('http://api.test', fetchImpl);
+  await client.request({
+    method: 'GET',
+    path: '/v1/reservations',
+    query: { scope: 'active', limit: '5' },
+    headers: { 'Idempotency-Key': 'abcdefgh12345678' },
+  });
+  const [url, init] = fetchImpl.mock.calls[0];
+  expect(url).toBe('http://api.test/v1/reservations?scope=active&limit=5');
+  expect((init?.headers as Record<string, string>)['Idempotency-Key']).toBe('abcdefgh12345678');
+});
+
+test('omits the question mark for an empty query', async () => {
+  const fetchImpl = jest.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, {}));
+  await createHttpClient('http://api.test', fetchImpl).request({ method: 'GET', path: '/x', query: {} });
+  expect(fetchImpl.mock.calls[0][0]).toBe('http://api.test/x');
+});
+
+test('reports replayed from Idempotent-Replayed', async () => {
+  const replayed = jest.fn(async () => new Response('{}', { status: 200, headers: { 'Idempotent-Replayed': 'true' } }));
+  const fresh = jest.fn(async () => jsonResponse(200, {}));
+  expect((await createHttpClient('http://api.test', replayed).request({ method: 'POST', path: '/x' })).replayed).toBe(true);
+  expect((await createHttpClient('http://api.test', fresh).request({ method: 'POST', path: '/x' })).replayed).toBe(false);
+});
+
+test('the dev assertion rejects any header but Idempotency-Key', async () => {
+  const fetchImpl = jest.fn(async () => jsonResponse(200, {}));
+  const client = createHttpClient('http://api.test', fetchImpl);
+  await expect(client.request({ method: 'GET', path: '/x', headers: { 'X-Other': 'x' } })).rejects.toThrow(/X-Other/);
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+test('reports success and network or timeout failures to connectivity', async () => {
+  const connectivity = { reportSuccess: jest.fn(), reportFailure: jest.fn() };
+  const ok = createHttpClient('http://api.test', async () => jsonResponse(500, {}), { connectivity });
+  await ok.request({ method: 'GET', path: '/x' });
+  expect(connectivity.reportSuccess).toHaveBeenCalledTimes(1);
+  expect(connectivity.reportFailure).not.toHaveBeenCalled();
+
+  const down = createHttpClient('http://api.test', async () => Promise.reject(new Error('offline')), { connectivity });
+  await expect(down.request({ method: 'GET', path: '/x' })).rejects.toMatchObject({ code: 'client.network' });
+  const slow = createHttpClient('http://api.test', hangingFetch(), { timeoutMs: 10, connectivity });
+  await expect(slow.request({ method: 'GET', path: '/x' })).rejects.toMatchObject({ code: 'client.timeout' });
+  expect(connectivity.reportFailure).toHaveBeenCalledTimes(2);
+  expect(connectivity.reportSuccess).toHaveBeenCalledTimes(1);
 });

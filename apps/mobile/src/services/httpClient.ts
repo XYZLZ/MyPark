@@ -12,12 +12,16 @@ export type HttpRequest = {
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   body?: unknown;
+  /** Only `Idempotency-Key` is accepted (asserted in dev): auth and content headers are the client's. */
+  headers?: Record<string, string>;
+  /** Appended with `URLSearchParams`. Callers omit keys they have no value for. */
+  query?: Record<string, string>;
   /** Send the bearer and run the 401 refresh flow. Default false. */
   auth?: boolean;
   timeoutMs?: number;
 };
 
-export type RequestResult = HttpResponse & { retryAfter: string | null };
+export type RequestResult = HttpResponse & { retryAfter: string | null; replayed: boolean };
 
 export type RefreshResult =
   | { kind: 'refreshed' }
@@ -50,7 +54,11 @@ type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 export type HttpClientOptions = {
   /** Default per-request timeout. A request can still override it. */
   timeoutMs?: number;
+  /** Told about every round trip: any response is a success, a network error or timeout a failure. */
+  connectivity?: { reportSuccess(): void; reportFailure(): void };
 };
+
+const ALLOWED_HEADER = 'Idempotency-Key';
 
 function errorCode(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null || !('error' in body)) return undefined;
@@ -104,23 +112,33 @@ export function createHttpClient(
   /** One round trip. Abort becomes client.timeout and any other failure client.network. */
   async function send(req: HttpRequest, token: string | null): Promise<RequestResult> {
     const controller = new AbortController();
+    if (__DEV__) {
+      for (const name of Object.keys(req.headers ?? {})) {
+        if (name !== ALLOWED_HEADER) throw new Error(`HttpRequest.headers accepts only ${ALLOWED_HEADER}, got ${name}`);
+      }
+    }
     const timer = setTimeout(() => controller.abort(), req.timeoutMs ?? defaultTimeoutMs);
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: 'application/json', ...req.headers };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
     try {
-      const res = await fetchImpl(`${root}${req.path}`, {
+      const search = new URLSearchParams(req.query).toString();
+      const res = await fetchImpl(`${root}${req.path}${search ? `?${search}` : ''}`, {
         method: req.method,
         headers,
         body: req.body === undefined ? undefined : JSON.stringify(req.body),
         signal: controller.signal,
       });
-      return {
+      const result: RequestResult = {
         status: res.status,
         body: res.status === 204 ? undefined : await readJson(res, controller.signal),
         retryAfter: res.headers.get('Retry-After'),
+        replayed: res.headers.get('Idempotent-Replayed') === 'true',
       };
+      options.connectivity?.reportSuccess();
+      return result;
     } catch {
+      options.connectivity?.reportFailure();
       const code: ClientErrorCode = controller.signal.aborted ? 'client.timeout' : 'client.network';
       throw new ApiError({ code, message: code });
     } finally {

@@ -4,12 +4,13 @@ import { getApiBaseUrl } from '@/lib/env';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
 
+import { connectivity } from './connectivity';
 import { createHttpClient } from './httpClient';
 import { createAuthAdapter, createSessionService } from './session';
 import { tokenStorage } from './tokenStorage';
 
 /** App-wide singletons. Tests inject their own through `createSessionService` and `createHttpClient`. */
-export const http = createHttpClient(getApiBaseUrl());
+export const http = createHttpClient(getApiBaseUrl(), undefined, { connectivity });
 export const queryClient = new QueryClient();
 
 export const session = createSessionService({

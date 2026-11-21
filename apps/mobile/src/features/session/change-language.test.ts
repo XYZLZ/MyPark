@@ -22,7 +22,7 @@ function signIn(legalPending: boolean) {
 
 beforeEach(() => {
   request.mockReset();
-  request.mockResolvedValue({ status: 200, body: undefined, retryAfter: null });
+  request.mockResolvedValue({ status: 200, body: undefined, retryAfter: null, replayed: false });
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   useSettingsStore.setState(useSettingsStore.getInitialState(), true);
 });
