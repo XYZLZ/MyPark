@@ -1,12 +1,16 @@
 import {
+  arrivalBounds,
+  blockedUntilDetailsSchema,
   defaultArrival,
+  suggestNoSpaceArrival,
   toArrivalIso,
+  type ApiError,
   type Quote,
   type Vehicle,
 } from '@mypark/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
@@ -18,12 +22,15 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { listVehicles, VEHICLES_QUERY_KEY } from '@/features/vehicles/api';
 import { useLotId } from '@/features/lot/live/useLotId';
 import { formatMoney } from '@/lib/format/money';
-import { formatClockAt } from '@/lib/format/time';
+import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
 import type { AppLanguage } from '@/lib/i18n';
+import { translateError } from '@/lib/i18n/translate-error';
 
 import { createReservation, listReservations } from '../api';
 import { reservationKeys } from '../keys';
 import { ArrivalPicker } from './ArrivalPicker';
+import { asApiError, isBlockingRefusal, refusalNotice } from './reserve-errors';
+import { ReserveNotice } from './ReserveNotice';
 import { ReserveSteps } from './ReserveSteps';
 import { useQuote } from './useQuote';
 
@@ -98,21 +105,41 @@ function QuoteSummary({ quote, pending, adjusted }: { quote: Quote | null; pendi
 
 /** Reserve, step 1: arrival, vehicle and fee. Creating the reservation moves the driver to step 2 (M3C-2). */
 export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language as AppLanguage;
   const router = useRouter();
   const queryClient = useQueryClient();
   const lot = useLotId();
 
-  const [clock] = useState(() => now());
+  const [clock, setClock] = useState(() => now());
   const [picked, setPicked] = useState(() => defaultArrival(clock));
   const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [pastNote, setPastNote] = useState(false);
+  const [handledPast, setHandledPast] = useState<ApiError | null>(null);
+  const refreshedLot = useRef(false);
 
   const vehicles = useQuery({ queryKey: VEHICLES_QUERY_KEY, queryFn: listVehicles });
   const lotId = lot.lotId;
   const items = vehicles.data?.items ?? [];
   const vehicle = items.find((v) => v.id === vehicleId) ?? items[0] ?? null;
   const input = vehicle && lotId ? { lotId, arrivalIso: toArrivalIso(picked), vehicleId: vehicle.id } : null;
-  const { quote, pending } = useQuote(input);
+  const { quote, error: quoteError, pending } = useQuote(input);
+
+  /** Side effects of a refusal (design 5.6). Safe to run for both the quote and the create. */
+  function react(error: ApiError) {
+    if (error.code === 'vehicle.not_found') void queryClient.invalidateQueries({ queryKey: VEHICLES_QUERY_KEY });
+    if (error.code === 'lot.not_found' && !refreshedLot.current) {
+      refreshedLot.current = true;
+      lot.refetch();
+    }
+  }
+
+  function moveToEarliest() {
+    const at = now();
+    setClock(at);
+    setPicked(arrivalBounds(at).earliest);
+    setPastNote(true);
+  }
 
   const create = useMutation({
     mutationFn: (body: { quote: Quote; vehicleId: string }) =>
@@ -130,14 +157,58 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
       }));
       router.push(`/home/reserve/${reservation.id}/pay` as Href);
     },
+    onError: (error) => {
+      const known = asApiError(error);
+      if (!known) return;
+      react(known);
+      if (known.code === 'reservation.arrival_in_past') moveToEarliest();
+    },
   });
+
+  // An arrival in the past from the quote moves the picker once per error (adjusting state while rendering).
+  if (quoteError && quoteError.code === 'reservation.arrival_in_past' && quoteError !== handledPast) {
+    setHandledPast(quoteError);
+    moveToEarliest();
+  }
+
+  useEffect(() => {
+    if (quoteError) react(quoteError);
+    // `react` only reads refs and stable handles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoteError]);
+
+  const createError = asApiError(create.error);
+  const failure = createError?.code === 'reservation.arrival_in_past' ? quoteError : (createError ?? quoteError);
 
   function change(next: () => void) {
     create.reset();
+    setPastNote(false);
     next();
   }
 
   const steps = <ReserveSteps current="arrival" />;
+
+  // Blocked by no-shows replaces the whole step (either call can say so).
+  if (failure?.code === 'reservation.blocked_no_shows') {
+    const details = blockedUntilDetailsSchema.safeParse(failure.details);
+    return (
+      <ScreenScroll edge="tabBar" header="stack">
+        {steps}
+        {details.success ? (
+          <ReserveNotice
+            tone="danger"
+            title={t('reservations.blockedUntil', {
+              date: formatDate(details.data.blocked_until, language),
+              time: formatClock(details.data.blocked_until, language),
+            })}
+            body={t('reservations.blockedReason')}
+          />
+        ) : (
+          <ReserveNotice tone="danger" title={translateError(i18n, failure)} />
+        )}
+      </ScreenScroll>
+    );
+  }
 
   if (lot.status === 'error' || (lot.status === 'success' && lotId === null) || vehicles.isError) {
     return (
@@ -170,12 +241,16 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
 
   const shown = quote ? Date.parse(quote.arrival_at) : picked;
   const adjusted = quote !== null && shown !== picked;
+  const blocked = isBlockingRefusal(createError) || isBlockingRefusal(failure);
+  const refusal = failure ? refusalNotice(failure, i18n) : null;
+  const suggestion = suggestNoSpaceArrival(now());
 
   return (
     <ScreenScroll edge="tabBar" header="stack">
       {steps}
       <View className={CARD}>
         <ArrivalPicker now={clock} value={shown} onChange={(at) => change(() => setPicked(at))} />
+        {pastNote ? <AppText variant="caption">{t('reserve.arrivalInPast')}</AppText> : null}
       </View>
       <View className={CARD}>
         <AppText weight="medium">{t('reserve.vehicle.title')}</AppText>
@@ -186,13 +261,29 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
         </View>
       </View>
       <QuoteSummary quote={quote} pending={pending} adjusted={adjusted} />
+      {failure && refusal && failure.code !== 'reservation.arrival_in_past' ? (
+        <ReserveNotice
+          tone={refusal.tone}
+          title={refusal.title}
+          body={refusal.body}
+          action={
+            failure.code === 'reservation.no_space_now' ? (
+              <Button
+                variant="outline"
+                label={t('reserve.noSpaceNow.action', { time: formatClockAt(suggestion, language) })}
+                onPress={() => change(() => setPicked(suggestion))}
+              />
+            ) : null
+          }
+        />
+      ) : null}
       <Button
         variant="primary"
         label={t('reserve.continue')}
-        disabled={!quote}
+        disabled={!quote || blocked}
         loading={create.isPending}
         onPress={() => {
-          if (quote && vehicle && !create.isPending) create.mutate({ quote, vehicleId: vehicle.id });
+          if (quote && vehicle && !blocked && !create.isPending) create.mutate({ quote, vehicleId: vehicle.id });
         }}
       />
     </ScreenScroll>

@@ -1,5 +1,7 @@
 import { toArrivalIso } from '@mypark/contracts';
 import {
+  blockedNoShowsErrorFixture,
+  errorBody,
   listBody,
   lotSummaryFixture,
   quoteFixture,
@@ -258,6 +260,86 @@ describe('create', () => {
       items: [reservationPendingFixture],
       page: { limit: 5, next_cursor: null },
     });
+  });
+});
+
+describe('refusals', () => {
+  test.each([
+    ['reservation.capacity_reached', esDO.reserve.capacityReached],
+    ['reservation.no_space_now', esDO.reserve.noSpaceNow],
+    ['reservation.lot_closed', esDO.reserve.lotClosed],
+    ['reservation.beyond_horizon', esDO.reserve.beyondHorizon],
+  ])('%s shows its inline message', async (code, message) => {
+    api({ quote: () => reply(409, errorBody(code)) });
+    await ready();
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.getByText(message.title)).toBeTruthy();
+    expect(screen.getByText(message.body)).toBeTruthy();
+    expect(next().props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  test('a create refusal keeps Continuar disabled until the arrival changes', async () => {
+    api({ create: () => reply(409, errorBody('reservation.capacity_reached')) });
+    await ready();
+    await fireEvent.press(next());
+    await advance(0);
+    await advance(0);
+
+    expect(screen.getByText(R.capacityReached.title)).toBeTruthy();
+    expect(next().props.accessibilityState).toMatchObject({ disabled: true });
+    await step('Minutos', 'increment');
+    expect(screen.queryByText(R.capacityReached.title)).toBeNull();
+  });
+
+  test('no_space_now offers the earliest arrival and picks it', async () => {
+    api({ quote: (body, call) => (call === 0 ? reply(409, errorBody('reservation.no_space_now')) : echoQuote(body)) });
+    await ready();
+
+    // ceil5(9:02) + 20 min
+    await fireEvent.press(screen.getByRole('button', { name: /^Llegar a las 9:25/ }));
+    expect(stepper('Hora').props.accessibilityValue).toMatchObject({ text: '9' });
+    expect(stepper('Minutos').props.accessibilityValue).toMatchObject({ text: ':25' });
+  });
+
+  test('arrival_in_past moves the picker to the earliest time with a note', async () => {
+    api({ quote: (body, call) => (call === 0 ? reply(422, errorBody('reservation.arrival_in_past')) : echoQuote(body)) });
+    await ready();
+
+    expect(stepper('Minutos').props.accessibilityValue).toMatchObject({ text: ':05' });
+    expect(screen.getByText(R.arrivalInPast)).toBeTruthy();
+  });
+
+  test('blocked_no_shows replaces the form with the date', async () => {
+    api({ quote: () => reply(403, blockedNoShowsErrorFixture) });
+    await ready();
+
+    // 2026-12-08T04:00Z is midnight on Tuesday 8 Dec in Santo Domingo.
+    expect(normalize(screen.getByText(/No puedes reservar hasta/).props.children)).toBe('No puedes reservar hasta el mar 8 dic, 12:00 a. m.');
+    expect(screen.getByText(esDO.reservations.blockedReason)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: R.continue })).toBeNull();
+  });
+
+  test('blocked_no_shows without a date falls back to the catalog message', async () => {
+    api({ quote: () => reply(403, errorBody('reservation.blocked_no_shows')) });
+    await ready();
+    expect(screen.getByText(esDO.errors.reservation.blocked_no_shows)).toBeTruthy();
+  });
+
+  test('vehicle.not_found refetches the vehicles', async () => {
+    api({ create: () => reply(404, errorBody('vehicle.not_found')) });
+    await ready();
+    const before = callsTo('GET', '/v1/vehicles').length;
+    await fireEvent.press(next());
+    await advance(0);
+    await advance(0);
+    expect(callsTo('GET', '/v1/vehicles').length).toBe(before + 1);
+  });
+
+  test('lot.not_found on the quote refetches the lot once', async () => {
+    api({ quote: () => reply(404, errorBody('lot.not_found')) });
+    await ready();
+    expect(callsTo('GET', '/v1/lots')).toHaveLength(2);
   });
 });
 
