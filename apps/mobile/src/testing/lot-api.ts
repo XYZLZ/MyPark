@@ -1,4 +1,4 @@
-import type { Availability } from '@mypark/contracts';
+import type { Availability, Tariff } from '@mypark/contracts';
 import {
   availabilityReducedFixture,
   lotFixture,
@@ -14,12 +14,12 @@ import type { http } from '@/services/runtime';
 import { reply } from './response';
 
 /** Answers the five public lot GETs from the shared fixtures. `http.request` must be a jest mock. */
-export function stubLotApi(request: jest.MockedFunction<typeof http.request>, availability: Availability = availabilityReducedFixture): void {
+export function stubLotApi(request: jest.MockedFunction<typeof http.request>, availability: Availability = availabilityReducedFixture, tariff: Tariff = tariffFixture): void {
   request.mockImplementation(async ({ path }) => {
     if (path === '/v1/lots') return reply(200, listBody([lotSummaryFixture], 20));
     if (path.endsWith('/availability')) return reply(200, successBody(availability));
     if (path.endsWith('/spaces')) return reply(200, successBody(spacesFixture));
-    if (path.endsWith('/tariff')) return reply(200, successBody(tariffFixture));
+    if (path.endsWith('/tariff')) return reply(200, successBody(tariff));
     return reply(200, successBody(lotFixture));
   });
 }

@@ -19,7 +19,15 @@
     "cardLabelOos": "Available spaces: {{count}} of {{total}}, {{outOfService}}. {{status}}",
     "cardLabelClosed": "Available spaces: {{status}}. {{body}}",
     "detailOos": "{{capacity}} · {{outOfService}}",
-    "rate": "{{label}}: {{value}}"
+    "rate": "{{label}}: {{value}}",
+    "card": {
+      "label": "Your reservation · {{date}}",
+      "arrival": "Arrival {{time}}",
+      "windowOpen": "Your window is open",
+      "insideSince": "Inside since {{time}}",
+      "noneLabel": "No active reservation",
+      "noneBody": "Arrive with your space secured. Fee {{fee}}, refundable if you cancel before your arrival time."
+    }
   },
   "errors": {
     "fallback": "Something went wrong. Please try again.",

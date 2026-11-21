@@ -45,7 +45,7 @@ export function LotLive({
   return (
     <>
       <View className={`gap-3 rounded-panel border border-hairline bg-surface p-4 ${cardClassName}`}>
-        <CountCard figures={figures} status={availability.status} />
+        <CountCard figures={figures} status={availability.status} upcoming={availability.upcoming_reservations_2h} />
         <View className="border-t border-hairline pt-3">
           <FreshnessLine
             connection={connection.status}

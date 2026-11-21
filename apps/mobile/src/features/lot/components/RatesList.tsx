@@ -6,7 +6,7 @@ import { AppText } from '@/components/ui/AppText';
 import { formatMoney } from '@/lib/format/money';
 import type { AppLanguage } from '@/lib/i18n';
 
-/** The six rate lines (M2B-25). The reservation fee stays hidden until M3. */
+/** The seven rate lines (M2B-25), the reservation fee last (M3C-26). */
 export function RatesList({ tariff }: { tariff: Tariff }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language as AppLanguage;
@@ -21,6 +21,7 @@ export function RatesList({ tariff }: { tariff: Tariff }) {
     [t('tariff.grace'), minutes(tariff.exit_grace_minutes)],
     [t('tariff.postPayment'), minutes(tariff.post_payment_exit_minutes)],
     [t('tariff.lostTicket'), money(tariff.lost_ticket_cents)],
+    [t('tariff.reservationFee'), money(tariff.reservation_fee_cents)],
   ];
 
   return (

@@ -7,6 +7,7 @@ import {
   heartbeatFixture,
   lotFixture,
   sseText,
+  tariffFixture,
   successBody,
 } from '@mypark/contracts/fixtures';
 import { focusManager, QueryClient } from '@tanstack/react-query';
@@ -84,7 +85,8 @@ test('frame to screen: a pushed availability frame updates the count without a t
   expect(screen.getByText(/En tiempo real/)).toBeOnTheScreen();
 });
 
-test('shows the count, status, out of service, lot info and the six rates', async () => {
+test('shows the count, status, out of service, lot info and the seven rates', async () => {
+  stubLotApi(request, availabilityReducedFixture, { ...tariffFixture, reservation_fee_cents: 15000 });
   await renderLot();
   expect(screen.getByText('de 277 espacios · 3 fuera de servicio')).toBeOnTheScreen();
   expect(screen.getByText('Abierto')).toBeOnTheScreen();
@@ -93,8 +95,20 @@ test('shows the count, status, out of service, lot info and the six rates', asyn
   for (const row of ['RD$50.00', 'RD$25.00', 'RD$400.00', 'RD$500.00']) expect(await screen.findByText(row)).toBeOnTheScreen();
   expect(screen.getByText('10 min')).toBeOnTheScreen();
   expect(screen.getByText('15 min')).toBeOnTheScreen();
-  for (const label of ['Primera hora', 'Hora adicional', 'Máximo por día', 'Salida sin costo', 'Salir tras pagar', 'Ticket perdido'])
+  for (const label of ['Primera hora', 'Hora adicional', 'Máximo por día', 'Salida sin costo', 'Salir tras pagar', 'Ticket perdido', 'Tarifa de reserva'])
     expect(screen.getByText(label)).toBeOnTheScreen();
+  expect(screen.getByText('RD$150.00')).toBeOnTheScreen(); // the reservation fee, last (M3C-26)
+});
+
+test('the count card shows the upcoming line above zero', async () => {
+  stubLotApi(request, { ...availabilityReducedFixture, upcoming_reservations_2h: 3 });
+  await renderLot();
+  expect(screen.getByText('3 reservas llegan en las próximas 2 h')).toBeOnTheScreen();
+});
+
+test('the count card shows no upcoming line at zero', async () => {
+  await renderLot();
+  expect(screen.queryByText(/llegan en las próximas/)).toBeNull();
 });
 
 test('stale keeps the last values and shows the frame time', async () => {

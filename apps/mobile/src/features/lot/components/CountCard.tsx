@@ -9,9 +9,9 @@ import { StatusPill } from './StatusPill';
 /**
  * The compact count (M2B-24): the available number, "of {capacity}", the out of service line and the status.
  * A closed lot says so instead of a number. The group is one screen-reader element that says the count once; the
- * freshness line is read separately, by whoever renders it.
+ * freshness line is read separately, by whoever renders it. `upcoming` (`upcoming_reservations_2h`) adds a line under the count above zero (FR-AVAIL-6).
  */
-export function CountCard({ figures, status }: { figures: AvailabilityFigures; status: LotStatus }) {
+export function CountCard({ figures, status, upcoming = 0 }: { figures: AvailabilityFigures; status: LotStatus; upcoming?: number }) {
   const { t } = useTranslation();
   const closed = status === 'closed';
   const capacity = t('availability.of', { total: figures.effectiveCapacity });
@@ -26,26 +26,29 @@ export function CountCard({ figures, status }: { figures: AvailabilityFigures; s
       : t('home.cardLabel', counts);
 
   return (
-    <View accessible accessibilityLabel={label} className="flex-row items-start gap-3">
-      <CarDisc />
-      <View className="flex-1">
-        <View className="flex-row items-start justify-between gap-2">
-          <AppText weight="semibold" className="flex-1 text-brand-navy">
-            {t('availability.availableLong')}
-          </AppText>
-          <StatusPill status={status} />
+    <View className="gap-2">
+      <View accessible accessibilityLabel={label} className="flex-row items-start gap-3">
+        <CarDisc />
+        <View className="flex-1">
+          <View className="flex-row items-start justify-between gap-2">
+            <AppText weight="semibold" className="flex-1 text-brand-navy">
+              {t('availability.availableLong')}
+            </AppText>
+            <StatusPill status={status} />
+          </View>
+          {closed ? (
+            <AppText weight="bold" maxFontSizeMultiplier={1.5} className="py-1 text-4xl text-status-closed">
+              {statusText}
+            </AppText>
+          ) : (
+            <AppText weight="bold" maxFontSizeMultiplier={1.5} className="text-[64px] leading-[72px] text-brand-navy">
+              {figures.available}
+            </AppText>
+          )}
+          <AppText variant="caption">{closed ? t('lot.unavailable.closedBody') : detail}</AppText>
         </View>
-        {closed ? (
-          <AppText weight="bold" maxFontSizeMultiplier={1.5} className="py-1 text-4xl text-status-closed">
-            {statusText}
-          </AppText>
-        ) : (
-          <AppText weight="bold" maxFontSizeMultiplier={1.5} className="text-[64px] leading-[72px] text-brand-navy">
-            {figures.available}
-          </AppText>
-        )}
-        <AppText variant="caption">{closed ? t('lot.unavailable.closedBody') : detail}</AppText>
       </View>
+      {upcoming > 0 ? <AppText variant="caption">{t('availability.upcoming', { count: upcoming })}</AppText> : null}
     </View>
   );
 }
