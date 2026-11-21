@@ -1,7 +1,10 @@
 import { toArrivalIso } from '@mypark/contracts';
 import { errorBody, reservationPendingFixture, successBody, vehicleFixture, quoteFixture } from '@mypark/contracts/fixtures';
 import { act, fireEvent, screen } from '@testing-library/react';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { describe, expect, test } from 'vitest';
+import { reservationKeys } from '../keys';
 import { router } from '@/testing/navigation';
 import { jsonResponse } from '@/testing/fetch';
 import { renderWithProviders } from '@/testing/render';
@@ -11,7 +14,21 @@ import { advance, api, echoQuote, hourSelect, installFakeClock, LOT_ID, minuteSe
 
 installFakeClock();
 
-const renderForm = () => renderWithProviders(<ReserveForm lotId={LOT_ID} now={() => NOW} />);
+const probe: { client?: QueryClient } = {};
+function Probe() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    probe.client = queryClient;
+  }, [queryClient]);
+  return null;
+}
+const renderForm = () =>
+  renderWithProviders(
+    <>
+      <Probe />
+      <ReserveForm lotId={LOT_ID} now={() => NOW} />
+    </>,
+  );
 const next = () => screen.getByRole('button', { name: R.continue });
 
 async function ready() {
@@ -65,6 +82,32 @@ describe('ReserveForm quote', () => {
     expect(text).toContain('Tendrás 10 min para pagar');
   });
 
+  test('a background refetch for the same key keeps the fee and Continuar', async () => {
+    let release: (response: Response) => void = () => {};
+    const { quotes } = api({
+      quote: (body, _signal, call) =>
+        call === 0 ? echoQuote(body) : new Promise<Response>((resolve) => (release = resolve)),
+    });
+    await ready();
+    expect(next()).toBeEnabled();
+
+    await advance(31_000); // the quote is stale now
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')));
+    await advance(0);
+
+    expect(quotes()).toHaveLength(2); // the refetch is in flight
+    expect(screen.getByText('Tarifa de reserva: RD$150.00')).toBeInTheDocument();
+    expect(next()).toBeEnabled();
+    await act(async () => release(echoQuote({ arrival_at: toArrivalIso(Date.parse('2026-11-30T13:35:00Z')) })));
+  });
+
+  test('without a quote there is no summary box', async () => {
+    api({ quote: () => jsonResponse(409, errorBody('reservation.capacity_reached')) });
+    await ready();
+
+    expect(document.querySelector('.bg-brand-sky')).toBeNull();
+  });
+
   test('an adjusted arrival updates the picker', async () => {
     api({ quote: () => jsonResponse(200, successBody(quoteAt('2026-12-01T15:05:00Z'))) });
     await ready();
@@ -97,9 +140,8 @@ describe('ReserveForm quote', () => {
   });
   test('create writes the cache and goes to step 2', async () => {
     const { mock } = api({ create: () => jsonResponse(201, successBody(reservationPendingFixture)) });
-    const view = renderForm();
-    await advance(0);
-    await advance(0);
+    renderForm();
+    await settle();
 
     fireEvent.click(next());
     await advance(0);
@@ -113,7 +155,12 @@ describe('ReserveForm quote', () => {
     });
     expect(router.push).toHaveBeenCalledWith(`/reservations/${reservationPendingFixture.id}/pay`);
     expect(router.replace).not.toHaveBeenCalled();
-    view.unmount();
+    expect(probe.client!.getQueryData(reservationKeys.one(reservationPendingFixture.id))).toEqual(reservationPendingFixture);
+    // The list query stores the raw `{items, page}` (ruling C6).
+    expect(probe.client!.getQueryData(reservationKeys.active)).toEqual({
+      items: [reservationPendingFixture],
+      page: { limit: 5, next_cursor: null },
+    });
   });
 
   test.each([

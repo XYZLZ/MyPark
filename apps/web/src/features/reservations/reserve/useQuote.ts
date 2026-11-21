@@ -41,9 +41,12 @@ export function useQuote(input: QuoteInput | null): { quote: Quote | null; error
   });
 
   if (input === null || waiting) return { quote: null, error: null, pending: input !== null };
+  // `data` belongs to the settled key (no placeholder data), so it may stay on screen while the same key
+  // refetches in the background (window focus): only a missing answer is "pending".
+  const quote = query.data ?? null;
   return {
-    quote: query.isFetching ? null : (query.data ?? null),
-    error: (query.error as ApiError | null) ?? null,
-    pending: query.isFetching,
+    quote,
+    error: quote ? null : ((query.error as ApiError | null) ?? null),
+    pending: quote === null && query.isFetching,
   };
 }

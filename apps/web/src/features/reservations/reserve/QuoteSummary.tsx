@@ -12,9 +12,10 @@ export function QuoteSummary({ quote, pending, adjusted }: { quote: Quote | null
   const locale = useLocale() as Locale;
 
   return (
-    <div role="status" className="flex flex-col gap-1.5 rounded-panel bg-brand-sky p-4 text-ink">
+    // The live region is always mounted so a change is announced; only its content has a background.
+    <div role="status">
       {quote ? (
-        <>
+        <div className="flex flex-col gap-1.5 rounded-panel bg-brand-sky p-4 text-ink">
           <p className="text-lg font-bold">
             {t('fee', { amount: formatMoney(quote.fee_cents, locale, (amount) => money('dop', { amount })) })}
           </p>
@@ -26,13 +27,13 @@ export function QuoteSummary({ quote, pending, adjusted }: { quote: Quote | null
           </p>
           <p>{t('timeout', { minutes: quote.payment_timeout_min })}</p>
           {adjusted ? <p className="text-sm text-ink-muted">{t('adjusted', { time: formatClockAt(quote.arrival_at, locale) })}</p> : null}
-        </>
+        </div>
       ) : pending ? (
-        <>
+        <div className="flex flex-col gap-1.5 rounded-panel bg-brand-sky p-4">
           <span className="sr-only">{t('loading')}</span>
           <Skeleton className="h-6 w-48" />
           <Skeleton className="h-5 w-64" />
-        </>
+        </div>
       ) : null}
     </div>
   );
