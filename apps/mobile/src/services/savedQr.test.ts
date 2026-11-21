@@ -188,6 +188,13 @@ test('remove deletes one record and clear deletes everything', async () => {
   expect(memory.has(SAVED_QR_KEY)).toBe(false);
 });
 
+test('remove with a user id also blocks a later write of that reservation (an in-flight save)', async () => {
+  await savedQr.write(USER, record);
+  await savedQr.remove(record.reservation_id, USER);
+  expect(await savedQr.write(USER, record)).toBe(false);
+  expect(stored()).toBeNull();
+});
+
 test('a clear whose delete fails leaves a tombstone that the next read deletes', async () => {
   seed(savedQrPayloadFixture);
   jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error('keystore locked'));

@@ -6,12 +6,17 @@ import { renderScreen } from '@/testing/render';
 
 import { useBrightness } from './useBrightness';
 
-const mockFocus: { effect: (() => void | (() => void)) | null } = { effect: null };
-jest.mock('expo-router', () => ({
-  useFocusEffect: (effect: () => void | (() => void)) => {
-    mockFocus.effect = effect;
-  },
-}));
+const mockFocus: { effect: (() => void | (() => void)) | null; focusOnMount: boolean } = { effect: null, focusOnMount: true };
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    // Runs on mount like the real hook does for a focused screen; a screen that never gains focus never runs it.
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      mockFocus.effect = effect;
+      useEffect(() => (mockFocus.focusOnMount ? effect() : undefined), [effect]);
+    },
+  };
+});
 jest.mock('expo-brightness', () => ({
   getBrightnessAsync: jest.fn(),
   setBrightnessAsync: jest.fn(),
@@ -43,6 +48,7 @@ const settle = () => act(async () => void (await new Promise((resolve) => setTim
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocus.focusOnMount = true;
   jest.mocked(Brightness.getBrightnessAsync).mockResolvedValue(0.4);
   setBrightness.mockResolvedValue(undefined);
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
@@ -60,6 +66,13 @@ test('rises to 1 while active and leaves the screen alone while not', async () =
   await screen.unmount();
   await show(true);
   await waitFor(() => expect(setBrightness).toHaveBeenCalledWith(1));
+});
+
+test('does not raise on a screen that never gained focus', async () => {
+  mockFocus.focusOnMount = false;
+  await show(true);
+  await settle();
+  expect(setBrightness).not.toHaveBeenCalled();
 });
 
 test('is restored on blur and raised again on focus', async () => {

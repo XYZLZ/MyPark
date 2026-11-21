@@ -19,8 +19,13 @@ import { renderScreen } from '@/testing/render';
 import { reply } from '@/testing/response';
 
 import { QrBlock } from './QrBlock';
+import { useProactiveQrSave } from '../useProactiveQrSave';
 
-jest.mock('expo-router', () => ({ useFocusEffect: jest.fn() }));
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  // Runs on mount like the real hook does for a focused screen.
+  return { useFocusEffect: (effect: () => void | (() => void)) => useEffect(() => effect(), [effect]) };
+});
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
 jest.mock('expo-brightness', () => ({
   getBrightnessAsync: jest.fn(),
@@ -142,13 +147,34 @@ describe('saved QR fallback and token handling', () => {
     expect(screen.queryByTestId('qr-drawing')).toBeNull();
   });
 
-  test('a 409 drops the saved copy and draws nothing', async () => {
+  test('a 409 drops the saved copy, ends loading, asks once and blocks a late write', async () => {
     await saveRecord();
     request.mockResolvedValue(reply(409, errorBody('reservation.invalid_state')));
     await show('open');
     await settle();
     await waitFor(async () => expect(await savedQr.read(userFixture.id, STARTS)).toEqual([]));
     expect(screen.queryByTestId('qr-drawing')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(request.mock.calls.filter(([req]) => req.path.endsWith('/qr'))).toHaveLength(1);
+    // An in-flight proactive save must not put it back.
+    expect(await saveRecord()).toBe(false);
+  });
+
+  test('a 200 writes the record through savedQr', async () => {
+    await show('open');
+    await screen.findByTestId('qr-drawing');
+    await waitFor(async () => expect(await savedQr.read(userFixture.id, STARTS)).toEqual([expect.objectContaining({ token: TOKEN, status: 'confirmed' })]));
+  });
+
+  test('the block and the proactive save share one /qr request', async () => {
+    function Both() {
+      useProactiveQrSave([reservationConfirmedFixture]);
+      return <QrBlock reservation={reservationConfirmedFixture} now={STARTS + 60_000} />;
+    }
+    await renderScreen(<Both />);
+    await screen.findByTestId('qr-drawing');
+    await settle();
+    expect(request.mock.calls.filter(([req]) => req.path.endsWith('/qr'))).toHaveLength(1);
   });
 
   test('the token never reaches the console, the labels or the tree', async () => {

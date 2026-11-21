@@ -165,8 +165,10 @@ export const savedQr = {
     });
   },
 
-  remove(reservationId: string): Promise<void> {
+  /** With `userId`, the reservation is also remembered as gone, so a save still in flight cannot put its record back. */
+  remove(reservationId: string, userId?: string): Promise<void> {
     return guarded('remove', undefined, async () => {
+      if (userId) gone.add(`${userId}:${reservationId}`);
       const loaded = await loadValid(null, Date.now());
       if (!loaded) return;
       const next = loaded.records.filter((r) => r.reservation_id !== reservationId);

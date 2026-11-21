@@ -44,7 +44,8 @@ async function restore(): Promise<void> {
  * window's brightness: `setBrightnessAsync` needs no permission, and the system setting is never written.
  */
 export function useBrightness(active: boolean): void {
-  const [focused, setFocused] = useState(true);
+  // Not focused until the focus effect says so: a mounted tab that is not on screen must not raise the brightness.
+  const [focused, setFocused] = useState(false);
   const [foreground, setForeground] = useState(() => AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
 
   useFocusEffect(

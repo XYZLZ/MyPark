@@ -29,7 +29,7 @@ jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useFocusEffect: j
 jest.mock('@/features/lot/live/useLotId', () => ({ useLotId: () => ({ lotId: null, status: 'success', refetch: jest.fn() }) }));
 jest.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: jest.fn() }));
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
-jest.mock('./useProactiveQrSave', () => ({ useProactiveQrSave: jest.fn() }));
+jest.mock('./useProactiveQrSave', () => ({ ...jest.requireActual('./useProactiveQrSave'), useProactiveQrSave: jest.fn() }));
 jest.mock('expo-brightness', () => ({
   getBrightnessAsync: jest.fn(async () => 0.5),
   setBrightnessAsync: jest.fn(async () => undefined),

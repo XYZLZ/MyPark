@@ -1,5 +1,6 @@
 import {
   errorBody,
+  reservationCancelledNoRefundFixture,
   reservationCompletedFixture,
   reservationConfirmedFixture,
   reservationPendingFixture,
@@ -84,4 +85,16 @@ test('a failed load offers a retry', async () => {
   api(reply(200, successBody(reservationCompletedFixture)));
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('Completed')).toBeTruthy();
+});
+
+test('a 409 on the QR refetches the reservation and leaves no loading state', async () => {
+  const gets = [reply(200, successBody(reservationConfirmedFixture)), reply(200, successBody(reservationCancelledNoRefundFixture))];
+  request.mockImplementation(async (req: HttpRequest) =>
+    req.path.endsWith('/qr') ? reply(409, errorBody('reservation.invalid_state')) : (gets.shift() ?? gets[0]),
+  );
+  await renderScreen(<ReservationDetailScreen id={reservationConfirmedFixture.id} />, { language: 'es-DO' });
+  expect(await screen.findByText('Cancelada')).toBeTruthy();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.queryByTestId('qr-drawing')).toBeNull();
+  expect(request.mock.calls.filter(([req]) => !req.path.endsWith('/qr'))).toHaveLength(2);
 });

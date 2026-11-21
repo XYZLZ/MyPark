@@ -1,4 +1,4 @@
-import { ApiError, type Reservation } from '@mypark/contracts';
+import { ApiError, type Reservation, type ReservationQr } from '@mypark/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
@@ -26,6 +26,45 @@ const signedInAs = (userId: string) => {
   return status === 'signedIn' && user?.id === userId;
 };
 
+/** Writes the record for a fetched QR. Resolves `true` only when it was stored; a skip (signed out, gone) or a failure resolves `false`. */
+async function rememberQr(userId: string, reservation: Reservation, qr: ReservationQr): Promise<boolean> {
+  // Signed out (or switched account) while the request was in flight: the token must not outlive the session.
+  if (!signedInAs(userId)) return false;
+  const key = `${userId}:${reservation.id}`;
+  fetched.add(key);
+  const saved = await savedQr.write(userId, {
+    reservation_id: reservation.id,
+    token: qr.token,
+    entry_valid_from: qr.entry_valid_from,
+    entry_valid_until: qr.entry_valid_until,
+    arrival_at: reservation.arrival_at,
+    plate_display: reservation.vehicle.plate_display,
+    status: reservation.status,
+    saved_at: new Date().toISOString(),
+  });
+  // Not stored (skipped or failed): a later trigger may fetch again once the reservation is active.
+  if (!saved) fetched.delete(key);
+  return saved;
+}
+
+/** One `GET /qr` at a time per reservation: the proactive save and a QR block that mount together share the request. */
+const inFlight = new Map<string, Promise<ReservationQr>>();
+
+/** Fetches the reservation's QR and saves it (M3C-1, M3C-16). Rejects as `getReservationQr` does; a 409 is the caller's to handle. */
+export function fetchAndRememberQr(userId: string, reservation: Reservation): Promise<ReservationQr> {
+  const key = `${userId}:${reservation.id}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  const request = getReservationQr(reservation.id).then(async (qr) => {
+    await rememberQr(userId, reservation, qr);
+    return qr;
+  });
+  inFlight.set(key, request);
+  const clear = () => void inFlight.delete(key);
+  request.then(clear, clear);
+  return request;
+}
+
 async function saveOne(userId: string, reservation: Reservation): Promise<void> {
   // No GET /qr for a session that has ended.
   if (!signedInAs(userId)) return;
@@ -33,25 +72,10 @@ async function saveOne(userId: string, reservation: Reservation): Promise<void> 
   if (fetched.has(key)) return;
   fetched.add(key);
   try {
-    const qr = await getReservationQr(reservation.id);
-    // Signed out (or switched account) while the request was in flight: the token must not outlive the session.
-    const saved =
-      signedInAs(userId) &&
-      (await savedQr.write(userId, {
-        reservation_id: reservation.id,
-        token: qr.token,
-        entry_valid_from: qr.entry_valid_from,
-        entry_valid_until: qr.entry_valid_until,
-        arrival_at: reservation.arrival_at,
-        plate_display: reservation.vehicle.plate_display,
-        status: reservation.status,
-        saved_at: new Date().toISOString(),
-      }));
-    // Not stored (skipped or failed): a later trigger may fetch again once the reservation is active.
-    if (!saved) fetched.delete(key);
+    await fetchAndRememberQr(userId, reservation);
   } catch (error) {
     if (error instanceof ApiError && error.code === 'reservation.invalid_state') {
-      await savedQr.remove(reservation.id);
+      await savedQr.remove(reservation.id, userId);
       return;
     }
     // No answer or a transient error: the next Inicio load or foreground tries again.

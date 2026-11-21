@@ -11,7 +11,8 @@ import { useAuthStore } from '@/store/auth';
 
 import { getReservationQr } from '../api';
 import { reservationKeys } from '../keys';
-import { QrTile, qrRoom } from './QrTile';
+import { fetchAndRememberQr } from '../useProactiveQrSave';
+import { fitQr, QrTile, qrRoom } from './QrTile';
 import { useBrightness } from './useBrightness';
 
 type Phase = NonNullable<ReturnType<typeof qrPhase>>;
@@ -33,7 +34,9 @@ function Lock() {
 function QrView({ phase, source, pending, failed }: { phase: Phase; source: Source | null; pending: boolean; failed: boolean }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language as AppLanguage;
-  const size = qrRoom(useWindowDimensions().width);
+  const room = qrRoom(useWindowDimensions().width);
+  // The placeholder takes the room a real token's QR (41 modules) would.
+  const placeholder = fitQr(room, 41).size;
   // A QR that is not shown in its open window does not raise the screen (M3C-29): faded, closed or not drawn at all.
   useBrightness(source !== null && (phase === 'open' || phase === 'inside'));
 
@@ -55,14 +58,14 @@ function QrView({ phase, source, pending, failed }: { phase: Phase; source: Sour
       <View className="items-center justify-center overflow-hidden rounded-lg border border-hairline bg-white">
         {source ? (
           <View testID="qr-drawing" style={{ opacity: faded ? 0.2 : 1 }}>
-            <QrTile token={source.token} size={size} />
+            <QrTile token={source.token} size={room} />
           </View>
         ) : (
           <View
             accessible={pending}
             accessibilityRole={pending ? 'progressbar' : undefined}
             accessibilityLabel={pending ? t('reservations.loading') : undefined}
-            style={{ width: size, height: size }}
+            style={{ width: placeholder, height: placeholder }}
             className="items-center justify-center"
           >
             {failed ? (
@@ -112,12 +115,15 @@ function ReservationQr({ reservation, now }: { reservation: Reservation; now: nu
     queryKey: reservationKeys.qr(id),
     queryFn: async () => {
       try {
-        return await getReservationQr(id);
+        // A signed-in driver's fetch also saves the record (§6.2) and shares an in-flight proactive request.
+        return userId ? await fetchAndRememberQr(userId, reservation) : await getReservationQr(id);
       } catch (error) {
         if (isInvalidState(error)) {
-          queryClient.removeQueries({ queryKey: reservationKeys.qr(id) });
-          void savedQr.remove(id);
+          // The reservation moved on. The error lands in this query (it is not removed from inside itself: that would cancel
+          // it and leave the block loading); the saved copy goes and cannot be written back, and the lists refetch.
+          void savedQr.remove(id, userId ?? undefined);
           void queryClient.invalidateQueries({ queryKey: reservationKeys.active });
+          void queryClient.invalidateQueries({ queryKey: reservationKeys.one(id) });
         }
         throw error;
       }
@@ -138,7 +144,8 @@ function ReservationQr({ reservation, now }: { reservation: Reservation; now: nu
     retry: false,
   });
 
-  if (windowPhase === null) return null;
+  // A 409 means no QR for this reservation any more: nothing is drawn, not even a loading state.
+  if (windowPhase === null || moved) return null;
   const record = saved.data ?? null;
   const source: Source | null = qr.data
     ? { token: qr.data.token, validFrom: qr.data.entry_valid_from, validUntil: qr.data.entry_valid_until }
@@ -148,7 +155,7 @@ function ReservationQr({ reservation, now }: { reservation: Reservation; now: nu
   // The server's validity window wins once it is known; the hold window is the same until then.
   const phase = source ? qrPhase({ status, entry_valid_from: source.validFrom, entry_valid_until: source.validUntil }, now) : windowPhase;
   if (phase === null) return null;
-  return <QrView phase={phase} source={source} pending={qr.isPending || saved.isFetching} failed={qr.isError && source === null && !moved} />;
+  return <QrView phase={phase} source={source} pending={qr.isPending || saved.isFetching} failed={qr.isError && source === null} />;
 }
 
 type Props = { now: number } & ({ reservation: Reservation; record?: never } | { record: SavedQrRecord; reservation?: never });
