@@ -18,6 +18,27 @@ const rowOf = (text: string | RegExp) => screen.getByText(text).closest('tr')!;
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ReceiptList', () => {
+  test('refund pending and failed lines render their labels', async () => {
+    const refund = receiptRefundedFixture.refund;
+    stubFetch(
+      page([
+        { ...receiptRefundedFixture, id: 'p', receipt_no: 'MP-00000201', refund: { ...refund, status: 'pending', succeeded_at: null } },
+        { ...receiptRefundedFixture, id: 'f', receipt_no: 'MP-00000202', refund: { ...refund, status: 'failed', succeeded_at: null } },
+      ]),
+    );
+    renderWithProviders(<ReceiptList />);
+    expect(await screen.findByText('Reembolso en proceso')).toBeInTheDocument();
+    expect(screen.getByText('Reembolso con problema; lo estamos revisando')).toBeInTheDocument();
+  });
+
+  test('a method none receipt shows Sin pago, RD$0.00 and a dash', async () => {
+    stubFetch(page([{ ...receiptFixture, id: 'n', method: 'none', amount_cents: 0, receipt_no: null, card_brand: null, card_last4: null }]));
+    renderWithProviders(<ReceiptList />);
+    const row = within((await screen.findByText('Sin pago')).closest('tr')!);
+    expect(row.getByText(/RD\$\s?0\.00/)).toBeInTheDocument();
+    expect(row.getByText('—')).toBeInTheDocument();
+  });
+
   test('lists receipts with method, status, receipt number and refund', async () => {
     const mock = stubFetch(page([receiptFixture, receiptCashParkingFixture, { ...receiptRefundedFixture, id: 'refunded-1', receipt_no: 'MP-00000125' }]));
     renderWithProviders(<ReceiptList />);
@@ -35,8 +56,8 @@ describe('ReceiptList', () => {
     expect(cash.getByText(/RD\$\s?75\.00/)).toBeInTheDocument();
 
     const refunded = within(rowOf('MP-00000125'));
-    expect(refunded.getAllByText(/Reembolsado/).length).toBeGreaterThanOrEqual(2); // the pill and the refund line
-    expect(refunded.getByText(/Reembolsado · /)).toBeInTheDocument();
+    expect(refunded.getByText('Reembolsado')).toBeInTheDocument(); // the pill
+    expect(refunded.getByText('Reembolso completado el 30 nov')).toBeInTheDocument();
 
     expect(String(mock.mock.calls[0]![0])).toContain('limit=20');
     expect(String(mock.mock.calls[0]![0])).not.toContain('cursor');

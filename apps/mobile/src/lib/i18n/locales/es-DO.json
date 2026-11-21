@@ -616,7 +616,8 @@
     "refund": {
       "pending": "Reembolso en proceso",
       "succeeded": "Reembolsado",
-      "failed": "Reembolso con problema; lo estamos revisando"
+      "failed": "Reembolso con problema; lo estamos revisando",
+      "succeededOn": "Reembolso completado el {{date}}"
     },
     "loading": "Cargando tus pagos",
     "loadError": "No pudimos cargar tus pagos",

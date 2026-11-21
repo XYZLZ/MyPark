@@ -11,7 +11,7 @@ import { ReserveNotice } from '@/features/reservations/reserve/ReserveNotice';
 import { paymentKeys } from '@/features/reservations/keys';
 import type { Locale } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format/money';
-import { formatClock, formatDate } from '@/lib/format/time';
+import { formatClock, formatDate, formatDayMonth } from '@/lib/format/time';
 import { translateError, type Translator } from '@/lib/i18n/translate-error';
 import { listPayments } from './api';
 
@@ -122,8 +122,10 @@ function RefundLine({ receipt }: { receipt: Receipt }) {
   const locale = useLocale() as Locale;
   const { refund } = receipt;
   if (!refund) return null;
-  const date = refund.status === 'succeeded' && refund.succeeded_at ? ` · ${formatDate(refund.succeeded_at, locale)}` : '';
-  return <p className={`text-sm ${refund.status === 'failed' ? 'text-status-full' : 'text-ink-muted'}`}>{`${t(refund.status)}${date}`}</p>;
+  if (refund.status === 'succeeded' && refund.succeeded_at) {
+    return <p className="text-sm font-semibold text-status-open">{t('succeededOn', { date: formatDayMonth(refund.succeeded_at, locale) })}</p>;
+  }
+  return <p className={`text-sm ${refund.status === 'failed' ? 'text-status-full' : 'text-ink-muted'}`}>{t(refund.status)}</p>;
 }
 
 function Loading() {

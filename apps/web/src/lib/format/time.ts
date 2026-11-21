@@ -54,3 +54,11 @@ export function formatClockAt(at: string | number, locale: Locale): string {
   );
   return `${hour % 12 === 1 ? 'la' : 'las'} ${clock}`;
 }
+
+/** Day and month without the weekday, in Santo Domingo (`18 nov`, `Nov 18`). Invalid gives `''`. */
+export function formatDayMonth(at: string | number, locale: Locale): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
+  const text = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'America/Santo_Domingo' }).format(date);
+  return locale === 'es-DO' ? text.replace(/\./g, '') : text;
+}

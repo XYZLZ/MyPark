@@ -784,7 +784,8 @@
     "refund": {
       "pending": "Refund in progress",
       "succeeded": "Refunded",
-      "failed": "Refund issue; we are reviewing it"
+      "failed": "Refund issue; we are reviewing it",
+      "succeededOn": "Refund completed on {date}"
     },
     "loading": "Loading your payments",
     "loadError": "We could not load your payments",
