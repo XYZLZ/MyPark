@@ -13,9 +13,16 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** The lot id and the API origin only feed the live refetch; the page works without them. */
-export default async function ReservationsPage() {
+export default async function ReservationsPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const gate = await requireDriver(resolveLocale(await getLocale()));
   if (gate.state !== 'ready') return <RefreshOnMount />;
+  const { notice } = await searchParams;
   const lots = await listLots().catch(() => []);
-  return <MyReservations lotId={lots[0]?.id} origin={readPublicApiOrigin()} />;
+  return (
+    <MyReservations
+      lotId={lots[0]?.id}
+      origin={readPublicApiOrigin()}
+      notice={notice === 'vehicle_change_closed' ? notice : undefined}
+    />
+  );
 }

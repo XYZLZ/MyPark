@@ -18,6 +18,7 @@ import { router } from '@/testing/navigation';
 import { notifyQuerySynchronously } from '@/testing/query';
 import { renderWithProviders } from '@/testing/render';
 import { CancelControl } from './CancelControl';
+import { MyReservations } from './MyReservations';
 
 vi.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: vi.fn() }));
 
@@ -201,5 +202,36 @@ describe('CancelControl', () => {
     renderWithProviders(<CancelControl reservation={reservationPendingFixture} now={ARRIVAL - 1} disabled />);
     expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeDisabled();
     expect(screen.getByText('Hay un pago en proceso; espera a que termine')).toBeInTheDocument();
+  });
+});
+
+describe('Mis reservas actions', () => {
+  test('offers Cambiar vehículo and cancel, and keeps the cancel result after the block leaves', async () => {
+    const mock = api({ active: [reservationConfirmedFixture] });
+    renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+    await flush();
+    expect(screen.getByRole('link', { name: 'Cambiar vehículo' })).toHaveAttribute('href', `/es-DO/reservations/${ID}/vehicle`);
+    // The cancelled reservation leaves the active list on the refetch.
+    mock.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /^Cancelar y recibir/ }));
+    await click('Sí, cancelar y reembolsar');
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.getByText(/Te reembolsaremos/)).toBeInTheDocument();
+  });
+
+  test('change vehicle is not offered after arrival', async () => {
+    vi.setSystemTime(ARRIVAL);
+    api({ active: [reservationConfirmedFixture] });
+    renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" />);
+    await flush();
+    expect(screen.queryByRole('link', { name: 'Cambiar vehículo' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancelar sin reembolso' })).toBeInTheDocument();
+  });
+
+  test('the vehicle_change_closed notice shows a banner', async () => {
+    api();
+    renderWithProviders(<MyReservations lotId="lot-1" origin="http://api.test" notice="vehicle_change_closed" />);
+    await flush();
+    expect(screen.getByText('Ya no puedes cambiar el vehículo de esta reserva.')).toBeInTheDocument();
   });
 });

@@ -1,9 +1,9 @@
 'use client';
 
-import { ApiError, blocksCreate, type Reservation } from '@mypark/contracts';
+import { ApiError, blocksCreate, canChangeVehicle, cancelOutcome, type Reservation } from '@mypark/contracts';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -12,6 +12,7 @@ import type { Locale } from '@/i18n/routing';
 import { formatDate } from '@/lib/format/time';
 import { translateError, type Translator } from '@/lib/i18n/translate-error';
 import { listReservations } from './api';
+import { CancelControl, CancelResult } from './CancelControl';
 import { ActiveReservationBlock } from './components/ActiveReservationBlock';
 import { HistoryTable } from './components/HistoryTable';
 import { reservationKeys } from './keys';
@@ -23,8 +24,10 @@ import { ReserveNotice } from './reserve/ReserveNotice';
 const hasQr = (r: Reservation) => r.status === 'confirmed' || r.status === 'checked_in';
 
 /** Mis reservas (design 4.1, M3C-3): the active blocks and the history on the left, a QR panel per active reservation beside them. */
-export function MyReservations({ lotId, origin }: { lotId?: string; origin?: string | null }) {
+export function MyReservations({ lotId, origin, notice }: { lotId?: string; origin?: string | null; notice?: 'vehicle_change_closed' }) {
   const t = useTranslations('reservations');
+  // A cancelled reservation leaves the active list at once, so its result is kept here.
+  const [cancelled, setCancelled] = useState<Reservation[]>([]);
   const active = useActiveReservations({ lotId, origin });
   // The clock moves at each window edge and at the arrival time; nothing polls the server for a phase change.
   const queryClient = useQueryClient();
@@ -54,9 +57,17 @@ export function MyReservations({ lotId, origin }: { lotId?: string; origin?: str
           ) : undefined
         }
       />
+      {notice === 'vehicle_change_closed' ? (
+        <div className="mb-4">
+          <ReserveNotice tone="info" title={t('changeVehicleClosed')} />
+        </div>
+      ) : null}
       <div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_320px] min-[1100px]:items-start">
         <div className="flex min-w-0 flex-col gap-4">
-          <ActiveSection active={active} now={now} />
+          {cancelled.map((r) => (
+            <CancelResult key={r.id} reservation={r} />
+          ))}
+          <ActiveSection active={active} now={now} onCancelled={(r) => setCancelled((all) => [...all.filter((x) => x.id !== r.id), r])} />
           <HistorySection />
         </div>
         <QrColumn list={active.list} now={now} />
@@ -65,7 +76,15 @@ export function MyReservations({ lotId, origin }: { lotId?: string; origin?: str
   );
 }
 
-function ActiveSection({ active, now }: { active: ReturnType<typeof useActiveReservations>; now: number }) {
+function ActiveSection({
+  active,
+  now,
+  onCancelled,
+}: {
+  active: ReturnType<typeof useActiveReservations>;
+  now: number;
+  onCancelled: (cancelled: Reservation) => void;
+}) {
   const t = useTranslations('reservations');
   const queryClient = useQueryClient();
 
@@ -86,7 +105,26 @@ function ActiveSection({ active, now }: { active: ReturnType<typeof useActiveRes
   return (
     <>
       {active.list.map((r) => (
-        <ActiveReservationBlock key={r.id} reservation={r} now={now} />
+        <ActiveReservationBlock
+          key={r.id}
+          reservation={r}
+          now={now}
+          actions={
+            canChangeVehicle(r, now) || cancelOutcome(r, now) !== 'not_allowed' ? (
+              <>
+                {canChangeVehicle(r, now) ? (
+                  <Link
+                    href={`/reservations/${encodeURIComponent(r.id)}/vehicle`}
+                    className={`${buttonClass('outline')} h-10 px-4 text-sm`}
+                  >
+                    {t('changeVehicle')}
+                  </Link>
+                ) : null}
+                <CancelControl reservation={r} now={now} onCancelled={onCancelled} />
+              </>
+            ) : undefined
+          }
+        />
       ))}
     </>
   );
@@ -142,7 +180,9 @@ function QrColumn({ list, now }: { list: Reservation[]; now: number }) {
         <section key={r.id} className="rounded-panel bg-surface p-5 shadow-sm">
           <h2 className="mb-3 text-lg font-bold text-brand-navy">
             {t('qrTitle')}{' '}
-            {withQr.length > 1 ? <span className="ml-2 text-sm font-semibold text-ink-muted">{formatDate(r.arrival_at, locale)}</span> : null}
+            {withQr.length > 1 ? (
+              <span className="ml-2 text-sm font-semibold text-ink-muted">{formatDate(r.arrival_at, locale)}</span>
+            ) : null}
           </h2>
           <QrPanel reservation={r} now={now} />
         </section>
