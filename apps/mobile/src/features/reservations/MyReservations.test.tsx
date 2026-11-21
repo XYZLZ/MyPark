@@ -25,7 +25,7 @@ import { MyReservationsScreen } from './MyReservationsScreen';
 import { useProactiveQrSave } from './useProactiveQrSave';
 
 const mockRouter = { push: jest.fn() };
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useFocusEffect: jest.fn() }));
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useFocusEffect: jest.fn(), useLocalSearchParams: () => ({}) }));
 jest.mock('@/features/lot/live/useLotId', () => ({ useLotId: () => ({ lotId: null, status: 'success', refetch: jest.fn() }) }));
 jest.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: jest.fn() }));
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));

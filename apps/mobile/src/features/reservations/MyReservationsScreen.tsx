@@ -1,6 +1,6 @@
-import type { Reservation } from '@mypark/contracts';
+import { canChangeVehicle, type Reservation } from '@mypark/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -34,6 +34,7 @@ export function MyReservationsScreen() {
   const { t, i18n } = useTranslation();
   const language = i18n.language as AppLanguage;
   const router = useRouter();
+  const { notice } = useLocalSearchParams<{ notice?: string }>();
   const queryClient = useQueryClient();
   // A cancelled reservation leaves the active list at once, so its result is kept here. So is a failed cancel, per reservation:
   // an invalid_state refetch can remove the card that started it, and the message must say which reservation it was about.
@@ -86,6 +87,7 @@ export function MyReservationsScreen() {
 
   return (
     <ScreenScroll edge="tabBar" header="stack">
+      {notice === 'vehicle_change_closed' ? <ReserveNotice tone="info" title={t('reservations.changeVehicleClosed')} /> : null}
       {cancelled.map((r) => (
         <ReserveNotice key={r.id} tone="info" title={cancelMessage(r, t, language)} />
       ))}
@@ -110,16 +112,21 @@ export function MyReservationsScreen() {
             reservation={r}
             now={now}
             actions={
-              <CancelControl
-                reservation={r}
-                now={now}
-                onCancelled={(done) => {
-                  setCancelled((all) => [...all.filter((x) => x.id !== done.id), done]);
-                  dropFailure(done.id);
-                }}
-                onFailed={(message) => setFailures((all) => ({ ...all, [r.id]: { reservation: r, message } }))}
-                onAttempt={() => dropFailure(r.id)}
-              />
+              <>
+                {canChangeVehicle(r, now) ? (
+                  <Button variant="outline" label={t('reservations.changeVehicle')} onPress={() => router.push(`/reservations/${encodeURIComponent(r.id)}/vehicle` as Href)} />
+                ) : null}
+                <CancelControl
+                  reservation={r}
+                  now={now}
+                  onCancelled={(done) => {
+                    setCancelled((all) => [...all.filter((x) => x.id !== done.id), done]);
+                    dropFailure(done.id);
+                  }}
+                  onFailed={(message) => setFailures((all) => ({ ...all, [r.id]: { reservation: r, message } }))}
+                  onAttempt={() => dropFailure(r.id)}
+                />
+              </>
             }
           />
         ))

@@ -16,6 +16,7 @@ export default function ReservationsLayout() {
     >
       <Stack.Screen name="index" options={{ title: t('reservations.title') }} />
       <Stack.Screen name="[id]/index" options={{ title: t('reservations.detail') }} />
+      <Stack.Screen name="[id]/vehicle" options={{ title: t('reservations.changeVehicle') }} />
     </Stack>
   );
 }

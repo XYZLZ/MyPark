@@ -7,7 +7,9 @@ import {
   reservationQrFixture,
   successBody,
   userFixture,
+  vehicleFixture,
 } from '@mypark/contracts/fixtures';
+import { QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
 
@@ -19,10 +21,16 @@ import { useAuthStore } from '@/store/auth';
 import { renderScreen } from '@/testing/render';
 import { reply } from '@/testing/response';
 
+import { ChangeVehicleScreen } from './ChangeVehicleScreen';
 import { MyReservationsScreen } from './MyReservationsScreen';
 
-const mockRouter = { push: jest.fn() };
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useFocusEffect: jest.fn() }));
+const mockRouter = { push: jest.fn(), dismissTo: jest.fn() };
+const mockParams: { notice?: string } = {};
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useFocusEffect: jest.fn(),
+  useLocalSearchParams: () => mockParams,
+}));
 jest.mock('@/features/lot/live/useLotId', () => ({ useLotId: () => ({ lotId: null, status: 'success', refetch: jest.fn() }) }));
 jest.mock('@/features/lot/live/useLiveLot', () => ({ useLiveLot: jest.fn() }));
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
@@ -69,6 +77,7 @@ let alert: jest.SpyInstance;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  delete mockParams.notice;
   request.mockReset();
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   useAuthStore.getState().setSession({ accessToken: 'access-0', user: { ...userFixture, role: 'driver' }, legalPending: false });
@@ -157,5 +166,93 @@ describe('cancel', () => {
     expect(screen.getByRole('button', { name: /^Cancelar y recibir reembolso/ })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: R.cancel.dismiss }));
     expect(screen.queryByText(/No se pudo cancelar la reserva/)).toBeNull();
+  });
+});
+
+/** A token in the format the schema accepts (86 URL-safe characters), different from the fixture's. */
+const ROTATED = 'R'.repeat(86);
+const OTHER = { ...vehicleFixture, id: '0191a2b3-0000-7000-8000-000000000002', plate: 'G456789', make: 'Honda', model: 'Civic', color: 'Azul' };
+const CURRENT = { ...vehicleFixture, id: reservationConfirmedFixture.vehicle.id, plate: 'A123456', make: 'Toyota', model: 'Corolla', color: 'Gris' };
+const switched = { ...reservationConfirmedFixture, vehicle: { ...reservationConfirmedFixture.vehicle, id: OTHER.id, plate_display: 'G456789', make: 'Honda', model: 'Civic', color: 'Azul' } };
+
+type Patch = ReturnType<typeof reply> | (() => ReturnType<typeof reply>);
+function vehicleApi(patch: Patch = reply(200, successBody(switched))) {
+  request.mockImplementation(async (req: HttpRequest) => {
+    if (req.method === 'PATCH') return typeof patch === 'function' ? patch() : patch;
+    if (req.path === '/v1/vehicles') return reply(200, listBody([CURRENT, OTHER], 20));
+    if (req.path.endsWith('/qr')) return reply(200, successBody({ ...reservationQrFixture, token: ROTATED }));
+    if (req.path === `/v1/reservations/${ID}`) return reply(200, successBody(reservationConfirmedFixture));
+    return reply(404, errorBody('reservation.not_found'));
+  });
+}
+const patches = () => request.mock.calls.filter(([req]) => req.method === 'PATCH').map(([req]) => req);
+const save = () => screen.getByRole('button', { name: R.changeVehicleSave });
+
+describe('change vehicle', () => {
+  test('lists the vehicles as radios with the current one marked, and saves only a different choice', async () => {
+    vehicleApi();
+    await renderScreen(<ChangeVehicleScreen id={ID} />, { language: 'es-DO' });
+    const current = await screen.findByRole('radio', { name: /A123456.*actual/ });
+    expect(current).toBeChecked();
+    expect(screen.getByText(R.changeVehicleNote)).toBeOnTheScreen();
+    expect(save()).toBeDisabled();
+    await fireEvent.press(screen.getByRole('radio', { name: /G456789/ }));
+    expect(screen.getByRole('radio', { name: /G456789/ })).toBeChecked();
+    expect(save()).toBeEnabled();
+  });
+
+  test('change vehicle saves, updates the saved plate and returns', async () => {
+    const write = jest.spyOn(savedQr, 'write').mockResolvedValue(true);
+    vehicleApi();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    queryClient.setQueryData(['reservations', 'active'], { items: [reservationConfirmedFixture], page: { limit: 5, next_cursor: null } });
+    await renderScreen(<ChangeVehicleScreen id={ID} />, { language: 'es-DO', queryClient });
+    await fireEvent.press(await screen.findByRole('radio', { name: /G456789/ }));
+    await fireEvent.press(save());
+
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith('/reservations'));
+    expect(patches()).toHaveLength(1);
+    expect(patches()[0]).toMatchObject({ path: `/v1/reservations/${ID}`, body: { vehicle_id: OTHER.id } });
+    // The saved record takes the new plate and the rotated token.
+    await waitFor(() => expect(write).toHaveBeenCalledWith(userFixture.id, expect.objectContaining({ reservation_id: ID, plate_display: 'G456789', token: ROTATED })));
+    // The active cache keeps its raw {items, page} shape with the updated reservation.
+    expect(queryClient.getQueryData(['reservations', 'active'])).toMatchObject({ items: [{ id: ID, vehicle: { plate_display: 'G456789' } }], page: { limit: 5 } });
+  });
+
+  test('vehicle_change_closed returns with the banner', async () => {
+    vehicleApi(reply(409, errorBody('reservation.vehicle_change_closed')));
+    await renderScreen(<ChangeVehicleScreen id={ID} />, { language: 'es-DO' });
+    await fireEvent.press(await screen.findByRole('radio', { name: /G456789/ }));
+    await fireEvent.press(save());
+    await waitFor(() =>
+      expect(mockRouter.dismissTo).toHaveBeenCalledWith({ pathname: '/reservations', params: { notice: 'vehicle_change_closed' } }),
+    );
+  });
+
+  test('a reservation past its arrival time leaves with the banner', async () => {
+    vehicleApi();
+    jest.spyOn(Date, 'now').mockReturnValue(ARRIVAL);
+    await renderScreen(<ChangeVehicleScreen id={ID} />, { language: 'es-DO' });
+    await waitFor(() =>
+      expect(mockRouter.dismissTo).toHaveBeenCalledWith({ pathname: '/reservations', params: { notice: 'vehicle_change_closed' } }),
+    );
+  });
+
+  test('Mis reservas offers Cambiar vehículo before arrival only, and shows the banner for the notice', async () => {
+    api();
+    mockParams.notice = 'vehicle_change_closed';
+    await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
+    await fireEvent.press(await screen.findByRole('button', { name: R.changeVehicle }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/reservations/${ID}/vehicle`);
+    expect(screen.getByText(R.changeVehicleClosed)).toBeOnTheScreen();
+  });
+
+  test('Mis reservas hides Cambiar vehículo at the arrival time', async () => {
+    api();
+    jest.spyOn(Date, 'now').mockReturnValue(ARRIVAL);
+    await renderScreen(<MyReservationsScreen />, { language: 'es-DO' });
+    await screen.findByRole('button', { name: new RegExp(`^${R.cancel.noRefund}`) });
+    expect(screen.queryByRole('button', { name: R.changeVehicle })).toBeNull();
+    expect(screen.queryByText(R.changeVehicleClosed)).toBeNull();
   });
 });

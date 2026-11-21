@@ -9,13 +9,12 @@ import {
   type ApiError,
   type Quote,
   type Reservation,
-  type Vehicle,
 } from '@mypark/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Banner } from '@/components/ui/Banner';
@@ -31,6 +30,7 @@ import { translateError } from '@/lib/i18n/translate-error';
 
 import { createReservation, listReservations } from '../api';
 import { reservationKeys } from '../keys';
+import { VehicleRow } from '../components/VehicleRow';
 import { ArrivalPicker } from './ArrivalPicker';
 import { asApiError, isBlockingRefusal, refusalNotice } from './reserve-errors';
 import { ReserveNotice } from './ReserveNotice';
@@ -40,35 +40,6 @@ import { useQuote } from './useQuote';
 const CARD = 'gap-3 rounded-panel border border-hairline bg-surface p-4';
 
 type ActivePage = Awaited<ReturnType<typeof listReservations>>;
-
-function VehicleRow({ vehicle, checked, onPress }: { vehicle: Vehicle; checked: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked }}
-      accessibilityLabel={`${vehicle.plate}, ${vehicle.make} ${vehicle.model}, ${vehicle.color}`}
-      onPress={onPress}
-      className={`min-h-12 flex-row items-center gap-3 rounded-control border px-3 py-2 focus:border-2 focus:border-brand-navy ${
-        checked ? 'border-brand-navy bg-brand-sky' : 'border-control-line bg-surface'
-      }`}
-    >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        className={`h-5 w-5 items-center justify-center rounded-full border-2 ${checked ? 'border-brand-navy' : 'border-control-line'}`}
-      >
-        {checked ? <View className="h-2.5 w-2.5 rounded-full bg-brand-navy" /> : null}
-      </View>
-      <View className="min-w-0 flex-1">
-        <AppText weight="semibold">{`${vehicle.make} ${vehicle.model}`}</AppText>
-        <AppText variant="caption">{vehicle.color}</AppText>
-      </View>
-      <AppText weight="plate" className="text-brand-navy">
-        {vehicle.plate}
-      </AppText>
-    </Pressable>
-  );
-}
 
 /** Fee, entry window, payment time and refund rule for the quote on screen. The live region is always mounted. */
 function QuoteSummary({ quote, pending, adjusted }: { quote: Quote | null; pending: boolean; adjusted: boolean }) {
