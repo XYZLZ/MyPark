@@ -438,8 +438,18 @@
       "fee": "Tarifa",
       "refund": "Reembolso",
       "stay": "Estadía",
-      "view": "Ver"
-    }
+      "view": "Ver",
+      "viewDate": "Ver reserva del {{date}}"
+    },
+    "qrTitle": "Tu QR",
+    "newReservation": "Nueva reserva",
+    "loadMore": "Cargar más",
+    "historyEmpty": "Todavía no tienes reservas anteriores.",
+    "loadError": "No pudimos cargar tus reservas",
+    "retry": "Reintentar",
+    "loading": "Cargando tus reservas",
+    "backToList": "Volver a Mis reservas",
+    "detail": "Detalle de la reserva"
   },
   "reserve": {
     "title": "Reservar espacio",

@@ -438,8 +438,18 @@
       "fee": "Fee",
       "refund": "Refund",
       "stay": "Stay",
-      "view": "View"
-    }
+      "view": "View",
+      "viewDate": "View the reservation of {{date}}"
+    },
+    "qrTitle": "Your QR",
+    "newReservation": "New reservation",
+    "loadMore": "Load more",
+    "historyEmpty": "You have no past reservations yet.",
+    "loadError": "We could not load your reservations",
+    "retry": "Try again",
+    "loading": "Loading your reservations",
+    "backToList": "Back to My reservations",
+    "detail": "Reservation details"
   },
   "reserve": {
     "title": "Reserve a space",
