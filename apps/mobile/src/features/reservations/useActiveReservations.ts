@@ -1,5 +1,5 @@
-import { lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 
@@ -14,13 +14,50 @@ const EMPTY: Reservation[] = [];
 
 const selectOrdered = (page: { items: Reservation[] }) => orderActive(page.items);
 
+/** A 403 is an admin session on a driver-only list (M3C-46): expected, so never retried and never an error to show. */
+const isForbidden = (error: unknown): boolean => error instanceof ApiError && error.status === 403;
+
+/** The client's own retry rule (so a test client with `retry: false` still holds), minus the 403 case handled by the caller. */
+function retryByDefault(queryClient: QueryClient, count: number, error: Error): boolean {
+  const rule = queryClient.getDefaultOptions().queries?.retry;
+  if (typeof rule === 'function') return rule(count, error);
+  if (typeof rule === 'number') return count < rule;
+  return rule ?? count < 3;
+}
+
+/**
+ * The one observer of the active list. Every reader of the key goes through it, so a screen and the tabs layout share the
+ * request, the cache and the 403 rule, without the window-edge timers and availability watch of `useActiveReservations`.
+ */
+export function useActiveList(enabled = true) {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: reservationKeys.active,
+    queryFn: () => listReservations('active'),
+    select: selectOrdered,
+    enabled,
+    retry: (count, error) => !isForbidden(error) && retryByDefault(queryClient, count, error),
+  });
+  return {
+    list: query.data ?? EMPTY,
+    status: query.status,
+    forbidden: isForbidden(query.error),
+    isFetching: query.isFetching,
+    refetch: query.refetch,
+  };
+}
+
 /**
  * The driver's active reservations, kept fresh by the rules in design 6.4 (M3C-21): a refetch when the app returns to the
  * foreground (the root `focusManager`) and when this tab gains focus, one when the lot's availability changes (at most once
  * per 10 s), and one at each hold window edge. The cache holds the raw `{items, page}` (ruling C6); ordering is in `select`.
  * `list` is the ordered list (a stable reference once loaded, so `useProactiveQrSave` can take it).
  */
-export function useActiveReservations({ lotId = null, enabled = true, now = Date.now }: { lotId?: string | null; enabled?: boolean; now?: () => number } = {}) {
+export function useActiveReservations({
+  lotId = null,
+  enabled = true,
+  now = Date.now,
+}: { lotId?: string | null; enabled?: boolean; now?: () => number } = {}) {
   const queryClient = useQueryClient();
   // The clock lives in a ref: an inline `now` must not rebuild the subscription or the timers (it would drop the throttle).
   const nowRef = useRef(now);
@@ -31,8 +68,8 @@ export function useActiveReservations({ lotId = null, enabled = true, now = Date
   // The stream writes the availability cache; this hook only watches it.
   useLiveLot(enabled ? lotId : null);
 
-  const query = useQuery({ queryKey: reservationKeys.active, queryFn: () => listReservations('active'), select: selectOrdered, enabled });
-  const list = query.data ?? EMPTY;
+  const active = useActiveList(enabled);
+  const { list } = active;
 
   // Gaining focus again (the tab, or back from the pay step) refetches; the first focus is the mount, which already fetches.
   const focusedBefore = useRef(false);
@@ -86,5 +123,5 @@ export function useActiveReservations({ lotId = null, enabled = true, now = Date
     return () => timers.forEach(clearTimeout);
   }, [edges, queryClient]);
 
-  return { list, status: query.status, isFetching: query.isFetching, refetch: query.refetch };
+  return active;
 }

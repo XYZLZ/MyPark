@@ -8,7 +8,9 @@ import { TabLabel } from '@/components/ui/TabLabel';
 import { Toast } from '@/components/ui/Toast';
 import { tabBarStyle } from '@/design/layout';
 import { tokens } from '@/design/tokens';
+import { useOfflineProbe } from '@/features/reservations/useOfflineProbe';
 import { useForegroundQrSave } from '@/features/reservations/useProactiveQrSave';
+import { useDriverWindowToast } from '@/features/reservations/useWindowToast';
 import { StorageNotice } from '@/features/session/StorageNotice';
 import { TAB_ORDER } from '@/features/session/tabs';
 
@@ -19,8 +21,10 @@ export const unstable_settings = { initialRouteName: 'home' };
 export default function TabsLayout() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  // Once, here and not in the root layout: it needs a signed-in driver (ruling C10, M3C-44).
+  // Once each, here and not in the root layout: they need a signed-in driver (ruling C10, M3C-44, M3C-22, M3C-28).
   useForegroundQrSave();
+  useDriverWindowToast();
+  useOfflineProbe();
   return (
     <View className="flex-1 bg-surface">
       {/* The one-time "session not saved" note sits above both tabs. */}
