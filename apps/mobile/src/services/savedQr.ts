@@ -1,5 +1,7 @@
-import { savedQrPayloadSchema, type Reservation, type SavedQrPayload, type SavedQrRecord } from '@mypark/contracts';
+import { savedQrPayloadSchema, TERMINAL_STATUSES, type Reservation, type SavedQrPayload, type SavedQrRecord } from '@mypark/contracts';
 import * as SecureStore from 'expo-secure-store';
+
+import { useAuthStore } from '@/store/auth';
 
 /** One fixed key (M3C-16): SecureStore cannot list keys, so per-user keys could not be cleared. The payload carries `user_id`. */
 export const SAVED_QR_KEY = 'mypark.saved_qr.v1';
@@ -46,11 +48,26 @@ async function store(userId: string, records: SavedQrRecord[]): Promise<void> {
   await SecureStore.setItemAsync(SAVED_QR_KEY, JSON.stringify(payload), STORE_OPTIONS);
 }
 
+/** `confirmed` and `checked_in` alike expire 24 h after the entry window; an unreadable window counts as expired. */
 function isLive(record: SavedQrRecord, now: number): boolean {
-  if (record.status === 'checked_in') return true;
-  // A record that is not confirmed has no QR, and an unreadable window counts as expired.
-  return record.status === 'confirmed' && Date.parse(record.entry_valid_until) + EXPIRY_GRACE_MS >= now;
+  return hasQr(record.status) && Date.parse(record.entry_valid_until) + EXPIRY_GRACE_MS >= now;
 }
+
+const signedInUser = (): string | null => {
+  const { status, user } = useAuthStore.getState();
+  return status === 'signedIn' ? (user?.id ?? null) : null;
+};
+
+/** Work for a user who is no longer the signed-in one (an old session finishing late) must not touch the store. */
+const isStale = (userId: string) => {
+  const current = signedInUser();
+  return current !== null && current !== userId;
+};
+
+/** Per user: the ids the last active list showed, and `userId:id` pairs seen terminal or leaving it (no write after). */
+const seenActive = new Map<string, Set<string>>();
+const gone = new Set<string>();
+const TERMINAL: readonly string[] = TERMINAL_STATUSES;
 
 /**
  * The one validation path (M3C-16): a stored value that is not JSON, fails the schema (`v`, token, at most two records)
@@ -68,7 +85,8 @@ async function loadValid(userId: string | null, now: number): Promise<{ userId: 
   }
   const result = savedQrPayloadSchema.safeParse(parsed);
   if (!result.success || (userId !== null && result.data.user_id !== userId)) {
-    await deleteStored();
+    // Another user's payload is deleted, unless that user is the one signed in now.
+    if (!result.success || signedInUser() !== result.data.user_id) await deleteStored();
     return null;
   }
   const { records } = result.data;
@@ -115,6 +133,7 @@ export const savedQr = {
 
   write(userId: string, record: SavedQrRecord): Promise<void> {
     return guarded('write', undefined, async () => {
+      if (isStale(userId) || gone.has(`${userId}:${record.reservation_id}`)) return;
       const others = (await recordsOf(userId)).filter((r) => r.reservation_id !== record.reservation_id);
       await store(userId, keepTwo([record, ...others]));
     });
@@ -123,9 +142,14 @@ export const savedQr = {
   /** After a successful active list: refresh status and plate, delete what is gone, terminal or without a QR. */
   sync(userId: string, active: Reservation[]): Promise<void> {
     return guarded('sync', undefined, async () => {
+      if (isStale(userId)) return;
       const records = await recordsOf(userId);
-      if (records.length === 0) return;
       const byId = new Map(active.map((r) => [r.id, r]));
+      const known = [...(seenActive.get(userId) ?? []), ...records.map((r) => r.reservation_id)];
+      for (const id of known) if (!byId.has(id)) gone.add(`${userId}:${id}`);
+      for (const r of active) if (TERMINAL.includes(r.status)) gone.add(`${userId}:${r.id}`);
+      seenActive.set(userId, new Set(byId.keys()));
+      if (records.length === 0) return;
       const next = records.flatMap((record) => {
         const current = byId.get(record.reservation_id);
         if (!current || !hasQr(current.status)) return [];
@@ -144,7 +168,10 @@ export const savedQr = {
     });
   },
 
+  /** Sign-out: deletes every record and forgets what this session saw. */
   clear(): Promise<void> {
+    seenActive.clear();
+    gone.clear();
     return guarded('clear', undefined, deleteStored);
   },
 };

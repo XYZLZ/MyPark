@@ -9,6 +9,8 @@ import {
 } from '@mypark/contracts/fixtures';
 import * as SecureStore from 'expo-secure-store';
 
+import { useAuthStore } from '@/store/auth';
+
 import { SAVED_QR_KEY, savedQr } from './savedQr';
 
 jest.mock('expo-secure-store', () => {
@@ -28,6 +30,7 @@ const TOKEN = reservationQrFixture.token;
 const record: SavedQrRecord = savedQrPayloadFixture.records[0];
 const UNTIL = Date.parse(record.entry_valid_until);
 const NOW = Date.parse('2026-12-01T15:00:00Z');
+const DAY = 24 * 3_600_000;
 
 const later: SavedQrRecord = {
   ...record,
@@ -43,7 +46,8 @@ const seed = (value: unknown) => memory.set(SAVED_QR_KEY, typeof value === 'stri
 const stored = () => JSON.parse(memory.get(SAVED_QR_KEY) ?? 'null') as SavedQrPayload | null;
 
 let warn: jest.SpyInstance;
-beforeEach(() => {
+beforeEach(async () => {
+  await savedQr.clear();
   memory.clear();
   jest.clearAllMocks();
   warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -79,15 +83,46 @@ test('a foreign payload is never merged into a write', async () => {
   expect(stored()).toEqual(savedQrPayloadFixture);
 });
 
-test('read drops a confirmed record 24 h after its window', async () => {
-  seed({ ...savedQrPayloadFixture, records: [inside, later] });
-  const laterUntil = Date.parse(later.entry_valid_until);
-  await expect(savedQr.read(USER, laterUntil + 24 * 3_600_000)).resolves.toEqual([inside, later]);
-  await expect(savedQr.read(USER, laterUntil + 24 * 3_600_000 + 1)).resolves.toEqual([inside]);
-  expect(stored()?.records).toEqual([inside]);
+test.each(['confirmed', 'checked_in'] as const)('read drops a %s record 24 h after its window', async (status) => {
+  const saved: SavedQrRecord = { ...record, status };
+  seed({ ...savedQrPayloadFixture, records: [saved] });
+  await expect(savedQr.read(USER, UNTIL + DAY)).resolves.toEqual([saved]);
+  await expect(savedQr.read(USER, UNTIL + DAY + 1)).resolves.toEqual([]);
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+});
 
-  seed(savedQrPayloadFixture);
-  await expect(savedQr.read(USER, UNTIL + 24 * 3_600_000 + 1)).resolves.toEqual([]);
+test('read prunes only the expired record and writes the rest back', async () => {
+  seed({ ...savedQrPayloadFixture, records: [inside, later] });
+  await expect(savedQr.read(USER, UNTIL + DAY + 1)).resolves.toEqual([later]);
+  expect(stored()?.records).toEqual([later]);
+});
+
+describe('another user signed in (an old session finishing late)', () => {
+  const B = 'user-b';
+  const payloadB = { ...savedQrPayloadFixture, user_id: B, records: [later] };
+  beforeEach(() => {
+    seed(payloadB);
+    useAuthStore.getState().setSession({ accessToken: 'a', user: { ...userFixture, id: B }, legalPending: false });
+  });
+  afterEach(() => useAuthStore.setState(useAuthStore.getInitialState(), true));
+
+  test("sync, write and read for user A leave B's payload alone", async () => {
+    await savedQr.sync(USER, []);
+    await savedQr.write(USER, record);
+    await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+    expect(stored()).toEqual(payloadB);
+    await expect(savedQr.read(B, NOW)).resolves.toEqual([later]);
+  });
+});
+
+test('a write for a reservation that sync saw leave the active list is skipped', async () => {
+  await savedQr.sync(USER, [reservationConfirmedFixture]);
+  await savedQr.sync(USER, []);
+  await savedQr.write(USER, record);
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+
+  await savedQr.sync(USER, [{ ...reservationLaterConfirmedFixture, status: 'cancelled' }]);
+  await savedQr.write(USER, later);
   expect(memory.has(SAVED_QR_KEY)).toBe(false);
 });
 

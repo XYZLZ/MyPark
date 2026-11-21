@@ -15,7 +15,7 @@ import type { ReactNode } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import type { HttpRequest } from '@/services/httpClient';
-import { SAVED_QR_KEY } from '@/services/savedQr';
+import { SAVED_QR_KEY, savedQr } from '@/services/savedQr';
 import { useAuthStore } from '@/store/auth';
 import { reply } from '@/testing/response';
 
@@ -50,7 +50,8 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await savedQr.clear();
   memory.clear();
   jest.clearAllMocks();
   mockRequest.mockReset();
@@ -138,6 +139,58 @@ test('a network failure on /qr retries on the next load', async () => {
   await rerender({ active: [{ ...reservationConfirmedFixture }] });
   await waitFor(() => expect(stored()?.records).toHaveLength(1));
   expect(calls(QR_PATH)).toBe(2);
+});
+
+/** A request that answers when the test says so. */
+function deferred() {
+  let resolve!: (value: unknown) => void;
+  const promise = new Promise((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+test("user A's late active list never touches user B's saved QR and sends no /qr", async () => {
+  const list = deferred();
+  mockRequest.mockReturnValueOnce(list.promise).mockResolvedValue(reply(200, env(reservationQrFixture)));
+  await renderHook(() => useForegroundQrSave(), { wrapper });
+  appStateListener?.('active');
+  await waitFor(() => expect(mockRequest).toHaveBeenCalledTimes(1));
+  const payloadB = { ...savedQrPayloadFixture, user_id: 'user-b' };
+  await act(() => useAuthStore.getState().clearSession());
+  await act(() => useAuthStore.getState().setSession({ accessToken: 'b', user: { ...userFixture, id: 'user-b' }, legalPending: false }));
+  memory.set(SAVED_QR_KEY, JSON.stringify(payloadB));
+  list.resolve(reply(200, listEnv([reservationLaterConfirmedFixture])));
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(stored()).toEqual(payloadB);
+  expect(calls(`/v1/reservations/${reservationLaterConfirmedFixture.id}/qr`)).toBe(0);
+});
+
+test('no /qr is sent while signed out', async () => {
+  const list = deferred();
+  mockRequest.mockReturnValueOnce(list.promise);
+  await renderHook(() => useForegroundQrSave(), { wrapper });
+  appStateListener?.('active');
+  await waitFor(() => expect(mockRequest).toHaveBeenCalledTimes(1));
+  await act(() => useAuthStore.getState().clearSession());
+  list.resolve(reply(200, listEnv([reservationConfirmedFixture])));
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+});
+
+test('a /qr answer that lands after the reservation left the active list is not saved', async () => {
+  const qr = deferred();
+  mockRequest.mockReturnValueOnce(qr.promise);
+  const { rerender } = await renderHook(({ active }: { active: Reservation[] }) => useProactiveQrSave(active), {
+    wrapper,
+    initialProps: { active: [reservationConfirmedFixture] },
+  });
+  await waitFor(() => expect(calls(QR_PATH)).toBe(1));
+  await rerender({ active: [{ ...reservationConfirmedFixture, status: 'cancelled' }] });
+  await new Promise((resolve) => setImmediate(resolve));
+  qr.resolve(reply(200, env(reservationQrFixture)));
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(memory.has(SAVED_QR_KEY)).toBe(false);
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
 });
 
 test('the token never reaches console', async () => {

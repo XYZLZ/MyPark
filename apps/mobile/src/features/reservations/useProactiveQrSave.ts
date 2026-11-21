@@ -27,6 +27,8 @@ const signedInAs = (userId: string) => {
 };
 
 async function saveOne(userId: string, reservation: Reservation): Promise<void> {
+  // No GET /qr for a session that has ended.
+  if (!signedInAs(userId)) return;
   const key = `${userId}:${reservation.id}`;
   if (fetched.has(key)) return;
   fetched.add(key);
@@ -56,6 +58,8 @@ async function saveOne(userId: string, reservation: Reservation): Promise<void> 
 
 /** Runs after a successful active list only: a failed or offline list never deletes a saved QR. */
 async function saveActive(userId: string, active: Reservation[]): Promise<void> {
+  // A list that lands after sign-out or an account switch belongs to a session that has ended.
+  if (!signedInAs(userId)) return;
   await savedQr.sync(userId, active);
   const withQr = active.filter((r) => r.status === 'confirmed' || r.status === 'checked_in');
   await Promise.all(withQr.map((r) => saveOne(userId, r)));
