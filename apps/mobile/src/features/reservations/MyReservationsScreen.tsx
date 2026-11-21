@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -8,20 +9,44 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ScreenScroll } from '@/components/ui/ScreenScroll';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useLotId } from '@/features/lot/live/useLotId';
+import { useAuthStore } from '@/store/auth';
 
-import { listReservations } from './api';
+import { HistoryList } from './HistoryList';
 import { reservationKeys } from './keys';
+import { ReservationCard } from './ReservationCard';
+import { useActiveReservations } from './useActiveReservations';
+import { useEdgeClock } from './useEdgeClock';
+import { useProactiveQrSave } from './useProactiveQrSave';
 
 /**
- * Mis reservas. This part owns the loading, error and none states; the active reservation and the history
- * (Task 21) fill the rest.
+ * Mis reservas (design 4.2, M3C-3): each active reservation as a card with its QR, `checked_in` first (M3C-40), and the
+ * past ones below. The clock moves at window edges and at arrival only, so a phase changes on time without a per-second render.
  */
 export function MyReservationsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const active = useQuery({ queryKey: reservationKeys.active, queryFn: () => listReservations('active') });
+  const queryClient = useQueryClient();
+  const isDriver = useAuthStore((s) => s.status === 'signedIn' && s.user?.role === 'driver');
+  const { lotId } = useLotId();
+  const active = useActiveReservations({ lotId, enabled: isDriver });
+  const loaded = active.status === 'success' ? active.list : undefined;
+  useProactiveQrSave(loaded);
+  const now = useEdgeClock(active.list.flatMap((r) => [r.hold_window.starts_at, r.hold_window.ends_at, r.arrival_at]));
 
-  if (active.isPending) {
+  // A reservation that leaves the active set (completed, cancelled, no-show) is a new history row: refetch the history.
+  const ids = loaded?.map((r) => r.id).join('|') ?? null;
+  const previousIds = useRef<string | null>(null);
+  useEffect(() => {
+    if (ids === null) return;
+    const before = previousIds.current;
+    previousIds.current = ids;
+    if (before === null || before === '') return;
+    const stillThere = new Set(ids.split('|'));
+    if (before.split('|').some((id) => !stillThere.has(id))) void queryClient.invalidateQueries({ queryKey: reservationKeys.past });
+  }, [ids, queryClient]);
+
+  if (active.status === 'pending') {
     return (
       <ScreenScroll edge="tabBar" header="stack">
         <View accessible accessibilityRole="progressbar" accessibilityLabel={t('reservations.loading')} className="gap-3">
@@ -32,7 +57,7 @@ export function MyReservationsScreen() {
     );
   }
 
-  if (active.isError) {
+  if (active.status === 'error') {
     return (
       <ScreenScroll edge="tabBar" header="stack">
         <Banner tone="error">{t('reservations.loadError')}</Banner>
@@ -41,17 +66,18 @@ export function MyReservationsScreen() {
     );
   }
 
-  if (active.data.items.length === 0) {
-    return (
-      <ScreenScroll edge="tabBar" header="stack">
+  return (
+    <ScreenScroll edge="tabBar" header="stack">
+      {active.list.length === 0 ? (
         <EmptyState
           title={t('reservations.none.title')}
-          body={t('reservations.historyEmpty')}
+          body={t('reservations.none.body')}
           action={<Button variant="primary" label={t('reservations.none.cta')} onPress={() => router.push('/home/reserve')} />}
         />
-      </ScreenScroll>
-    );
-  }
-
-  return <ScreenScroll edge="tabBar" header="stack">{null}</ScreenScroll>;
+      ) : (
+        active.list.map((r) => <ReservationCard key={r.id} reservation={r} now={now} />)
+      )}
+      <HistoryList />
+    </ScreenScroll>
+  );
 }

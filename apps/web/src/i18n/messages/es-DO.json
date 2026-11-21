@@ -551,6 +551,7 @@
     "history": "Reservas anteriores",
     "none": {
       "title": "Reserva tu espacio",
+      "body": "Reserva un espacio antes de llegar y muestra tu QR en la barrera.",
       "cta": "Reservar"
     },
     "status": {

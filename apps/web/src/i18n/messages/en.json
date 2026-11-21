@@ -551,6 +551,7 @@
     "history": "Past reservations",
     "none": {
       "title": "Reserve your space",
+      "body": "Book a space before you drive in, then show your QR at the barrier.",
       "cta": "Reserve"
     },
     "status": {
