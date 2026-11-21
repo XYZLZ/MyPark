@@ -517,7 +517,7 @@ src/
 
 ```
 src/
-├─ app/                 # expo-router: (auth)/, (auth)/{welcome,map,...}, (tabs)/{home/{index,map},vehicles,profile}, _layout.tsx. M2 tabs are Inicio, Vehículos, Perfil (X11)
+├─ app/                 # expo-router: (auth)/, (auth)/{welcome,map,...}, (tabs)/{home/{index,map,reserve/...},reservations,vehicles,profile}, _layout.tsx. M3 tabs are Inicio, Mis reservas, Vehículos, Perfil (X11, M3C-43)
 ├─ components/          # presentational
 ├─ features/<feature>/  # screens' containers, hooks
 ├─ services/            # httpClient (refresh single-flight), tokenStorage (secure-store), sse
@@ -526,7 +526,7 @@ src/
 ├─ hooks/  design/tokens.ts  global.css (@import 'tailwindcss'; @import 'uniwind'; @theme ...)
 ```
 
-- **Navigation (M2):** the tabs are Inicio, Vehículos and Perfil, in that order (`TAB_ORDER`), and Inicio is the landing after login (`rootHref('tabs')` is `/home`). The tab label is the `nav.home` key (the existing `nav` namespace gains `home`; there is no separate `tabs` namespace). Signed out, Welcome shows the live lot with Log in and Sign up. Inicio and Welcome show a 40-space map preview, and "View full map" opens a full-map screen of all 280 spaces (`/home/map` in the tabs, `/map` before login). The map is 10 columns on mobile, hidden from screen readers, and backed by a text summary and a list of free spaces.
+- **Navigation:** the tabs are Inicio, Mis reservas, Vehículos and Perfil, in that order (`TAB_ORDER`; M3C-43 added Mis reservas). Reserve is not a tab: it opens as a stack screen under Inicio (`/home/reserve`, then `/home/reserve/[id]/pay`), and the reservation detail opens inside the Mis reservas tab, and Inicio is the landing after login (`rootHref('tabs')` is `/home`). The tab label is the `nav.<tab>` key (`nav.home`, `nav.reservations`, ...; there is no separate `tabs` namespace). Signed out, Welcome shows the live lot with Log in and Sign up. Inicio and Welcome show a 40-space map preview, and "View full map" opens a full-map screen of all 280 spaces (`/home/map` in the tabs, `/map` before login). The map is 10 columns on mobile, hidden from screen readers, and backed by a text summary and a list of free spaces.
 - **Layout guard.** `npm run check:layout` (`scripts/check-mobile-layout.mjs`) statically checks `apps/mobile/src` for the M2B-52 rules: no horizontal scrolling, no fixed width above 328 dp (360 dp minus two 16 dp gutters), and every `*Screen.tsx` scrolls through `ScreenScroll`. The device pass at 360 x 640 and at font scale 1.3 is still manual.
 - **Brand tokens** are the same names on web and mobile (`brand-primary`, `brand-primary-contrast`, `brand-accent`, `brand-accent-contrast`). Phase 1 ships placeholder values marked `TODO(brand)` in `src/global.css` `@theme` and `src/design/tokens.ts`. They are replaced from official Banreservas assets supplied by the team, and an AA contrast check runs on replacement. The app display name is "MyPark · Banreservas Zona Colonial".
 - `metro.config.js` uses `withUniwindConfig(config, { cssEntryFile: './src/global.css', dtsFile: './src/types/uniwind-types.d.ts' })`.
