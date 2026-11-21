@@ -736,6 +736,10 @@
     "savedOffline": "Offline · saved QR",
     "viewSaved": "View my saved QR"
   },
+  "qrDev": {
+    "copy": "Copy QR code",
+    "copied": "Code copied"
+  },
   "receipts": {
     "title": "Receipts",
     "empty": "You have no payments yet",
