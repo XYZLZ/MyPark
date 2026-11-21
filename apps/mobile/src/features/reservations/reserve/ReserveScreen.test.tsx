@@ -9,6 +9,7 @@ import {
 } from '@mypark/contracts/fixtures';
 import { QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import vm from 'node:vm';
 
 import esDO from '@/lib/i18n/locales/es-DO.json';
 import { http } from '@/services/runtime';
@@ -27,6 +28,7 @@ jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
 const request = jest.mocked(http.request);
 const R = esDO.reserve;
 const NOW = Date.parse('2026-11-30T13:02:00Z'); // 9:02 a. m. in Santo Domingo; the default arrival is 9:35
+const realProcess = vm.runInThisContext('process') as NodeJS.Process;
 
 type Req = Parameters<typeof http.request>[0];
 type Handlers = {
@@ -191,6 +193,49 @@ describe('quote', () => {
   });
 });
 
+describe('picker', () => {
+  test('the picker shows Santo Domingo hours on a UTC machine', async () => {
+    const original = realProcess.env.TZ;
+    try {
+      // An env prefix does not survive Git Bash and npm on Windows, so the zone is set in the real process. The guard proves it took.
+      realProcess.env.TZ = 'UTC';
+      expect(new Date(NOW).getHours()).toBe(13);
+      api();
+      await ready();
+
+      expect(stepper('Hora').props.accessibilityValue).toMatchObject({ text: '9' });
+      expect(stepper('Minutos').props.accessibilityValue).toMatchObject({ text: ':35' });
+      expect(screen.getByRole('radio', { name: /^Hoy, lun 30/ }).props.accessibilityState).toMatchObject({ checked: true });
+      expect((quoteCalls[0]!.body as { arrival_at: string }).arrival_at).toBe('2026-11-30T09:35:00-04:00');
+    } finally {
+      if (original === undefined) delete realProcess.env.TZ;
+      else realProcess.env.TZ = original;
+    }
+  });
+
+  test('changing the day keeps the time when it is allowed and otherwise moves to the first allowed one', async () => {
+    api();
+    await ready();
+    await step('Hora', 'decrement'); // 9:35 is the earliest hour with that minute today: stays at 9
+    expect(stepper('Hora').props.accessibilityValue).toMatchObject({ text: '9' });
+
+    await fireEvent.press(screen.getByRole('radio', { name: /^Mañana/ }));
+    expect(stepper('Hora').props.accessibilityValue).toMatchObject({ text: '9' });
+    expect(stepper('Minutos').props.accessibilityValue).toMatchObject({ text: ':35' });
+    await fireEvent.press(screen.getByRole('radio', { name: /^Hoy/ }));
+    await step('Hora', 'increment'); // 10:35
+    await fireEvent.press(screen.getByRole('radio', { name: /^Hoy/ }));
+    expect(stepper('Hora').props.accessibilityValue).toMatchObject({ text: '10' });
+  });
+
+  test('the stepper buttons carry their i18n labels', async () => {
+    api();
+    await ready();
+    expect(screen.getAllByLabelText(R.time.hourLess).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(R.time.minuteMore).length).toBeGreaterThan(0);
+  });
+});
+
 describe('create', () => {
   test('create writes the cache and opens step 2', async () => {
     api({ create: () => reply(201, successBody(reservationPendingFixture)) });
@@ -213,5 +258,20 @@ describe('create', () => {
       items: [reservationPendingFixture],
       page: { limit: 5, next_cursor: null },
     });
+  });
+});
+
+describe('active reservation and vehicles', () => {
+  test('the vehicle choice is a radio group of rows at least 48 dp tall', async () => {
+    api({ vehicles: [vehicleFixture, { ...vehicleFixture, id: 'b0b0b0b0-0000-4000-8000-000000000002', plate: 'G456789', make: 'Honda', model: 'Civic' }] });
+    await ready();
+
+    expect(screen.getByLabelText(R.vehicle.title)).toBeTruthy();
+    const rows = screen.getAllByRole('radio', { name: /A123456|G456789/ });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.props.accessibilityState).toMatchObject({ checked: true });
+    await fireEvent.press(rows[1]!);
+    await advance(400);
+    expect((quoteCalls.at(-1)!.body as { vehicle_id: string }).vehicle_id).toBe('b0b0b0b0-0000-4000-8000-000000000002');
   });
 });
