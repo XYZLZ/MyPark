@@ -136,7 +136,7 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
     next();
   }
 
-  const heading = <PageHeader title={t('title')} action={<ReserveSteps />} />;
+  const heading = <PageHeader title={t('title')} action={<ReserveSteps current="arrival" />} />;
 
   // Blocked by no-shows replaces the whole step (either call can say so).
   if (failure?.code === 'reservation.blocked_no_shows') {

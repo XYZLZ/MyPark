@@ -13,36 +13,15 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { jsonResponse, stubFetch } from '@/testing/fetch';
+import { jsonResponse } from '@/testing/fetch';
+import { advance, DUE, NOW, offline, payApi as api } from './test-utils';
 import { usePayFlow } from './usePayFlow';
 
-const NOW = Date.parse('2026-11-30T13:02:00Z');
-const DUE = Date.parse(reservationPendingFixture.payment_due_at);
 const BODY: PayRequest = { card_number: '4242424242424242', exp_month: 12, exp_year: 2030, cvc: '123' };
 
 const pending = reservationSchema.parse(reservationPendingFixture);
 const processing = reservationSchema.parse(reservationPendingProcessingFixture);
 const confirmed = () => jsonResponse(200, successBody(reservationConfirmedFixture));
-const offline = () => Promise.reject(new TypeError('offline'));
-
-type Reply = Response | (() => Response | Promise<Response>);
-
-/** POSTs take the `pay` replies in order and GETs the `get` replies; the last one repeats. */
-function api({ pay = [], get = [] }: { pay?: Reply[]; get?: Reply[] }) {
-  const queues = { POST: [...pay], GET: [...get] };
-  const mock = stubFetch(async (url, init) => {
-    const queue = queues[(init.method ?? 'GET') as 'POST' | 'GET'];
-    const next = queue.length > 1 ? queue.shift() : queue[0];
-    if (!next) throw new Error(`unexpected ${init.method} ${url}`);
-    return typeof next === 'function' ? next() : next.clone();
-  });
-  const calls = (method: string) => mock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
-  return {
-    posts: () => calls('POST'),
-    gets: () => calls('GET'),
-    keyOf: (n: number) => new Headers(calls('POST')[n]![1]!.headers).get('Idempotency-Key'),
-  };
-}
 
 function setup(reservation: Reservation = pending) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -53,7 +32,6 @@ function setup(reservation: Reservation = pending) {
   return { ...hook, client };
 }
 
-const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const submit = (result: { current: ReturnType<typeof usePayFlow> }) => act(() => result.current.submit(BODY));
 
 let visibility: DocumentVisibilityState = 'visible';
