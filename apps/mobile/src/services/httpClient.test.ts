@@ -413,16 +413,42 @@ test('reports success and network or timeout failures to connectivity', async ()
   expect(connectivity.reportSuccess).toHaveBeenCalledTimes(1);
 });
 
-test('a caller signal aborts the request and is not reported as a connectivity failure', async () => {
+test('a caller signal aborts with client.network, not client.timeout, and is not a connectivity failure', async () => {
   const connectivity = { reportSuccess: jest.fn(), reportFailure: jest.fn() };
   const fetchImpl = hangingFetch();
   const client = createHttpClient('http://api.test', fetchImpl, { connectivity });
   const controller = new AbortController();
   const pending = client.request({ method: 'GET', path: '/x', signal: controller.signal });
   controller.abort();
-  await expect(pending).rejects.toMatchObject({ name: 'ApiError' });
+  await expect(pending).rejects.toMatchObject({ name: 'ApiError', code: 'client.network' });
   expect(connectivity.reportFailure).not.toHaveBeenCalled();
-  // A signal that is already aborted never reaches the server.
-  await expect(client.request({ method: 'GET', path: '/x', signal: controller.signal })).rejects.toMatchObject({ name: 'ApiError' });
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+test('a signal that is already aborted sends nothing and rejects with client.network', async () => {
+  const connectivity = { reportSuccess: jest.fn(), reportFailure: jest.fn() };
+  const fetchImpl = hangingFetch();
+  const client = createHttpClient('http://api.test', fetchImpl, { connectivity });
+  const controller = new AbortController();
+  controller.abort();
+  await expect(client.request({ method: 'GET', path: '/x', signal: controller.signal })).rejects.toMatchObject({ code: 'client.network' });
+  expect(fetchImpl).not.toHaveBeenCalled();
   expect(connectivity.reportFailure).not.toHaveBeenCalled();
+});
+
+test('a caller abort on a signed-in request never starts the refresh flow', async () => {
+  const refresh = jest.fn(async () => ({ kind: 'refreshed' }) as RefreshResult);
+  const adapter: AuthAdapter = {
+    getAccessToken: () => 'token',
+    refresh,
+    onSessionRevoked: jest.fn(async () => undefined),
+    onLegalRequired: jest.fn(),
+  };
+  const client = createHttpClient('http://api.test', hangingFetch());
+  client.setAuthAdapter(adapter);
+  const controller = new AbortController();
+  const pending = client.request({ method: 'GET', path: '/x', auth: true, signal: controller.signal });
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ code: 'client.network' });
+  expect(refresh).not.toHaveBeenCalled();
 });

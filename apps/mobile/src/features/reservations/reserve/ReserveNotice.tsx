@@ -25,12 +25,7 @@ export function ReserveNotice({
 }) {
   const { alert, box, icon, title: titleClass, mark } = TONES[tone];
   return (
-    <View
-      accessible
-      accessibilityRole={alert ? 'alert' : undefined}
-      accessibilityLiveRegion="polite"
-      className={`flex-row gap-3 rounded-control p-3 ${box}`}
-    >
+    <View className={`flex-row gap-3 rounded-control p-3 ${box}`}>
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
@@ -41,10 +36,13 @@ export function ReserveNotice({
         </AppText>
       </View>
       <View className="min-w-0 flex-1 gap-1">
-        <AppText weight="bold" className={titleClass}>
-          {title}
-        </AppText>
-        {body ? <AppText variant="caption">{body}</AppText> : null}
+        {/* Only the text is one accessible element: an accessible parent would hide the action from VoiceOver. */}
+        <View accessible accessibilityRole={alert ? 'alert' : undefined} accessibilityLiveRegion="polite" className="gap-1">
+          <AppText weight="bold" className={titleClass}>
+            {title}
+          </AppText>
+          {body ? <AppText variant="caption">{body}</AppText> : null}
+        </View>
         {action ? <View className="mt-1 self-stretch">{action}</View> : null}
       </View>
     </View>

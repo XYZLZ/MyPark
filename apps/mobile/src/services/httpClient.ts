@@ -145,7 +145,8 @@ export function createHttpClient(
       return result;
     } catch {
       if (!req.signal?.aborted) options.connectivity?.reportFailure();
-      const code: ClientErrorCode = controller.signal.aborted ? 'client.timeout' : 'client.network';
+      // Only the timer is a timeout: a caller that cancelled gets the same code whether or not the request had started.
+      const code: ClientErrorCode = !req.signal?.aborted && controller.signal.aborted ? 'client.timeout' : 'client.network';
       throw new ApiError({ code, message: code });
     } finally {
       clearTimeout(timer);

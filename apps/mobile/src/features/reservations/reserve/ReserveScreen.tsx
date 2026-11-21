@@ -117,6 +117,8 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
   const [picked, setPicked] = useState(() => defaultArrival(clock));
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const [pastNote, setPastNote] = useState(false);
+  // The server said the arrival is in the past but the picker is already at the earliest time: show the refusal.
+  const [pastStuck, setPastStuck] = useState(false);
   const [handledPast, setHandledPast] = useState<ApiError | null>(null);
   const refreshedLot = useRef(false);
   const leaving = useRef(false);
@@ -149,9 +151,11 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
 
   function moveToEarliest() {
     const at = now();
+    const earliest = arrivalBounds(at).earliest;
     setClock(at);
-    setPicked(arrivalBounds(at).earliest);
-    setPastNote(true);
+    setPicked(earliest);
+    setPastStuck(earliest === picked);
+    setPastNote(earliest !== picked);
   }
 
   const create = useMutation({
@@ -197,11 +201,12 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
   }, [pendingId, router]);
 
   const createError = asApiError(create.error);
-  const failure = createError?.code === 'reservation.arrival_in_past' ? quoteError : (createError ?? quoteError);
+  const failure = createError?.code === 'reservation.arrival_in_past' && !pastStuck ? quoteError : (createError ?? quoteError);
 
   function change(next: () => void) {
     create.reset();
     setPastNote(false);
+    setPastStuck(false);
     next();
   }
 
@@ -319,7 +324,7 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
         </View>
       </View>
       <QuoteSummary quote={quote} pending={pending} adjusted={adjusted} />
-      {failure && refusal && failure.code !== 'reservation.arrival_in_past' ? (
+      {failure && refusal && !(failure.code === 'reservation.arrival_in_past' && !pastStuck) ? (
         <ReserveNotice
           tone={refusal.tone}
           title={refusal.title}

@@ -312,6 +312,27 @@ describe('refusals', () => {
     expect(screen.getByText(R.arrivalInPast)).toBeTruthy();
   });
 
+  test('arrival_in_past with the picker already at the earliest time still shows the refusal', async () => {
+    api({ quote: () => reply(422, errorBody('reservation.arrival_in_past')) });
+    await ready();
+    await advance(400);
+    await settle();
+
+    // The picker moved to 9:05 and the server refused again: nothing more to move, so the notice explains it.
+    expect(stepper('Minutos').props.accessibilityValue).toMatchObject({ text: ':05' });
+    expect(screen.getByText(esDO.errors.reservation.arrival_in_past)).toBeTruthy();
+    expect(screen.queryByText(R.arrivalInPast)).toBeNull();
+    expect(next().props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  test('a notice action is a sibling of the notice text, not inside an accessible parent', async () => {
+    api({ active: [reservationConfirmedFixture] });
+    await ready();
+
+    const action = screen.getByRole('button', { name: R.activeLink });
+    for (let node = action.parent; node; node = node.parent) expect(node.props.accessible).not.toBe(true);
+  });
+
   test('blocked_no_shows replaces the form with the date', async () => {
     api({ quote: () => reply(403, blockedNoShowsErrorFixture) });
     await ready();
