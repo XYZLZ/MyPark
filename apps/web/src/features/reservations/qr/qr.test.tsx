@@ -43,7 +43,8 @@ describe('QrCode', () => {
   });
 
   test('the matrix has the golden module count for the fixture token at level M', () => {
-    // 86 bytes at level M need version 5: 17 + 4 * 5 = 37 modules, plus a 4-module quiet zone each side.
+    // Level-M version 5 holds about 84 bytes in byte mode, so a real 86-character token needs version 6 (41 modules). The
+    // fixture reaches version 5 (17 + 4 * 5 = 37 modules) thanks to its long uppercase/digit runs (plus a 4-module quiet zone each side).
     // The literal is the cross-client contract (the mobile smoke test asserts the same 37).
     expect(QRCode.create(TOKEN, { errorCorrectionLevel: 'M' }).modules.size).toBe(37);
     const { container } = renderWithProviders(<QrCode token={TOKEN} />);
