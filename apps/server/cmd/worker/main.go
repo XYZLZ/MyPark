@@ -1,5 +1,6 @@
 // Command worker is the MyPark background job runner. It delivers the email
-// outbox over SMTP every 2 s, voids entries not passed within 60 s (every
+// outbox every 2 s (over SMTP, or the Brevo HTTPS API with
+// EMAIL_TRANSPORT=brevo), voids entries not passed within 60 s (every
 // 15 s) and purges expired rate-limit counters (every minute), expired auth
 // data (hourly), old outbox rows and device events past retention (daily). It
 // also reconciles pending fee payments with the gateway (every 15 s), sends
@@ -147,13 +148,20 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	return httpserver.Serve(ctx, log, srv, serviceName, "version", version)
 }
 
-// workerJobs lists the periodic jobs.
-func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, log *slog.Logger) []jobs.Job {
-	sender := email.NewSMTP(email.SMTPConfig{
+// newEmailSender builds the outbox sender for EMAIL_TRANSPORT.
+func newEmailSender(cfg config.WorkerConfig) email.Sender {
+	if cfg.EmailTransport() == config.EmailTransportBrevo {
+		return email.NewBrevo(email.BrevoConfig{URL: cfg.BrevoAPIURL(), APIKey: cfg.BrevoAPIKey()})
+	}
+	return email.NewSMTP(email.SMTPConfig{
 		Host: cfg.SMTPHost(), Port: cfg.SMTPPort(),
 		Username: cfg.SMTPUsername(), Password: cfg.SMTPPassword(), StartTLS: cfg.SMTPStartTLS(),
 	})
-	dispatcher := notifications.NewDispatcher(pool, sender, clk, cfg.SMTPFrom(), log)
+}
+
+// workerJobs lists the periodic jobs.
+func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, log *slog.Logger) []jobs.Job {
+	dispatcher := notifications.NewDispatcher(pool, newEmailSender(cfg), clk, cfg.SMTPFrom(), log)
 	authPurger := auth.NewPurger(pool, clk)
 	reconciler := newReconciler(pool, cfg, clk, log)
 	refunds := newRefundProcessor(pool, clk, log)

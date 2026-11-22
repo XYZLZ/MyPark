@@ -180,6 +180,10 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      # smtp (default) or brevo; brevo needs BREVO_API_KEY instead of SMTP_HOST/PORT.
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-smtp}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_API_URL: ${BREVO_API_URL:-}
       APP_ENV: ${APP_ENV:-development}
       # Dev-only defaults, same as the api's; the worker refuses the QR key when
       # APP_ENV=production.

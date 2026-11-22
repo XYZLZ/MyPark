@@ -47,7 +47,7 @@ flowchart LR
   web -->|BFF -> control API| sim
   api <--> pg[(PostgreSQL 18)]
   worker[Go worker] <--> pg
-  worker -->|SMTP| mail[Mailpit / SMTP]
+  worker -->|SMTP or Brevo HTTPS| mail[Mailpit / SMTP / Brevo]
   api -. PaymentGateway port .-> pay[Simulated gateway]
   worker -. refunds .-> pay
 ```
@@ -547,7 +547,7 @@ src/
 | Request ID | Accepts `X-Request-Id` or generates a UUIDv7; echoed in responses and error envelopes |
 | Health | `/healthz` (process alive), `/readyz` (DB reachable, migrations at the expected version, listener connected) |
 | Metrics | Counters exposed at `/metrics` (Prometheus text) for events/s, SSE clients and notify latency **(our call)**. Moved from M2 to M5 (M2C-50) |
-| Config | 12-factor env vars, validated at startup (fails fast). No `.env` files are committed or required: compose uses inline `${VAR:-dev-default}` dev-only defaults. Secrets: `JWT_SIGNING_KEY`, `AUTH_CODE_PEPPER`, `DATABASE_URL`, `SMTP_PASSWORD`, `SECRETBOX_KEY` (with `SECRETBOX_KEY_ID` and `SECRETBOX_OLD_KEYS` for rotation), `CARD_UID_PEPPER`, `RATE_LIMIT_PEPPER` (keys the logged and stored rate-limit key hashes), `SIMULATOR_FLEET_SECRET`, `SIMULATOR_CONTROL_TOKEN`; `QR_HMAC_KEY` (M3). M2 limits: `SSE_MAX_PER_IP` (20), `SSE_MAX_STREAMS` (2000), `DEVICE_RATE_LIMIT_PER_S` (100, range 1-10000). M3 adds `PAYMENT_GATEWAY` (only `simulated`; required explicitly in production), `PAYMENT_CHARGE_TIMEOUT` (default 5 s, range 1-10 s), `SIM_GATEWAY_LATENCY` (default 300 ms), `SIM_GATEWAY_TIMEOUT_DELAY` (default 30 s) and `SEED_SIMULATOR_DRIVERS` (dev only: the seed and the simulator refuse the simulated drivers when `APP_ENV=production`, whatever the secret) |
+| Config | 12-factor env vars, validated at startup (fails fast). No `.env` files are committed or required: compose uses inline `${VAR:-dev-default}` dev-only defaults. Secrets: `JWT_SIGNING_KEY`, `AUTH_CODE_PEPPER`, `DATABASE_URL`, `SMTP_PASSWORD`, `BREVO_API_KEY` (worker, with `EMAIL_TRANSPORT=brevo`; `BREVO_API_URL` must be https in production), `SECRETBOX_KEY` (with `SECRETBOX_KEY_ID` and `SECRETBOX_OLD_KEYS` for rotation), `CARD_UID_PEPPER`, `RATE_LIMIT_PEPPER` (keys the logged and stored rate-limit key hashes), `SIMULATOR_FLEET_SECRET`, `SIMULATOR_CONTROL_TOKEN`; `QR_HMAC_KEY` (M3). M2 limits: `SSE_MAX_PER_IP` (20), `SSE_MAX_STREAMS` (2000), `DEVICE_RATE_LIMIT_PER_S` (100, range 1-10000). M3 adds `PAYMENT_GATEWAY` (only `simulated`; required explicitly in production), `PAYMENT_CHARGE_TIMEOUT` (default 5 s, range 1-10 s), `SIM_GATEWAY_LATENCY` (default 300 ms), `SIM_GATEWAY_TIMEOUT_DELAY` (default 30 s) and `SEED_SIMULATOR_DRIVERS` (dev only: the seed and the simulator refuse the simulated drivers when `APP_ENV=production`, whatever the secret) |
 
 ---
 
