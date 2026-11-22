@@ -8,7 +8,8 @@
     "scheme": "mypark",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "dev.xyzlz.mypark"
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +18,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "dev.xyzlz.mypark"
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
@@ -38,6 +40,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c6df1e2b-84df-407f-828e-e5eb3a4a2127"
+      }
+    },
+    "owner": "xyzlz"
   }
 }
