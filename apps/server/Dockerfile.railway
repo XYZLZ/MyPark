@@ -1,0 +1,24 @@
+# Railway build of one MyPark server binary, selected by CMD (api|worker|
+# simulator|migrate|seed). Same image as ./Dockerfile, without the BuildKit
+# cache mounts: Railway rejects a cache mount that lacks its service-scoped
+# id, and one id cannot serve every service. Select it per service with
+# RAILWAY_DOCKERFILE_PATH=Dockerfile.railway and set CMD as a service variable.
+
+FROM golang:1.27 AS build
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+ARG CMD=api
+ARG VERSION=dev
+RUN test -d "./cmd/${CMD}" \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+       -o "/out/${CMD}" "./cmd/${CMD}" \
+    && ln -s "/app/${CMD}" /out/entrypoint
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/ /app/
+USER nonroot
+ENTRYPOINT ["/app/entrypoint"]
