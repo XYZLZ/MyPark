@@ -59,6 +59,11 @@ describe('CountCard', () => {
     expect(screen.getByText('1 reservation arrives in the next 2 h')).toBeInTheDocument();
   });
 
+  test('CountCard uses the other form for the es-DO many category (1e6)', () => {
+    renderWithProviders(<CountCard figures={figures} status="open" upcoming={1e6} />, { locale: 'es-DO' });
+    expect(screen.getByText(/^1\D?000\D?000 reservas llegan en las próximas 2 h$/)).toBeInTheDocument();
+  });
+
   test('CountCard shows no upcoming line at zero or when it is not given', () => {
     const view = renderWithProviders(<CountCard figures={figures} status="open" upcoming={0} />, { locale: 'en' });
     expect(screen.queryByText(/in the next 2 h/)).not.toBeInTheDocument();
