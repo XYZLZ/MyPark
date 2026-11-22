@@ -576,13 +576,13 @@ Branch `feat/m3-clients`. Each slice ≤ 400 changed lines (excluding lockfiles 
 
 | Source | Says | This design | Status |
 |---|---|---|---|
-| Spec §6 mobile | Tabs: Availability · Reserve · My reservations · Vehicles · Profile | Four tabs: Inicio · Mis reservas · Vehículos · Perfil; Reserve is a stack screen from Inicio; receipts under Perfil (M3C-25, M3C-43, user decision) | Spec §6 updated in D1 |
-| M3B-46 demo | Copy the token from the driver's web page | Dev-only copy button behind a flag, never in production (M3C-42, user decision) | Matches, with the guard |
-| Spec §6 web | "Payments/receipts" page | `/receipts`, sidebar "Recibos" | Matches |
-| FR-RES-7 | QR offline "once loaded" | Mobile only; web has no offline mode (M3C-3) | Clarification |
-| FR-NOTIF-3 | Toasts for live events | Window toast driven by the device clock (M3C-4, M3C-22); confirmation toast | Matches |
-| Architecture §12 | BFF passes requests through an allow-list | Adds typed query and header allow-lists (M3C-11, §7.1) | Doc fix in W1 |
-| M2B-4, M2B-25, M2B-34 | Upcoming count, reservation fee, reservation scenarios hidden until M3 | Shown now (M3C-26, M3C-33) | Closes the deferrals |
+| Spec §6 mobile | Tabs: Availability · Reserve · My reservations · Vehicles · Profile | Four tabs: Inicio · Mis reservas · Vehículos · Perfil; Reserve is a stack screen from Inicio; receipts under Perfil (M3C-25, M3C-43, user decision) | Spec §6 updated (D1, 2026-11-22) |
+| M3B-46 demo | Copy the token from the driver's web page | Dev-only copy button behind a flag, never in production (M3C-42, user decision) | Landed in W5 (QR panel, Task 11); guard tested |
+| Spec §6 web | "Payments/receipts" page | `/receipts`, sidebar "Recibos" | Landed in W6 (receipts) |
+| FR-RES-7 | QR offline "once loaded" | Mobile only; web has no offline mode (M3C-3) | Landed in M4 (saved QR, offline Mis reservas), mobile only |
+| FR-NOTIF-3 | Toasts for live events | Window toast driven by the device clock (M3C-4, M3C-22); confirmation toast | Landed in W4, W7, M3 and M6 (confirmation and window toasts) |
+| Architecture §12 | BFF passes requests through an allow-list | Adds typed query and header allow-lists (M3C-11, §7.1) | Landed: architecture §12 updated in W1 (Task 7) |
+| M2B-4, M2B-25, M2B-34 | Upcoming count, reservation fee, reservation scenarios hidden until M3 | Shown now (M3C-26, M3C-33) | Landed in W7, M6 (home) and S1 (scenarios) |
 
 ---
 

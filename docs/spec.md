@@ -433,7 +433,7 @@ stateDiagram-v2
 | Area | Web | Mobile |
 |---|---|---|
 | Public | Home with live availability, rates, hours, location; login; register; verify; reset | Same as web home; auth flow |
-| Driver | Dashboard (availability + active reservation); Reserve flow; My reservations (+ QR); Vehicles; Payments/receipts; Profile & language | Tabs: Availability · Reserve · My reservations (QR) · Vehicles · Profile |
+| Driver | Dashboard (availability + active reservation); Reserve flow; My reservations (+ QR); Vehicles; Payments/receipts; Profile & language | Tabs: Inicio · Mis reservas (QR) · Vehículos · Perfil. Reserve is a stack from Inicio; receipts sit under Perfil (M3C-43, I6) |
 | Admin | Dashboard (mockup); Lot map; Reservations; Stays; Tariffs & policies; Lot settings; Devices; Employee cards; Users; Analytics; Reconciliation; Audit log; Simulator console | — |
 
 ---
@@ -534,11 +534,12 @@ Backend criteria are ticked with their evidence (`TestM3BackendAcceptance` in `a
 - [x] A concurrency test: 200 parallel reservation attempts never exceed the cap (`TestReservations_CapConcurrent200`, `TestReservations_CapAtomicPair`).
 - [x] Guarantee scenario (§3.4) passes end-to-end with the simulator (`TestScenario_Guarantee`, `TestGateQR_Guarantee`).
 - [x] Cancel before arrival → refund `refunded`; cancel after → no refund; no-show → `expired_no_show` (`TestCancel_*`, `TestRefunds_SuccessFlow`, `TestNoShow_*`).
-- [x] Simulated decline (`402`) and timeout (`202`) paths work (`TestPay_DeclineThenRetry`, `TestPay_TimeoutCardReturns202`, `TestReconcile_ConfirmsTimeoutCard`). Visible in the UI: clients track, pending.
+- [x] Simulated decline (`402`) and timeout (`202`) paths work (`TestPay_DeclineThenRetry`, `TestPay_TimeoutCardReturns202`, `TestReconcile_ConfirmsTimeoutCard`). Visible in the UI: clients done (pay tests on web and mobile); demo pending, tick after `docs/m3-demo-script.md` runs.
 - [x] A QR presented while physically full → `gate.lot_physically_full`, the reservation is cancelled and the refund succeeds (`TestGateQR_PhysicallyFull`).
 - [x] After 3 no-shows in 30 days, a new reservation is rejected with `reservation.blocked_no_shows` (`TestNoShow_BlocksAfterThreshold`).
 - [ ] ~~Closing the lot refunds overlapping reservations~~ moved to M4 with the admin lot endpoints (M3B-2). M3 keeps the schema hooks (`facility_closed` refund reason).
 **Demo:** reserve on mobile → pay → show QR → the simulator presents it → the barrier opens → the stay is billed hourly at exit.
+Clients (web, mobile, console): done on `feat/m3-clients`; demo pending (`docs/m3-demo-script.md`, written, not yet run).
 
 ### M4 — Admin + analytics + tariff config
 
@@ -658,6 +659,27 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
     3. **Late charge after a re-pay.** If the driver paid again with a new key, a late success of the first charge is not refunded automatically, because the live-fee index allows one live fee per reservation. It raises a `refund_failed` alert with `details.reason` `duplicate_charge`, `orphan_charge` or `gateway_inconsistent`, and the M4 admin refund settles it.
     4. **Coverage.** NFR-TEST-1 is measured as at least 90% statement coverage, because Go has no branch coverage (M3B-52).
     5. **Simulated drivers** are refused in production whatever the secret: `SEED_SIMULATOR_DRIVERS` must be `false` there.
+
+44. M3 client calls M3C-7 to M3C-40 and M3C-44 to M3C-47 are accepted as listed in the M3 clients design (`docs/superpowers/specs/2026-11-20-m3-clients-reservations-payments-design.md` §2.2). M3C-1 to M3C-6 and M3C-41 to M3C-43 are decisions of the user. Plan decisions and rulings accepted while building:
+    1. **Shared pay flow.** `packages/contracts/src/m3/pay-flow.ts` holds the step-2 reducer and the Idempotency-Key rule (M3C-7), so both clients run identical transitions. `PayFlow` has seven keys: `key`, `phase`, `dirty`, `retryAfterMs`, `rateLimitMinutes`, `failureCode` and `notice`. It never holds card fields. Callers send `no_answer` only for `client.*` transport errors or an HTTP `502`; any unlisted `failed` code returns to `ready` with no key. "Fields changed" compares the card values with the last attempt's snapshot, kept in component memory only.
+    2. **Web-only dev copy keys** are `qrDev.copy` and `qrDev.copied`, so the shared `qr` namespace keeps parity. Console keys are `simulator.*`, nav keys `common.nav.*` (web) and `nav.*` (mobile).
+    3. **Web lot id.** Server pages call `listLots()` and `readPublicApiOrigin()` and pass `lotId` and `origin` as props. `lot.not_found` runs `router.refresh()` once.
+    4. **Mobile `saved-qr.tsx`** is a root screen outside the auth guards. `readForColdStart` shows only the records of the user who owns the stored refresh token (the owner id is stored with the token); a missing owner shows nothing.
+    5. **A reservation absent from a successful active list is terminal.** `savedQr.sync` deletes any saved record missing from it, only after a successful fetch. A `checked_in` record expires like a `confirmed` one, 24 h after the window end.
+    6. **BFF validation errors** use rule names from `VALIDATION_RULES` (`oneof`, `numeric`, `cursor`, `idempotency_key`); a repeated parameter fails the same way. `PAY_TIMEOUT_MS` is 15 s in the BFF and on mobile, and the browser waits 20 s.
+    7. **Formatting.** `formatClock` is the design's `formatTime`; `formatDate` is new. `formatClockAt` carries the Spanish article ("a la 1:00", "a las 2:30"), so the five es-DO keys that end in a time hold no hardcoded "las".
+    8. **Contract changes after the S1 handoff** (both developers approve): `CONSOLE_SCENARIOS` gains `reservation_arrivals` and `no_show`; `injectCarSchema` gains the `reservation_qr` credential and an optional `qr` token (request body only); the M3 schemas, rules and pay flow are exported from `@mypark/contracts`; the fixtures fix `payment_timeout_min = 10`, the receipt number `MP-00000123` and a pending latest payment in the `202` fixture (I1 to I3).
+    9. **Dependencies.** Three new packages on mobile (`react-native-qrcode-svg`, `react-native-svg`, `expo-brightness`, M3C-6) plus `qrcode` 1.5.4 and `@types/qrcode` on both clients, pinned to the major the QR library uses; a golden test asserts the same matrix (37 modules) on both. The CVC field uses `secureTextEntry`.
+    10. **Accepted limits of the M3 clients.**
+        - No web layout test enforces 360 px and 200 % zoom (device checklist).
+        - The pay step is not screenshot-protected, so app-switcher thumbnails can show the card number. Phase 2 item for the real gateway (`expo-screen-capture` would be a fourth new package).
+        - Card digits stay in memory while a pay request is unanswered, across a tab switch.
+        - Failed payment attempts in receipts show no failure reason.
+        - The proactive save and the QR block can each call `/qr` once per reservation per session. The focus refetch of the active list waits for the 60 s global stale time.
+        - Web home shows no reservation card when the lot snapshot fails (mobile still shows it).
+        - Two active-list hooks on web home double the edge invalidations (at most one extra request). An admin with a session hint sends one 403 per page load (M3C-46).
+        - An old refresh token with no owner restores the session but shows no cold-start QR once.
+        - 20 moderate `minimatch` advisories remain, below the high audit gate (the only fix is a major downgrade). Revisit in M5.
 
 ### 10.3 Open questions
 
