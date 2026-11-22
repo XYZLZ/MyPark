@@ -271,3 +271,10 @@ func writeBase64(w io.Writer, data []byte) error {
 	}
 	return nil
 }
+
+// InlineAsAttachments is implemented by a Sender that delivers Message.Inline
+// images as plain attachments, without cid: parts, so the HTML must not
+// reference them (Brevo).
+type InlineAsAttachments interface {
+	InlineAsAttachments() bool
+}

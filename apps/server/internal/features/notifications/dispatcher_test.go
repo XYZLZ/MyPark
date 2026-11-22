@@ -549,3 +549,25 @@ func TestDispatcher_ConfirmedDeliversInlineQRToMailpit(t *testing.T) {
 		}
 	}
 }
+
+// attachingRecorder is a recorder that, like Brevo, delivers inline images as
+// plain attachments.
+type attachingRecorder struct{ recorder }
+
+func (*attachingRecorder) InlineAsAttachments() bool { return true }
+
+func TestDispatcher_ConfirmedEmailForAttachingSender(t *testing.T) {
+	f := newFixture(t)
+	f.enqueueConfirmed(t, "reservation_confirmed:att", "en")
+	s := &attachingRecorder{}
+	if n, err := f.dispatcher(s, nil).Tick(t.Context()); err != nil || n != 1 {
+		t.Fatalf("Tick = %d, %v; want 1", n, err)
+	}
+	m := s.messages()[0]
+	if len(m.Inline) != 1 || m.Inline[0].ContentID != "qr" || m.Inline[0].ContentType != "image/png" {
+		t.Fatalf("inline = %+v, want the qr image to attach", m.Inline)
+	}
+	if strings.Contains(m.HTML, "cid:qr") || !strings.Contains(m.HTML, "qr.png") || !strings.Contains(m.Text, "qr.png") {
+		t.Errorf("an attaching sender must get the qr.png wording without cid:qr\nhtml: %s\ntext: %s", m.HTML, m.Text)
+	}
+}

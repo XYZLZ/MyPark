@@ -53,11 +53,16 @@ type Dispatcher struct {
 	clock clock.Clock
 	from  string
 	log   *slog.Logger
+	// qrAttached is set when the sender cannot embed inline images (Brevo):
+	// the confirmed email then names the qr.png attachment instead of a
+	// cid: image.
+	qrAttached bool
 }
 
 // NewDispatcher returns a Dispatcher that sends from the address from.
 func NewDispatcher(pool *pgxpool.Pool, s email.Sender, c clock.Clock, from string, log *slog.Logger) *Dispatcher {
-	return &Dispatcher{pool: pool, send: s, clock: c, from: from, log: log}
+	a, ok := s.(email.InlineAsAttachments)
+	return &Dispatcher{pool: pool, send: s, clock: c, from: from, log: log, qrAttached: ok && a.InlineAsAttachments()}
 }
 
 // Tick claims up to one batch of due messages and delivers them. It returns
@@ -153,6 +158,11 @@ func (d *Dispatcher) sendRow(ctx context.Context, row dbgen.ClaimOutboxBatchRow)
 	var data map[string]string
 	if err := json.Unmarshal(row.Payload, &data); err != nil {
 		return errors.New("outbox payload is not a string map")
+	}
+	// qr_attached is set here only; a payload never chooses the wording.
+	delete(data, "qr_attached")
+	if d.qrAttached && Template(row.Template) == TplReservationConfirmed && data != nil {
+		data["qr_attached"] = "true"
 	}
 	subject, text, html, err := Render(Template(row.Template), row.Locale, data)
 	if err != nil {

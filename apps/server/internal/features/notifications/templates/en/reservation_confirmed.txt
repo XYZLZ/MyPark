@@ -7,7 +7,7 @@ Arrival: {{.arrival_at}}
 Entry window: {{.window}}
 (Santo Domingo time)
 
-Show the QR code in this email, or the one in the app, at the entry barrier.
+{{if .qr_attached}}Your QR code is attached to this email as qr.png, and it is also in the app under My reservations. Show it at the entry barrier.{{else}}Show the QR code in this email, or the one in the app, at the entry barrier.{{end}}
 
 -- 
 {{template "brand"}}

@@ -218,3 +218,14 @@ func TestBrevo_InlineAttachmentExtensions(t *testing.T) {
 		t.Errorf("image/webp: err = %v, want an unsupported inline image error", err)
 	}
 }
+
+func TestBrevo_SignalsInlineAsAttachments(t *testing.T) {
+	var s email.Sender = newBrevo("http://127.0.0.1:1")
+	a, ok := s.(email.InlineAsAttachments)
+	if !ok || !a.InlineAsAttachments() {
+		t.Error("Brevo must report that inline images become attachments")
+	}
+	if _, ok := email.Sender(email.NewSMTP(email.SMTPConfig{})).(email.InlineAsAttachments); ok {
+		t.Error("SMTP embeds inline images and must not report attachments")
+	}
+}

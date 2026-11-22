@@ -7,7 +7,7 @@ Llegada: {{.arrival_at}}
 Ventana de entrada: {{.window}}
 (hora de Santo Domingo)
 
-Muestra el código QR de este correo, o el de la app, en la barrera de entrada.
+{{if .qr_attached}}Tu código QR va adjunto a este correo como qr.png y también está en la app, en Mis reservas. Muéstralo en la barrera de entrada.{{else}}Muestra el código QR de este correo, o el de la app, en la barrera de entrada.{{end}}
 
 -- 
 {{template "brand"}}

@@ -38,7 +38,12 @@ type BrevoConfig struct {
 // The API takes no MIME message, so two things differ from SMTP: the
 // Message-ID travels as the X-Mailin-custom header and as the IdempotencyKey
 // header (Brevo does not accept standard headers), and inline images become
-// regular attachments named <ContentID>.<ext>, since the API has no cid parts.
+// regular attachments named <ContentID>.<ext>.
+//
+// Known limit: the API has no inline (cid:) images, so an HTML <img
+// src="cid:..."> would render broken. Brevo reports InlineAsAttachments, and
+// the outbox then renders the reservation QR email without the image, saying
+// the QR is attached as qr.png and is in the app.
 type Brevo struct {
 	cfg    BrevoConfig
 	client *http.Client
@@ -183,3 +188,6 @@ func brevoErrorCode(reply []byte) string {
 	}
 	return e.Code
 }
+
+// InlineAsAttachments implements InlineAsAttachments.
+func (*Brevo) InlineAsAttachments() bool { return true }
