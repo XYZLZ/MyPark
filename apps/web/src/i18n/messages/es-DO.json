@@ -2059,7 +2059,8 @@
       "live": "Actualizaciones en tiempo real activas.",
       "stale": "Los datos están desactualizados. Última actualización {time}."
     },
-    "upcoming": "{count} reservas llegan en las próximas 2 h"
+    "upcoming_one": "{count} reserva llega en las próximas 2 h",
+    "upcoming_other": "{count} reservas llegan en las próximas 2 h"
   },
   "spaces": {
     "title": "Mapa de espacios",

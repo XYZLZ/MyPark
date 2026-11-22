@@ -112,9 +112,15 @@ test('the count card shows the upcoming line above zero', async () => {
   expect(screen.getByText('3 reservas llegan en las próximas 2 h')).toBeOnTheScreen();
 });
 
+test('the upcoming line uses the singular for one reservation', async () => {
+  stubLotApi(request, { ...availabilityReducedFixture, upcoming_reservations_2h: 1 });
+  await renderLot();
+  expect(screen.getByText('1 reserva llega en las próximas 2 h')).toBeOnTheScreen();
+});
+
 test('the count card shows no upcoming line at zero', async () => {
   await renderLot();
-  expect(screen.queryByText(/llegan en las próximas/)).toBeNull();
+  expect(screen.queryByText(/en las próximas 2 h/)).toBeNull();
 });
 
 test('stale keeps the last values and shows the frame time', async () => {

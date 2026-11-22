@@ -50,12 +50,21 @@ describe('CountCard', () => {
     expect(screen.getByText('3 reservas llegan en las próximas 2 h')).toBeInTheDocument();
   });
 
+  test('CountCard uses the singular for one upcoming reservation', () => {
+    const view = renderWithProviders(<CountCard figures={figures} status="open" upcoming={1} />, { locale: 'es-DO' });
+    expect(screen.getByText('1 reserva llega en las próximas 2 h')).toBeInTheDocument();
+    view.unmount();
+
+    renderWithProviders(<CountCard figures={figures} status="open" upcoming={1} />, { locale: 'en' });
+    expect(screen.getByText('1 reservation arrives in the next 2 h')).toBeInTheDocument();
+  });
+
   test('CountCard shows no upcoming line at zero or when it is not given', () => {
     const view = renderWithProviders(<CountCard figures={figures} status="open" upcoming={0} />, { locale: 'en' });
-    expect(screen.queryByText(/arriving in the next 2 h/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/in the next 2 h/)).not.toBeInTheDocument();
 
     view.rerender(<CountCard figures={figures} status="open" />);
-    expect(screen.queryByText(/arriving in the next 2 h/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/in the next 2 h/)).not.toBeInTheDocument();
   });
 });
 

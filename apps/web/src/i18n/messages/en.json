@@ -2059,7 +2059,8 @@
       "live": "Live updates are active.",
       "stale": "The data is stale. Last updated {time}."
     },
-    "upcoming": "{count} reservations arriving in the next 2 h"
+    "upcoming_one": "{count} reservation arrives in the next 2 h",
+    "upcoming_other": "{count} reservations arrive in the next 2 h"
   },
   "spaces": {
     "title": "Space map",
