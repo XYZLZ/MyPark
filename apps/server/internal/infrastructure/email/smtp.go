@@ -1,4 +1,4 @@
-// Package email sends outbound mail over SMTP.
+// Package email sends outbound mail over SMTP or the Brevo HTTPS API.
 package email
 
 import (
