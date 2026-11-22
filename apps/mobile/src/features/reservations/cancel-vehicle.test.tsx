@@ -23,6 +23,7 @@ import { reply } from '@/testing/response';
 
 import { ChangeVehicleScreen } from './ChangeVehicleScreen';
 import { MyReservationsScreen } from './MyReservationsScreen';
+import { QrBlock } from './qr/QrBlock';
 import { fetchAndRememberQr, resetProactiveQrForTests } from './useProactiveQrSave';
 
 const mockRouter = { push: jest.fn(), dismissTo: jest.fn() };
@@ -41,6 +42,12 @@ jest.mock('expo-brightness', () => ({
   setBrightnessAsync: jest.fn(async () => undefined),
   isUsingSystemBrightnessAsync: jest.fn(async () => false),
   restoreSystemBrightnessAsync: jest.fn(async () => undefined),
+}));
+/** The token each QR drawing was given, so a test can tell which token is on screen without putting it in the tree. */
+const mockDrawn = jest.fn();
+jest.mock('react-native-qrcode-svg', () => ({
+  __esModule: true,
+  default: ({ value }: { value: string }) => (mockDrawn(value), null),
 }));
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'unlocked-this-device',
@@ -279,6 +286,60 @@ describe('change vehicle', () => {
     late();
     await old;
     expect(write.mock.calls.map(([, record]) => record.token)).toEqual([ROTATED]);
+  });
+
+  test('an old token answering while the saved QR is being removed is not saved, even when the fresh /qr fails', async () => {
+    let removed: () => void = () => undefined;
+    jest.spyOn(savedQr, 'remove').mockImplementation(() => new Promise<void>((resolve) => (removed = resolve)));
+    const write = jest.spyOn(savedQr, 'write').mockResolvedValue(true);
+    let late: () => void = () => undefined;
+    let calls = 0;
+    vehicleApi(undefined, () => {
+      calls += 1;
+      if (calls > 1) return reply(500, errorBody('internal'));
+      return new Promise((resolve) => (late = () => resolve(reply(200, successBody(reservationQrFixture)))));
+    });
+    const old = fetchAndRememberQr(userFixture.id, reservationConfirmedFixture);
+    await saveOther();
+    // The pre-PATCH request answers while the remove is still running, then the fresh fetch fails (offline).
+    late();
+    await old;
+    await act(async () => removed());
+    await waitFor(() => expect(calls).toBe(2));
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test('a QR block on screen during the change draws the new token, not a request started before it', async () => {
+    jest.spyOn(savedQr, 'remove').mockResolvedValue(undefined);
+    jest.spyOn(savedQr, 'write').mockResolvedValue(true);
+    let late: () => void = () => undefined;
+    let calls = 0;
+    vehicleApi(undefined, () => {
+      calls += 1;
+      if (calls === 1) return reply(200, successBody(reservationQrFixture));
+      if (calls === 2) return new Promise((resolve) => (late = () => resolve(reply(200, successBody(reservationQrFixture)))));
+      return reply(200, successBody({ ...reservationQrFixture, token: ROTATED }));
+    });
+    // The detail screen's QR block stays mounted under the change-vehicle screen.
+    await renderScreen(
+      <>
+        <QrBlock reservation={reservationConfirmedFixture} now={Date.now()} />
+        <ChangeVehicleScreen id={ID} />
+      </>,
+      { language: 'es-DO' },
+    );
+    await waitFor(() => expect(mockDrawn).toHaveBeenLastCalledWith(reservationQrFixture.token));
+    // A proactive save (foreground) is in flight with the old token when the vehicle changes.
+    const old = fetchAndRememberQr(userFixture.id, reservationConfirmedFixture);
+    await fireEvent.press(await screen.findByRole('radio', { name: /G456789/ }));
+    await fireEvent.press(save());
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith('/reservations'));
+    await waitFor(() => expect(mockDrawn).toHaveBeenLastCalledWith(ROTATED));
+    late();
+    await act(async () => void (await old));
+    expect(mockDrawn).toHaveBeenLastCalledWith(ROTATED);
+    expect(calls).toBe(3);
   });
 
   test('vehicle_change_closed returns with the banner', async () => {
