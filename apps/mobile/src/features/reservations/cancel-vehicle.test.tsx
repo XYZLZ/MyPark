@@ -342,6 +342,36 @@ describe('change vehicle', () => {
     expect(calls).toBe(3);
   });
 
+  test('a QR block still loading its first /qr during the change drops that request and draws the new token', async () => {
+    jest.spyOn(savedQr, 'remove').mockResolvedValue(undefined);
+    jest.spyOn(savedQr, 'write').mockResolvedValue(true);
+    let late: () => void = () => undefined;
+    let calls = 0;
+    vehicleApi(undefined, () => {
+      calls += 1;
+      if (calls === 1) return new Promise((resolve) => (late = () => resolve(reply(200, successBody(reservationQrFixture)))));
+      return reply(200, successBody({ ...reservationQrFixture, token: ROTATED }));
+    });
+    await renderScreen(
+      <>
+        <QrBlock reservation={reservationConfirmedFixture} now={Date.now()} />
+        <ChangeVehicleScreen id={ID} />
+      </>,
+      { language: 'es-DO' },
+    );
+    // The block's first /qr (sent before the PATCH) has not answered yet.
+    await waitFor(() => expect(calls).toBe(1));
+    await fireEvent.press(await screen.findByRole('radio', { name: /G456789/ }));
+    await fireEvent.press(save());
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith('/reservations'));
+    await waitFor(() => expect(mockDrawn).toHaveBeenLastCalledWith(ROTATED));
+    await act(async () => late());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    expect(mockDrawn).toHaveBeenLastCalledWith(ROTATED);
+    expect(mockDrawn).not.toHaveBeenCalledWith(reservationQrFixture.token);
+    expect(calls).toBe(2);
+  });
+
   test('vehicle_change_closed returns with the banner', async () => {
     vehicleApi(reply(409, errorBody('reservation.vehicle_change_closed')));
     await renderScreen(<ChangeVehicleScreen id={ID} />, { language: 'es-DO' });

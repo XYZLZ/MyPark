@@ -8,7 +8,8 @@ test('react-native-qrcode-svg renders under jest', async () => {
 });
 
 test('the token encodes to the same 37 modules as the web client', () => {
-  // Same literal as apps/web qr.test.tsx: 86 bytes at level M need version 5 (17 + 4 * 5).
+  // Same literal as apps/web qr.test.tsx. Level-M version 5 holds about 84 bytes in byte mode, so a real 86-character token
+  // needs version 6 (41 modules); the fixture reaches version 5 (17 + 4 * 5 = 37) thanks to its long uppercase/digit runs.
   expect(QRCode.create(reservationQrFixture.token, { errorCorrectionLevel: 'M' }).modules.size).toBe(37);
 });
 

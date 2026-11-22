@@ -65,6 +65,9 @@ export function ChangeVehicleScreen({ id, now = Date.now }: { id: string; now?: 
         void savedQr.remove(id);
         void fetchAndRememberQr(userId, updated, { fresh: true }).catch(() => undefined);
       }
+      // A block whose first /qr is still pending has no data, so the invalidation alone would keep it waiting on the pre-PATCH
+      // request. Cancelling first (synchronous: the cancelled fetch is never reused) makes the refetch below start a new one.
+      void queryClient.cancelQueries({ queryKey: reservationKeys.qr(id), exact: true });
       for (const queryKey of [reservationKeys.qr(id), reservationKeys.one(id), reservationKeys.active]) {
         void queryClient.invalidateQueries({ queryKey });
       }
