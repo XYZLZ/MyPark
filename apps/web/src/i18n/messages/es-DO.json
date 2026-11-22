@@ -232,7 +232,7 @@
       "sensor_drift": "Deriva de sensores",
       "reservation_arrivals": "Llegadas con reserva",
       "no_show": "Reservas sin llegada",
-      "noShowHint": "Reservas sin llegada tarda hasta 25 minutos reales en el stack en vivo."
+      "noShowHint": "El escenario Reservas sin llegada tarda hasta 25 minutos reales en el stack en vivo."
     },
     "start": {
       "title": "Iniciar escenario",
