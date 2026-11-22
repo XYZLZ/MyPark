@@ -19,7 +19,8 @@ export function LotHomeScreen() {
   const { lotId } = useLotId();
   // The one subscription to the active list on this screen: it feeds the card and the proactive QR save (ruling C11).
   const active = useActiveReservations({ lotId, enabled: isDriver });
-  useProactiveQrSave(active.status === 'success' ? active.list : undefined);
+  // Whenever there is data: after a failed refetch it is still the last successful list, so the failure deletes nothing (T17).
+  useProactiveQrSave(active.hasData ? active.list : undefined);
   return (
     <ScreenScroll
       edge="tabBar"

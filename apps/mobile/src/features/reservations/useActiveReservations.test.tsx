@@ -54,7 +54,10 @@ describe('useActiveReservations', () => {
     const { result } = await renderActive();
     await flush();
     expect(result.current.list.map((r) => r.status)).toEqual(['checked_in', 'confirmed']);
-    expect(client.getQueryData(reservationKeys.active)).toMatchObject({ items: [expect.anything(), expect.anything()], page: { limit: 5, next_cursor: null } });
+    expect(client.getQueryData(reservationKeys.active)).toMatchObject({
+      items: [expect.anything(), expect.anything()],
+      page: { limit: 5, next_cursor: null },
+    });
   });
 
   test('refetches at starts_at and ends_at', async () => {
@@ -148,5 +151,15 @@ describe('useEdgeClock', () => {
     jest.setSystemTime(ENDS + 5_000);
     await act(async () => appState?.('active'));
     expect(result.current).toBe(ENDS + 5_000);
+  });
+});
+
+describe('retry rule', () => {
+  test('a client default of `retry: true` is capped at three retries, not infinite', async () => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: true, retryDelay: 1 } } });
+    request.mockReset().mockResolvedValue(reply(500, { error: { code: 'internal.error', message: 'x', details: {}, request_id: 'r' } }));
+    renderActive();
+    await advance(1000);
+    expect(request).toHaveBeenCalledTimes(4); // the first try and three retries
   });
 });

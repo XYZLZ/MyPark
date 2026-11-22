@@ -10,16 +10,20 @@ import {
   tariffFixture,
   userFixture,
 } from '@mypark/contracts/fixtures';
+import { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react-native';
 
 import { LotHomeScreen } from '@/features/lot/LotHomeScreen';
 import type { HttpRequest } from '@/services/httpClient';
 import { http } from '@/services/runtime';
+import { savedQr } from '@/services/savedQr';
 import { useAuthStore } from '@/store/auth';
 import { useToastStore } from '@/store/toast';
 import { stubLotApi } from '@/testing/lot-api';
 import { renderScreen } from '@/testing/render';
 import { reply } from '@/testing/response';
+
+import { reservationKeys } from './keys';
 
 import { useDriverWindowToast, resetWindowToastForTests } from './useWindowToast';
 
@@ -143,6 +147,26 @@ describe('Inicio reservation card', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
     await flush();
     expect(screen.getByText('Reserva tu espacio')).toBeOnTheScreen();
+  });
+
+  test('a failed refetch keeps the card and the saved QRs: the error applies only without data', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    jest.setSystemTime(STARTS - 60 * 60_000);
+    api(reply(200, page(reservationConfirmedFixture)));
+    await renderScreen(<LotHomeScreen />, { language: 'es-DO', queryClient: client });
+    await flush();
+    expect(screen.getByText('Confirmada')).toBeOnTheScreen();
+    expect(savedQr.sync).toHaveBeenCalledTimes(1);
+
+    api(reply(500, errorBody('internal.error' as never)));
+    await act(async () => void (await client.invalidateQueries({ queryKey: reservationKeys.active })));
+    await flush();
+    expect(client.getQueryState(reservationKeys.active)?.status).toBe('error');
+    expect(screen.getByText('Confirmada')).toBeOnTheScreen();
+    expect(screen.queryByText('No pudimos cargar tus reservas')).toBeNull();
+    // A failed list deletes nothing: no sync ran for it, and no record was removed.
+    expect(savedQr.sync).toHaveBeenCalledTimes(1);
+    expect(savedQr.remove).not.toHaveBeenCalled();
   });
 
   test('an admin 403 hides the card and the toast silently, and is not retried', async () => {

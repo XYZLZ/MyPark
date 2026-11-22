@@ -22,7 +22,8 @@ function retryByDefault(queryClient: QueryClient, count: number, error: Error): 
   const rule = queryClient.getDefaultOptions().queries?.retry;
   if (typeof rule === 'function') return rule(count, error);
   if (typeof rule === 'number') return count < rule;
-  return rule ?? count < 3;
+  // `true` would retry forever; a list the driver can refetch by hand gets the same three tries as the default.
+  return rule === undefined || rule === true ? count < 3 : rule;
 }
 
 /**
@@ -41,6 +42,8 @@ export function useActiveList(enabled = true) {
   return {
     list: query.data ?? EMPTY,
     status: query.status,
+    /** A failed refetch keeps the last list (TanStack v5): the error applies only when there is nothing to show. */
+    hasData: query.data !== undefined,
     forbidden: isForbidden(query.error),
     isFetching: query.isFetching,
     refetch: query.refetch,

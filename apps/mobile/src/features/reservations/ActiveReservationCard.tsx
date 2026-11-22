@@ -67,7 +67,7 @@ export function ActiveReservationCard({ lotId, active }: { lotId: string | null;
       </View>
     );
   }
-  if (active.status === 'error') {
+  if (active.status === 'error' && !active.hasData) {
     return (
       <CardShell label={t('reservations.loadError')}>
         <Button
