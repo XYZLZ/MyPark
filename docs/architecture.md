@@ -555,6 +555,7 @@ src/
 
 - **Phase 1:** `deploy/compose/docker-compose.yml`. Multi-stage Dockerfiles (Go → distroless static; Next.js → standalone output). Migrations run as a one-shot service before `api`.
 - **VPS-ready (Phase 2):** the same compose file plus `deploy/edge/Caddyfile` (automatic TLS, `web.<domain>` and `api.<domain>`), Postgres on a volume with nightly `pg_dump` + offsite copy, and secrets from an env file outside the repo.
+- **Production (Phase 2 pilot):** two alternative paths, choice open: Railway (`superpowers/specs/2026-11-22-production-deploy-railway-design.md`) and one VPS (`superpowers/specs/2026-11-22-production-deploy-vps-design.md`).
 
 ---
 

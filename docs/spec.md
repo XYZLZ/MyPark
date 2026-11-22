@@ -446,6 +446,8 @@ stateDiagram-v2
 | **2** | Pilot | Real device adapters (podium, barriers, pay station, sensor gateway), a real payment provider, VPS deployment with TLS, push notifications, in-app payment of hourly fees, camera feeds (DVR integration), formal legal/privacy review | Running in the facility with real hardware for 4 weeks |
 | **3** | Smart management | Dynamic pricing from demand analytics, occupancy forecasting, multiple lots, loyalty/subscriptions, public API for third-party maps | Business KPIs from the ROI analysis are tracked |
 
+Phase 2 production deployment paths A/B, choice open: Railway (`superpowers/specs/2026-11-22-production-deploy-railway-design.md`) or one VPS (`superpowers/specs/2026-11-22-production-deploy-vps-design.md`).
+
 ---
 
 ## 8. Phase 1 milestones
