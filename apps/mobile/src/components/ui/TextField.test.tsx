@@ -22,3 +22,11 @@ test('forwards the ref to the input', async () => {
   await render(<TextField ref={ref as never} label="Email" />);
   expect(typeof ref.current?.focus).toBe('function');
 });
+
+test('a caller text color or size replaces the input defaults instead of sitting next to them', async () => {
+  await render(<TextField label="Plate" className="text-brand-navy text-xl" />);
+  const classes = (screen.getByLabelText('Plate').props.className as string).split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(['text-brand-navy', 'text-xl', 'min-h-12']));
+  expect(classes).not.toContain('text-ink');
+  expect(classes).not.toContain('text-base');
+});
