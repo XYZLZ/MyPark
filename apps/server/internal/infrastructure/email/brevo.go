@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/mail"
 	"regexp"
@@ -111,10 +110,24 @@ func (b *Brevo) Send(ctx context.Context, m Message) error {
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		// Retried like any failure, but named so an operator spots a bad
+		// BREVO_API_KEY or an unverified SMTP_FROM sender in the log.
+		return fmt.Errorf("email: brevo: status %d: brevo rejected the api key or sender", resp.StatusCode)
+	}
 	if code := brevoErrorCode(reply); code != "" {
 		return fmt.Errorf("email: brevo: status %d (%s)", resp.StatusCode, code)
 	}
 	return fmt.Errorf("email: brevo: status %d", resp.StatusCode)
+}
+
+// attachmentExt names attachments by content type. It is an allowlist: the
+// platform MIME table varies by OS (image/jpeg can map to .jfif) and Brevo
+// rejects extensions outside its own list.
+var attachmentExt = map[string]string{
+	"image/png":       ".png",
+	"image/jpeg":      ".jpg",
+	"application/pdf": ".pdf",
 }
 
 // brevoBody validates m and renders the API request body.
@@ -141,12 +154,12 @@ func brevoBody(m Message) ([]byte, error) {
 		}
 	}
 	for _, in := range m.Inline {
-		exts, _ := mime.ExtensionsByType(in.ContentType)
-		if len(exts) == 0 || strings.ContainsAny(in.ContentID, `/\`) {
+		ext, ok := attachmentExt[in.ContentType]
+		if !ok || in.ContentID == "" || strings.ContainsAny(in.ContentID, `/\`) {
 			return nil, errors.New("email: unsupported inline image")
 		}
 		r.Attachment = append(r.Attachment, brevoAttachment{
-			Name: in.ContentID + exts[0], Content: base64.StdEncoding.EncodeToString(in.Data),
+			Name: in.ContentID + ext, Content: base64.StdEncoding.EncodeToString(in.Data),
 		})
 	}
 	body, err := json.Marshal(r)

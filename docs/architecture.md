@@ -404,6 +404,8 @@ Running several worker replicas is safe because every job claims rows with `SKIP
 
 **Running since M1:** outbox dispatch (2 s), rate-limit purge (1 min), auth purge (1 h: tokens, codes and sessions 30 days past expiry) and outbox purge (24 h: `sent` and `dead` rows older than 90 days). **Since M2:** void unpassed entries (15 s, which also voids reservation stays per row and restores the hold, M3B-60) and device events purge (24 h). **Since M3:** the jobs above except reconciliation of gate and sensor counts, which is M4 (M3B-2).
 
+**Outbox failures and requeue:** every failed send is retried with backoff (5 s doubling, capped at 15 min) and the row goes `dead` after the 8th attempt. There is no permanent-failure path. With `EMAIL_TRANSPORT=brevo`, a 401 or 403 logs `brevo rejected the api key or sender` (check `BREVO_API_KEY` and that `SMTP_FROM` is a verified Brevo sender), and a 429 or 5xx retries the same way. No job or command requeues `dead` rows. After fixing the cause, requeue them by hand: `update outbox_messages set status = 'pending', attempts = 0, last_error = null, available_at = now() where status = 'dead' and template not in ('verify_email', 'password_reset', 'admin_invite', 'reservation_confirmed');`. The excluded templates lost their `code` or `qr_token` when they went dead. The driver requests a new code instead, and the reservation QR stays in the app.
+
 ---
 
 ## 11. Data model

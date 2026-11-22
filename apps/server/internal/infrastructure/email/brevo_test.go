@@ -164,3 +164,57 @@ func TestBrevo_RejectsInvalidAddresses(t *testing.T) {
 		t.Errorf("invalid messages reached the API %d times", hits.Load())
 	}
 }
+
+func TestBrevo_Accepted202IsSent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, `{"messageId":"<x@relay>"}`)
+	}))
+	defer srv.Close()
+	if err := newBrevo(srv.URL).Send(context.Background(), brevoMessage()); err != nil {
+		t.Errorf("202: Send = %v, want nil", err)
+	}
+}
+
+func TestBrevo_AuthRejectionIsNamed(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"code":"unauthorized","message":"Key not found"}`)
+		}))
+		err := newBrevo(srv.URL).Send(context.Background(), brevoMessage())
+		srv.Close()
+		named := err != nil && strings.Contains(err.Error(), "brevo rejected the api key or sender")
+		if wantNamed := status != http.StatusTooManyRequests; err == nil || named != wantNamed {
+			t.Errorf("status %d: error %v, want an error that names the api key or sender: %v", status, err, wantNamed)
+		}
+	}
+}
+
+func TestBrevo_InlineAttachmentExtensions(t *testing.T) {
+	for ct, want := range map[string]string{"image/png": "qr.png", "image/jpeg": "qr.jpg", "application/pdf": "qr.pdf"} {
+		var name string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Attachment []struct{ Name string } `json:"attachment"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if len(body.Attachment) == 1 {
+				name = body.Attachment[0].Name
+			}
+			w.WriteHeader(http.StatusCreated)
+		}))
+		m := brevoMessage()
+		m.Inline[0].ContentType = ct
+		err := newBrevo(srv.URL).Send(context.Background(), m)
+		srv.Close()
+		if err != nil || name != want {
+			t.Errorf("%s: attachment %q (%v), want %q", ct, name, err, want)
+		}
+	}
+	m := brevoMessage()
+	m.Inline[0].ContentType = "image/webp"
+	if err := newBrevo("http://127.0.0.1:1").Send(context.Background(), m); err == nil || !strings.Contains(err.Error(), "unsupported inline image") {
+		t.Errorf("image/webp: err = %v, want an unsupported inline image error", err)
+	}
+}
