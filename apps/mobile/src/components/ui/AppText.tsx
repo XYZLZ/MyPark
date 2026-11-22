@@ -35,8 +35,8 @@ const VARIANT_COLOR = {
  * override it on device. The default is dropped whenever the caller sets its own (state prefixes such
  * as `active:` do not count: they only apply in that state).
  */
-const SIZE = /^text-(xs|sm|base|lg|[2-9]?xl|\[.+\])$/;
-const NOT_COLOR = /^text-(xs|sm|base|lg|[2-9]?xl|\[.+\]|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$/;
+const SIZE = /^text-(xs|sm|base|lg|[2-9]?xl|\[\d[^\]]*\])$/;
+const NOT_COLOR = /^text-(xs|sm|base|lg|[2-9]?xl|\[\d[^\]]*\]|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$/;
 
 export type AppTextWeight = keyof typeof WEIGHT_CLASS;
 export type AppTextVariant = keyof typeof VARIANT_SIZE;

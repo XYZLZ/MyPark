@@ -15,6 +15,7 @@
   "dependencies": {
     "@expo-google-fonts/barlow": "0.4.1",
     "@expo-google-fonts/barlow-semi-condensed": "0.4.1",
+    "@expo/vector-icons": "^15.0.2",
     "@hookform/resolvers": "7.0.3",
     "@mypark/contracts": "*",
     "@tanstack/react-query": "5.106.1",
