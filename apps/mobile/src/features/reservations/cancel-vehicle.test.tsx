@@ -5,6 +5,7 @@ import {
   reservationCancelledRefundPendingFixture,
   reservationConfirmedFixture,
   reservationQrFixture,
+  savedQrPayloadFixture,
   successBody,
   userFixture,
   vehicleFixture,
@@ -370,6 +371,37 @@ describe('change vehicle', () => {
     expect(mockDrawn).toHaveBeenLastCalledWith(ROTATED);
     expect(mockDrawn).not.toHaveBeenCalledWith(reservationQrFixture.token);
     expect(calls).toBe(2);
+  });
+
+  test.each([
+    ['drawn from /qr', false],
+    ['drawn from the saved copy', true],
+  ])('a QR block with the old token %s stops drawing it when the fresh /qr fails', async (_, offline) => {
+    jest.spyOn(savedQr, 'write').mockResolvedValue(true);
+    // The saved copy holds the old token until the remove; afterwards it is gone.
+    let stored = true;
+    jest.spyOn(savedQr, 'remove').mockImplementation(async () => void (stored = false));
+    jest.spyOn(savedQr, 'read').mockImplementation(async () => (stored ? [{ ...savedQrPayloadFixture.records[0], reservation_id: ID }] : []));
+    let calls = 0;
+    vehicleApi(undefined, () => {
+      calls += 1;
+      return calls === 1 && !offline ? reply(200, successBody(reservationQrFixture)) : reply(500, errorBody('internal'));
+    });
+    await renderScreen(
+      <>
+        <QrBlock reservation={reservationConfirmedFixture} now={Date.now()} />
+        <ChangeVehicleScreen id={ID} />
+      </>,
+      { language: 'es-DO' },
+    );
+    expect(await screen.findByTestId('qr-drawing')).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('radio', { name: /G456789/ }));
+    await fireEvent.press(save());
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith('/reservations'));
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => expect(screen.queryByTestId('qr-drawing')).toBeNull());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    expect(screen.queryByTestId('qr-drawing')).toBeNull();
   });
 
   test('vehicle_change_closed returns with the banner', async () => {

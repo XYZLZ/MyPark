@@ -65,9 +65,12 @@ export function ChangeVehicleScreen({ id, now = Date.now }: { id: string; now?: 
         void savedQr.remove(id);
         void fetchAndRememberQr(userId, updated, { fresh: true }).catch(() => undefined);
       }
-      // A block whose first /qr is still pending has no data, so the invalidation alone would keep it waiting on the pre-PATCH
-      // request. Cancelling first (synchronous: the cancelled fetch is never reused) makes the refetch below start a new one.
-      void queryClient.cancelQueries({ queryKey: reservationKeys.qr(id), exact: true });
+      // The old token is dead, so a mounted QR block must not keep it: not in its /qr data (a failed refetch would keep it),
+      // not in its saved fallback (cached with staleTime Infinity), and not through a first /qr still pending (the invalidation
+      // alone would reuse that pre-PATCH fetch). A reset cancels any such fetch, clears the data and refetches the block, whose
+      // query joins the fresh request; the saved fallback re-reads after the remove. A brief loading state is correct here.
+      void queryClient.resetQueries({ queryKey: reservationKeys.qr(id), exact: true });
+      void queryClient.resetQueries({ queryKey: ['saved-qr', userId, id], exact: true });
       for (const queryKey of [reservationKeys.qr(id), reservationKeys.one(id), reservationKeys.active]) {
         void queryClient.invalidateQueries({ queryKey });
       }
