@@ -58,8 +58,25 @@ describe('request schemas', () => {
     expect(messages(startScenarioSchema.safeParse({ scenario: 'idle', speed: 2.5 }))).toEqual([['speed', 'integer']]);
   });
 
-  test('startScenarioSchema offers only console scenarios', () => {
-    expect(messages(startScenarioSchema.safeParse({ scenario: 'reservation_arrivals', speed: 30 }))).toEqual([['scenario', 'oneof']]);
+  test('startScenarioSchema rejects a non-scenario', () => {
+    expect(messages(startScenarioSchema.safeParse({ scenario: 'rush_hour', speed: 30 }))).toEqual([['scenario', 'oneof']]);
+  });
+
+  test('startScenarioSchema accepts reservation_arrivals and no_show', () => {
+    expect(startScenarioSchema.safeParse({ scenario: 'reservation_arrivals' }).success).toBe(true);
+    expect(startScenarioSchema.safeParse({ scenario: 'no_show' }).success).toBe(true);
+  });
+
+  test('injectCarSchema requires an 86-character qr for reservation_qr', () => {
+    expect(messages(injectCarSchema.safeParse({ credential: 'reservation_qr' }))).toEqual([['qr', 'required']]);
+    expect(messages(injectCarSchema.safeParse({ credential: 'reservation_qr', qr: 'a'.repeat(85) }))).toEqual([['qr', 'pattern']]);
+    const ok = injectCarSchema.safeParse({ credential: 'reservation_qr', qr: 'a'.repeat(86) });
+    expect(ok.data).toEqual({ credential: 'reservation_qr', qr: 'a'.repeat(86), hold: false });
+  });
+
+  test('injectCarSchema drops a qr for any other credential', () => {
+    const result = injectCarSchema.safeParse({ credential: 'ticket', qr: 'a'.repeat(86) });
+    expect(result.data).not.toHaveProperty('qr');
   });
 
   test('injectCarSchema requires a card for employee_card', () => {

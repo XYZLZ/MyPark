@@ -229,7 +229,10 @@
       "weekday": "Weekday",
       "weekend_peak": "Weekend peak",
       "fill_to_full": "Fill to full",
-      "sensor_drift": "Sensor drift"
+      "sensor_drift": "Sensor drift",
+      "reservation_arrivals": "Arrivals with a reservation",
+      "no_show": "Reservations that never arrive",
+      "noShowHint": "No-show takes up to 25 real minutes in the live stack."
     },
     "start": {
       "title": "Start scenario",
@@ -261,6 +264,8 @@
       "credential": "Credential",
       "ticket": "Ticket",
       "employeeCard": "Employee card",
+      "reservationQr": "Reservation QR",
+      "qr": "QR code",
       "card": "Card number",
       "cardPlaceholder": "EMP-001",
       "hold": "Hold inside until released",

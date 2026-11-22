@@ -56,6 +56,6 @@ describe('seed', () => {
   });
 
   test('the scenario must be one the console offers', () => {
-    expect(issueOf({ scenario: 'no_show' })).toContain('oneof');
+    expect(issueOf({ scenario: 'rush_hour' })).toContain('oneof');
   });
 });

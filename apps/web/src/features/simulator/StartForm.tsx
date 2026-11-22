@@ -36,7 +36,8 @@ export function StartForm({
     },
     onError: notConfigured,
   });
-  const { register } = form;
+  const { register, watch } = form;
+  const scenarioHint = watch('scenario') === 'no_show' ? t('simulator.scenario.noShowHint') : undefined;
 
   function field(name: Name, label: string, control: (props: ReturnType<typeof register>) => ReactElement<Record<string, unknown>>, hint?: string) {
     const error = fieldMessage(name);
@@ -68,7 +69,7 @@ export function StartForm({
             </option>
           ))}
         </select>
-      ))}
+      ), scenarioHint)}
       <div className="grid grid-cols-2 gap-3">
         {field('speed', `${t('simulator.start.speed')} ${t('simulator.start.speedRange')}`, (props) => (
           <input type="number" min={1} max={120} step={1} inputMode="numeric" className={inputClass} {...props} />

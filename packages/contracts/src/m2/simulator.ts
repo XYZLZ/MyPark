@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { QR_TOKEN_PATTERN } from '../m3/qr';
 
 export const SIMULATOR_SCENARIOS = ['idle', 'weekday', 'weekend_peak', 'fill_to_full', 'sensor_drift', 'reservation_arrivals', 'no_show'] as const;
-/** The scenarios the console offers (M2B-34). */
-export const CONSOLE_SCENARIOS = ['idle', 'weekday', 'weekend_peak', 'fill_to_full', 'sensor_drift'] as const;
+/** The scenarios the console offers: all of them since M3 (M3C-33 closes M2B-34). */
+export const CONSOLE_SCENARIOS = ['idle', 'weekday', 'weekend_peak', 'fill_to_full', 'sensor_drift', 'reservation_arrivals', 'no_show'] as const;
 export type ConsoleScenario = (typeof CONSOLE_SCENARIOS)[number];
 
 export const CAR_ID_PATTERN = /^car-\d{6}$/;
@@ -52,7 +53,9 @@ export const stopScenarioSchema = z.strictObject({ drain: z.boolean().default(fa
 
 export const injectCarSchema = z
   .strictObject({
-    credential: z.enum(['ticket', 'employee_card'], { error: 'oneof' }),
+    credential: z.enum(['ticket', 'employee_card', 'reservation_qr'], { error: 'oneof' }),
+    /** The gate credential of a reservation: sent only in the request body, never logged or stored. */
+    qr: z.string().trim().regex(QR_TOKEN_PATTERN, { error: 'pattern' }).optional(),
     card: z.string().trim().max(32, { error: 'max:32' }).regex(/^EMP-\d{3}$/, { error: 'pattern' }).optional(),
     hold: z.boolean().default(false),
     dwell_minutes: z.number().int({ error: 'integer' }).min(1, { error: 'min:1' }).max(600, { error: 'max:600' }).optional(),
@@ -61,10 +64,15 @@ export const injectCarSchema = z
     if (value.credential === 'employee_card' && !value.card) {
       ctx.addIssue({ code: 'custom', path: ['card'], message: 'required' });
     }
+    if (value.credential === 'reservation_qr' && !value.qr) {
+      ctx.addIssue({ code: 'custom', path: ['qr'], message: 'required' });
+    }
   })
-  .transform((value): { credential: 'ticket' | 'employee_card'; card?: string; hold: boolean; dwell_minutes?: number } => {
-    const { card, ...rest } = value;
-    return value.credential === 'employee_card' && card ? { ...rest, card } : rest;
+  .transform((value): { credential: 'ticket' | 'employee_card' | 'reservation_qr'; card?: string; qr?: string; hold: boolean; dwell_minutes?: number } => {
+    const { card, qr, ...rest } = value;
+    if (value.credential === 'employee_card' && card) return { ...rest, card };
+    if (value.credential === 'reservation_qr' && qr) return { ...rest, qr };
+    return rest;
   });
 
 export const leaveCarSchema = z.strictObject({ lose_ticket: z.boolean().default(false) });

@@ -13,6 +13,7 @@ import { injectCar } from './api';
 const CREDENTIALS = [
   ['ticket', 'ticket'],
   ['employee_card', 'employeeCard'],
+  ['reservation_qr', 'reservationQr'],
 ] as const;
 
 /** An empty text box means "not given", so the contract's own rules (`required`, `pattern`) decide. */
@@ -29,7 +30,13 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
     defaultValues: { credential: 'ticket', hold: false },
     submit: async (values) => {
       setAdded(null);
-      const id = await injectCar(values);
+      let id: string;
+      try {
+        id = await injectCar(values);
+      } finally {
+        // The QR token is a gate credential: it never stays in the form after the request.
+        form.setValue('qr', '');
+      }
       if (values.hold) addHeld(id);
       setAdded(id);
       await refresh();
@@ -38,7 +45,10 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
     onError: notConfigured,
   });
   const { register, watch } = form;
-  const employee = watch('credential') === 'employee_card';
+  const credential = watch('credential');
+  const employee = credential === 'employee_card';
+  const reservation = credential === 'reservation_qr';
+  const qrError = fieldMessage('qr');
   const cardError = fieldMessage('card');
   const dwellError = fieldMessage('dwell_minutes');
 
@@ -63,6 +73,21 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
           ))}
         </div>
       </fieldset>
+      {reservation ? (
+        <Field.Root name="qr" invalid={Boolean(qrError)}>
+          <Field.Label>{t('simulator.inject.qr')}</Field.Label>
+          <Field.Control>
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              className={`${inputClass} font-mono`}
+              {...register('qr', { setValueAs: blankToUndefined, shouldUnregister: true })}
+            />
+          </Field.Control>
+          <Field.Error message={qrError} />
+        </Field.Root>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         {employee ? (
           <Field.Root name="card" invalid={Boolean(cardError)}>

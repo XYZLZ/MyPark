@@ -229,7 +229,10 @@
       "weekday": "Día laborable",
       "weekend_peak": "Pico de fin de semana",
       "fill_to_full": "Llenar hasta completo",
-      "sensor_drift": "Deriva de sensores"
+      "sensor_drift": "Deriva de sensores",
+      "reservation_arrivals": "Llegadas con reserva",
+      "no_show": "Reservas sin llegada",
+      "noShowHint": "Reservas sin llegada tarda hasta 25 minutos reales en el stack en vivo."
     },
     "start": {
       "title": "Iniciar escenario",
@@ -261,6 +264,8 @@
       "credential": "Credencial",
       "ticket": "Ticket",
       "employeeCard": "Tarjeta de empleado",
+      "reservationQr": "QR de reserva",
+      "qr": "Código QR",
       "card": "Número de tarjeta",
       "cardPlaceholder": "EMP-001",
       "hold": "Mantener dentro hasta liberarlo",

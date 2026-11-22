@@ -414,3 +414,48 @@ describe('after an action', () => {
     ]);
   });
 });
+
+describe('reservation console (M3C-33)', () => {
+  const QR = 'Ab0_-'.repeat(17) + 'A'; // 86 characters
+
+  test('the scenario picker lists Llegadas con reserva and Reservas sin llegada with the 25-minute hint', async () => {
+    route({ status: [idle] });
+    await renderConsole('es-DO');
+    const picker = screen.getByLabelText(esDO.simulator.start.scenario);
+    expect(screen.getByRole('option', { name: 'Llegadas con reserva' })).toBeInTheDocument();
+    expect(screen.queryByText(esDO.simulator.scenario.noShowHint)).not.toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: 'no_show' } });
+    expect(screen.getByRole('option', { name: 'Reservas sin llegada' })).toBeInTheDocument();
+    expect(screen.getByText(esDO.simulator.scenario.noShowHint)).toBeInTheDocument();
+    expect(esDO.simulator.scenario.noShowHint).toContain('25 minutos');
+  });
+
+  test('the QR field is required, monospace, autocomplete off, and cleared after send', async () => {
+    const fetchMock = route({ status: [idle], posts: injected });
+    await renderConsole();
+    expect(screen.queryByLabelText(S.inject.qr)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(S.inject.reservationQr));
+    const field = screen.getByLabelText(S.inject.qr);
+    expect(field).toHaveClass('font-mono');
+    expect(field).toHaveAttribute('autocomplete', 'off');
+
+    await submit(S.inject.submit);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(posts(fetchMock, 'cars')).toHaveLength(0);
+
+    fireEvent.change(field, { target: { value: QR } });
+    await submit(S.inject.submit);
+    expect(bodyOf(posts(fetchMock, 'cars')[0]!)).toEqual({ credential: 'reservation_qr', qr: QR, hold: false });
+    expect(screen.getByLabelText(S.inject.qr)).toHaveValue('');
+  });
+
+  test('a qr typed and then hidden is not sent', async () => {
+    const fetchMock = route({ status: [idle], posts: injected });
+    await renderConsole();
+    fireEvent.click(screen.getByLabelText(S.inject.reservationQr));
+    fireEvent.change(screen.getByLabelText(S.inject.qr), { target: { value: QR } });
+    fireEvent.click(screen.getByLabelText(S.inject.ticket));
+    await submit(S.inject.submit);
+    expect(bodyOf(posts(fetchMock, 'cars')[0]!)).toEqual({ credential: 'ticket', hold: false });
+  });
+});
