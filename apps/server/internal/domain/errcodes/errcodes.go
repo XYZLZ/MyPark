@@ -85,6 +85,20 @@ const (
 	PaymentNotFound                Code = "payment.not_found"
 	IdempotencyKeyReused           Code = "idempotency.key_reused"
 
+	// M4 ops: admin actions on reservations, stays, closures and spaces.
+	AdminReasonRequired       Code = "admin.reason_required"
+	ReservationNotCancellable Code = "reservation.not_cancellable"
+	ReservationFacilityClosed Code = "reservation.facility_closed"
+	StayNotFound              Code = "stay.not_found"
+	StayNotClosable           Code = "stay.not_closable"
+	StayNotTicket             Code = "stay.not_ticket"
+	LotClosureOverlaps        Code = "lot.closure_overlaps"
+	LotClosureInvalid         Code = "lot.closure_invalid"
+	LotClosureNotActive       Code = "lot.closure_not_active"
+	LotClosureNotUpcoming     Code = "lot.closure_not_upcoming"
+	LotClosureNotFound        Code = "lot.closure_not_found"
+	SpaceNotFound             Code = "space.not_found"
+
 	// Returned by the web BFF only.
 	SessionLogoutUnconfirmed Code = "session.logout_unconfirmed"
 )
@@ -155,6 +169,18 @@ var catalog = []Code{
 	PaymentInProgress,
 	PaymentNotFound,
 	IdempotencyKeyReused,
+	AdminReasonRequired,
+	ReservationNotCancellable,
+	ReservationFacilityClosed,
+	StayNotFound,
+	StayNotClosable,
+	StayNotTicket,
+	LotClosureOverlaps,
+	LotClosureInvalid,
+	LotClosureNotActive,
+	LotClosureNotUpcoming,
+	LotClosureNotFound,
+	SpaceNotFound,
 }
 
 // All returns every known code, sorted ascending. The returned slice is a

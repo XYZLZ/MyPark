@@ -83,7 +83,12 @@
     },
     "lot": {
       "not_found": "No pudimos encontrar ese estacionamiento.",
-      "space_unknown": "Código de espacio desconocido para este estacionamiento."
+      "space_unknown": "Código de espacio desconocido para este estacionamiento.",
+      "closure_overlaps": "Ya hay un cierre programado en ese horario.",
+      "closure_invalid": "Las fechas del cierre no son válidas.",
+      "closure_not_active": "Ese cierre no está en curso.",
+      "closure_not_upcoming": "Ese cierre ya comenzó.",
+      "closure_not_found": "No encontramos ese cierre."
     },
     "payment": {
       "declined": "El pago fue rechazado. Revisa la tarjeta o prueba con otra.",
@@ -106,7 +111,9 @@
       "payment_expired": "Se acabó el tiempo para pagar esta reserva.",
       "vehicle_change_closed": "Ya no puedes cambiar el vehículo después de la hora de llegada.",
       "too_early": "Tu reserva todavía no es válida. Llega dentro de tu ventana de entrada.",
-      "window_closed": "La ventana de tu reserva ya terminó."
+      "window_closed": "La ventana de tu reserva ya terminó.",
+      "not_cancellable": "Esta reserva ya no se puede cancelar.",
+      "facility_closed": "El parqueo estará cerrado a esa hora. Elige otra hora."
     },
     "session": {
       "logout_unconfirmed": "No pudimos confirmar que tu sesión se cerró. Si te preocupa, cambia tu contraseña."
@@ -133,6 +140,17 @@
     "client": {
       "network": "No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.",
       "timeout": "La solicitud tardó demasiado. Inténtalo de nuevo."
+    },
+    "admin": {
+      "reason_required": "Escribe un motivo de 3 a 500 caracteres."
+    },
+    "stay": {
+      "not_found": "No encontramos esa estadía.",
+      "not_closable": "Esta estadía no se puede cerrar en su estado actual.",
+      "not_ticket": "Solo un ticket puede marcarse como perdido."
+    },
+    "space": {
+      "not_found": "No encontramos ese espacio."
     }
   },
   "validation": {
@@ -156,6 +174,7 @@
     "cursor": "La referencia de página no es válida.",
     "numeric": "Escribe un número.",
     "idempotency_key": "La clave de la solicitud no es válida.",
+    "after": "La hora de cierre debe ser posterior a la de apertura.",
     "unknown": "Revisa este campo."
   },
   "session": {

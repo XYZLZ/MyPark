@@ -97,7 +97,7 @@ func TestOpenAPI_CoversRegisteredRoutes(t *testing.T) {
 	}
 }
 
-var pendingSliceID = regexp.MustCompile(`^(S|C)[0-9.]+$`)
+var pendingSliceID = regexp.MustCompile(`^((S|C)[0-9.]+|m4-(ops|config|analytics|monitoring))$`)
 
 // An operation published before it is served (contract first, M2C-12)
 // carries x-mypark-pending with a slice id and is never in the router;
@@ -214,5 +214,18 @@ func TestOpenAPI_OperationIDsPresentAndUnique(t *testing.T) {
 			t.Errorf("operationId %q is used by both %s and %s", op.id, other, key)
 		}
 		seen[op.id] = key
+	}
+}
+
+func TestPendingSliceID_AcceptsM4Slices(t *testing.T) {
+	for _, ok := range []string{"m4-ops", "m4-config", "m4-analytics", "m4-monitoring", "S5.1", "C2"} {
+		if !pendingSliceID.MatchString(ok) {
+			t.Errorf("%q should match", ok)
+		}
+	}
+	for _, bad := range []string{"m4-foo", "m4-", "ops", "m4-ops-x", ""} {
+		if pendingSliceID.MatchString(bad) {
+			t.Errorf("%q should not match", bad)
+		}
 	}
 }

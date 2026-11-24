@@ -10,6 +10,7 @@ import (
 
 func TestAll_SortedAndComplete(t *testing.T) {
 	want := []errcodes.Code{
+		"admin.reason_required",
 		"auth.account_suspended",
 		"auth.code_invalid",
 		"auth.email_not_verified",
@@ -44,6 +45,11 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"internal.unexpected",
 		"legal.acceptance_required",
 		"legal.version_outdated",
+		"lot.closure_invalid",
+		"lot.closure_not_active",
+		"lot.closure_not_found",
+		"lot.closure_not_upcoming",
+		"lot.closure_overlaps",
 		"lot.not_found",
 		"lot.space_unknown",
 		"payment.declined",
@@ -55,9 +61,11 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"reservation.beyond_horizon",
 		"reservation.blocked_no_shows",
 		"reservation.capacity_reached",
+		"reservation.facility_closed",
 		"reservation.invalid_state",
 		"reservation.lot_closed",
 		"reservation.no_space_now",
+		"reservation.not_cancellable",
 		"reservation.not_found",
 		"reservation.payment_expired",
 		"reservation.too_early",
@@ -69,6 +77,10 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"simulator.not_running",
 		"simulator.scenario_unavailable",
 		"simulator.unauthorized",
+		"space.not_found",
+		"stay.not_closable",
+		"stay.not_found",
+		"stay.not_ticket",
 		"user.email_taken",
 		"validation.failed",
 		"vehicle.in_use",
@@ -229,5 +241,47 @@ func TestCatalog_FormatAndUnique(t *testing.T) {
 			t.Errorf("duplicate code %q", c)
 		}
 		seen[c] = true
+	}
+}
+
+var m4Codes = []struct {
+	c    errcodes.Code
+	want string
+}{
+	{errcodes.AdminReasonRequired, "admin.reason_required"},
+	{errcodes.ReservationNotCancellable, "reservation.not_cancellable"},
+	{errcodes.ReservationFacilityClosed, "reservation.facility_closed"},
+	{errcodes.StayNotFound, "stay.not_found"},
+	{errcodes.StayNotClosable, "stay.not_closable"},
+	{errcodes.StayNotTicket, "stay.not_ticket"},
+	{errcodes.LotClosureOverlaps, "lot.closure_overlaps"},
+	{errcodes.LotClosureInvalid, "lot.closure_invalid"},
+	{errcodes.LotClosureNotActive, "lot.closure_not_active"},
+	{errcodes.LotClosureNotUpcoming, "lot.closure_not_upcoming"},
+	{errcodes.LotClosureNotFound, "lot.closure_not_found"},
+	{errcodes.SpaceNotFound, "space.not_found"},
+}
+
+func TestCatalog_M4Ops(t *testing.T) {
+	if len(m4Codes) != 12 {
+		t.Fatalf("expected 12 M4 ops codes, table has %d", len(m4Codes))
+	}
+	format := regexp.MustCompile(`^[a-z][a-z0-9_]*[.][a-z][a-z0-9_]*$`)
+	all := errcodes.All()
+	seen := map[errcodes.Code]bool{}
+	for _, tc := range m4Codes {
+		if string(tc.c) != tc.want {
+			t.Errorf("constant = %q, want %q", tc.c, tc.want)
+		}
+		if !format.MatchString(tc.want) {
+			t.Errorf("%q does not match <domain>.<reason>", tc.want)
+		}
+		if !slices.Contains(all, tc.c) {
+			t.Errorf("%q missing from All()", tc.c)
+		}
+		if seen[tc.c] {
+			t.Errorf("duplicate %q in table", tc.c)
+		}
+		seen[tc.c] = true
 	}
 }

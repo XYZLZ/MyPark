@@ -95,6 +95,23 @@ var shared = sync.OnceValue(func() *validator.Validate {
 		}
 		return CardExpiryValid(int(m.Int()), int(fl.Field().Int()), now)
 	})
+	// after goes on the later field and names the earlier one as its
+	// parameter: `after=Open`. It is strict (equal fails) and compares
+	// time.Time values or zero-padded "HH:MM" strings.
+	_ = v.RegisterValidation("after", func(fl validator.FieldLevel) bool {
+		other := fl.Parent().FieldByName(fl.Param())
+		if !other.IsValid() {
+			return false
+		}
+		if t, ok := fl.Field().Interface().(time.Time); ok {
+			o, ok := other.Interface().(time.Time)
+			return ok && t.After(o)
+		}
+		if fl.Field().Kind() == reflect.String && other.Kind() == reflect.String {
+			return fl.Field().String() > other.String()
+		}
+		return false
+	})
 	return v
 })
 

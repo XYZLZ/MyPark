@@ -109,3 +109,37 @@ func TestCardExpiryValid_LotTimeZone(t *testing.T) {
 		t.Error("11/2026 accepted on Dec 1 local time")
 	}
 }
+
+func TestValidator_AfterTag(t *testing.T) {
+	type hours struct {
+		Open  string `json:"open"`
+		Close string `json:"close" validate:"after=Open"`
+	}
+	type span struct {
+		From time.Time `json:"from"`
+		To   time.Time `json:"to" validate:"after=From"`
+	}
+	t0 := time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		v     any
+		valid bool
+	}{
+		"hours after":  {hours{"08:00", "18:00"}, true},
+		"hours equal":  {hours{"08:00", "08:00"}, false},
+		"hours before": {hours{"18:00", "08:00"}, false},
+		"time after":   {span{t0, t0.Add(time.Hour)}, true},
+		"time equal":   {span{t0, t0}, false},
+		"time before":  {span{t0, t0.Add(-time.Hour)}, false},
+	} {
+		err := validation.New().Struct(tc.v)
+		if (err == nil) != tc.valid {
+			t.Errorf("%s: err = %v, want valid=%v", name, err, tc.valid)
+		}
+		if err != nil {
+			verr, ok := errors.AsType[*validation.Error](err)
+			if !ok || verr.Fields[0].Rule != "after" {
+				t.Errorf("%s: fields = %+v, want rule after", name, verr)
+			}
+		}
+	}
+}
