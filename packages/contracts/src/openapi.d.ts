@@ -655,6 +655,358 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the admin dashboard
+         * @description The pilot lot, its availability, the active reservation count, the 8 most recent reservations, today's occupancy history (5-minute points), the system status and the open alert count, in one call. It is also the polling fallback of the admin stream.
+         */
+        get: operations["getAdminDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream the admin live updates (server-sent events)
+         * @description The first event is always the current `availability` snapshot. Event `data` lines are bare JSON objects, not wrapped in the response envelope. The stream sends `retry: 3000` once, then named events. `availability` (payload `Availability`), `spaces` (payload `SpacesEvent`, a full snapshot first and deltas after), `system` (payload `SystemStatus`, every 15 seconds), `alerts` (payload `AdminAlertsEvent`, on every alert change), `reservation` (payload `AdminReservationEvent`, on every reservation status change) and `heartbeat` (payload `HeartbeatEvent`, every 15 seconds). The server ends the stream after the access token lifetime (15 minutes) and the client reconnects with a fresh token, so a demoted admin loses it. The connection caps are per user and answer 429 with `Retry-After`.
+         */
+        get: operations["streamAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List reservations (admin)
+         * @description Newest first, keyset-paginated. `q` matches the public id prefix or the driver email prefix (case-insensitive, trimmed); an empty `q` is no filter. `plate` is normalized like a vehicle plate. `from` and `to` bound `arrival_at` (`to` on or after `from`). A call with `q` or `plate` is audited as `admin.searched`.
+         */
+        get: operations["listAdminReservations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reservations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation public id. A malformed or unknown id is answered 404 reservation.not_found. */
+                id: components["parameters"]["AdminReservationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a reservation with its payments, refunds and timeline
+         * @description Audited as `reservation.viewed`.
+         */
+        get: operations["getAdminReservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reservations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation public id. A malformed or unknown id is answered 404 reservation.not_found. */
+                id: components["parameters"]["AdminReservationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a reservation as an admin
+         * @description Only a `pending_payment` or `confirmed` reservation can be cancelled. Sets `cancelled_by` to `admin`. `refund` `full` queues a full refund of a paid fee (reason `admin_override`); `none` queues nothing. A `pending_payment` reservation has nothing to refund.
+         */
+        post: operations["cancelAdminReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List stays (admin)
+         * @description Newest first, keyset-paginated. `from` and `to` bound `accepted_at` (`to` on or after `from`).
+         */
+        get: operations["listAdminStays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stays/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stay public id. A malformed or unknown id is answered 404 stay.not_found. */
+                id: components["parameters"]["StayId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a stay with its payments
+         * @description Audited as `stay.viewed`.
+         */
+        get: operations["getAdminStay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stays/{id}/lost-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stay public id. A malformed or unknown id is answered 404 stay.not_found. */
+                id: components["parameters"]["StayId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a ticket stay as lost
+         * @description Rotates the ticket code exactly as the pay station does. The new `ticket_code` is returned once, here, and is never stored or logged by clients. A stay that is not a ticket stay answers `stay.not_ticket`.
+         */
+        post: operations["markAdminStayLost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stays/{id}/force-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stay public id. A malformed or unknown id is answered 404 stay.not_found. */
+                id: components["parameters"]["StayId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force-close a stay
+         * @description Only an `active` or `paid` stay can be force-closed. It never stamps `paid_at` and creates no payment. An `entry_pending`, `exited` or `voided` stay answers `stay.not_closable` with `details.status`.
+         */
+        post: operations["forceCloseAdminStay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/lot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the pilot lot (admin) */
+        get: operations["getAdminLot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update the pilot lot
+         * @description A full replacement of the editable fields, with a reason.
+         */
+        patch: operations["updateAdminLot"];
+        trace?: never;
+    };
+    "/v1/admin/lot/closures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the lot closures
+         * @description Keyset-paginated. `state` filters by `upcoming`, `active` or `past`; without it, every closure.
+         */
+        get: operations["listLotClosures"];
+        put?: never;
+        /**
+         * Schedule a lot closure
+         * @description Cancels every `confirmed` reservation whose hold window overlaps the closure (full refund, reason `facility_closed`) and every overlapping `pending_payment` one, and returns both counts. A `starts_at` up to 60 seconds in the past counts as now; an older one is `lot.closure_invalid`. A missing `ends_at` is an open-ended closure.
+         */
+        post: operations["scheduleLotClosure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/lot/closures/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Closure public id. A malformed or unknown id is answered 404 lot.closure_not_found. */
+                id: components["parameters"]["ClosureId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an active closure now
+         * @description Reopens the lot now. Only an active closure can be ended; otherwise `lot.closure_not_active`.
+         */
+        post: operations["endLotClosure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/lot/closures/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Closure public id. A malformed or unknown id is answered 404 lot.closure_not_found. */
+                id: components["parameters"]["ClosureId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an upcoming closure
+         * @description Only an upcoming closure can be cancelled; otherwise `lot.closure_not_upcoming`. Reservations it already cancelled are not restored.
+         */
+        post: operations["cancelLotClosure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the spaces of the pilot lot (admin)
+         * @description Every space ordered by code, with its status and its last sensor reading. Not paginated.
+         */
+        get: operations["listAdminSpaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/spaces/{code}/out-of-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a space out of service
+         * @description Allowed while occupied. Recomputes the effective capacity. Repeating the call is a `200`.
+         */
+        post: operations["setSpaceOutOfService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/spaces/{code}/in-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a space to service
+         * @description Recomputes the effective capacity. Repeating the call is a `200`.
+         */
+        post: operations["setSpaceInService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/events": {
         parameters: {
             query?: never;
@@ -1149,10 +1501,7 @@ export interface components {
             /** @example America/Santo_Domingo */
             timezone: string;
             capacity: number;
-            /** @description Only always_open exists in M2. */
-            opening_hours: {
-                always_open: boolean;
-            };
+            opening_hours: components["schemas"]["OpeningHours"];
             /** @enum {string} */
             status: "open" | "full" | "closed";
         };
@@ -1583,6 +1932,342 @@ export interface components {
             data: components["schemas"]["Receipt"][];
             meta: components["schemas"]["ListMeta"];
         };
+        /** @description `weekly` is present only when `always_open` is false. A day that is not `closed` has `open` before `close`; `close` may be `24:00`. */
+        OpeningHours: {
+            always_open: boolean;
+            weekly?: {
+                mon: components["schemas"]["DayHours"];
+                tue: components["schemas"]["DayHours"];
+                wed: components["schemas"]["DayHours"];
+                thu: components["schemas"]["DayHours"];
+                fri: components["schemas"]["DayHours"];
+                sat: components["schemas"]["DayHours"];
+                sun: components["schemas"]["DayHours"];
+            };
+        };
+        /** @description A closed day, or an opening and a closing time in the lot time zone. */
+        DayHours: {
+            /** @constant */
+            closed: true;
+        } | {
+            /** @example 08:00 */
+            open: string;
+            /** @example 22:00 */
+            close: string;
+        };
+        ReasonRequest: {
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            reason: string;
+        };
+        AdminCancelRequest: {
+            reason: string;
+            /** @enum {string} */
+            refund: "full" | "none";
+        };
+        AdminDriver: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            first_name: string;
+            last_name: string;
+        };
+        AdminPayment: {
+            /** Format: uuid */
+            id: string;
+            receipt_no: string | null;
+            /** @enum {string} */
+            kind: "reservation_fee" | "parking_fee";
+            /** @enum {string} */
+            method: "gateway_sim" | "cash" | "none";
+            /** Format: int64 */
+            amount_cents: number;
+            /** @enum {string} */
+            status: "pending" | "succeeded" | "failed" | "refunded";
+            /** @enum {string|null} */
+            card_brand: "visa" | "mastercard" | "amex" | "other" | null;
+            card_last4: string | null;
+            /** @enum {string|null} */
+            failure_code: "card_declined" | "card_not_supported" | "not_submitted" | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            succeeded_at: string | null;
+        };
+        AdminRefund: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "succeeded" | "failed";
+            /** Format: int64 */
+            amount_cents: number;
+            /** @enum {string} */
+            reason: "cancelled_before_arrival" | "facility_unavailable" | "facility_closed" | "admin_override";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            succeeded_at: string | null;
+        };
+        /** @description One step of a reservation, rebuilt from its timestamps, payments, refunds, stay and audit rows. */
+        TimelineEvent: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "created" | "payment_attempt" | "payment_succeeded" | "payment_failed" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show" | "refund_queued" | "refund_succeeded" | "refund_failed" | "stay_entered" | "stay_exited";
+            /** @enum {string|null} */
+            actor: "driver" | "admin" | "system" | "device" | null;
+        };
+        AdminReservation: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending_payment" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show";
+            /** Format: date-time */
+            arrival_at: string;
+            /** Format: date-time */
+            window_start: string;
+            /** Format: date-time */
+            window_end: string;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: date-time */
+            created_at: string;
+            plate_display: string;
+            /** @description Null for a deleted account. */
+            driver: components["schemas"]["AdminDriver"] | null;
+            /** @enum {string|null} */
+            cancelled_by: "driver" | "admin" | "system" | null;
+            /** @enum {string|null} */
+            refund_reason: "cancelled_before_arrival" | "none_after_arrival" | "facility_unavailable" | "facility_closed" | "admin_override" | null;
+            /** Format: date-time */
+            checked_in_at: string | null;
+            /** Format: uuid */
+            stay_id: string | null;
+        };
+        /** @description An AdminReservation plus its payments, refunds and timeline. */
+        AdminReservationDetail: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending_payment" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show";
+            /** Format: date-time */
+            arrival_at: string;
+            /** Format: date-time */
+            window_start: string;
+            /** Format: date-time */
+            window_end: string;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: date-time */
+            created_at: string;
+            plate_display: string;
+            /** @description Null for a deleted account. */
+            driver: components["schemas"]["AdminDriver"] | null;
+            /** @enum {string|null} */
+            cancelled_by: "driver" | "admin" | "system" | null;
+            /** @enum {string|null} */
+            refund_reason: "cancelled_before_arrival" | "none_after_arrival" | "facility_unavailable" | "facility_closed" | "admin_override" | null;
+            /** Format: date-time */
+            checked_in_at: string | null;
+            /** Format: uuid */
+            stay_id: string | null;
+            payments: components["schemas"]["AdminPayment"][];
+            refunds: components["schemas"]["AdminRefund"][];
+            /** @description Oldest first. */
+            timeline: components["schemas"]["TimelineEvent"][];
+        };
+        AdminStay: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "entry_pending" | "active" | "paid" | "exited" | "voided";
+            /** @enum {string} */
+            credential_kind: "ticket" | "reservation" | "employee_card";
+            /** Format: date-time */
+            accepted_at: string;
+            /** Format: date-time */
+            entered_at: string | null;
+            /** Format: date-time */
+            paid_at: string | null;
+            /** Format: date-time */
+            exit_deadline_at: string | null;
+            /** Format: date-time */
+            exited_at: string | null;
+            /** Format: date-time */
+            voided_at: string | null;
+            lost_ticket: boolean;
+            closed_by_admin: boolean;
+            /** Format: uuid */
+            reservation_id: string | null;
+            plate_display: string | null;
+            /** Format: uuid */
+            employee_card_id: string | null;
+        };
+        /** @description An AdminStay plus its payments. */
+        AdminStayDetail: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "entry_pending" | "active" | "paid" | "exited" | "voided";
+            /** @enum {string} */
+            credential_kind: "ticket" | "reservation" | "employee_card";
+            /** Format: date-time */
+            accepted_at: string;
+            /** Format: date-time */
+            entered_at: string | null;
+            /** Format: date-time */
+            paid_at: string | null;
+            /** Format: date-time */
+            exit_deadline_at: string | null;
+            /** Format: date-time */
+            exited_at: string | null;
+            /** Format: date-time */
+            voided_at: string | null;
+            lost_ticket: boolean;
+            closed_by_admin: boolean;
+            /** Format: uuid */
+            reservation_id: string | null;
+            plate_display: string | null;
+            /** Format: uuid */
+            employee_card_id: string | null;
+            /**
+             * Format: int64
+             * @description What the stay owes now, or null when it owes nothing (not entered, exited or voided).
+             */
+            amount_due_cents: number | null;
+            payments: components["schemas"]["AdminPayment"][];
+            /** @description The employee card code of an employee stay. */
+            employee_code: string | null;
+        };
+        /** @description The new ticket code is shown once. Clients never store or log it. */
+        LostTicketResult: {
+            stay: components["schemas"]["AdminStayDetail"];
+            ticket_code: string;
+        };
+        LotClosure: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description Null for an open-ended closure.
+             */
+            ends_at: string | null;
+            reason: string;
+            /** @enum {string} */
+            state: "upcoming" | "active" | "past" | "cancelled";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            cancelled_at: string | null;
+        };
+        AdminLot: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            latitude: number | null;
+            longitude: number | null;
+            /** @example America/Santo_Domingo */
+            timezone: string;
+            capacity: number;
+            /** @enum {string} */
+            status: "open" | "closed";
+            opening_hours: components["schemas"]["OpeningHours"];
+            active_closure: components["schemas"]["LotClosure"] | null;
+            next_closure: components["schemas"]["LotClosure"] | null;
+        };
+        UpdateLotRequest: {
+            name: string;
+            address: string;
+            latitude: number | null;
+            longitude: number | null;
+            opening_hours: components["schemas"]["OpeningHours"];
+            reason: string;
+        };
+        ScheduleClosureRequest: {
+            /** Format: date-time */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description Must be after `starts_at`. Omit for an open-ended closure.
+             */
+            ends_at?: string;
+            reason: string;
+        };
+        ScheduleClosureResult: {
+            closure: components["schemas"]["LotClosure"];
+            /** @description Confirmed reservations cancelled and queued for a full refund. */
+            cancelled_confirmed: number;
+            /** @description Pending-payment reservations cancelled. */
+            cancelled_pending: number;
+        };
+        AdminSpace: {
+            /** @example E001 */
+            code: string;
+            /** @enum {string} */
+            kind: "standard" | "accessible";
+            /** @enum {string} */
+            status: "free" | "occupied" | "out_of_service";
+            /**
+             * @description The last sensor reading
+             * @enum {string|null}
+             */
+            sensor_state: "free" | "occupied" | null;
+            /** Format: date-time */
+            sensor_updated_at: string | null;
+        };
+        SystemHealth: {
+            /** @enum {string} */
+            status: "ok" | "down" | "unknown";
+            /** Format: date-time */
+            last_seen_at: string | null;
+        };
+        /** @description Payload of the `system` SSE event and the `system` part of the dashboard. */
+        SystemStatus: {
+            /** @enum {string} */
+            api: "ok";
+            worker: components["schemas"]["SystemHealth"];
+            simulator: components["schemas"]["SystemHealth"];
+            event_latency_p50_ms: number | null;
+            /** Format: date-time */
+            as_of: string;
+        };
+        OccupancyPoint: {
+            /** Format: date-time */
+            at: string;
+            occupied: number;
+            available: number;
+            effective_capacity: number;
+        };
+        AdminDashboard: {
+            lot: components["schemas"]["AdminLot"];
+            availability: components["schemas"]["Availability"];
+            active_reservations: number;
+            recent_reservations: components["schemas"]["AdminReservation"][];
+            /** @description Today's 5-minute points in the lot time zone, oldest first. */
+            history_today: components["schemas"]["OccupancyPoint"][];
+            system: components["schemas"]["SystemStatus"];
+            open_alerts: number;
+        };
+        /** @description Payload of the `alerts` SSE event. */
+        AdminAlertsEvent: {
+            open_count: number;
+            latest: {
+                /** Format: uuid */
+                id: string;
+                kind: string;
+                /** Format: date-time */
+                opened_at: string;
+            } | null;
+        };
+        /** @description Payload of the `reservation` SSE event. */
+        AdminReservationEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending_payment" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show";
+        };
     };
     responses: {
         /** @description The `X-Simulator-Token` header is missing or wrong. */
@@ -1914,6 +2599,99 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description Input validation failed (`validation.failed`), or the reason is missing or outside 3..500 characters after trimming (`admin.reason_required`, `details {min, max}`). */
+        AdminValidationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The reservation does not exist, or the id is malformed. */
+        AdminReservationNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "reservation.not_found",
+                 *         "message": "reservation not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The stay does not exist, or the id is malformed. */
+        StayNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "stay.not_found",
+                 *         "message": "stay not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The closure does not exist, or the id is malformed. */
+        LotClosureNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "lot.closure_not_found",
+                 *         "message": "closure not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The space does not exist. */
+        SpaceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "space.not_found",
+                 *         "message": "space not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
     parameters: {
         /** @description Simulator car id, for example `car-000001`. */
@@ -1928,6 +2706,14 @@ export interface components {
         DeviceSignature: string;
         /** @description Lot public id. A slug, a malformed id or an unknown id is answered 404 lot.not_found. */
         LotId: string;
+        /** @description Reservation public id. A malformed or unknown id is answered 404 reservation.not_found. */
+        AdminReservationId: string;
+        /** @description Stay public id. A malformed or unknown id is answered 404 stay.not_found. */
+        StayId: string;
+        /** @description Closure public id. A malformed or unknown id is answered 404 lot.closure_not_found. */
+        ClosureId: string;
+        /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+        SpaceCode: string;
     };
     requestBodies: never;
     headers: {
@@ -3424,6 +4210,732 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAdminDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dashboard. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminDashboard"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    streamAdmin: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The id of the last `availability` event received. */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An open event stream. Events are `availability` (Availability), `spaces` (SpacesEvent), `system` (SystemStatus), `alerts` (AdminAlertsEvent), `reservation` (AdminReservationEvent) and `heartbeat` (HeartbeatEvent). */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    /** @description Tells a buffering reverse proxy (nginx) to pass each event through at once. */
+                    "X-Accel-Buffering"?: "no";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAdminReservations: {
+        parameters: {
+            query?: {
+                status?: "pending_payment" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show";
+                from?: string;
+                to?: string;
+                plate?: string;
+                q?: string;
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reservations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminReservation"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAdminReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation public id. A malformed or unknown id is answered 404 reservation.not_found. */
+                id: components["parameters"]["AdminReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reservation detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminReservationDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AdminReservationNotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelAdminReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation public id. A malformed or unknown id is answered 404 reservation.not_found. */
+                id: components["parameters"]["AdminReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description The cancelled reservation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminReservationDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AdminReservationNotFound"];
+            /** @description The reservation cannot be cancelled in its state (`reservation.not_cancellable`, `details.status`), or a payment attempt is pending (`payment.in_progress`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAdminStays: {
+        parameters: {
+            query?: {
+                status?: "entry_pending" | "active" | "paid" | "exited" | "voided";
+                credential?: "ticket" | "reservation" | "employee_card";
+                from?: string;
+                to?: string;
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of stays. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStay"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAdminStay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stay public id. A malformed or unknown id is answered 404 stay.not_found. */
+                id: components["parameters"]["StayId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stay detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStayDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["StayNotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markAdminStayLost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stay public id. A malformed or unknown id is answered 404 stay.not_found. */
+                id: components["parameters"]["StayId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The stay and the new ticket code. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LostTicketResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["StayNotFound"];
+            /** @description The stay is not a ticket stay, or is not in a state where the ticket can be marked lost. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    forceCloseAdminStay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stay public id. A malformed or unknown id is answered 404 stay.not_found. */
+                id: components["parameters"]["StayId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The closed stay. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStayDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["StayNotFound"];
+            /** @description The stay cannot be closed in its state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "stay.not_closable",
+                     *         "message": "stay cannot be closed",
+                     *         "details": {
+                     *           "status": "entry_pending"
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAdminLot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lot with its hours and closures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLot"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateAdminLot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLotRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated lot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLot"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLotClosures: {
+        parameters: {
+            query?: {
+                state?: "upcoming" | "active" | "past";
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of closures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LotClosure"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    scheduleLotClosure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleClosureRequest"];
+            };
+        };
+        responses: {
+            /** @description The closure and the reservations it cancelled. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ScheduleClosureResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The closure overlaps another one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "lot.closure_overlaps",
+                     *         "message": "closure overlaps another closure",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description Input validation failed, the reason is missing, or the times are not a valid closure (`lot.closure_invalid`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    endLotClosure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Closure public id. A malformed or unknown id is answered 404 lot.closure_not_found. */
+                id: components["parameters"]["ClosureId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The ended closure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LotClosure"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["LotClosureNotFound"];
+            /** @description The closure is not active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "lot.closure_not_active",
+                     *         "message": "closure not active",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelLotClosure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Closure public id. A malformed or unknown id is answered 404 lot.closure_not_found. */
+                id: components["parameters"]["ClosureId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The cancelled closure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LotClosure"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["LotClosureNotFound"];
+            /** @description The closure is not upcoming. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "lot.closure_not_upcoming",
+                     *         "message": "closure not upcoming",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAdminSpaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every space. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSpace"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setSpaceOutOfService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The space. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSpace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SpaceNotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setSpaceInService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The space. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSpace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SpaceNotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };

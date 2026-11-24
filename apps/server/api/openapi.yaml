@@ -29,7 +29,7 @@ tags:
   - name: payments
     description: The current driver's payments and receipts.
   - name: admin
-    description: Admin user management.
+    description: Admin operations (reservations, stays, lot, spaces, live stream) and admin user management.
   - name: devices
     description: Signed device events from the parking hardware.
   - name: simulator
@@ -1321,6 +1321,666 @@ paths:
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      summary: Get the admin dashboard
+      description: >-
+        The pilot lot, its availability, the active reservation count, the 8
+        most recent reservations, today's occupancy history (5-minute points),
+        the system status and the open alert count, in one call. It is also
+        the polling fallback of the admin stream.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      responses:
+        "200":
+          description: The dashboard.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminDashboard" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/stream:
+    get:
+      operationId: streamAdmin
+      summary: Stream the admin live updates (server-sent events)
+      description: >-
+        The first event is always the current `availability` snapshot. Event
+        `data` lines are bare JSON objects, not wrapped in the response
+        envelope. The stream sends `retry: 3000` once, then named events.
+        `availability` (payload `Availability`), `spaces` (payload
+        `SpacesEvent`, a full snapshot first and deltas after), `system`
+        (payload `SystemStatus`, every 15 seconds), `alerts` (payload
+        `AdminAlertsEvent`, on every alert change), `reservation` (payload
+        `AdminReservationEvent`, on every reservation status change) and
+        `heartbeat` (payload `HeartbeatEvent`, every 15 seconds). The server
+        ends the stream after the access token lifetime (15 minutes) and the
+        client reconnects with a fresh token, so a demoted admin loses it. The
+        connection caps are per user and answer 429 with `Retry-After`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The id of the last `availability` event received.
+          schema: { type: string }
+      responses:
+        "200":
+          description: >-
+            An open event stream. Events are `availability` (Availability),
+            `spaces` (SpacesEvent), `system` (SystemStatus), `alerts`
+            (AdminAlertsEvent), `reservation` (AdminReservationEvent) and
+            `heartbeat` (HeartbeatEvent).
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+            X-Accel-Buffering:
+              description: Tells a buffering reverse proxy (nginx) to pass each event through at once.
+              schema: { type: string, const: "no" }
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Server-sent events; see the operation description for each payload.
+              examples:
+                stream:
+                  summary: First frames of an admin stream.
+                  value: |
+                    retry: 3000
+
+                    event: availability
+                    id: 1042
+                    data: {"lot_id":"0192f4a0-7b1c-7c3e-9d52-3f6a8b1c2d4e","available":12,"occupied":268,"effective_capacity":280,"capacity":280,"effective_holds":0,"upcoming_reservations_2h":0,"status":"open","version":1042,"updated_at":"2026-11-24T14:03:11Z"}
+
+                    event: alerts
+                    data: {"open_count":1,"latest":{"id":"0192f4a0-7b1c-7c3e-9d52-3f6a8b1c2d4f","kind":"refund_failed","opened_at":"2026-11-24T13:58:00Z"}}
+
+                    event: heartbeat
+                    data: {"as_of":"2026-11-24T14:03:26Z"}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/reservations:
+    get:
+      operationId: listAdminReservations
+      summary: List reservations (admin)
+      description: >-
+        Newest first, keyset-paginated. `q` matches the public id prefix or
+        the driver email prefix (case-insensitive, trimmed); an empty `q` is
+        no filter. `plate` is normalized like a vehicle plate. `from` and
+        `to` bound `arrival_at` (`to` on or after `from`). A call with `q` or
+        `plate` is audited as `admin.searched`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pending_payment, confirmed, checked_in, completed, cancelled, expired_unpaid, expired_no_show] } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: plate, in: query, required: false, schema: { type: string, pattern: '^[A-Za-z0-9 -]{0,15}$' } }
+        - { name: q, in: query, required: false, schema: { type: string, pattern: '^[^\u0000-\u001f]{0,100}$' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of reservations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminReservation" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/reservations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AdminReservationId"
+    get:
+      operationId: getAdminReservation
+      summary: Get a reservation with its payments, refunds and timeline
+      description: Audited as `reservation.viewed`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      responses:
+        "200":
+          description: The reservation detail.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminReservationDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AdminReservationNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/reservations/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/AdminReservationId"
+    post:
+      operationId: cancelAdminReservation
+      summary: Cancel a reservation as an admin
+      description: >-
+        Only a `pending_payment` or `confirmed` reservation can be cancelled.
+        Sets `cancelled_by` to `admin`. `refund` `full` queues a full refund
+        of a paid fee (reason `admin_override`); `none` queues nothing. A
+        `pending_payment` reservation has nothing to refund.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminCancelRequest" }
+      responses:
+        "200":
+          description: The cancelled reservation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminReservationDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AdminReservationNotFound" }
+        "409":
+          description: The reservation cannot be cancelled in its state (`reservation.not_cancellable`, `details.status`), or a payment attempt is pending (`payment.in_progress`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                notCancellable:
+                  value: { error: { code: reservation.not_cancellable, message: reservation not cancellable, details: { status: checked_in } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                inProgress:
+                  value: { error: { code: payment.in_progress, message: payment in progress, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/stays:
+    get:
+      operationId: listAdminStays
+      summary: List stays (admin)
+      description: Newest first, keyset-paginated. `from` and `to` bound `accepted_at` (`to` on or after `from`).
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [entry_pending, active, paid, exited, voided] } }
+        - { name: credential, in: query, required: false, schema: { type: string, enum: [ticket, reservation, employee_card] } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of stays.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminStay" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/stays/{id}:
+    parameters:
+      - $ref: "#/components/parameters/StayId"
+    get:
+      operationId: getAdminStay
+      summary: Get a stay with its payments
+      description: Audited as `stay.viewed`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      responses:
+        "200":
+          description: The stay detail.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminStayDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/StayNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/stays/{id}/lost-ticket:
+    parameters:
+      - $ref: "#/components/parameters/StayId"
+    post:
+      operationId: markAdminStayLost
+      summary: Mark a ticket stay as lost
+      description: >-
+        Rotates the ticket code exactly as the pay station does. The new
+        `ticket_code` is returned once, here, and is never stored or logged
+        by clients. A stay that is not a ticket stay answers `stay.not_ticket`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The stay and the new ticket code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/LostTicketResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/StayNotFound" }
+        "409":
+          description: The stay is not a ticket stay, or is not in a state where the ticket can be marked lost.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                notTicket:
+                  value: { error: { code: stay.not_ticket, message: stay is not a ticket stay, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                notClosable:
+                  value: { error: { code: stay.not_closable, message: stay cannot be closed, details: { status: exited } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/stays/{id}/force-close:
+    parameters:
+      - $ref: "#/components/parameters/StayId"
+    post:
+      operationId: forceCloseAdminStay
+      summary: Force-close a stay
+      description: >-
+        Only an `active` or `paid` stay can be force-closed. It never stamps
+        `paid_at` and creates no payment. An `entry_pending`, `exited` or
+        `voided` stay answers `stay.not_closable` with `details.status`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The closed stay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminStayDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/StayNotFound" }
+        "409":
+          description: The stay cannot be closed in its state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: stay.not_closable, message: stay cannot be closed, details: { status: entry_pending } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/lot:
+    get:
+      operationId: getAdminLot
+      summary: Get the pilot lot (admin)
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      responses:
+        "200":
+          description: The lot with its hours and closures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminLot" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      operationId: updateAdminLot
+      summary: Update the pilot lot
+      description: A full replacement of the editable fields, with a reason.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateLotRequest" }
+      responses:
+        "200":
+          description: The updated lot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminLot" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/lot/closures:
+    get:
+      operationId: listLotClosures
+      summary: List the lot closures
+      description: Keyset-paginated. `state` filters by `upcoming`, `active` or `past`; without it, every closure.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      parameters:
+        - { name: state, in: query, required: false, schema: { type: string, enum: [upcoming, active, past] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of closures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/LotClosure" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: scheduleLotClosure
+      summary: Schedule a lot closure
+      description: >-
+        Cancels every `confirmed` reservation whose hold window overlaps the
+        closure (full refund, reason `facility_closed`) and every overlapping
+        `pending_payment` one, and returns both counts. A `starts_at` up to 60
+        seconds in the past counts as now; an older one is
+        `lot.closure_invalid`. A missing `ends_at` is an open-ended closure.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleClosureRequest" }
+      responses:
+        "201":
+          description: The closure and the reservations it cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/ScheduleClosureResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: The closure overlaps another one.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: lot.closure_overlaps, message: closure overlaps another closure, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422":
+          description: Input validation failed, the reason is missing, or the times are not a valid closure (`lot.closure_invalid`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                validationFailed:
+                  value: { error: { code: validation.failed, message: validation failed, details: { fields: [{ field: ends_at, rule: after, param: starts_at }] } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                reasonRequired:
+                  value: { error: { code: admin.reason_required, message: reason required, details: { min: 3, max: 500 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                closureInvalid:
+                  value: { error: { code: lot.closure_invalid, message: closure invalid, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/lot/closures/{id}/end:
+    parameters:
+      - $ref: "#/components/parameters/ClosureId"
+    post:
+      operationId: endLotClosure
+      summary: End an active closure now
+      description: Reopens the lot now. Only an active closure can be ended; otherwise `lot.closure_not_active`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The ended closure.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/LotClosure" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LotClosureNotFound" }
+        "409":
+          description: The closure is not active.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: lot.closure_not_active, message: closure not active, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/lot/closures/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/ClosureId"
+    post:
+      operationId: cancelLotClosure
+      summary: Cancel an upcoming closure
+      description: Only an upcoming closure can be cancelled; otherwise `lot.closure_not_upcoming`. Reservations it already cancelled are not restored.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The cancelled closure.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/LotClosure" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LotClosureNotFound" }
+        "409":
+          description: The closure is not upcoming.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: lot.closure_not_upcoming, message: closure not upcoming, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/spaces:
+    get:
+      operationId: listAdminSpaces
+      summary: List the spaces of the pilot lot (admin)
+      description: Every space ordered by code, with its status and its last sensor reading. Not paginated.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      responses:
+        "200":
+          description: Every space.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminSpace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/spaces/{code}/out-of-service:
+    parameters:
+      - $ref: "#/components/parameters/SpaceCode"
+    post:
+      operationId: setSpaceOutOfService
+      summary: Take a space out of service
+      description: Allowed while occupied. Recomputes the effective capacity. Repeating the call is a `200`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The space.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSpace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SpaceNotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/spaces/{code}/in-service:
+    parameters:
+      - $ref: "#/components/parameters/SpaceCode"
+    post:
+      operationId: setSpaceInService
+      summary: Return a space to service
+      description: Recomputes the effective capacity. Repeating the call is a `200`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-ops
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The space.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSpace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SpaceNotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/devices/events:
     post:
       operationId: postDeviceEvent
@@ -2119,13 +2779,7 @@ components:
           description: Built server-side, from the coordinates when present, else the address.
         timezone: { type: string, examples: [America/Santo_Domingo] }
         capacity: { type: integer }
-        opening_hours:
-          type: object
-          additionalProperties: false
-          description: Only always_open exists in M2.
-          required: [always_open]
-          properties:
-            always_open: { type: boolean }
+        opening_hours: { $ref: "#/components/schemas/OpeningHours" }
         status:
           type: string
           enum: [open, full, closed]
@@ -2658,6 +3312,440 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Receipt" }
         meta: { $ref: "#/components/schemas/ListMeta" }
+    OpeningHours:
+      type: object
+      additionalProperties: false
+      description: >-
+        `weekly` is present only when `always_open` is false. A day that is
+        not `closed` has `open` before `close`; `close` may be `24:00`.
+      required: [always_open]
+      properties:
+        always_open: { type: boolean }
+        weekly:
+          type: object
+          additionalProperties: false
+          required: [mon, tue, wed, thu, fri, sat, sun]
+          properties:
+            mon: { $ref: "#/components/schemas/DayHours" }
+            tue: { $ref: "#/components/schemas/DayHours" }
+            wed: { $ref: "#/components/schemas/DayHours" }
+            thu: { $ref: "#/components/schemas/DayHours" }
+            fri: { $ref: "#/components/schemas/DayHours" }
+            sat: { $ref: "#/components/schemas/DayHours" }
+            sun: { $ref: "#/components/schemas/DayHours" }
+    DayHours:
+      description: A closed day, or an opening and a closing time in the lot time zone.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [closed]
+          properties:
+            closed: { type: boolean, const: true }
+        - type: object
+          additionalProperties: false
+          required: [open, close]
+          properties:
+            open: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', examples: ["08:00"] }
+            close: { type: string, pattern: '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$', examples: ["22:00"] }
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+    AdminCancelRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, refund]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        refund: { type: string, enum: [full, none] }
+    AdminDriver:
+      type: object
+      additionalProperties: false
+      required: [id, email, first_name, last_name]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+    AdminPayment:
+      type: object
+      additionalProperties: false
+      required: [id, receipt_no, kind, method, amount_cents, status, card_brand, card_last4, failure_code, created_at, succeeded_at]
+      properties:
+        id: { type: string, format: uuid }
+        receipt_no: { type: [string, "null"] }
+        kind: { type: string, enum: [reservation_fee, parking_fee] }
+        method: { type: string, enum: [gateway_sim, cash, none] }
+        amount_cents: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, succeeded, failed, refunded] }
+        card_brand: { type: [string, "null"], enum: [visa, mastercard, amex, other, null] }
+        card_last4: { type: [string, "null"], pattern: '^[0-9]{4}$' }
+        failure_code: { type: [string, "null"], enum: [card_declined, card_not_supported, not_submitted, null] }
+        created_at: { type: string, format: date-time }
+        succeeded_at: { type: [string, "null"], format: date-time }
+    AdminRefund:
+      type: object
+      additionalProperties: false
+      required: [id, status, amount_cents, reason, created_at, succeeded_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        amount_cents: { type: integer, format: int64 }
+        reason: { type: string, enum: [cancelled_before_arrival, facility_unavailable, facility_closed, admin_override] }
+        created_at: { type: string, format: date-time }
+        succeeded_at: { type: [string, "null"], format: date-time }
+    TimelineEvent:
+      type: object
+      additionalProperties: false
+      description: One step of a reservation, rebuilt from its timestamps, payments, refunds, stay and audit rows.
+      required: [at, kind, actor]
+      properties:
+        at: { type: string, format: date-time }
+        kind:
+          type: string
+          enum:
+            - created
+            - payment_attempt
+            - payment_succeeded
+            - payment_failed
+            - confirmed
+            - checked_in
+            - completed
+            - cancelled
+            - expired_unpaid
+            - expired_no_show
+            - refund_queued
+            - refund_succeeded
+            - refund_failed
+            - stay_entered
+            - stay_exited
+        actor: { type: [string, "null"], enum: [driver, admin, system, device, null] }
+    AdminReservation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - arrival_at
+        - window_start
+        - window_end
+        - fee_cents
+        - created_at
+        - plate_display
+        - driver
+        - cancelled_by
+        - refund_reason
+        - checked_in_at
+        - stay_id
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [pending_payment, confirmed, checked_in, completed, cancelled, expired_unpaid, expired_no_show]
+        arrival_at: { type: string, format: date-time }
+        window_start: { type: string, format: date-time }
+        window_end: { type: string, format: date-time }
+        fee_cents: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        plate_display: { type: string }
+        driver:
+          description: Null for a deleted account.
+          oneOf: [{ $ref: "#/components/schemas/AdminDriver" }, { type: "null" }]
+        cancelled_by: { type: [string, "null"], enum: [driver, admin, system, null] }
+        refund_reason:
+          type: [string, "null"]
+          enum: [cancelled_before_arrival, none_after_arrival, facility_unavailable, facility_closed, admin_override, null]
+        checked_in_at: { type: [string, "null"], format: date-time }
+        stay_id: { type: [string, "null"], format: uuid }
+    AdminReservationDetail:
+      type: object
+      additionalProperties: false
+      description: An AdminReservation plus its payments, refunds and timeline.
+      required:
+        - id
+        - status
+        - arrival_at
+        - window_start
+        - window_end
+        - fee_cents
+        - created_at
+        - plate_display
+        - driver
+        - cancelled_by
+        - refund_reason
+        - checked_in_at
+        - stay_id
+        - payments
+        - refunds
+        - timeline
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [pending_payment, confirmed, checked_in, completed, cancelled, expired_unpaid, expired_no_show]
+        arrival_at: { type: string, format: date-time }
+        window_start: { type: string, format: date-time }
+        window_end: { type: string, format: date-time }
+        fee_cents: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        plate_display: { type: string }
+        driver:
+          description: Null for a deleted account.
+          oneOf: [{ $ref: "#/components/schemas/AdminDriver" }, { type: "null" }]
+        cancelled_by: { type: [string, "null"], enum: [driver, admin, system, null] }
+        refund_reason:
+          type: [string, "null"]
+          enum: [cancelled_before_arrival, none_after_arrival, facility_unavailable, facility_closed, admin_override, null]
+        checked_in_at: { type: [string, "null"], format: date-time }
+        stay_id: { type: [string, "null"], format: uuid }
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPayment" }
+        refunds:
+          type: array
+          items: { $ref: "#/components/schemas/AdminRefund" }
+        timeline:
+          type: array
+          description: Oldest first.
+          items: { $ref: "#/components/schemas/TimelineEvent" }
+    AdminStay:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - credential_kind
+        - accepted_at
+        - entered_at
+        - paid_at
+        - exit_deadline_at
+        - exited_at
+        - voided_at
+        - lost_ticket
+        - closed_by_admin
+        - reservation_id
+        - plate_display
+        - employee_card_id
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [entry_pending, active, paid, exited, voided] }
+        credential_kind: { type: string, enum: [ticket, reservation, employee_card] }
+        accepted_at: { type: string, format: date-time }
+        entered_at: { type: [string, "null"], format: date-time }
+        paid_at: { type: [string, "null"], format: date-time }
+        exit_deadline_at: { type: [string, "null"], format: date-time }
+        exited_at: { type: [string, "null"], format: date-time }
+        voided_at: { type: [string, "null"], format: date-time }
+        lost_ticket: { type: boolean }
+        closed_by_admin: { type: boolean }
+        reservation_id: { type: [string, "null"], format: uuid }
+        plate_display: { type: [string, "null"] }
+        employee_card_id: { type: [string, "null"], format: uuid }
+    AdminStayDetail:
+      type: object
+      additionalProperties: false
+      description: An AdminStay plus its payments.
+      required:
+        - id
+        - status
+        - credential_kind
+        - accepted_at
+        - entered_at
+        - paid_at
+        - exit_deadline_at
+        - exited_at
+        - voided_at
+        - lost_ticket
+        - closed_by_admin
+        - reservation_id
+        - plate_display
+        - employee_card_id
+        - amount_due_cents
+        - payments
+        - employee_code
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [entry_pending, active, paid, exited, voided] }
+        credential_kind: { type: string, enum: [ticket, reservation, employee_card] }
+        accepted_at: { type: string, format: date-time }
+        entered_at: { type: [string, "null"], format: date-time }
+        paid_at: { type: [string, "null"], format: date-time }
+        exit_deadline_at: { type: [string, "null"], format: date-time }
+        exited_at: { type: [string, "null"], format: date-time }
+        voided_at: { type: [string, "null"], format: date-time }
+        lost_ticket: { type: boolean }
+        closed_by_admin: { type: boolean }
+        reservation_id: { type: [string, "null"], format: uuid }
+        plate_display: { type: [string, "null"] }
+        employee_card_id: { type: [string, "null"], format: uuid }
+        amount_due_cents:
+          type: [integer, "null"]
+          format: int64
+          description: What the stay owes now, or null when it owes nothing (not entered, exited or voided).
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPayment" }
+        employee_code: { type: [string, "null"], description: The employee card code of an employee stay. }
+    LostTicketResult:
+      type: object
+      additionalProperties: false
+      description: The new ticket code is shown once. Clients never store or log it.
+      required: [stay, ticket_code]
+      properties:
+        stay: { $ref: "#/components/schemas/AdminStayDetail" }
+        ticket_code: { type: string }
+    LotClosure:
+      type: object
+      additionalProperties: false
+      required: [id, starts_at, ends_at, reason, state, created_at, cancelled_at]
+      properties:
+        id: { type: string, format: uuid }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: [string, "null"], format: date-time, description: Null for an open-ended closure. }
+        reason: { type: string }
+        state: { type: string, enum: [upcoming, active, past, cancelled] }
+        created_at: { type: string, format: date-time }
+        cancelled_at: { type: [string, "null"], format: date-time }
+    AdminLot:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - address
+        - latitude
+        - longitude
+        - timezone
+        - capacity
+        - status
+        - opening_hours
+        - active_closure
+        - next_closure
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        latitude: { type: [number, "null"] }
+        longitude: { type: [number, "null"] }
+        timezone: { type: string, examples: [America/Santo_Domingo] }
+        capacity: { type: integer }
+        status: { type: string, enum: [open, closed] }
+        opening_hours: { $ref: "#/components/schemas/OpeningHours" }
+        active_closure:
+          oneOf: [{ $ref: "#/components/schemas/LotClosure" }, { type: "null" }]
+        next_closure:
+          oneOf: [{ $ref: "#/components/schemas/LotClosure" }, { type: "null" }]
+    UpdateLotRequest:
+      type: object
+      additionalProperties: false
+      required: [name, address, latitude, longitude, opening_hours, reason]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        address: { type: string, minLength: 1, maxLength: 200 }
+        latitude: { type: [number, "null"], minimum: -90, maximum: 90 }
+        longitude: { type: [number, "null"], minimum: -180, maximum: 180 }
+        opening_hours: { $ref: "#/components/schemas/OpeningHours" }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    ScheduleClosureRequest:
+      type: object
+      additionalProperties: false
+      required: [starts_at, reason]
+      properties:
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time, description: Must be after `starts_at`. Omit for an open-ended closure. }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    ScheduleClosureResult:
+      type: object
+      additionalProperties: false
+      required: [closure, cancelled_confirmed, cancelled_pending]
+      properties:
+        closure: { $ref: "#/components/schemas/LotClosure" }
+        cancelled_confirmed: { type: integer, minimum: 0, description: Confirmed reservations cancelled and queued for a full refund. }
+        cancelled_pending: { type: integer, minimum: 0, description: Pending-payment reservations cancelled. }
+    AdminSpace:
+      type: object
+      additionalProperties: false
+      required: [code, kind, status, sensor_state, sensor_updated_at]
+      properties:
+        code: { type: string, pattern: '^[A-Z0-9-]{1,10}$', examples: [E001] }
+        kind: { type: string, enum: [standard, accessible] }
+        status: { type: string, enum: [free, occupied, out_of_service] }
+        sensor_state: { type: [string, "null"], enum: [free, occupied, null], description: The last sensor reading, or null before the first one. }
+        sensor_updated_at: { type: [string, "null"], format: date-time }
+    SystemHealth:
+      type: object
+      additionalProperties: false
+      required: [status, last_seen_at]
+      properties:
+        status: { type: string, enum: [ok, down, unknown] }
+        last_seen_at: { type: [string, "null"], format: date-time }
+    SystemStatus:
+      type: object
+      additionalProperties: false
+      description: Payload of the `system` SSE event and the `system` part of the dashboard.
+      required: [api, worker, simulator, event_latency_p50_ms, as_of]
+      properties:
+        api: { type: string, enum: [ok] }
+        worker: { $ref: "#/components/schemas/SystemHealth" }
+        simulator: { $ref: "#/components/schemas/SystemHealth" }
+        event_latency_p50_ms: { type: [integer, "null"], minimum: 0 }
+        as_of: { type: string, format: date-time }
+    OccupancyPoint:
+      type: object
+      additionalProperties: false
+      required: [at, occupied, available, effective_capacity]
+      properties:
+        at: { type: string, format: date-time }
+        occupied: { type: integer, minimum: 0 }
+        available: { type: integer, minimum: 0 }
+        effective_capacity: { type: integer, minimum: 0 }
+    AdminDashboard:
+      type: object
+      additionalProperties: false
+      required: [lot, availability, active_reservations, recent_reservations, history_today, system, open_alerts]
+      properties:
+        lot: { $ref: "#/components/schemas/AdminLot" }
+        availability: { $ref: "#/components/schemas/Availability" }
+        active_reservations: { type: integer, minimum: 0 }
+        recent_reservations:
+          type: array
+          maxItems: 8
+          items: { $ref: "#/components/schemas/AdminReservation" }
+        history_today:
+          type: array
+          description: Today's 5-minute points in the lot time zone, oldest first.
+          items: { $ref: "#/components/schemas/OccupancyPoint" }
+        system: { $ref: "#/components/schemas/SystemStatus" }
+        open_alerts: { type: integer, minimum: 0 }
+    AdminAlertsEvent:
+      type: object
+      additionalProperties: false
+      description: Payload of the `alerts` SSE event.
+      required: [open_count, latest]
+      properties:
+        open_count: { type: integer, minimum: 0 }
+        latest:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, kind, opened_at]
+              properties:
+                id: { type: string, format: uuid }
+                kind: { type: string }
+                opened_at: { type: string, format: date-time }
+            - type: "null"
+    AdminReservationEvent:
+      type: object
+      additionalProperties: false
+      description: Payload of the `reservation` SSE event.
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [pending_payment, confirmed, checked_in, completed, cancelled, expired_unpaid, expired_no_show]
   parameters:
     CarId:
       name: car_id
@@ -2695,6 +3783,30 @@ components:
       required: true
       description: Lot public id. A slug, a malformed id or an unknown id is answered 404 lot.not_found.
       schema: { type: string, format: uuid }
+    AdminReservationId:
+      name: id
+      in: path
+      required: true
+      description: Reservation public id. A malformed or unknown id is answered 404 reservation.not_found.
+      schema: { type: string, format: uuid }
+    StayId:
+      name: id
+      in: path
+      required: true
+      description: Stay public id. A malformed or unknown id is answered 404 stay.not_found.
+      schema: { type: string, format: uuid }
+    ClosureId:
+      name: id
+      in: path
+      required: true
+      description: Closure public id. A malformed or unknown id is answered 404 lot.closure_not_found.
+      schema: { type: string, format: uuid }
+    SpaceCode:
+      name: code
+      in: path
+      required: true
+      description: Space code, for example `E001`. An unknown code is answered 404 space.not_found.
+      schema: { type: string, pattern: '^[A-Z0-9-]{1,10}$' }
   headers:
     IdempotentReplayed:
       description: Present, with the value `true`, only when this is the stored answer of an earlier call.
@@ -2974,3 +4086,40 @@ components:
               value: { error: { code: reservation.arrival_in_past, message: arrival in the past, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
             beyondHorizon:
               value: { error: { code: reservation.beyond_horizon, message: arrival beyond horizon, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    AdminValidationFailed:
+      description: >-
+        Input validation failed (`validation.failed`), or the reason is
+        missing or outside 3..500 characters after trimming
+        (`admin.reason_required`, `details {min, max}`).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            validationFailed:
+              value: { error: { code: validation.failed, message: validation failed, details: { fields: [{ field: refund, rule: oneof }] } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+            reasonRequired:
+              value: { error: { code: admin.reason_required, message: reason required, details: { min: 3, max: 500 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    AdminReservationNotFound:
+      description: The reservation does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: reservation.not_found, message: reservation not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    StayNotFound:
+      description: The stay does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: stay.not_found, message: stay not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    LotClosureNotFound:
+      description: The closure does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: lot.closure_not_found, message: closure not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    SpaceNotFound:
+      description: The space does not exist.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: space.not_found, message: space not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
