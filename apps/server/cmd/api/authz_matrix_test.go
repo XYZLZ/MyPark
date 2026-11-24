@@ -309,6 +309,10 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/dashboard", nil)
 	}},
+	"GET /v1/admin/stream": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return streamReq("/v1/admin/stream")
+	}},
 	"GET /v1/admin/stays": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/stays", nil)
@@ -428,7 +432,10 @@ func TestAuthzMatrix(t *testing.T) {
 					want = outcome{http.StatusNotFound, string(entry.notFoundCode())}
 				}
 				rec := e.serve(entry.build(f), r.token(f))
-				body := decodeBody(t, rec)
+				var body map[string]any // an open event stream has no JSON body
+				if rec.Header().Get("Content-Type") != "text/event-stream" {
+					body = decodeBody(t, rec)
+				}
 				if want.status != 0 {
 					if rec.Code != want.status || errCode(body) != want.code {
 						t.Errorf("%s: got %d %q, want %d %q (body %s)",
@@ -639,6 +646,7 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/dashboard":                     {access: "admin"},
+	"GET /v1/admin/stream":                        {access: "admin", limit: &ratelimit.AdminStreamUser},
 	"GET /v1/admin/stays":                         {access: "admin"},
 	"GET /v1/admin/stays/{id}":                    {access: "admin"},
 	"POST /v1/admin/stays/{id}/lost-ticket":       {access: "admin", limit: &ratelimit.AdminWriteUser},

@@ -1,6 +1,8 @@
 // Package pubsub receives the Postgres notifications that drive the
 // availability hub (design §11.6): lot_changed (payload lot_id:version) and
-// space_changed (payload lot_id:code:state), both sent on commit.
+// space_changed (payload lot_id:code:state); and the admin hub (M4-9):
+// alert_changed (payload lot_id:public_id) and reservation_changed (payload
+// lot_id:public_id:status). All are sent on commit.
 package pubsub
 
 import (
@@ -12,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -30,6 +33,10 @@ const closeTimeout = 5 * time.Second
 type Handlers struct {
 	LotChanged   func(lotID, version int64)
 	SpaceChanged func(lotID int64, code, state string)
+	// AlertChanged and ReservationChanged feed the admin stream. A nil one
+	// drops its notifications silently.
+	AlertChanged       func(lotID int64, alertPublicID uuid.UUID)
+	ReservationChanged func(lotID int64, publicID uuid.UUID, status string)
 	// Reconnected runs each time LISTEN is in place, the first connect
 	// included: notifications sent while disconnected (or before the first
 	// connect, if subscribers came first) are lost, so it resyncs. With no
@@ -90,7 +97,7 @@ func (l *Listener) session(ctx context.Context, up func()) error {
 		defer cancel()
 		_ = conn.Close(cctx)
 	}()
-	if _, err := conn.Exec(ctx, "listen lot_changed; listen space_changed"); err != nil {
+	if _, err := conn.Exec(ctx, "listen lot_changed; listen space_changed; listen alert_changed; listen reservation_changed"); err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
 	l.connected.Store(true)
@@ -114,6 +121,20 @@ func (l *Listener) dispatch(n *pgconn.Notification) {
 	case "space_changed":
 		if lot, code, state, ok := parseSpaceChanged(n.Payload); ok {
 			l.h.SpaceChanged(lot, code, state)
+			return
+		}
+	case "alert_changed":
+		if lot, id, ok := parseAlertChanged(n.Payload); ok {
+			if l.h.AlertChanged != nil {
+				l.h.AlertChanged(lot, id)
+			}
+			return
+		}
+	case "reservation_changed":
+		if lot, id, status, ok := parseReservationChanged(n.Payload); ok {
+			if l.h.ReservationChanged != nil {
+				l.h.ReservationChanged(lot, id, status)
+			}
 			return
 		}
 	}
@@ -143,6 +164,42 @@ func parseSpaceChanged(p string) (lot int64, code, state string, ok bool) {
 		return 0, "", "", false
 	}
 	return lot, code, state, true
+}
+
+// parseAlertChanged parses "lot_id:public_id".
+func parseAlertChanged(p string) (lot int64, id uuid.UUID, ok bool) {
+	a, b, found := strings.Cut(p, ":")
+	if !found {
+		return 0, uuid.UUID{}, false
+	}
+	lot, err := strconv.ParseInt(a, 10, 64)
+	id, idOK := parseUUID(b)
+	return lot, id, err == nil && idOK
+}
+
+// parseReservationChanged parses "lot_id:public_id:status".
+func parseReservationChanged(p string) (lot int64, id uuid.UUID, status string, ok bool) {
+	a, rest, found := strings.Cut(p, ":")
+	if !found {
+		return 0, uuid.UUID{}, "", false
+	}
+	b, status, found := strings.Cut(rest, ":")
+	lot, err := strconv.ParseInt(a, 10, 64)
+	id, idOK := parseUUID(b)
+	if !found || err != nil || !idOK || status == "" || strings.Contains(status, ":") {
+		return 0, uuid.UUID{}, "", false
+	}
+	return lot, id, status, true
+}
+
+// parseUUID accepts only the 36-character form the triggers send;
+// uuid.Parse alone also takes urn:uuid: and braced forms.
+func parseUUID(s string) (uuid.UUID, bool) {
+	if len(s) != 36 {
+		return uuid.UUID{}, false
+	}
+	id, err := uuid.Parse(s)
+	return id, err == nil
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

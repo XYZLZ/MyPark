@@ -41,3 +41,7 @@ func DeviceRule(perSecond int) Rule {
 // AdminWriteUser throttles admin mutations per admin (design 13). It fails
 // open like the other write rules: the audit trail, not the limiter, is the control.
 var AdminWriteUser = Rule{Name: "admin_write_user", Limit: 60, Window: time.Minute, Key: KeyUser, Prefix: "adm_w:", FailOpen: true}
+
+// AdminStreamUser throttles admin stream connects per admin, not per IP:
+// every admin reaches the API through the BFF, so they share one IP (P19).
+var AdminStreamUser = Rule{Name: "admin_stream_user", Limit: 10, Window: time.Minute, Key: KeyUser, Prefix: "adm_sse:", Scope: ScopeLocal}

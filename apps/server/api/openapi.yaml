@@ -1365,7 +1365,6 @@ paths:
         connection caps are per user and answer 429 with `Retry-After`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       parameters:
         - name: Last-Event-ID
           in: header

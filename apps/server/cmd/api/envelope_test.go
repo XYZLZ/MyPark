@@ -113,6 +113,16 @@ func TestEveryRouteReturnsEnvelope(t *testing.T) {
 			f := e.newFixture()
 			assertEnvelopeShape(t, "anonymous", e.serve(entry.build(f), ""))
 			assertEnvelopeShape(t, "owner", e.serve(entry.build(f), f.owner.token))
+			// The admin stream answers an admin with an event stream, not enveloped.
+			if rt.Pattern == "GET /v1/admin/stream" {
+				rec := e.serve(entry.build(f), f.admin.token)
+				if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/event-stream" ||
+					!strings.HasPrefix(rec.Body.String(), "retry: 3000\n\n") {
+					t.Errorf("admin: got %d %q, want 200 text/event-stream starting with retry: 3000",
+						rec.Code, rec.Header().Get("Content-Type"))
+				}
+				return
+			}
 			// The admin routes only answer the envelope for an admin.
 			if rt.Policy.Roles != nil && rt.Policy.Roles[0] == "admin" {
 				assertEnvelopeShape(t, "admin", e.serve(entry.build(f), f.admin.token))

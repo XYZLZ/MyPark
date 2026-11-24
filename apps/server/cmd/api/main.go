@@ -147,8 +147,13 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	// reservation holds.
 	availSvc := newAvailabilityService(pool, clock.System{})
 	hub := availability.NewHub(availSvc, clock.System{}, log)
+	// The admin stream's alert and reservation changes ride the same LISTEN
+	// connection (M4-9).
+	adminHub := ops.NewAdminHub()
 	listener := pubsub.New(pool, log, pubsub.Handlers{
-		LotChanged: hub.LotChanged, SpaceChanged: hub.SpaceChanged, Reconnected: hub.Resync,
+		LotChanged: hub.LotChanged, SpaceChanged: hub.SpaceChanged,
+		AlertChanged: adminHub.AlertChanged, ReservationChanged: adminHub.ReservationChanged,
+		Reconnected: func() { hub.Resync(); adminHub.Resync() },
 	})
 	listenCtx, stopListener := context.WithCancel(ctx)
 	listenerDone := make(chan struct{})
@@ -161,6 +166,7 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 		stopListener()
 		<-listenerDone
 		hub.Close()
+		adminHub.Close()
 	}()
 	d := deps{
 		signer: signer,
@@ -179,6 +185,7 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 		timers:     clock.System{},
 		avail:      availSvc,
 		hub:        hub,
+		adminHub:   adminHub,
 		listenerUp: listener.Connected,
 	}
 	srv := newServer(cfg.HTTPAddr(), newHandler(d), log, hub)
@@ -228,8 +235,9 @@ type deps struct {
 	// newHandlerWithRoutes then builds a hub no listener feeds.
 	avail      *availability.Service // nil: newHandlerWithRoutes builds one on pool and clock
 	hub        *availability.Hub
-	timers     clock.Timers // the hub and stream heartbeats; nil: clock.System
-	listenerUp func() bool  // the LISTEN connection is up (/readyz); nil: no listener check
+	adminHub   *ops.AdminHub // the admin stream's changes; nil: a hub no listener feeds
+	timers     clock.Timers  // the hub and stream heartbeats; nil: clock.System
+	listenerUp func() bool   // the LISTEN connection is up (/readyz); nil: no listener check
 
 	// gateway charges and refunds cards; nil means the simulated gateway on pool.
 	gateway payments.Gateway
@@ -350,7 +358,16 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 
 	reservations.NewHandler(reservationSvc, validation.New(), d.log).Register(r)
 	reservations.NewAdminHandler(reservationSvc, pilot, d.log).Register(r)
-	ops.NewHandler(ops.New(ops.Deps{Pool: d.pool, Clock: d.clock, Avail: availSvc, Lots: lotsAdmin, Reservations: reservationSvc}), d.log).Register(r)
+	opsSvc := ops.New(ops.Deps{Pool: d.pool, Clock: d.clock, Avail: availSvc, Lots: lotsAdmin, Reservations: reservationSvc})
+	ops.NewHandler(opsSvc, d.log).Register(r)
+	adminHub := d.adminHub
+	if adminHub == nil {
+		adminHub = ops.NewAdminHub()
+	}
+	ops.RegisterStream(r, ops.NewStreamHandler(ops.StreamDeps{
+		Hub: hub, Admin: adminHub, Ops: opsSvc, Timers: timers, Clock: timers, MaxAge: jwt.AccessTTL, Log: d.log,
+		Caps: ops.NewUserStreamCaps(ops.StreamsPerAdmin, d.cfg.AdminSSEMaxStreams()),
+	}))
 
 	payments.NewReceiptHandler(payments.NewReceiptService(tx, paymentspg.NewReceiptRepo(d.pool)), d.log).Register(r)
 

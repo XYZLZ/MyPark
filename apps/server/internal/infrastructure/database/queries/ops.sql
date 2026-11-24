@@ -78,3 +78,12 @@ select count(*)::int from reconciliation_alerts where lot_id = @lot_id and resol
 -- Reservations that still need a space or a payment.
 select count(*)::int from reservations
 where lot_id = @lot_id and status in ('pending_payment', 'confirmed', 'checked_in');
+
+-- name: OpenAlertsSummary :one
+-- The newest open alert of a lot and the open count, read together (the
+-- window runs before the limit). No row when none is open.
+select public_id, kind, opened_at, (count(*) over ())::int as open_count
+from reconciliation_alerts
+where lot_id = @lot_id and resolved_at is null
+order by opened_at desc, id desc
+limit 1;

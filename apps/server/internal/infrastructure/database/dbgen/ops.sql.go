@@ -8,6 +8,7 @@ package dbgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -216,6 +217,35 @@ func (q *Queries) LockReconciliationState(ctx context.Context, lotID int64) (pgt
 	var drift_since pgtype.Timestamptz
 	err := row.Scan(&drift_since)
 	return drift_since, err
+}
+
+const openAlertsSummary = `-- name: OpenAlertsSummary :one
+select public_id, kind, opened_at, (count(*) over ())::int as open_count
+from reconciliation_alerts
+where lot_id = $1 and resolved_at is null
+order by opened_at desc, id desc
+limit 1
+`
+
+type OpenAlertsSummaryRow struct {
+	PublicID  uuid.UUID
+	Kind      string
+	OpenedAt  pgtype.Timestamptz
+	OpenCount int32
+}
+
+// The newest open alert of a lot and the open count, read together (the
+// window runs before the limit). No row when none is open.
+func (q *Queries) OpenAlertsSummary(ctx context.Context, lotID int64) (OpenAlertsSummaryRow, error) {
+	row := q.db.QueryRow(ctx, openAlertsSummary, lotID)
+	var i OpenAlertsSummaryRow
+	err := row.Scan(
+		&i.PublicID,
+		&i.Kind,
+		&i.OpenedAt,
+		&i.OpenCount,
+	)
+	return i, err
 }
 
 const upsertReconciliationState = `-- name: UpsertReconciliationState :exec

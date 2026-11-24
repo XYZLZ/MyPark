@@ -129,7 +129,7 @@ func NewStreamHandler(d StreamDeps) http.HandlerFunc {
 				if !ok {
 					return
 				}
-				v, fresh := newerVersion(payload, sent)
+				v, fresh := NewerVersion(payload, sent)
 				if !fresh {
 					continue
 				}
@@ -144,7 +144,7 @@ func NewStreamHandler(d StreamDeps) http.HandlerFunc {
 					err = sw.Event("spaces", "", b)
 				}
 			case <-ticker.C():
-				err = heartbeat(sw, d.Clock.Now())
+				err = Heartbeat(sw, d.Clock.Now())
 			case <-ctx.Done():
 				return
 			case <-d.Hub.Done():
@@ -155,10 +155,10 @@ func NewStreamHandler(d StreamDeps) http.HandlerFunc {
 	}
 }
 
-// newerVersion reads the version of a hub payload. ok is false when it is
+// NewerVersion reads the version of a hub payload. ok is false when it is
 // not newer than sent (an older push still in flight when the stream read
-// its snapshot) or unreadable.
-func newerVersion(payload []byte, sent int64) (int64, bool) {
+// its snapshot) or unreadable. The admin stream uses it too.
+func NewerVersion(payload []byte, sent int64) (int64, bool) {
 	var p struct {
 		Version int64 `json:"version"`
 	}
@@ -168,7 +168,9 @@ func newerVersion(payload []byte, sent int64) (int64, bool) {
 	return p.Version, true
 }
 
-func heartbeat(sw *sse.Writer, now time.Time) error {
+// Heartbeat writes a heartbeat event stamped now, to the second. The admin
+// stream uses it too.
+func Heartbeat(sw *sse.Writer, now time.Time) error {
 	b, err := json.Marshal(struct {
 		AsOf time.Time `json:"as_of"`
 	}{now.UTC().Truncate(time.Second)})

@@ -130,6 +130,8 @@ services:
       AUTH_CODE_PEPPER: ${AUTH_CODE_PEPPER:-Vx+9DiL7uyqiwY3gQJqdTNupMJqGdpB+gmkk1YUbEwY=}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-172.16.0.0/12}
       MAX_VEHICLES_PER_USER: ${MAX_VEHICLES_PER_USER:-5}
+      # Concurrent admin live streams in total; 3 per admin (M4-9).
+      ADMIN_SSE_MAX_STREAMS: ${ADMIN_SSE_MAX_STREAMS:-20}
       # Dev-only defaults (config.DevSecretboxKey / DevCardUIDPepper); the API
       # refuses them when APP_ENV=production.
       SECRETBOX_KEY: ${SECRETBOX_KEY:-hjcsotOiA0zcCanr6LhEpWwP8Q5QqtFfMdhaD8DU1UQ=}

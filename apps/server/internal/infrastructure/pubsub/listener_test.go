@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
 )
 
@@ -189,6 +192,98 @@ func TestParsePayloads(t *testing.T) {
 	for _, p := range []string{"", "x", "7:E117", "7::free", "7:E117:", "x:E117:free"} {
 		if _, _, _, ok := parseSpaceChanged(p); ok {
 			t.Errorf("parseSpaceChanged(%q) accepted", p)
+		}
+	}
+}
+
+type alertMsg struct {
+	lot int64
+	id  uuid.UUID
+}
+
+type reservationMsg struct {
+	lot    int64
+	id     uuid.UUID
+	status string
+}
+
+func TestListener_DispatchesNewChannels(t *testing.T) {
+	td := testsupport.NewTestDB(t)
+	logs := &syncBuffer{}
+	alertCh := make(chan alertMsg, 16)
+	rsvCh := make(chan reservationMsg, 16)
+	l := New(td.App, slog.New(slog.NewTextHandler(logs, nil)), Handlers{
+		LotChanged:         func(int64, int64) {},
+		SpaceChanged:       func(int64, string, string) {},
+		AlertChanged:       func(lot int64, id uuid.UUID) { alertCh <- alertMsg{lot, id} },
+		ReservationChanged: func(lot int64, id uuid.UUID, status string) { rsvCh <- reservationMsg{lot, id, status} },
+		Reconnected:        func() {},
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = l.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	eventually(t, "the connection", l.Connected)
+	notify := func(channel, payload string) {
+		t.Helper()
+		if _, err := td.Super.Exec(t.Context(), "select pg_notify($1, $2)", channel, payload); err != nil {
+			t.Fatalf("pg_notify: %v", err)
+		}
+	}
+
+	a, r := uuid.New(), uuid.New()
+	notify("alert_changed", "3:"+a.String())
+	if got := receive(t, alertCh, "alert_changed"); got != (alertMsg{3, a}) {
+		t.Fatalf("AlertChanged = %+v, want (3, %s)", got, a)
+	}
+	notify("reservation_changed", "3:"+r.String()+":confirmed")
+	if got := receive(t, rsvCh, "reservation_changed"); got != (reservationMsg{3, r, "confirmed"}) {
+		t.Fatalf("ReservationChanged = %+v, want (3, %s, confirmed)", got, r)
+	}
+
+	// In order: once the valid ones are in, the malformed ones were dropped.
+	notify("alert_changed", "3:not-a-uuid")
+	notify("reservation_changed", "3:"+r.String())
+	notify("alert_changed", "4:"+a.String())
+	notify("reservation_changed", "4:"+r.String()+":cancelled")
+	if got := receive(t, alertCh, "alert_changed after a malformed one"); got != (alertMsg{4, a}) {
+		t.Fatalf("AlertChanged = %+v, want (4, %s)", got, a)
+	}
+	if got := receive(t, rsvCh, "reservation_changed after a malformed one"); got != (reservationMsg{4, r, "cancelled"}) {
+		t.Fatalf("ReservationChanged = %+v, want (4, %s, cancelled)", got, r)
+	}
+	if n := strings.Count(logs.String(), "malformed notification dropped"); n != 2 {
+		t.Errorf("%d malformed warnings, want 2; logs:\n%s", n, logs.String())
+	}
+}
+
+func TestListener_NilNewHandlersDropSilently(t *testing.T) {
+	logs := &syncBuffer{}
+	l := New(nil, slog.New(slog.NewTextHandler(logs, nil)), Handlers{})
+	l.dispatch(&pgconn.Notification{Channel: "alert_changed", Payload: "3:" + uuid.NewString()})
+	l.dispatch(&pgconn.Notification{Channel: "reservation_changed", Payload: "3:" + uuid.NewString() + ":confirmed"})
+	if logs.String() != "" {
+		t.Errorf("logs = %q, want none", logs.String())
+	}
+}
+
+func TestParseNewPayloads(t *testing.T) {
+	id := uuid.New()
+	if lot, got, ok := parseAlertChanged("3:" + id.String()); !ok || lot != 3 || got != id {
+		t.Errorf("parseAlertChanged = %d, %s, %v", lot, got, ok)
+	}
+	for _, p := range []string{"", "3", "3:", ":" + id.String(), "x:" + id.String(), "3:nope", "3:" + id.String() + ":x"} {
+		if _, _, ok := parseAlertChanged(p); ok {
+			t.Errorf("parseAlertChanged(%q) accepted", p)
+		}
+	}
+	if lot, got, status, ok := parseReservationChanged("3:" + id.String() + ":checked_in"); !ok || lot != 3 || got != id || status != "checked_in" {
+		t.Errorf("parseReservationChanged = %d, %s, %q, %v", lot, got, status, ok)
+	}
+	for _, p := range []string{"", "3:" + id.String(), "3:" + id.String() + ":", "3:nope:confirmed",
+		"x:" + id.String() + ":confirmed", "3:" + id.String() + ":a:b"} {
+		if _, _, _, ok := parseReservationChanged(p); ok {
+			t.Errorf("parseReservationChanged(%q) accepted", p)
 		}
 	}
 }

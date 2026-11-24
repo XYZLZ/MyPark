@@ -47,6 +47,7 @@ const (
 	EnvCardUIDPepper       = "CARD_UID_PEPPER"
 	EnvSSEMaxPerIP         = "SSE_MAX_PER_IP"
 	EnvSSEMaxStreams       = "SSE_MAX_STREAMS"
+	EnvAdminSSEMaxStreams  = "ADMIN_SSE_MAX_STREAMS"
 	EnvDeviceRateLimitPerS = "DEVICE_RATE_LIMIT_PER_S"
 	EnvRateLimitPepper     = "RATE_LIMIT_PEPPER"
 
@@ -71,6 +72,7 @@ const (
 	// Limits for the public SSE streams and the device event endpoint.
 	DefaultSSEMaxPerIP         = 20
 	DefaultSSEMaxStreams       = 2000
+	DefaultAdminSSEMaxStreams  = 20 // the admin streams overall (M4-9)
 	DefaultDeviceRateLimitPerS = 100
 
 	// PaymentGatewaySimulated is the only payment gateway M3 supports.
@@ -112,6 +114,7 @@ type Config struct {
 	cardUIDPepper       []byte
 	sseMaxPerIP         int
 	sseMaxStreams       int
+	adminSSEMaxStreams  int
 	deviceRateLimitPerS int
 	rateLimitPepper     []byte
 
@@ -175,6 +178,9 @@ func (c Config) SSEMaxPerIP() int { return c.sseMaxPerIP }
 // SSEMaxStreams returns the cap on concurrent SSE streams overall.
 func (c Config) SSEMaxStreams() int { return c.sseMaxStreams }
 
+// AdminSSEMaxStreams returns the cap on concurrent admin streams overall.
+func (c Config) AdminSSEMaxStreams() int { return c.adminSSEMaxStreams }
+
 // DeviceRateLimitPerS returns the per-device event rate limit per second.
 func (c Config) DeviceRateLimitPerS() int { return c.deviceRateLimitPerS }
 
@@ -213,6 +219,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("card_uid_pepper", redacted),
 		slog.Int("sse_max_per_ip", c.sseMaxPerIP),
 		slog.Int("sse_max_streams", c.sseMaxStreams),
+		slog.Int("admin_sse_max_streams", c.adminSSEMaxStreams),
 		slog.Int("device_rate_limit_per_s", c.deviceRateLimitPerS),
 		slog.String("rate_limit_pepper", redacted),
 		slog.Group("payments", c.logAttrs()...),
@@ -269,6 +276,7 @@ type rawEnv struct {
 	CardUIDPepper       string `env:"CARD_UID_PEPPER" validate:"required"`
 	SSEMaxPerIP         int64  `env:"SSE_MAX_PER_IP" validate:"min=1,max=1000"`
 	SSEMaxStreams       int64  `env:"SSE_MAX_STREAMS" validate:"min=1,max=100000"`
+	AdminSSEMaxStreams  int64  `env:"ADMIN_SSE_MAX_STREAMS" validate:"min=1,max=200"`
 	DeviceRateLimitPerS int64  `env:"DEVICE_RATE_LIMIT_PER_S" validate:"min=1,max=10000"`
 	RateLimitPepper     string `env:"RATE_LIMIT_PEPPER" validate:"required"`
 }
@@ -325,6 +333,7 @@ func Load(getenv func(string) string) (Config, error) {
 		CardUIDPepper:       strings.TrimSpace(getenv(EnvCardUIDPepper)),
 		SSEMaxPerIP:         DefaultSSEMaxPerIP,
 		SSEMaxStreams:       DefaultSSEMaxStreams,
+		AdminSSEMaxStreams:  DefaultAdminSSEMaxStreams,
 		DeviceRateLimitPerS: DefaultDeviceRateLimitPerS,
 		RateLimitPepper:     strings.TrimSpace(getenv(EnvRateLimitPepper)),
 	}
@@ -335,6 +344,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}{
 		{EnvSSEMaxPerIP, &raw.SSEMaxPerIP},
 		{EnvSSEMaxStreams, &raw.SSEMaxStreams},
+		{EnvAdminSSEMaxStreams, &raw.AdminSSEMaxStreams},
 		{EnvDeviceRateLimitPerS, &raw.DeviceRateLimitPerS},
 	} {
 		if s := strings.TrimSpace(getenv(v.name)); s != "" {
@@ -477,6 +487,7 @@ func Load(getenv func(string) string) (Config, error) {
 		cardUIDPepper:       cardPepper,
 		sseMaxPerIP:         int(raw.SSEMaxPerIP),
 		sseMaxStreams:       int(raw.SSEMaxStreams),
+		adminSSEMaxStreams:  int(raw.AdminSSEMaxStreams),
 		deviceRateLimitPerS: int(raw.DeviceRateLimitPerS),
 		rateLimitPepper:     limitPepper,
 
