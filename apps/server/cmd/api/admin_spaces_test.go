@@ -170,3 +170,30 @@ func TestAdminSpaces_Errors(t *testing.T) {
 		t.Errorf("%d in_service rows after a repeat, want 1", n)
 	}
 }
+
+// An in-service call on a space that is not out of service changes nothing,
+// even when the sensor disagrees with the status.
+func TestAdminSpaces_InServiceOnServingSpaceIsNoop(t *testing.T) {
+	e := newAdminLotEnv(t)
+	if _, err := e.db.App.Exec(t.Context(),
+		`update spaces set status = 'free', sensor_state = 'occupied' where lot_id = $1 and code = 'E010'`, e.lotID); err != nil {
+		t.Fatal(err)
+	}
+	before := e.data("/v1/lots/" + e.publicID + "/availability")["version"]
+	if got := e.setService("E010", "in-service"); got["status"] != "free" {
+		t.Errorf("data = %v, want status free", got)
+	}
+	var status string
+	if err := e.db.Super.QueryRow(t.Context(), `select status from spaces where lot_id = $1 and code = 'E010'`, e.lotID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "free" {
+		t.Errorf("stored status = %q, want free", status)
+	}
+	if after := e.data("/v1/lots/" + e.publicID + "/availability")["version"]; after != before {
+		t.Errorf("version %v, want %v", after, before)
+	}
+	if n := e.auditCount("space.in_service"); n != 0 {
+		t.Errorf("%d in_service audit rows, want 0", n)
+	}
+}

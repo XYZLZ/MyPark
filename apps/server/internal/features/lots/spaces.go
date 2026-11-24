@@ -106,7 +106,7 @@ func (a *Admin) SetSpaceService(ctx context.Context, p authz.Principal, code str
 			}
 		}
 		out = adminSpace(row.Code, row.Kind, row.Status, row.SensorState, row.SensorUpdatedAt)
-		if row.Status == want {
+		if row.Status == want || (inService && row.Status != statusOutOfService) {
 			return nil
 		}
 		if err := q.SetSpaceStatus(ctx, dbgen.SetSpaceStatusParams{LotID: pilot.ID, Code: code, Status: want}); err != nil {
