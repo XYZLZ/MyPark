@@ -1892,7 +1892,6 @@ paths:
       description: Every space ordered by code, with its status and its last sensor reading. Not paginated.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       responses:
         "200":
           description: Every space.
@@ -1918,7 +1917,6 @@ paths:
       description: Allowed while occupied. Recomputes the effective capacity. Repeating the call is a `200`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:
@@ -1953,7 +1951,6 @@ paths:
       description: Recomputes the effective capacity. Repeating the call is a `200`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:

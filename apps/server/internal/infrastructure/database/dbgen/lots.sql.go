@@ -174,6 +174,40 @@ func (q *Queries) GetPilotLot(ctx context.Context) (GetPilotLotRow, error) {
 	return i, err
 }
 
+const getSpaceForUpdate = `-- name: GetSpaceForUpdate :one
+select code, kind, status, sensor_state, sensor_updated_at
+from spaces
+where lot_id = $1 and code = $2
+for update
+`
+
+type GetSpaceForUpdateParams struct {
+	LotID int64
+	Code  string
+}
+
+type GetSpaceForUpdateRow struct {
+	Code            string
+	Kind            string
+	Status          string
+	SensorState     pgtype.Text
+	SensorUpdatedAt pgtype.Timestamptz
+}
+
+// Locks the space row after the lot occupancy row (plan P2 lock order).
+func (q *Queries) GetSpaceForUpdate(ctx context.Context, arg GetSpaceForUpdateParams) (GetSpaceForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getSpaceForUpdate, arg.LotID, arg.Code)
+	var i GetSpaceForUpdateRow
+	err := row.Scan(
+		&i.Code,
+		&i.Kind,
+		&i.Status,
+		&i.SensorState,
+		&i.SensorUpdatedAt,
+	)
+	return i, err
+}
+
 const initLotOccupancy = `-- name: InitLotOccupancy :exec
 insert into lot_occupancy (lot_id)
 values ($1)
@@ -199,6 +233,48 @@ type InsertSpaceParams struct {
 func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error {
 	_, err := q.db.Exec(ctx, insertSpace, arg.LotID, arg.Code)
 	return err
+}
+
+const listAdminSpaces = `-- name: ListAdminSpaces :many
+select code, kind, status, sensor_state, sensor_updated_at
+from spaces
+where lot_id = $1
+order by code
+`
+
+type ListAdminSpacesRow struct {
+	Code            string
+	Kind            string
+	Status          string
+	SensorState     pgtype.Text
+	SensorUpdatedAt pgtype.Timestamptz
+}
+
+// Every space of the lot with the sensor's last reading (admin view).
+func (q *Queries) ListAdminSpaces(ctx context.Context, lotID int64) ([]ListAdminSpacesRow, error) {
+	rows, err := q.db.Query(ctx, listAdminSpaces, lotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdminSpacesRow{}
+	for rows.Next() {
+		var i ListAdminSpacesRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Kind,
+			&i.Status,
+			&i.SensorState,
+			&i.SensorUpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLotIDs = `-- name: ListLotIDs :many
@@ -261,6 +337,23 @@ func (q *Queries) ListLots(ctx context.Context) ([]ListLotsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSpaceStatus = `-- name: SetSpaceStatus :exec
+update spaces
+set status = $1
+where lot_id = $2 and code = $3
+`
+
+type SetSpaceStatusParams struct {
+	Status string
+	LotID  int64
+	Code   string
+}
+
+func (q *Queries) SetSpaceStatus(ctx context.Context, arg SetSpaceStatusParams) error {
+	_, err := q.db.Exec(ctx, setSpaceStatus, arg.Status, arg.LotID, arg.Code)
+	return err
 }
 
 const updateLotDetails = `-- name: UpdateLotDetails :exec

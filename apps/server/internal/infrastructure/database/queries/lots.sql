@@ -83,3 +83,22 @@ set name = @name,
     opening_hours = @opening_hours,
     updated_at = @now
 where id = @id;
+
+-- name: ListAdminSpaces :many
+-- Every space of the lot with the sensor's last reading (admin view).
+select code, kind, status, sensor_state, sensor_updated_at
+from spaces
+where lot_id = @lot_id
+order by code;
+
+-- name: GetSpaceForUpdate :one
+-- Locks the space row after the lot occupancy row (plan P2 lock order).
+select code, kind, status, sensor_state, sensor_updated_at
+from spaces
+where lot_id = @lot_id and code = @code
+for update;
+
+-- name: SetSpaceStatus :exec
+update spaces
+set status = @status
+where lot_id = @lot_id and code = @code;

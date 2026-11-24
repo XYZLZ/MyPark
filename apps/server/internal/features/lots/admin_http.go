@@ -31,6 +31,9 @@ func NewAdminHandler(svc *Admin, v *validation.Validator, log *slog.Logger) *Adm
 func (h *AdminHandler) Register(r *router.Router) {
 	r.Handle("GET /v1/admin/lot", router.Policy{Roles: router.AdminOnly}, h.get)
 	r.Handle("PATCH /v1/admin/lot", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.update)
+	r.Handle("GET /v1/admin/spaces", router.Policy{Roles: router.AdminOnly}, h.listSpaces)
+	r.Handle("POST /v1/admin/spaces/{code}/out-of-service", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.setService(false))
+	r.Handle("POST /v1/admin/spaces/{code}/in-service", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.setService(true))
 }
 
 // updateLotRequest is the PATCH body. Latitude and longitude are required but
@@ -126,4 +129,42 @@ func (h *AdminHandler) decodeUpdate(r *http.Request) (LotUpdate, error) {
 		return LotUpdate{}, httpx.InvalidFields(missing...)
 	}
 	return in, nil
+}
+
+// reasonRequest is the body of the space service endpoints.
+type reasonRequest struct {
+	Reason string `json:"reason"`
+}
+
+func (h *AdminHandler) listSpaces(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	spaces, err := h.svc.ListSpaces(r.Context(), p)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusOK, spaces)
+}
+
+func (h *AdminHandler) setService(inService bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, ok := h.principal(w, r)
+		if !ok {
+			return
+		}
+		req, err := httpx.DecodeJSONStrict[reasonRequest](r)
+		if err != nil {
+			httpx.WriteError(w, r, h.log, err)
+			return
+		}
+		space, err := h.svc.SetSpaceService(r.Context(), p, r.PathValue("code"), inService, req.Reason)
+		if err != nil {
+			httpx.WriteError(w, r, h.log, err)
+			return
+		}
+		response.OK(w, r, http.StatusOK, space)
+	}
 }
