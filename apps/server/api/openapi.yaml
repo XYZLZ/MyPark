@@ -1794,11 +1794,11 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
               examples:
                 validationFailed:
-                  value: { error: { code: validation.failed, message: validation failed, details: { fields: [{ field: ends_at, rule: after, param: starts_at }] } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                  value: { error: { code: validation.failed, message: validation failed, details: { fields: [{ field: starts_at, rule: required }] } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
                 reasonRequired:
                   value: { error: { code: admin.reason_required, message: reason required, details: { min: 3, max: 500 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
                 closureInvalid:
-                  value: { error: { code: lot.closure_invalid, message: closure invalid, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                  value: { error: { code: lot.closure_invalid, message: closure invalid, details: { field: ends_at } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
   /v1/admin/lot/closures/{id}/end:
@@ -1835,7 +1835,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-              example: { error: { code: lot.closure_not_active, message: closure not active, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+              example: { error: { code: lot.closure_not_active, message: closure not active, details: { state: upcoming } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
@@ -1875,7 +1875,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-              example: { error: { code: lot.closure_not_upcoming, message: closure not upcoming, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+              example: { error: { code: lot.closure_not_upcoming, message: closure not upcoming, details: { state: active } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }

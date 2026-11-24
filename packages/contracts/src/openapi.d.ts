@@ -4758,7 +4758,9 @@ export interface operations {
                      *       "error": {
                      *         "code": "lot.closure_not_active",
                      *         "message": "closure not active",
-                     *         "details": {}
+                     *         "details": {
+                     *           "state": "upcoming"
+                     *         }
                      *       },
                      *       "meta": {
                      *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
@@ -4818,7 +4820,9 @@ export interface operations {
                      *       "error": {
                      *         "code": "lot.closure_not_upcoming",
                      *         "message": "closure not upcoming",
-                     *         "details": {}
+                     *         "details": {
+                     *           "state": "active"
+                     *         }
                      *       },
                      *       "meta": {
                      *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
