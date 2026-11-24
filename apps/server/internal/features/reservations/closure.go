@@ -53,7 +53,7 @@ func (s *Service) CancelForClosure(ctx context.Context, lotID int64, start time.
 		} else {
 			pending++
 		}
-		if err := s.cancelOne(ctx, rsv, closureCancel(rsv.Status), now); err != nil {
+		if _, err := s.cancelOne(ctx, rsv, closureCancel(rsv.Status), now); err != nil {
 			return 0, 0, err
 		}
 		bump = bump || rsv.Window.Contains(now)

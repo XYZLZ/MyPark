@@ -15,6 +15,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/admin"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/vehicles"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/keyset"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/ratelimit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/httpx"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/response"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/router"
@@ -42,6 +43,8 @@ func NewAdminHandler(svc *Service, pilot PilotFunc, log *slog.Logger) *AdminHand
 func (h *AdminHandler) Register(r *router.Router) {
 	r.Handle("GET /v1/admin/reservations", router.Policy{Roles: router.AdminOnly}, h.list)
 	r.Handle("GET /v1/admin/reservations/{id}", router.Policy{Roles: router.AdminOnly}, h.get)
+	r.Handle("POST /v1/admin/reservations/{id}/cancel",
+		router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.cancel)
 }
 
 func (h *AdminHandler) principal(w http.ResponseWriter, r *http.Request) (authz.Principal, bool) {
@@ -156,6 +159,34 @@ func (h *AdminHandler) get(w http.ResponseWriter, r *http.Request) {
 	var detail AdminReservationDetail
 	if err == nil {
 		detail, err = h.svc.AdminGet(r.Context(), p, lot.ID, idOrNil(r.PathValue("id")))
+	}
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusOK, detail)
+}
+
+// adminCancelRequest is the cancel body; the service checks both fields.
+type adminCancelRequest struct {
+	Reason string       `json:"reason"`
+	Refund RefundChoice `json:"refund"`
+}
+
+func (h *AdminHandler) cancel(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[adminCancelRequest](r)
+	var lot admin.Lot
+	if err == nil {
+		lot, err = h.pilot(r.Context())
+	}
+	var detail AdminReservationDetail
+	if err == nil {
+		detail, err = h.svc.AdminCancel(r.Context(), p, lot.ID, idOrNil(r.PathValue("id")),
+			AdminCancelInput(req))
 	}
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)

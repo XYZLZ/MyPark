@@ -112,16 +112,29 @@ func (s *Service) cancelLive(ctx context.Context, rec Record, rsv ApplyRow, inWi
 		}
 	}
 	rsv.Status, rsv.ArrivalAt, rsv.FeeCents = rec.Status, rec.ArrivalAt, rec.FeeCents
+	_, err := s.cancelLocked(ctx, rsv, spec, inWindow, now)
+	return err
+}
+
+// cancelLocked cancels one locked pending_payment or confirmed reservation
+// on its own (driver and admin cancel): it locks the slots of rsv.Window,
+// runs cancelOne, and bumps the lot version when a confirmed hold ends inside
+// its window. inWindow means the caller holds the lot lock. It returns the
+// public id of the queued refund, uuid.Nil when none.
+func (s *Service) cancelLocked(ctx context.Context, rsv ApplyRow, spec cancelSpec, inWindow bool, now time.Time) (uuid.UUID, error) {
 	if _, err := s.repo.EnsureAndLockSlots(ctx, rsv.LotID, rsv.Window); err != nil {
-		return err
+		return uuid.Nil, err
 	}
-	if err := s.cancelOne(ctx, rsv, spec, now); err != nil {
-		return err
+	refundID, err := s.cancelOne(ctx, rsv, spec, now)
+	if err != nil {
+		return uuid.Nil, err
 	}
-	if confirmed && inWindow {
-		return s.repo.BumpLot(ctx, rsv.LotID, now)
+	if rsv.Status == StatusConfirmed && inWindow {
+		if err := s.repo.BumpLot(ctx, rsv.LotID, now); err != nil {
+			return uuid.Nil, err
+		}
 	}
-	return nil
+	return refundID, nil
 }
 
 // cancelOne cancels one locked pending_payment or confirmed reservation. It
@@ -129,41 +142,45 @@ func (s *Service) cancelLive(ctx context.Context, rec Record, rsv ApplyRow, inWi
 // an unpaid reservation has no settled fee, a confirmed one has a succeeded
 // fee, and only that fee is ever refunded. rsv carries Status, ArrivalAt and
 // FeeCents. The caller holds the slot locks of rsv.Window and bumps the lot
-// version when the window holds now.
-func (s *Service) cancelOne(ctx context.Context, rsv ApplyRow, spec cancelSpec, now time.Time) error {
+// version when the window holds now. It returns the public id of the queued
+// refund, uuid.Nil when none.
+func (s *Service) cancelOne(ctx context.Context, rsv ApplyRow, spec cancelSpec, now time.Time) (uuid.UUID, error) {
 	fee, live, err := s.fees.LiveFee(ctx, rsv.ID)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	confirmed := rsv.Status == StatusConfirmed
 	switch {
 	case !confirmed && live && fee.Status == payments.StatusPending && !spec.PendingFee:
-		return apperr.Conflict(errcodes.PaymentInProgress)
+		return uuid.Nil, apperr.Conflict(errcodes.PaymentInProgress)
 	case !confirmed && live && fee.Status != payments.StatusPending:
-		return fmt.Errorf("reservations: pending_payment reservation %s has a %s fee", rsv.PublicID, fee.Status)
+		return uuid.Nil, fmt.Errorf("reservations: pending_payment reservation %s has a %s fee", rsv.PublicID, fee.Status)
 	case confirmed && (!live || fee.Status != payments.StatusSucceeded):
-		return fmt.Errorf("reservations: confirmed reservation %s has no succeeded fee", rsv.PublicID)
+		return uuid.Nil, fmt.Errorf("reservations: confirmed reservation %s has no succeeded fee", rsv.PublicID)
 	case spec.Refund && !confirmed:
-		return fmt.Errorf("reservations: refund asked for unpaid reservation %s", rsv.PublicID)
+		return uuid.Nil, fmt.Errorf("reservations: refund asked for unpaid reservation %s", rsv.PublicID)
 	}
 
 	if err := s.repo.Cancel(ctx, rsv.ID, spec.By, spec.RefundReason, now); err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	if err := s.repo.DecSlots(ctx, rsv.LotID, rsv.Window); err != nil {
-		return err
+		return uuid.Nil, err
 	}
-	status := refundNone
+	status, refundID := refundNone, uuid.Nil
 	if spec.Refund {
-		status = refundPending
-		if _, err := s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, spec.RefundReason, now); err != nil {
-			return err
+		refund, err := s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, spec.RefundReason, now)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		status, refundID = refundPending, refund.PublicID
+	}
+	if spec.Notify {
+		if err := s.enqueueCancelled(ctx, rsv, status, spec.RefundReason, spec.By); err != nil {
+			return uuid.Nil, err
 		}
 	}
-	if !spec.Notify {
-		return nil
-	}
-	return s.enqueueCancelled(ctx, rsv, status, spec.RefundReason, spec.By)
+	return refundID, nil
 }
 
 var _ payments.RefundNotifier = (*Service)(nil)

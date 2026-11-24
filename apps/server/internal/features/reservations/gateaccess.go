@@ -184,7 +184,7 @@ func (g GateAccess) RestoreAfterVoid(ctx context.Context, reservationID int64, n
 	// The hold was restored above, so cancelOne's release leaves the slot
 	// loads as they were before the void.
 	r.Status = StatusConfirmed
-	if err := g.s.cancelOne(ctx, r, closureCancel(r.Status), now); err != nil {
+	if _, err := g.s.cancelOne(ctx, r, closureCancel(r.Status), now); err != nil {
 		return "", err
 	}
 	return string(StatusCancelled), nil

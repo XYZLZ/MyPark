@@ -203,6 +203,25 @@ join vehicles v on v.id = r.vehicle_id
 where r.id = @id
 for update of r;
 
+-- name: GetReservationInLot :one
+-- Unlocked, by lot and public id: the admin cancel decides from the window
+-- whether it takes the lot lock before it locks the reservation (design 8.1).
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+from reservations r
+where r.lot_id = @lot_id and r.public_id = @public_id;
+
+-- name: LockReservationInLot :one
+-- LockReservationForApply by lot and public id (the admin cancel): another
+-- lot's reservation is not found.
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+where r.lot_id = @lot_id and r.public_id = @public_id
+for update of r;
+
 -- name: ConfirmReservation :execrows
 -- The pay confirm (design 9.4 step 3): a fresh qr_nonce invalidates any older token.
 update reservations

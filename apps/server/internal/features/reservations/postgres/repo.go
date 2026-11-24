@@ -366,6 +366,33 @@ func (r *Repo) LockForApply(ctx context.Context, id int64) (reservations.ApplyRo
 	return out, nil
 }
 
+// InLot implements reservations.Repo.
+func (r *Repo) InLot(ctx context.Context, lotID int64, id uuid.UUID) (reservations.ApplyRow, error) {
+	row, err := r.q(ctx).GetReservationInLot(ctx, dbgen.GetReservationInLotParams{LotID: lotID, PublicID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.ApplyRow{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.ApplyRow{}, fmt.Errorf("reservations: read reservation %s: %w", id, err)
+	}
+	return applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd), nil
+}
+
+// LockInLot implements reservations.Repo.
+func (r *Repo) LockInLot(ctx context.Context, lotID int64, id uuid.UUID) (reservations.ApplyRow, error) {
+	row, err := r.q(ctx).LockReservationInLot(ctx, dbgen.LockReservationInLotParams{LotID: lotID, PublicID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.ApplyRow{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.ApplyRow{}, fmt.Errorf("reservations: lock reservation %s: %w", id, err)
+	}
+	out := applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd)
+	out.ArrivalAt, out.FeeCents, out.PlateDisplay = row.ArrivalAt.Time.UTC(), row.FeeCents, row.PlateDisplay
+	out.CancelledBy, out.RefundReason = row.CancelledBy.String, row.RefundReason.String
+	return out, nil
+}
+
 // Confirm implements reservations.Repo.
 func (r *Repo) Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time) error {
 	n, err := r.q(ctx).ConfirmReservation(ctx, dbgen.ConfirmReservationParams{ID: id, QrNonce: nonce[:], Now: ts(now)})

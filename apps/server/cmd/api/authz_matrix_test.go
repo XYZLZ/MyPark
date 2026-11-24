@@ -286,6 +286,13 @@ var matrix = map[string]matrixEntry{
 	"GET /v1/admin/reservations/{id}": {reservation: true, build: func(f *fixture) *http.Request {
 		return jsonReq("GET", "/v1/admin/reservations/"+f.reservationID.String(), nil)
 	}},
+	// A payable seed row has no fee to check, but its slots must be held, as
+	// for the driver cancel.
+	"POST /v1/admin/reservations/{id}/cancel": {reservation: true, unpaid: true, build: func(f *fixture) *http.Request {
+		f.holdSlots()
+		return jsonReq("POST", "/v1/admin/reservations/"+f.reservationID.String()+"/cancel",
+			map[string]any{"reason": "Cliente lo pidió", "refund": "none"})
+	}},
 	"GET /v1/admin/spaces": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/spaces", nil)
@@ -609,6 +616,7 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/lot/closures/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/reservations":                  {access: "admin"},
 	"GET /v1/admin/reservations/{id}":             {access: "admin"},
+	"POST /v1/admin/reservations/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},

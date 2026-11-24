@@ -1479,12 +1479,15 @@ paths:
       summary: Cancel a reservation as an admin
       description: >-
         Only a `pending_payment` or `confirmed` reservation can be cancelled.
-        Sets `cancelled_by` to `admin`. `refund` `full` queues a full refund
-        of a paid fee (reason `admin_override`); `none` queues nothing. A
-        `pending_payment` reservation has nothing to refund.
+        Sets `cancelled_by` to `admin` and emails the driver. `refund` `full`
+        queues a full refund of the paid fee; `none` queues nothing. The
+        stored `refund_reason` (also the refund's reason) is the driver
+        rule's when the choice matches it (`cancelled_before_arrival` before
+        arrival, `none_after_arrival` at or after it) and `admin_override`
+        when it deviates. A `pending_payment` reservation has nothing to
+        refund: `refund` is ignored and `refund_reason` stays null.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:

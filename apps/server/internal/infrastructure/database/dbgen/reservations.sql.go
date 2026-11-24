@@ -547,6 +547,45 @@ func (q *Queries) GetReservationForUser(ctx context.Context, arg GetReservationF
 	return i, err
 }
 
+const getReservationInLot = `-- name: GetReservationInLot :one
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+from reservations r
+where r.lot_id = $1 and r.public_id = $2
+`
+
+type GetReservationInLotParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type GetReservationInLotRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	UserID      int64
+	LotID       int64
+	Status      string
+	WindowStart pgtype.Timestamptz
+	WindowEnd   pgtype.Timestamptz
+}
+
+// Unlocked, by lot and public id: the admin cancel decides from the window
+// whether it takes the lot lock before it locks the reservation (design 8.1).
+func (q *Queries) GetReservationInLot(ctx context.Context, arg GetReservationInLotParams) (GetReservationInLotRow, error) {
+	row := q.db.QueryRow(ctx, getReservationInLot, arg.LotID, arg.PublicID)
+	var i GetReservationInLotRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.UserID,
+		&i.LotID,
+		&i.Status,
+		&i.WindowStart,
+		&i.WindowEnd,
+	)
+	return i, err
+}
+
 const getReservationQR = `-- name: GetReservationQR :one
 select r.public_id, r.status, r.qr_nonce,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
@@ -1268,6 +1307,58 @@ func (q *Queries) LockReservationForUser(ctx context.Context, arg LockReservatio
 		&i.Make,
 		&i.Model,
 		&i.Color,
+	)
+	return i, err
+}
+
+const lockReservationInLot = `-- name: LockReservationInLot :one
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+where r.lot_id = $1 and r.public_id = $2
+for update of r
+`
+
+type LockReservationInLotParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type LockReservationInLotRow struct {
+	ID           int64
+	PublicID     uuid.UUID
+	UserID       int64
+	LotID        int64
+	Status       string
+	WindowStart  pgtype.Timestamptz
+	WindowEnd    pgtype.Timestamptz
+	ArrivalAt    pgtype.Timestamptz
+	FeeCents     int64
+	PlateDisplay string
+	CancelledBy  pgtype.Text
+	RefundReason pgtype.Text
+}
+
+// LockReservationForApply by lot and public id (the admin cancel): another
+// lot's reservation is not found.
+func (q *Queries) LockReservationInLot(ctx context.Context, arg LockReservationInLotParams) (LockReservationInLotRow, error) {
+	row := q.db.QueryRow(ctx, lockReservationInLot, arg.LotID, arg.PublicID)
+	var i LockReservationInLotRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.UserID,
+		&i.LotID,
+		&i.Status,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.ArrivalAt,
+		&i.FeeCents,
+		&i.PlateDisplay,
+		&i.CancelledBy,
+		&i.RefundReason,
 	)
 	return i, err
 }

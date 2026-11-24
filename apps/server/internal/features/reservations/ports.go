@@ -264,7 +264,8 @@ type ReminderRow struct {
 	Window     Window
 }
 
-// AdminRepo is the part of the storage port behind the admin reads. Like Repo,
+// AdminRepo is the part of the storage port behind the admin reads and the
+// admin cancel. Like Repo,
 // every method runs on the context transaction, or on the pool without one.
 type AdminRepo interface {
 	// AdminList returns at most q.Limit reservations of the lot, newest first.
@@ -272,4 +273,10 @@ type AdminRepo interface {
 	// AdminDetail reads one reservation of the lot with its payments, refunds
 	// and stay times; ErrNotFound when the lot has no such reservation.
 	AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (AdminReservationDetailRow, error)
+	// InLot is an unlocked read of the lot's reservation (ForApply's fields);
+	// ErrNotFound when the lot has none.
+	InLot(ctx context.Context, lotID int64, id uuid.UUID) (ApplyRow, error)
+	// LockInLot is LockForApply by lot and public id; ErrNotFound when the
+	// lot has none.
+	LockInLot(ctx context.Context, lotID int64, id uuid.UUID) (ApplyRow, error)
 }
