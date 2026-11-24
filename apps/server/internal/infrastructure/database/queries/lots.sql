@@ -110,3 +110,90 @@ for update;
 update spaces
 set status = @status
 where lot_id = @lot_id and code = @code;
+
+-- name: SetLotStatus :execrows
+-- Opens or closes the lot for a closure (P6). Only an actual change counts:
+-- the caller bumps the occupancy version when a row changed.
+update lots
+set status = @status, updated_at = @now
+where id = @id and status <> @status;
+
+-- name: GetLotClosureState :one
+-- The boundary job's read: the lot status and whether a live closure holds
+-- @now. Run unlocked to find a mismatch, then again under the lot lock.
+select l.status,
+       exists (
+           select 1 from lot_closures c
+           where c.lot_id = l.id and c.cancelled_at is null and c.period @> @now::timestamptz
+       )::bool as closed_now
+from lots l
+where l.id = @id;
+
+-- name: InsertLotClosure :one
+-- A live closure of [starts_at, ends_at), open-ended when ends_at is null.
+-- lot_closures_no_overlap answers 23P01 for an overlap.
+insert into lot_closures (lot_id, period, reason, created_by)
+values (@lot_id, tstzrange(@starts_at::timestamptz, sqlc.narg('ends_at')::timestamptz, '[)'), @reason, @created_by)
+returning id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+          reason, created_at, cancelled_at;
+
+-- name: GetLotClosureForUpdate :one
+-- End and cancel lock the closure after the lot and occupancy rows (P2).
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = @lot_id and public_id = @public_id
+for update;
+
+-- name: EndLotClosure :exec
+-- Ends an active closure at @now: its period becomes [lower, @now).
+update lot_closures
+set period = tstzrange(lower(period), @now::timestamptz, '[)')
+where id = @id;
+
+-- name: CancelLotClosure :exec
+update lot_closures
+set cancelled_at = @now, cancelled_by = @cancelled_by
+where id = @id and cancelled_at is null;
+
+-- name: ActiveClosure :one
+-- The live closure of the lot holding @now (at most one: no overlap).
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = @lot_id and cancelled_at is null and period @> @now::timestamptz;
+
+-- name: NextClosure :one
+-- The first live closure of the lot starting after @now.
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = @lot_id and cancelled_at is null and lower(period) > @now::timestamptz
+order by lower(period)
+limit 1;
+
+-- name: ListUpcomingClosures :many
+-- Upcoming closures, soonest first, after the keyset cursor (start, id).
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = @lot_id and cancelled_at is null and lower(period) > @now::timestamptz
+  and (sqlc.narg('after_start')::timestamptz is null
+       or (lower(period), public_id) > (sqlc.narg('after_start')::timestamptz, sqlc.narg('after_id')::uuid))
+order by lower(period), public_id
+limit @lim;
+
+-- name: ListClosuresNewestFirst :many
+-- Every closure (state null), the active one or the past ones (ended, or
+-- cancelled), newest start first, after the keyset cursor (start, id).
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = @lot_id
+  and (sqlc.narg('state')::text is null
+       or (sqlc.narg('state')::text = 'active' and cancelled_at is null and period @> @now::timestamptz)
+       or (sqlc.narg('state')::text = 'past' and (cancelled_at is not null or upper(period) <= @now::timestamptz)))
+  and (sqlc.narg('after_start')::timestamptz is null
+       or (lower(period), public_id) < (sqlc.narg('after_start')::timestamptz, sqlc.narg('after_id')::uuid))
+order by lower(period) desc, public_id desc
+limit @lim;

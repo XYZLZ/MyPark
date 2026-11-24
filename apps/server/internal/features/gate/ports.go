@@ -244,9 +244,9 @@ type Reservations interface {
 	Decide(in QRDecisionInput) QRDecision
 	// LockSlots locks the reservation's slot loads (design 8.1: before stays).
 	LockSlots(ctx context.Context, r ReservationEntry) error
-	CheckIn(ctx context.Context, r ReservationEntry, now time.Time) error                   // confirmed → checked_in, slots −1
-	CancelUnadmitted(ctx context.Context, r ReservationEntry, now time.Time) error          // design 11.5 steps 1–5
-	RestoreAfterVoid(ctx context.Context, reservationID int64, now time.Time) (bool, error) // S6.2
-	LateEntryPass(ctx context.Context, reservationID int64, now time.Time) (bool, error)    // S6.2
-	Complete(ctx context.Context, reservationID int64, now time.Time) error                 // S6.3; no-op unless checked_in
+	CheckIn(ctx context.Context, r ReservationEntry, now time.Time) error                     // confirmed → checked_in, slots −1
+	CancelUnadmitted(ctx context.Context, r ReservationEntry, now time.Time) error            // design 11.5 steps 1–5
+	RestoreAfterVoid(ctx context.Context, reservationID int64, now time.Time) (string, error) // S6.2; confirmed, cancelled (closure) or ""
+	LateEntryPass(ctx context.Context, reservationID int64, now time.Time) (bool, error)      // S6.2
+	Complete(ctx context.Context, reservationID int64, now time.Time) error                   // S6.3; no-op unless checked_in
 }

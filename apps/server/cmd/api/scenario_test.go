@@ -22,6 +22,8 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/devices"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
 	gatepg "github.com/XYZLZ/MyPark/apps/server/internal/features/gate/postgres"
+	notificationspg "github.com/XYZLZ/MyPark/apps/server/internal/features/notifications/postgres"
+	paymentspg "github.com/XYZLZ/MyPark/apps/server/internal/features/payments/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/reservations"
 	reservationspg "github.com/XYZLZ/MyPark/apps/server/internal/features/reservations/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/clock"
@@ -546,6 +548,10 @@ func TestScenario_Deterministic(t *testing.T) {
 // it; the pacer runs it after the M2 batch, as the worker does.
 func newReservationVoider(pool *pgxpool.Pool, clk clock.Clock, log *slog.Logger) *gate.ReservationVoider {
 	tx := database.NewTxRunner(pool)
-	svc := reservations.NewService(reservations.Deps{Tx: tx, Repo: reservationspg.NewRepo(pool), Clock: clk, Log: log})
+	// Fees and Notify serve the cancel of a reservation a lot closure covers.
+	svc := reservations.NewService(reservations.Deps{
+		Tx: tx, Repo: reservationspg.NewRepo(pool), Clock: clk, Log: log,
+		Fees: paymentspg.NewRepo(pool), Notify: notificationspg.NewNotifier(clk),
+	})
 	return &gate.ReservationVoider{Tx: tx, Repo: gatepg.NewRepo(), Reservations: reservations.NewGateAccess(svc), Log: log}
 }

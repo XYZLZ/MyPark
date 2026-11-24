@@ -149,22 +149,20 @@ func (s *Service) bumpVersion(ctx context.Context, lotID int64, now time.Time) e
 	return s.repo.NotifyLotChanged(ctx, lotID, version)
 }
 
-// The reservation statuses the gate reads from ReservationEntry.Status.
-const (
-	reservationConfirmed = "confirmed"
-	reservationCheckedIn = "checked_in"
-)
+// reservationCheckedIn is the ReservationEntry.Status of a checked-in reservation.
+const reservationCheckedIn = "checked_in"
 
 // voidStale does the void job's work inline for a checked-in reservation
 // whose stay is past its 60 s (M3B-24, M3B-60): the hold is restored without
 // a cap check and the stay voided, so the decision then takes the
-// confirmed path (reopen, physically full or window closed). The caller
+// confirmed path (reopen, physically full or window closed), or denies it
+// when a lot closure over its window cancelled it instead. The caller
 // bumps the version once, whatever the outcome, and holds the lot and
 // reservation locks; slot loads come before the stay.
 // Nothing else can change the stay under the lot lock, so a mismatch is an
 // error that rolls everything back.
 func (s *Service) voidStale(ctx context.Context, r ReservationEntry, stay Stay, now time.Time) (ReservationEntry, Stay, error) {
-	restored, err := s.reservations.RestoreAfterVoid(ctx, r.ID, now)
+	status, err := s.reservations.RestoreAfterVoid(ctx, r.ID, now)
 	if err != nil {
 		return r, stay, err
 	}
@@ -172,12 +170,12 @@ func (s *Service) voidStale(ctx context.Context, r ReservationEntry, stay Stay, 
 	if err != nil {
 		return r, stay, err
 	}
-	if !restored || !ok {
+	if status == "" || !ok {
 		return r, stay, fmt.Errorf("gate: stale reservation stay %s changed under the lot lock", stay.PublicID)
 	}
 	if err := s.repo.VoidStay(ctx, r.LotID, stay.ID, now); err != nil {
 		return r, stay, err
 	}
-	r.Status, stay.Status = reservationConfirmed, StatusVoided
+	r.Status, stay.Status = status, StatusVoided
 	return r, stay, nil
 }

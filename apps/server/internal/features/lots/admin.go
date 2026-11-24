@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -18,10 +19,6 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database/dbgen"
 )
 
-// LotClosure is a scheduled or active closure of the lot. Task 9 gives it
-// fields; until then the lot never reports one.
-type LotClosure struct{}
-
 // AdminLot is the admin view of the pilot lot (design 6.1).
 type AdminLot struct {
 	ID            uuid.UUID    `json:"id"`
@@ -33,8 +30,8 @@ type AdminLot struct {
 	Capacity      int          `json:"capacity"`
 	Status        string       `json:"status"`
 	OpeningHours  OpeningHours `json:"opening_hours"`
-	ActiveClosure *LotClosure  `json:"active_closure"`
-	NextClosure   *LotClosure  `json:"next_closure"`
+	ActiveClosure *Closure     `json:"active_closure"`
+	NextClosure   *Closure     `json:"next_closure"`
 }
 
 // LotUpdate is the full replacement of the editable fields of the pilot lot.
@@ -73,7 +70,12 @@ func (a *Admin) Get(ctx context.Context, p authz.Principal) (AdminLot, error) {
 	if err != nil {
 		return AdminLot{}, fmt.Errorf("lots: admin get: %w", err)
 	}
-	return adminLot(dbgen.GetAdminLotForUpdateRow(row))
+	out, err := adminLot(dbgen.GetAdminLotForUpdateRow(row))
+	if err != nil {
+		return AdminLot{}, err
+	}
+	out.ActiveClosure, out.NextClosure, err = closuresAt(ctx, q, pilot.ID, a.clk.Now().Truncate(time.Microsecond))
+	return out, err
 }
 
 // Update replaces the editable fields of the pilot lot and audits it as
@@ -132,6 +134,9 @@ func (a *Admin) Update(ctx context.Context, p authz.Principal, in LotUpdate) (Ad
 			return fmt.Errorf("lots: admin reread: %w", err)
 		}
 		if out, err = adminLot(dbgen.GetAdminLotForUpdateRow(afterRow)); err != nil {
+			return err
+		}
+		if out.ActiveClosure, out.NextClosure, err = closuresAt(ctx, q, pilot.ID, a.clk.Now().Truncate(time.Microsecond)); err != nil {
 			return err
 		}
 		changed := changedFields(before, out)

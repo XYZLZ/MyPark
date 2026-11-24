@@ -451,3 +451,30 @@ func TestWorkerJobs_IncludeBoundaryAndReminders(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestWorkerJobs checks each listed job is scheduled at its period
+// (preflight F25: one table, extended by later tasks).
+func TestWorkerJobs(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	clk := testsupport.NewFakeClock(time.Date(2026, 12, 1, 13, 0, 0, 0, time.UTC))
+	found := map[string]jobs.Job{}
+	for _, j := range workerJobs(db.App, config.WorkerConfig{}, clk, slog.New(slog.NewTextHandler(io.Discard, nil))) {
+		found[j.Name] = j
+	}
+	for _, tc := range []struct {
+		name  string
+		every time.Duration
+	}{
+		{"lot_closure_boundary", 30 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			j, ok := found[tc.name]
+			if !ok || j.Every != tc.every {
+				t.Fatalf("%s job = %+v, want one running every %s", tc.name, j, tc.every)
+			}
+			if err := j.Run(t.Context()); err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+		})
+	}
+}

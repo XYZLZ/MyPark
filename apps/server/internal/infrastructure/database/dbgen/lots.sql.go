@@ -12,6 +12,61 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeClosure = `-- name: ActiveClosure :one
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = $1 and cancelled_at is null and period @> $2::timestamptz
+`
+
+type ActiveClosureParams struct {
+	LotID int64
+	Now   pgtype.Timestamptz
+}
+
+type ActiveClosureRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	CancelledAt pgtype.Timestamptz
+}
+
+// The live closure of the lot holding @now (at most one: no overlap).
+func (q *Queries) ActiveClosure(ctx context.Context, arg ActiveClosureParams) (ActiveClosureRow, error) {
+	row := q.db.QueryRow(ctx, activeClosure, arg.LotID, arg.Now)
+	var i ActiveClosureRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
+const cancelLotClosure = `-- name: CancelLotClosure :exec
+update lot_closures
+set cancelled_at = $1, cancelled_by = $2
+where id = $3 and cancelled_at is null
+`
+
+type CancelLotClosureParams struct {
+	Now         pgtype.Timestamptz
+	CancelledBy pgtype.Int8
+	ID          int64
+}
+
+func (q *Queries) CancelLotClosure(ctx context.Context, arg CancelLotClosureParams) error {
+	_, err := q.db.Exec(ctx, cancelLotClosure, arg.Now, arg.CancelledBy, arg.ID)
+	return err
+}
+
 const countSpacesByLot = `-- name: CountSpacesByLot :one
 select count(*) from spaces
 where lot_id = $1
@@ -22,6 +77,23 @@ func (q *Queries) CountSpacesByLot(ctx context.Context, lotID int64) (int64, err
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const endLotClosure = `-- name: EndLotClosure :exec
+update lot_closures
+set period = tstzrange(lower(period), $1::timestamptz, '[)')
+where id = $2
+`
+
+type EndLotClosureParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+// Ends an active closure at @now: its period becomes [lower, @now).
+func (q *Queries) EndLotClosure(ctx context.Context, arg EndLotClosureParams) error {
+	_, err := q.db.Exec(ctx, endLotClosure, arg.Now, arg.ID)
+	return err
 }
 
 const getAdminLot = `-- name: GetAdminLot :one
@@ -142,6 +214,74 @@ func (q *Queries) GetLotByPublicID(ctx context.Context, publicID uuid.UUID) (Get
 	return i, err
 }
 
+const getLotClosureForUpdate = `-- name: GetLotClosureForUpdate :one
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = $1 and public_id = $2
+for update
+`
+
+type GetLotClosureForUpdateParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type GetLotClosureForUpdateRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	CancelledAt pgtype.Timestamptz
+}
+
+// End and cancel lock the closure after the lot and occupancy rows (P2).
+func (q *Queries) GetLotClosureForUpdate(ctx context.Context, arg GetLotClosureForUpdateParams) (GetLotClosureForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getLotClosureForUpdate, arg.LotID, arg.PublicID)
+	var i GetLotClosureForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
+const getLotClosureState = `-- name: GetLotClosureState :one
+select l.status,
+       exists (
+           select 1 from lot_closures c
+           where c.lot_id = l.id and c.cancelled_at is null and c.period @> $1::timestamptz
+       )::bool as closed_now
+from lots l
+where l.id = $2
+`
+
+type GetLotClosureStateParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+type GetLotClosureStateRow struct {
+	Status    string
+	ClosedNow bool
+}
+
+// The boundary job's read: the lot status and whether a live closure holds
+// @now. Run unlocked to find a mismatch, then again under the lot lock.
+func (q *Queries) GetLotClosureState(ctx context.Context, arg GetLotClosureStateParams) (GetLotClosureStateRow, error) {
+	row := q.db.QueryRow(ctx, getLotClosureState, arg.Now, arg.ID)
+	var i GetLotClosureStateRow
+	err := row.Scan(&i.Status, &i.ClosedNow)
+	return i, err
+}
+
 const getLotIDByPublicID = `-- name: GetLotIDByPublicID :one
 select id from lots
 where public_id = $1
@@ -219,6 +359,54 @@ func (q *Queries) InitLotOccupancy(ctx context.Context, lotID int64) error {
 	return err
 }
 
+const insertLotClosure = `-- name: InsertLotClosure :one
+insert into lot_closures (lot_id, period, reason, created_by)
+values ($1, tstzrange($2::timestamptz, $3::timestamptz, '[)'), $4, $5)
+returning id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+          reason, created_at, cancelled_at
+`
+
+type InsertLotClosureParams struct {
+	LotID     int64
+	StartsAt  pgtype.Timestamptz
+	EndsAt    pgtype.Timestamptz
+	Reason    string
+	CreatedBy int64
+}
+
+type InsertLotClosureRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	CancelledAt pgtype.Timestamptz
+}
+
+// A live closure of [starts_at, ends_at), open-ended when ends_at is null.
+// lot_closures_no_overlap answers 23P01 for an overlap.
+func (q *Queries) InsertLotClosure(ctx context.Context, arg InsertLotClosureParams) (InsertLotClosureRow, error) {
+	row := q.db.QueryRow(ctx, insertLotClosure,
+		arg.LotID,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.Reason,
+		arg.CreatedBy,
+	)
+	var i InsertLotClosureRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
 const insertSpace = `-- name: InsertSpace :exec
 insert into spaces (lot_id, code)
 values ($1, $2)
@@ -266,6 +454,76 @@ func (q *Queries) ListAdminSpaces(ctx context.Context, lotID int64) ([]ListAdmin
 			&i.Status,
 			&i.SensorState,
 			&i.SensorUpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClosuresNewestFirst = `-- name: ListClosuresNewestFirst :many
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = $1
+  and ($2::text is null
+       or ($2::text = 'active' and cancelled_at is null and period @> $3::timestamptz)
+       or ($2::text = 'past' and (cancelled_at is not null or upper(period) <= $3::timestamptz)))
+  and ($4::timestamptz is null
+       or (lower(period), public_id) < ($4::timestamptz, $5::uuid))
+order by lower(period) desc, public_id desc
+limit $6
+`
+
+type ListClosuresNewestFirstParams struct {
+	LotID      int64
+	State      pgtype.Text
+	Now        pgtype.Timestamptz
+	AfterStart pgtype.Timestamptz
+	AfterID    pgtype.UUID
+	Lim        int32
+}
+
+type ListClosuresNewestFirstRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	CancelledAt pgtype.Timestamptz
+}
+
+// Every closure (state null), the active one or the past ones (ended, or
+// cancelled), newest start first, after the keyset cursor (start, id).
+func (q *Queries) ListClosuresNewestFirst(ctx context.Context, arg ListClosuresNewestFirstParams) ([]ListClosuresNewestFirstRow, error) {
+	rows, err := q.db.Query(ctx, listClosuresNewestFirst,
+		arg.LotID,
+		arg.State,
+		arg.Now,
+		arg.AfterStart,
+		arg.AfterID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClosuresNewestFirstRow{}
+	for rows.Next() {
+		var i ListClosuresNewestFirstRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.CancelledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -339,6 +597,70 @@ func (q *Queries) ListLots(ctx context.Context) ([]ListLotsRow, error) {
 	return items, nil
 }
 
+const listUpcomingClosures = `-- name: ListUpcomingClosures :many
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = $1 and cancelled_at is null and lower(period) > $2::timestamptz
+  and ($3::timestamptz is null
+       or (lower(period), public_id) > ($3::timestamptz, $4::uuid))
+order by lower(period), public_id
+limit $5
+`
+
+type ListUpcomingClosuresParams struct {
+	LotID      int64
+	Now        pgtype.Timestamptz
+	AfterStart pgtype.Timestamptz
+	AfterID    pgtype.UUID
+	Lim        int32
+}
+
+type ListUpcomingClosuresRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	CancelledAt pgtype.Timestamptz
+}
+
+// Upcoming closures, soonest first, after the keyset cursor (start, id).
+func (q *Queries) ListUpcomingClosures(ctx context.Context, arg ListUpcomingClosuresParams) ([]ListUpcomingClosuresRow, error) {
+	rows, err := q.db.Query(ctx, listUpcomingClosures,
+		arg.LotID,
+		arg.Now,
+		arg.AfterStart,
+		arg.AfterID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUpcomingClosuresRow{}
+	for rows.Next() {
+		var i ListUpcomingClosuresRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.CancelledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockLotForClosure = `-- name: LockLotForClosure :one
 select id from lots
 where id = $1
@@ -353,6 +675,68 @@ func (q *Queries) LockLotForClosure(ctx context.Context, id int64) (int64, error
 	var id_2 int64
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const nextClosure = `-- name: NextClosure :one
+select id, public_id, lower(period)::timestamptz as starts_at, upper(period)::timestamptz as ends_at,
+       reason, created_at, cancelled_at
+from lot_closures
+where lot_id = $1 and cancelled_at is null and lower(period) > $2::timestamptz
+order by lower(period)
+limit 1
+`
+
+type NextClosureParams struct {
+	LotID int64
+	Now   pgtype.Timestamptz
+}
+
+type NextClosureRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	CancelledAt pgtype.Timestamptz
+}
+
+// The first live closure of the lot starting after @now.
+func (q *Queries) NextClosure(ctx context.Context, arg NextClosureParams) (NextClosureRow, error) {
+	row := q.db.QueryRow(ctx, nextClosure, arg.LotID, arg.Now)
+	var i NextClosureRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
+const setLotStatus = `-- name: SetLotStatus :execrows
+update lots
+set status = $1, updated_at = $2
+where id = $3 and status <> $1
+`
+
+type SetLotStatusParams struct {
+	Status string
+	Now    pgtype.Timestamptz
+	ID     int64
+}
+
+// Opens or closes the lot for a closure (P6). Only an actual change counts:
+// the caller bumps the occupancy version when a row changed.
+func (q *Queries) SetLotStatus(ctx context.Context, arg SetLotStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setLotStatus, arg.Status, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setSpaceStatus = `-- name: SetSpaceStatus :exec

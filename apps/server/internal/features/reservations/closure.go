@@ -48,14 +48,12 @@ func (s *Service) CancelForClosure(ctx context.Context, lotID int64, start time.
 	}
 	bump := false
 	for _, rsv := range rows {
-		spec := cancelSpec{By: cancelledBySystem, PendingFee: true}
 		if rsv.Status == StatusConfirmed {
-			spec.RefundReason, spec.Refund, spec.Notify = payments.RefundFacilityClosed, true, true
 			confirmed++
 		} else {
 			pending++
 		}
-		if err := s.cancelOne(ctx, rsv, spec, now); err != nil {
+		if err := s.cancelOne(ctx, rsv, closureCancel(rsv.Status), now); err != nil {
 			return 0, 0, err
 		}
 		bump = bump || rsv.Window.Contains(now)
@@ -66,6 +64,18 @@ func (s *Service) CancelForClosure(ctx context.Context, lotID int64, start time.
 		}
 	}
 	return confirmed, pending, nil
+}
+
+// closureCancel is how a lot closure cancels a reservation in status st
+// (M4-38): by system; a confirmed one is refunded in full as facility_closed
+// and emailed, a pending_payment one is not, even with its charge in flight
+// (P14). CancelForClosure and the void restore (RestoreAfterVoid) share it.
+func closureCancel(st Status) cancelSpec {
+	spec := cancelSpec{By: cancelledBySystem, PendingFee: true}
+	if st == StatusConfirmed {
+		spec.RefundReason, spec.Refund, spec.Notify = payments.RefundFacilityClosed, true, true
+	}
+	return spec
 }
 
 // span is the smallest window covering every row's hold window.

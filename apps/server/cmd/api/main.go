@@ -292,7 +292,6 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 
 	tx := database.NewTxRunner(d.pool)
 	auditRec := auditpg.NewRecorder()
-	lots.NewAdminHandler(lots.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
 	notifier := notificationspg.NewNotifier(d.clock)
 	gateway := d.gateway
 	if gateway == nil {
@@ -305,6 +304,8 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 		Fees: paymentspg.NewRepo(d.pool), Gateway: gateway, Notify: notifier, Alerts: alertspg.NewRecorder(),
 		QRKey: d.cfg.QRHMACKey(), ChargeTimeout: d.cfg.PaymentChargeTimeout(), Rand: rand.Reader,
 	})
+	lots.NewAdminHandler(lots.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
+	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
 	devices.NewHandler(devices.HandlerDeps{
 		Tx:    tx,
 		Store: deviceRepo,

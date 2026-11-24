@@ -258,6 +258,27 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("PATCH", "/v1/admin/lot", updateBody(nil))
 	}},
+	"GET /v1/admin/lot/closures": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/lot/closures", nil)
+	}},
+	// Far in the future: the fixtures' reservations are near now.
+	"POST /v1/admin/lot/closures": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/lot/closures", map[string]any{
+			"starts_at": f.env.clk.Now().AddDate(2, 0, 0).Format(time.RFC3339), "reason": "Mantenimiento",
+			"ends_at": f.env.clk.Now().AddDate(2, 0, 0).Add(time.Hour).Format(time.RFC3339),
+		})
+	}},
+	"POST /v1/admin/lot/closures/{id}/end": {build: func(f *fixture) *http.Request {
+		id := matrixClosure(f, "Matrix active closure", f.env.clk.Now().Add(-time.Minute), f.env.clk.Now().Add(time.Hour))
+		return jsonReq("POST", "/v1/admin/lot/closures/"+id+"/end", map[string]any{"reason": "Reabrir"})
+	}},
+	"POST /v1/admin/lot/closures/{id}/cancel": {build: func(f *fixture) *http.Request {
+		start := f.env.clk.Now().AddDate(3, 0, 0)
+		id := matrixClosure(f, "Matrix upcoming closure", start, start.Add(time.Hour))
+		return jsonReq("POST", "/v1/admin/lot/closures/"+id+"/cancel", map[string]any{"reason": "Ya no cerramos"})
+	}},
 	"GET /v1/admin/spaces": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/spaces", nil)
@@ -575,6 +596,10 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/admins":                       {access: "admin"},
 	"GET /v1/admin/lot":                           {access: "admin"},
 	"PATCH /v1/admin/lot":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/lot/closures":                  {access: "admin"},
+	"POST /v1/admin/lot/closures":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/lot/closures/{id}/end":        {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/lot/closures/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
@@ -695,4 +720,25 @@ func (f *fixture) seedPayment() {
 	if err != nil {
 		f.env.t.Fatalf("seed fixture payment: %v", err)
 	}
+}
+
+// matrixClosure returns the pilot lot closure named reason, inserting it over
+// [start, end) the first time only: every row builds the request, and only
+// the admin row ends or cancels it.
+func matrixClosure(f *fixture, reason string, start, end time.Time) string {
+	f.env.t.Helper()
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	var id string
+	if err := f.env.db.Super.QueryRow(f.env.t.Context(),
+		`with ins as (
+		     insert into lot_closures (lot_id, period, reason, created_by)
+		     select $1, tstzrange($2::timestamptz, $3::timestamptz, '[)'), $4, $5
+		     where not exists (select 1 from lot_closures where reason = $4)
+		     returning public_id)
+		 select public_id::text from ins
+		 union all select public_id::text from lot_closures where reason = $4
+		 limit 1`, lot, start, end, reason, f.admin.userID).Scan(&id); err != nil {
+		f.env.t.Fatalf("matrix closure: %v", err)
+	}
+	return id
 }

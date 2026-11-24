@@ -38,6 +38,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
 	gatepg "github.com/XYZLZ/MyPark/apps/server/internal/features/gate/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/health"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/lots"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/notifications"
 	notificationspg "github.com/XYZLZ/MyPark/apps/server/internal/features/notifications/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
@@ -77,6 +78,7 @@ const (
 	refundEvery         = 10 * time.Second
 	expireEvery         = 30 * time.Second
 	boundaryEvery       = 30 * time.Second
+	closureEvery        = 30 * time.Second
 	remindEvery         = time.Minute
 	deviceEventsEvery   = 24 * time.Hour
 	// purgeBatch is the rows one purge call deletes, so a backlog never holds
@@ -160,6 +162,8 @@ func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, lo
 	voider := newReservationVoider(pool, clk, log)
 	expiry := newReservationExpiry(pool, clk, log)
 	boundary := reservations.NewHoldBoundary(pool, log)
+	// The boundary job only flips lots.status: it audits and cancels nothing.
+	closures := lots.NewClosures(database.NewTxRunner(pool), pool, nil, nil, clk)
 	return []jobs.Job{
 		{Name: "outbox-dispatch", Every: dispatchEvery, Run: func(ctx context.Context) error {
 			_, err := dispatcher.Tick(ctx)
@@ -212,6 +216,7 @@ func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, lo
 			}
 			return err
 		}},
+		{Name: "lot_closure_boundary", Every: closureEvery, Run: closures.SyncLotStatus},
 		{Name: "reservation_reminders", Every: remindEvery, Run: func(ctx context.Context) error {
 			n, err := expiry.Reminders(ctx, clk.Now())
 			if n > 0 {
@@ -288,7 +293,11 @@ func newRefundProcessor(pool *pgxpool.Pool, clk clock.Clock, log *slog.Logger) *
 // so the service needs no gateway, mailer or QR key.
 func newReservationVoider(pool *pgxpool.Pool, clk clock.Clock, log *slog.Logger) *gate.ReservationVoider {
 	tx := database.NewTxRunner(pool)
-	svc := reservations.NewService(reservations.Deps{Tx: tx, Repo: reservationspg.NewRepo(pool), Clock: clk, Log: log})
+	// Fees and Notify serve the cancel of a reservation a lot closure covers.
+	svc := reservations.NewService(reservations.Deps{
+		Tx: tx, Repo: reservationspg.NewRepo(pool), Clock: clk, Log: log,
+		Fees: paymentspg.NewRepo(pool), Notify: notificationspg.NewNotifier(clk),
+	})
 	return &gate.ReservationVoider{Tx: tx, Repo: gatepg.NewRepo(), Reservations: reservations.NewGateAccess(svc), Log: log}
 }
 

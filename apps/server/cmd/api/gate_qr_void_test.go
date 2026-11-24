@@ -546,3 +546,60 @@ func TestGateQR_RePresentStaleWindowClosed(t *testing.T) {
 	}
 	e.invariants()
 }
+
+// Controller ruling (Task 9): a closure scheduled while a reservation is
+// checked in (CancelForClosure skips it) must not let the void restore it to
+// confirmed inside the closure, where it would be forfeited as a no-show. The
+// void cancels it as the closure would have: by system, facility_closed, a
+// full refund queued and the cancellation email.
+func TestGateQR_VoidInsideClosureCancels(t *testing.T) {
+	setup := func(t *testing.T) (*qrEnv, string, string, uuid.UUID) {
+		e := newQREnv(t)
+		id, qr, stay := e.stranded()
+		by := testsupport.SeedDrivers(t, e.db, 1)[0].UserID
+		end := e.clk.Now().Add(time.Hour)
+		testsupport.InsertClosure(t, e.db.App, e.lotID, e.clk.Now().Add(5*time.Minute), &end, by) // upcoming: the lot stays open
+		return e, id, qr, stay
+	}
+	cancelled := func(t *testing.T, e *qrEnv, id string, stay uuid.UUID) {
+		t.Helper()
+		if n := e.count(`select count(*) from reservations where public_id = $1 and status = 'cancelled'
+		                 and cancelled_by = 'system' and refund_reason = 'facility_closed' and cancelled_at = $2`, id, e.clk.Now()); n != 1 {
+			t.Errorf("reservation = %s, want cancelled by system for facility_closed", e.status(id))
+		}
+		if n := e.count(`select count(*) from refunds f join payments p on p.id = f.payment_id
+		                 join reservations r on r.id = p.reservation_id
+		                 where r.public_id = $1 and f.status = 'pending' and f.reason = 'facility_closed'
+		                   and f.amount_cents = r.fee_cents`, id); n != 1 {
+			t.Error("want one pending facility_closed refund of the fee")
+		}
+		want := map[string]string{"refund_status": "pending", "refund_reason": "facility_closed", "cancelled_by": "system"}
+		if got := e.cancelledEmail(id); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("email payload = %v, want %v", got, want)
+		}
+		if n := e.count(`select count(*) from stays where public_id = $1 and status = 'voided'`, stay); n != 1 {
+			t.Error("want the stay voided")
+		}
+		if h := e.held(); h != 0 {
+			t.Errorf("slots holding = %d, want 0", h)
+		}
+		e.invariants()
+	}
+
+	t.Run("void job", func(t *testing.T) {
+		e, id, _, stay := setup(t)
+		before := e.version()
+		if n := e.void(); n != 1 {
+			t.Fatalf("voided = %d, want 1", n)
+		}
+		cancelled(t, e, id, stay)
+		if v := e.version(); v != before+1 {
+			t.Errorf("version = %d, want %d", v, before+1)
+		}
+	})
+	t.Run("re-present", func(t *testing.T) {
+		e, id, qr, stay := setup(t)
+		wantQRDeny(t, e.present(qr), "gate.credential_invalid")
+		cancelled(t, e, id, stay)
+	})
+}

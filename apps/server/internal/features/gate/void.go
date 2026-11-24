@@ -90,7 +90,7 @@ func (v *ReservationVoider) voidOne(ctx context.Context, row dbgen.ReservationSt
 	if _, err := v.Repo.LockLotOccupancy(ctx, row.LotID); err != nil {
 		return err
 	}
-	restored, err := v.Reservations.RestoreAfterVoid(ctx, row.ReservationID, now)
+	settled, err := v.Reservations.RestoreAfterVoid(ctx, row.ReservationID, now)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func (v *ReservationVoider) voidOne(ctx context.Context, row dbgen.ReservationSt
 	if err := v.Repo.VoidStay(ctx, row.LotID, row.ID, now); err != nil {
 		return err
 	}
-	if !restored { // cancelled or expired meanwhile: only the stay, as in M2
+	if settled == "" { // cancelled or expired meanwhile: only the stay, as in M2
 		return nil
 	}
 	version, err := v.Repo.BumpOccupancy(ctx, row.LotID, 0, now)

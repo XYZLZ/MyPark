@@ -1728,7 +1728,6 @@ paths:
       description: Keyset-paginated. `state` filters by `upcoming`, `active` or `past`; without it, every closure.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       parameters:
         - { name: state, in: query, required: false, schema: { type: string, enum: [upcoming, active, past] } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -1761,7 +1760,6 @@ paths:
         `lot.closure_invalid`. A missing `ends_at` is an open-ended closure.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:
@@ -1812,7 +1810,6 @@ paths:
       description: Reopens the lot now. Only an active closure can be ended; otherwise `lot.closure_not_active`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:
@@ -1853,7 +1850,6 @@ paths:
       description: Only an upcoming closure can be cancelled; otherwise `lot.closure_not_upcoming`. Reservations it already cancelled are not restored.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:

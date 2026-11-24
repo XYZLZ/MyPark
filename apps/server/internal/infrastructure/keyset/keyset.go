@@ -60,6 +60,31 @@ func ParseLimit(raw string) (int, error) {
 	return n, nil
 }
 
+// Admin list page bounds (M4-31): wider than the driver lists.
+const (
+	AdminDefaultLimit = 50
+	AdminMaxLimit     = 100
+)
+
+// ParseAdminLimit reads an admin list's raw limit: "" is AdminDefaultLimit, a
+// non-number or a value outside 1..AdminMaxLimit is a 422 naming the bound.
+func ParseAdminLimit(raw string) (int, error) {
+	if raw == "" {
+		return AdminDefaultLimit, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, FieldError("limit", "numeric", "")
+	}
+	if n < 1 {
+		return 0, FieldError("limit", "min", "1")
+	}
+	if n > AdminMaxLimit {
+		return 0, FieldError("limit", "max", strconv.Itoa(AdminMaxLimit))
+	}
+	return n, nil
+}
+
 // Encode is the opaque cursor: base64url of "<time>|<public id>".
 func Encode(t time.Time, id uuid.UUID) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(t.UTC().Format(time.RFC3339Nano) + "|" + id.String()))
