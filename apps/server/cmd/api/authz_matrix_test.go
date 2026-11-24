@@ -249,6 +249,15 @@ var matrix = map[string]matrixEntry{
 		return jsonReq("POST", "/v1/admin/admins",
 			map[string]any{"email": f.email(), "first_name": "New", "last_name": "Admin"})
 	}},
+	// The admin lot endpoints act on the pilot lot, which the matrix env does not seed.
+	"GET /v1/admin/lot": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/lot", nil)
+	}},
+	"PATCH /v1/admin/lot": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("PATCH", "/v1/admin/lot", updateBody(nil))
+	}},
 }
 
 // gateCodes are the codes only the access gates produce. A request that
@@ -552,6 +561,8 @@ var specPolicy = map[string]struct {
 	"GET /v1/payments/{id}":             {access: "driver"},
 	"GET /v1/admin/admins":              {access: "admin"},
 	"POST /v1/admin/admins":             {access: "admin"},
+	"GET /v1/admin/lot":                 {access: "admin"},
+	"PATCH /v1/admin/lot":               {access: "admin", limit: &ratelimit.AdminWriteUser},
 	// A device route declares no Policy.Limit: the router applies DeviceIP
 	// before DeviceAuth and the per-device rule after it.
 	"POST /v1/devices/events": {access: "device", deviceLimits: []ratelimit.Rule{

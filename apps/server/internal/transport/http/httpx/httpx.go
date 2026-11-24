@@ -24,6 +24,36 @@ import (
 // MaxBodyBytes caps request bodies at 64 KiB.
 const MaxBodyBytes = 64 << 10
 
+// readJSONBody checks the content type and reads the size-limited body.
+func readJSONBody(r *http.Request) ([]byte, error) {
+	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mt != "application/json" {
+		return nil, apperr.New(apperr.KindUnsupportedMedia, errcodes.HTTPUnsupportedMediaType)
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, MaxBodyBytes))
+	if err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return nil, apperr.New(apperr.KindTooLarge, errcodes.HTTPPayloadTooLarge)
+		}
+		return nil, apperr.New(apperr.KindBadRequest, errcodes.HTTPInvalidJSON).Wrap(err)
+	}
+	return raw, nil
+}
+
+// DecodeJSONStrict reads a JSON object body into T like DecodeJSON, but with
+// the strict key rules of DecodeStrict: an unknown, duplicate or case-variant
+// key is 422 validation.failed with an unknown_field entry. It does not
+// validate; callers run Validate on the result.
+func DecodeJSONStrict[T any](r *http.Request) (T, error) {
+	var out T
+	raw, err := readJSONBody(r)
+	if err != nil {
+		return out, err
+	}
+	err = DecodeStrict(raw, &out)
+	return out, err
+}
+
 // DecodeJSON reads a JSON object body into T and validates it with v (skipped
 // when v is nil). Failures are *apperr.Error: UnsupportedMedia for a
 // non-JSON content type, TooLarge past MaxBodyBytes, BadRequest for an empty,
@@ -32,17 +62,9 @@ const MaxBodyBytes = 64 << 10
 func DecodeJSON[T any](r *http.Request, v *validation.Validator) (T, error) {
 	var out T
 
-	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mt != "application/json" {
-		return out, apperr.New(apperr.KindUnsupportedMedia, errcodes.HTTPUnsupportedMediaType)
-	}
-
-	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, MaxBodyBytes))
+	raw, err := readJSONBody(r)
 	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			return out, apperr.New(apperr.KindTooLarge, errcodes.HTTPPayloadTooLarge)
-		}
-		return out, apperr.New(apperr.KindBadRequest, errcodes.HTTPInvalidJSON).Wrap(err)
+		return out, err
 	}
 
 	raw = bytes.TrimSpace(raw)

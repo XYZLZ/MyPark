@@ -1677,7 +1677,6 @@ paths:
       summary: Get the pilot lot (admin)
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       responses:
         "200":
           description: The lot with its hours and closures.
@@ -1698,7 +1697,6 @@ paths:
       description: A full replacement of the editable fields, with a reason.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:

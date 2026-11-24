@@ -206,3 +206,22 @@ func TestPathUUID_Malformed(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeJSONStrict(t *testing.T) {
+	got, err := httpx.DecodeJSONStrict[loose](newReq(`{"a":7}`, "application/json"))
+	if err != nil || got.A != 7 {
+		t.Fatalf("valid body: %+v, %v", got, err)
+	}
+	if e := errOf(t, errAfter(httpx.DecodeJSONStrict[loose](newReq(`{"a":1}`, "text/plain")))); e.Kind != apperr.KindUnsupportedMedia {
+		t.Errorf("content type: kind %v", e.Kind)
+	}
+	e := errOf(t, errAfter(httpx.DecodeJSONStrict[loose](newReq(`{"a":1,"b":2}`, "application/json"))))
+	if e.Kind != apperr.KindInvalid || e.Code != errcodes.ValidationFailed {
+		t.Errorf("unknown key: %v %s", e.Kind, e.Code)
+	}
+	if e := errOf(t, errAfter(httpx.DecodeJSONStrict[loose](newReq(`[]`, "application/json")))); e.Kind != apperr.KindBadRequest {
+		t.Errorf("array: kind %v", e.Kind)
+	}
+}
+
+func errAfter[T any](_ T, err error) error { return err }

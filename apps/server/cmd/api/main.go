@@ -292,6 +292,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 
 	tx := database.NewTxRunner(d.pool)
 	auditRec := auditpg.NewRecorder()
+	lots.NewAdminHandler(lots.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
 	notifier := notificationspg.NewNotifier(d.clock)
 	gateway := d.gateway
 	if gateway == nil {

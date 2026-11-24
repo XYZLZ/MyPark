@@ -24,6 +24,83 @@ func (q *Queries) CountSpacesByLot(ctx context.Context, lotID int64) (int64, err
 	return count, err
 }
 
+const getAdminLot = `-- name: GetAdminLot :one
+select public_id, name, address, latitude, longitude,
+       timezone, capacity, status, opening_hours
+from lots
+where id = $1
+`
+
+type GetAdminLotRow struct {
+	PublicID     uuid.UUID
+	Name         string
+	Address      string
+	Latitude     pgtype.Numeric
+	Longitude    pgtype.Numeric
+	Timezone     string
+	Capacity     int32
+	Status       string
+	OpeningHours []byte
+}
+
+// The admin view of a lot. Closures are read separately.
+func (q *Queries) GetAdminLot(ctx context.Context, id int64) (GetAdminLotRow, error) {
+	row := q.db.QueryRow(ctx, getAdminLot, id)
+	var i GetAdminLotRow
+	err := row.Scan(
+		&i.PublicID,
+		&i.Name,
+		&i.Address,
+		&i.Latitude,
+		&i.Longitude,
+		&i.Timezone,
+		&i.Capacity,
+		&i.Status,
+		&i.OpeningHours,
+	)
+	return i, err
+}
+
+const getAdminLotForUpdate = `-- name: GetAdminLotForUpdate :one
+select public_id, name, address, latitude, longitude,
+       timezone, capacity, status, opening_hours
+from lots
+where id = $1
+for no key update
+`
+
+type GetAdminLotForUpdateRow struct {
+	PublicID     uuid.UUID
+	Name         string
+	Address      string
+	Latitude     pgtype.Numeric
+	Longitude    pgtype.Numeric
+	Timezone     string
+	Capacity     int32
+	Status       string
+	OpeningHours []byte
+}
+
+// The same row, locked FOR NO KEY UPDATE: the admin edit reads the current
+// values to name the fields it changes, and a closure schedule takes the
+// same lock first in the lock order (plan P2).
+func (q *Queries) GetAdminLotForUpdate(ctx context.Context, id int64) (GetAdminLotForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getAdminLotForUpdate, id)
+	var i GetAdminLotForUpdateRow
+	err := row.Scan(
+		&i.PublicID,
+		&i.Name,
+		&i.Address,
+		&i.Latitude,
+		&i.Longitude,
+		&i.Timezone,
+		&i.Capacity,
+		&i.Status,
+		&i.OpeningHours,
+	)
+	return i, err
+}
+
 const getLotByPublicID = `-- name: GetLotByPublicID :one
 select id, public_id, slug, name, address,
        latitude, longitude,
@@ -184,6 +261,41 @@ func (q *Queries) ListLots(ctx context.Context) ([]ListLotsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateLotDetails = `-- name: UpdateLotDetails :exec
+update lots
+set name = $1,
+    address = $2,
+    latitude = $3,
+    longitude = $4,
+    opening_hours = $5,
+    updated_at = $6
+where id = $7
+`
+
+type UpdateLotDetailsParams struct {
+	Name         string
+	Address      string
+	Latitude     pgtype.Numeric
+	Longitude    pgtype.Numeric
+	OpeningHours []byte
+	Now          pgtype.Timestamptz
+	ID           int64
+}
+
+// Business time comes from the caller (@now), never now().
+func (q *Queries) UpdateLotDetails(ctx context.Context, arg UpdateLotDetailsParams) error {
+	_, err := q.db.Exec(ctx, updateLotDetails,
+		arg.Name,
+		arg.Address,
+		arg.Latitude,
+		arg.Longitude,
+		arg.OpeningHours,
+		arg.Now,
+		arg.ID,
+	)
+	return err
 }
 
 const upsertLotBySlug = `-- name: UpsertLotBySlug :one

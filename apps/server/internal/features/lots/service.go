@@ -13,11 +13,6 @@ type Summary struct {
 	Slug string    `json:"slug"`
 }
 
-// OpeningHours is the M2 opening-hours shape: only always_open exists.
-type OpeningHours struct {
-	AlwaysOpen bool `json:"always_open"`
-}
-
 // Lot is the design §11.1 Lot. Status is not stored with the lot: it is the
 // availability status (open, full or closed), set by the caller. InternalID
 // never leaves the process.

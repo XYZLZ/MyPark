@@ -55,3 +55,31 @@ order by lot_id;
 select id, public_id, timezone from lots
 order by id
 limit 1;
+
+-- name: GetAdminLot :one
+-- The admin view of a lot. Closures are read separately.
+select public_id, name, address, latitude, longitude,
+       timezone, capacity, status, opening_hours
+from lots
+where id = @id;
+
+-- name: GetAdminLotForUpdate :one
+-- The same row, locked FOR NO KEY UPDATE: the admin edit reads the current
+-- values to name the fields it changes, and a closure schedule takes the
+-- same lock first in the lock order (plan P2).
+select public_id, name, address, latitude, longitude,
+       timezone, capacity, status, opening_hours
+from lots
+where id = @id
+for no key update;
+
+-- name: UpdateLotDetails :exec
+-- Business time comes from the caller (@now), never now().
+update lots
+set name = @name,
+    address = @address,
+    latitude = @latitude,
+    longitude = @longitude,
+    opening_hours = @opening_hours,
+    updated_at = @now
+where id = @id;
