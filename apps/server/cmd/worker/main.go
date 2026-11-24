@@ -88,7 +88,9 @@ const (
 	heartbeatEvery      = 15 * time.Second
 	// snapshotEvery is shorter than the 5-minute bucket: the insert does
 	// nothing once the bucket has its row (P16).
-	snapshotEvery     = 30 * time.Second
+	snapshotEvery = 30 * time.Second
+	// driftEvery is the reconciliation job period (design §8).
+	driftEvery        = time.Minute
 	deviceEventsEvery = 24 * time.Hour
 	// purgeBatch is the rows one purge call deletes, so a backlog never holds
 	// one long transaction.
@@ -173,6 +175,7 @@ func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, lo
 	boundary := reservations.NewHoldBoundary(pool, log)
 	// The boundary job only flips lots.status: it audits and cancels nothing.
 	closures := lots.NewClosures(database.NewTxRunner(pool), pool, nil, nil, clk)
+	drift := ops.NewReconciler(pool, clk, log)
 	snapshots := ops.NewSnapshotter(pool, availability.NewService(availabilitypg.NewRepo(pool), reservations.NewHolds(pool), clk), clk)
 	return []jobs.Job{
 		{Name: "outbox-dispatch", Every: dispatchEvery, Run: func(ctx context.Context) error {
@@ -231,6 +234,8 @@ func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, lo
 			return ops.Beat(ctx, pool, clk.Now())
 		}},
 		{Name: "occupancy_snapshot", Every: snapshotEvery, Run: snapshots.Run},
+		// Unrelated to payment_reconcile: sensor drift and stay overrun alerts.
+		{Name: "reconciliation", Every: driftEvery, Run: drift.Run},
 		{Name: "reservation_reminders", Every: remindEvery, Run: func(ctx context.Context) error {
 			n, err := expiry.Reminders(ctx, clk.Now())
 			if n > 0 {

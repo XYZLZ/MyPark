@@ -19,3 +19,32 @@ where p.id = @payment_id
   and not exists (select 1 from reconciliation_alerts a
                   where a.kind = 'refund_failed' and a.details->>'reason' = 'apply_failed'
                     and a.details->>'payment_id' = p.public_id::text);
+
+-- name: OpenSensorDriftAlert :execrows
+-- One open sensor_drift per lot (M4-19, M4-20): while one is open the insert
+-- does nothing. The values are text, like every other alert's details.
+insert into reconciliation_alerts (lot_id, kind, details, opened_at)
+values (@lot_id, 'sensor_drift',
+        jsonb_build_object('occupied', @occupied::text,
+                           'sensor_occupied', @sensor_occupied::text,
+                           'since', @since::text),
+        @now)
+on conflict (lot_id, kind) where resolved_at is null and kind = 'sensor_drift' do nothing;
+
+-- name: OpenStayOverrunAlerts :execrows
+-- One open stay_overrun per stay (M4-21): an active stay that entered before
+-- active_cutoff (24 h ago), or a paid stay whose exit deadline is before
+-- deadline_cutoff (60 min ago). since is the time the threshold counts from:
+-- entered_at for an active stay, exit_deadline_at for a paid one. stay_id is
+-- the public id (preflight F21).
+insert into reconciliation_alerts (lot_id, kind, details, opened_at)
+select s.lot_id, 'stay_overrun',
+       jsonb_build_object('stay_id', s.public_id::text, 'status', s.status,
+                          'since', to_char(case s.status when 'active' then s.entered_at else s.exit_deadline_at end
+                                           at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+       @now
+from stays s
+where (s.status = 'active' and s.entered_at < @active_cutoff::timestamptz)
+   or (s.status = 'paid' and s.exit_deadline_at < @deadline_cutoff::timestamptz)
+order by s.id
+on conflict (lot_id, (details->>'stay_id')) where resolved_at is null and kind = 'stay_overrun' do nothing;

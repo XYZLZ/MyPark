@@ -19,6 +19,17 @@ const (
 	KindRefundFailed Kind = "refund_failed"
 )
 
+// The kinds the M4 reconciliation job opens (M4-19). ops opens them with
+// dedicated queries, whose on-conflict targets keep one open alert per
+// incident.
+const (
+	// KindSensorDrift is a lot whose stay counter and sensors disagree by 3 or
+	// more for 10 minutes (M4-20).
+	KindSensorDrift Kind = "sensor_drift"
+	// KindStayOverrun is a stay inside too long (M4-21).
+	KindStayOverrun Kind = "stay_overrun"
+)
+
 // Recorder opens alerts.
 type Recorder interface {
 	// Open records an open alert in the transaction carried by ctx, so it

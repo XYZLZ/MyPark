@@ -27,6 +27,19 @@ func (q *Queries) CountSensorOccupied(ctx context.Context, lotID int64) (int32, 
 	return column_1, err
 }
 
+const getLotOccupied = `-- name: GetLotOccupied :one
+select occupied from lot_occupancy where lot_id = $1
+`
+
+// The stay counter of a lot, read without a lock: the reconciliation job only
+// compares it with the sensors.
+func (q *Queries) GetLotOccupied(ctx context.Context, lotID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, getLotOccupied, lotID)
+	var occupied int32
+	err := row.Scan(&occupied)
+	return occupied, err
+}
+
 const insertOccupancySnapshot = `-- name: InsertOccupancySnapshot :execrows
 insert into occupancy_snapshots (lot_id, captured_at, occupied, available, effective_holds,
                                  sensor_occupied, capacity, effective_capacity)
@@ -62,6 +75,38 @@ func (q *Queries) InsertOccupancySnapshot(ctx context.Context, arg InsertOccupan
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lockReconciliationState = `-- name: LockReconciliationState :one
+insert into reconciliation_state (lot_id) values ($1)
+on conflict (lot_id) do update set lot_id = excluded.lot_id
+returning drift_since
+`
+
+// Creates the lot's drift row on first use and locks it, so replicas running
+// the reconciliation job at once update drift_since one after the other. The
+// no-op update returns the committed drift_since.
+func (q *Queries) LockReconciliationState(ctx context.Context, lotID int64) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, lockReconciliationState, lotID)
+	var drift_since pgtype.Timestamptz
+	err := row.Scan(&drift_since)
+	return drift_since, err
+}
+
+const upsertReconciliationState = `-- name: UpsertReconciliationState :exec
+insert into reconciliation_state (lot_id, drift_since) values ($1, $2)
+on conflict (lot_id) do update set drift_since = excluded.drift_since
+`
+
+type UpsertReconciliationStateParams struct {
+	LotID      int64
+	DriftSince pgtype.Timestamptz
+}
+
+// Since when the lot's counter and sensors disagree; NULL once they agree.
+func (q *Queries) UpsertReconciliationState(ctx context.Context, arg UpsertReconciliationStateParams) error {
+	_, err := q.db.Exec(ctx, upsertReconciliationState, arg.LotID, arg.DriftSince)
+	return err
 }
 
 const upsertServiceHeartbeat = `-- name: UpsertServiceHeartbeat :exec
