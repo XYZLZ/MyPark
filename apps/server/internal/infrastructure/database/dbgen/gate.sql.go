@@ -177,7 +177,7 @@ func (q *Queries) GetCardByHash(ctx context.Context, arg GetCardByHashParams) (G
 }
 
 const getOpenStayByCardForUpdate = `-- name: GetOpenStayByCardForUpdate :one
-select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id from stays
+select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id, closed_by_admin from stays
 where lot_id = $1 and employee_card_id = $2
   and status in ('entry_pending', 'active', 'paid')
 for update
@@ -210,12 +210,13 @@ func (q *Queries) GetOpenStayByCardForUpdate(ctx context.Context, arg GetOpenSta
 		&i.LostTicket,
 		&i.UpdatedAt,
 		&i.ReservationID,
+		&i.ClosedByAdmin,
 	)
 	return i, err
 }
 
 const getReservationStay = `-- name: GetReservationStay :one
-select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, r.user_id as reservation_user_id
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.user_id as reservation_user_id
 from stays s
 join reservations r on r.id = s.reservation_id
 where s.lot_id = $1 and s.reservation_id = $2
@@ -256,13 +257,14 @@ func (q *Queries) GetReservationStay(ctx context.Context, arg GetReservationStay
 		&i.Stay.LostTicket,
 		&i.Stay.UpdatedAt,
 		&i.Stay.ReservationID,
+		&i.Stay.ClosedByAdmin,
 		&i.ReservationUserID,
 	)
 	return i, err
 }
 
 const getReservationStayForUpdate = `-- name: GetReservationStayForUpdate :one
-select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, r.user_id as reservation_user_id
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.user_id as reservation_user_id
 from stays s
 join reservations r on r.id = s.reservation_id
 where s.lot_id = $1 and s.reservation_id = $2
@@ -301,6 +303,7 @@ func (q *Queries) GetReservationStayForUpdate(ctx context.Context, arg GetReserv
 		&i.Stay.LostTicket,
 		&i.Stay.UpdatedAt,
 		&i.Stay.ReservationID,
+		&i.Stay.ClosedByAdmin,
 		&i.ReservationUserID,
 	)
 	return i, err
@@ -320,7 +323,7 @@ func (q *Queries) GetReservationUserID(ctx context.Context, id int64) (int64, er
 }
 
 const getStayByTicketHashForUpdate = `-- name: GetStayByTicketHashForUpdate :one
-select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id from stays where lot_id = $1 and ticket_code_hash = $2 for update
+select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id, closed_by_admin from stays where lot_id = $1 and ticket_code_hash = $2 for update
 `
 
 type GetStayByTicketHashForUpdateParams struct {
@@ -350,12 +353,13 @@ func (q *Queries) GetStayByTicketHashForUpdate(ctx context.Context, arg GetStayB
 		&i.LostTicket,
 		&i.UpdatedAt,
 		&i.ReservationID,
+		&i.ClosedByAdmin,
 	)
 	return i, err
 }
 
 const getStayForUpdate = `-- name: GetStayForUpdate :one
-select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id from stays where lot_id = $1 and public_id = $2 for update
+select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id, closed_by_admin from stays where lot_id = $1 and public_id = $2 for update
 `
 
 type GetStayForUpdateParams struct {
@@ -385,12 +389,13 @@ func (q *Queries) GetStayForUpdate(ctx context.Context, arg GetStayForUpdatePara
 		&i.LostTicket,
 		&i.UpdatedAt,
 		&i.ReservationID,
+		&i.ClosedByAdmin,
 	)
 	return i, err
 }
 
 const getStayForUpdateByID = `-- name: GetStayForUpdateByID :one
-select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id from stays where lot_id = $1 and id = $2 for update
+select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id, closed_by_admin from stays where lot_id = $1 and id = $2 for update
 `
 
 type GetStayForUpdateByIDParams struct {
@@ -420,6 +425,7 @@ func (q *Queries) GetStayForUpdateByID(ctx context.Context, arg GetStayForUpdate
 		&i.LostTicket,
 		&i.UpdatedAt,
 		&i.ReservationID,
+		&i.ClosedByAdmin,
 	)
 	return i, err
 }

@@ -23,6 +23,7 @@ type AuditLog struct {
 	After       []byte
 	Ip          *netip.Addr
 	RequestID   pgtype.Text
+	Reason      pgtype.Text
 }
 
 type AuthCode struct {
@@ -115,11 +116,34 @@ type Lot struct {
 	UpdatedAt    pgtype.Timestamptz
 }
 
+type LotClosure struct {
+	ID          int64
+	PublicID    uuid.UUID
+	LotID       int64
+	Period      pgtype.Range[pgtype.Timestamptz]
+	Reason      string
+	CreatedBy   int64
+	CreatedAt   pgtype.Timestamptz
+	CancelledAt pgtype.Timestamptz
+	CancelledBy pgtype.Int8
+}
+
 type LotOccupancy struct {
 	LotID     int64
 	Occupied  int32
 	Version   int64
 	UpdatedAt pgtype.Timestamptz
+}
+
+type OccupancySnapshot struct {
+	LotID             int64
+	CapturedAt        pgtype.Timestamptz
+	Occupied          int32
+	Available         int32
+	EffectiveHolds    int32
+	SensorOccupied    int32
+	Capacity          int32
+	EffectiveCapacity int32
 }
 
 type OutboxMessage struct {
@@ -200,6 +224,11 @@ type ReconciliationAlert struct {
 	ResolutionNote pgtype.Text
 }
 
+type ReconciliationState struct {
+	LotID      int64
+	DriftSince pgtype.Timestamptz
+}
+
 type RefreshToken struct {
 	ID        int64
 	SessionID int64
@@ -257,6 +286,11 @@ type ReservationSlotLoad struct {
 	Held      int32
 }
 
+type ServiceHeartbeat struct {
+	Name       string
+	LastSeenAt pgtype.Timestamptz
+}
+
 type SimGatewayCharge struct {
 	ID                   int64
 	IdempotencyKey       string
@@ -281,6 +315,7 @@ type Space struct {
 	Kind            string
 	Status          string
 	SensorUpdatedAt pgtype.Timestamptz
+	SensorState     pgtype.Text
 }
 
 type Stay struct {
@@ -302,6 +337,7 @@ type Stay struct {
 	LostTicket       bool
 	UpdatedAt        pgtype.Timestamptz
 	ReservationID    pgtype.Int8
+	ClosedByAdmin    bool
 }
 
 type TariffVersion struct {
