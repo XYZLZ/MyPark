@@ -14,6 +14,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/apperr"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/alerts"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/audit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/notifications"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/tariffs"
@@ -35,6 +36,7 @@ type Deps struct {
 	Gateway       payments.Gateway
 	Notify        notifications.Notifier
 	Alerts        alerts.Recorder // nil in tests that never meet a duplicate charge
+	Audit         audit.Recorder  // nil in tests that never serve the admin reads
 	QRKey         []byte          // signs QR tokens (QR_HMAC_KEY)
 	ChargeTimeout time.Duration   // PAYMENT_CHARGE_TIMEOUT
 	Rand          io.Reader       // QR nonces; nil means crypto/rand
@@ -53,6 +55,7 @@ type Service struct {
 	gateway       payments.Gateway
 	notify        notifications.Notifier
 	alerts        alerts.Recorder
+	audit         audit.Recorder
 	qrKey         []byte
 	chargeTimeout time.Duration
 	rand          io.Reader
@@ -65,7 +68,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{
 		tx: d.Tx, repo: d.Repo, tariffs: d.Tariffs, avail: d.Avail, clock: d.Clock, log: d.Log,
-		fees: d.Fees, gateway: d.Gateway, notify: d.Notify, alerts: d.Alerts, qrKey: d.QRKey, chargeTimeout: d.ChargeTimeout, rand: d.Rand,
+		fees: d.Fees, gateway: d.Gateway, notify: d.Notify, alerts: d.Alerts, audit: d.Audit, qrKey: d.QRKey, chargeTimeout: d.ChargeTimeout, rand: d.Rand,
 	}
 }
 

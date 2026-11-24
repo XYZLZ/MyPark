@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/config"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/admin"
 	alertspg "github.com/XYZLZ/MyPark/apps/server/internal/features/alerts/postgres"
 	auditpg "github.com/XYZLZ/MyPark/apps/server/internal/features/audit/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
@@ -51,6 +52,7 @@ import (
 	vehiclespg "github.com/XYZLZ/MyPark/apps/server/internal/features/vehicles/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/clock"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database/dbgen"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/hashing"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/jwt"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/paymentsim"
@@ -301,7 +303,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	}
 	reservationSvc := reservations.NewService(reservations.Deps{
 		Tx: tx, Repo: reservationspg.NewRepo(d.pool), Tariffs: tariffSvc, Avail: availSvc, Clock: d.clock, Log: d.log,
-		Fees: paymentspg.NewRepo(d.pool), Gateway: gateway, Notify: notifier, Alerts: alertspg.NewRecorder(),
+		Fees: paymentspg.NewRepo(d.pool), Gateway: gateway, Notify: notifier, Alerts: alertspg.NewRecorder(), Audit: auditRec,
 		QRKey: d.cfg.QRHMACKey(), ChargeTimeout: d.cfg.PaymentChargeTimeout(), Rand: rand.Reader,
 	})
 	lots.NewAdminHandler(lots.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
@@ -340,6 +342,9 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	vehicles.NewHandler(vehicleSvc, validation.New(), d.cfg.MaxVehiclesPerUser(), d.log).Register(r)
 
 	reservations.NewHandler(reservationSvc, validation.New(), d.log).Register(r)
+	reservations.NewAdminHandler(reservationSvc, func(ctx context.Context) (admin.Lot, error) {
+		return admin.PilotLot(ctx, dbgen.New(database.Conn(ctx, d.pool)))
+	}, d.log).Register(r)
 
 	payments.NewReceiptHandler(payments.NewReceiptService(tx, paymentspg.NewReceiptRepo(d.pool)), d.log).Register(r)
 

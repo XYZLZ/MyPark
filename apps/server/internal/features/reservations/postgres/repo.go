@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/reservations"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database/dbgen"
@@ -627,6 +628,129 @@ func (r *Repo) ListDueReminders(ctx context.Context, now time.Time, afterID int6
 			ID: row.ID, UserID: row.UserID, PublicID: row.PublicID, ArrivalAt: row.ArrivalAt.Time.UTC(),
 			Window: reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
 		}
+	}
+	return out, nil
+}
+
+func optTime(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
+}
+
+func optString(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
+}
+
+// adminRow maps the columns the list and the detail queries share. A deleted
+// account has no driver.
+func adminRow(id uuid.UUID, status string, arrival, wStart, wEnd pgtype.Timestamptz, fee int64, created pgtype.Timestamptz,
+	plate string, cancelledBy, refundReason pgtype.Text, checkedIn pgtype.Timestamptz,
+	driverID uuid.UUID, email, first, last string, deleted bool, stay pgtype.UUID) reservations.AdminReservation {
+	out := reservations.AdminReservation{
+		ID: id, Status: reservations.Status(status), ArrivalAt: arrival.Time.UTC(),
+		WindowStart: wStart.Time.UTC(), WindowEnd: wEnd.Time.UTC(), FeeCents: fee, CreatedAt: created.Time.UTC(),
+		PlateDisplay: plate, CancelledBy: optString(cancelledBy), RefundReason: optString(refundReason),
+		CheckedInAt: optTime(checkedIn),
+	}
+	if !deleted {
+		out.Driver = &reservations.AdminDriver{ID: driverID, Email: email, FirstName: first, LastName: last}
+	}
+	if stay.Valid {
+		sid := uuid.UUID(stay.Bytes)
+		out.StayID = &sid
+	}
+	return out
+}
+
+// AdminList implements reservations.Repo.
+func (r *Repo) AdminList(ctx context.Context, lotID int64, q reservations.AdminQuery) ([]reservations.AdminReservation, error) {
+	p := dbgen.ListAdminReservationsParams{LotID: lotID, PageSize: int32(q.Limit)}
+	if q.Status != "" {
+		p.Status = pgtype.Text{String: string(q.Status), Valid: true}
+	}
+	if q.From != nil {
+		p.FromAt = ts(*q.From)
+	}
+	if q.To != nil {
+		p.ToAt = ts(*q.To)
+	}
+	if q.Plate != "" {
+		p.Plate = pgtype.Text{String: q.Plate, Valid: true}
+	}
+	if q.EmailPrefix != "" {
+		p.EmailPrefix = pgtype.Text{String: q.EmailPrefix, Valid: true}
+	}
+	if q.IDPrefix != "" {
+		p.IDPrefix = pgtype.Text{String: q.IDPrefix, Valid: true}
+	}
+	if q.After != nil {
+		p.AfterAt = ts(q.After.CreatedAt)
+		p.AfterID = pgtype.UUID{Bytes: q.After.PublicID, Valid: true}
+	}
+	rows, err := r.q(ctx).ListAdminReservations(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("reservations: admin list: %w", err)
+	}
+	out := make([]reservations.AdminReservation, len(rows))
+	for i, x := range rows {
+		out[i] = adminRow(x.PublicID, x.Status, x.ArrivalAt, x.WindowStart, x.WindowEnd, x.FeeCents, x.CreatedAt,
+			x.PlateDisplay, x.CancelledBy, x.RefundReason, x.CheckedInAt,
+			x.DriverID, x.DriverEmail, x.DriverFirstName, x.DriverLastName, x.DriverDeleted, x.StayID)
+	}
+	return out, nil
+}
+
+// AdminDetail implements reservations.Repo.
+func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (reservations.AdminReservationDetailRow, error) {
+	q := r.q(ctx)
+	x, err := q.GetAdminReservation(ctx, dbgen.GetAdminReservationParams{LotID: lotID, PublicID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.AdminReservationDetailRow{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.AdminReservationDetailRow{}, fmt.Errorf("reservations: admin detail: %w", err)
+	}
+	out := reservations.AdminReservationDetailRow{
+		AdminReservation: adminRow(x.PublicID, x.Status, x.ArrivalAt, x.WindowStart, x.WindowEnd, x.FeeCents, x.CreatedAt,
+			x.PlateDisplay, x.CancelledBy, x.RefundReason, x.CheckedInAt,
+			x.DriverID, x.DriverEmail, x.DriverFirstName, x.DriverLastName, x.DriverDeleted, x.StayID),
+		ConfirmedAt: optTime(x.ConfirmedAt), CancelledAt: optTime(x.CancelledAt),
+		CompletedAt: optTime(x.CompletedAt), ExpiredAt: optTime(x.ExpiredAt),
+		StayEnteredAt: optTime(x.StayEnteredAt), StayExitedAt: optTime(x.StayExitedAt),
+		Payments: []reservations.AdminPayment{}, Refunds: []reservations.AdminRefund{},
+	}
+	rid := pgtype.Int8{Int64: x.ID, Valid: true}
+	pays, err := q.ListAdminReservationPayments(ctx, rid)
+	if err != nil {
+		return out, fmt.Errorf("reservations: admin payments: %w", err)
+	}
+	for _, p := range pays {
+		ap := reservations.AdminPayment{
+			ID: p.PublicID, Kind: p.Kind, Method: p.Method, AmountCents: p.AmountCents, Status: p.Status,
+			CardBrand: optString(p.CardBrand), CardLast4: optString(p.CardLast4), FailureCode: optString(p.FailureCode),
+			CreatedAt: p.CreatedAt.Time.UTC(), SucceededAt: optTime(p.SucceededAt), FailedAt: optTime(p.FailedAt),
+		}
+		if p.Status == "succeeded" || p.Status == "refunded" {
+			no := gate.ReceiptNo(p.ID)
+			ap.ReceiptNo = &no
+		}
+		out.Payments = append(out.Payments, ap)
+	}
+	refs, err := q.ListAdminReservationRefunds(ctx, rid)
+	if err != nil {
+		return out, fmt.Errorf("reservations: admin refunds: %w", err)
+	}
+	for _, f := range refs {
+		out.Refunds = append(out.Refunds, reservations.AdminRefund{
+			ID: f.PublicID, Status: f.Status, AmountCents: f.AmountCents, Reason: f.Reason,
+			CreatedAt: f.CreatedAt.Time.UTC(), SucceededAt: optTime(f.SucceededAt), FailedAt: optTime(f.FailedAt),
+		})
 	}
 	return out, nil
 }

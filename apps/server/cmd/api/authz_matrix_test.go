@@ -279,6 +279,13 @@ var matrix = map[string]matrixEntry{
 		id := matrixClosure(f, "Matrix upcoming closure", start, start.Add(time.Hour))
 		return jsonReq("POST", "/v1/admin/lot/closures/"+id+"/cancel", map[string]any{"reason": "Ya no cerramos"})
 	}},
+	"GET /v1/admin/reservations": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/reservations", nil)
+	}},
+	"GET /v1/admin/reservations/{id}": {reservation: true, build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/admin/reservations/"+f.reservationID.String(), nil)
+	}},
 	"GET /v1/admin/spaces": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/spaces", nil)
@@ -600,6 +607,8 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/lot/closures":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/lot/closures/{id}/end":        {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/lot/closures/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/reservations":                  {access: "admin"},
+	"GET /v1/admin/reservations/{id}":             {access: "admin"},
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},

@@ -1,0 +1,59 @@
+-- name: ListAdminReservations :many
+-- One page of the pilot lot's reservations for staff, newest first (M4-31).
+-- id_prefix (lower case, only when q looks like a uuid prefix) and q (lower
+-- case email prefix) are OR-ed, so an email that starts with hex letters stays
+-- findable. A deleted account never matches by email. starts_with keeps a typed
+-- "%" or "_" literal.
+select r.public_id, r.status, r.arrival_at,
+       lower(r.hold_window)::timestamptz as window_start,
+       upper(r.hold_window)::timestamptz as window_end,
+       r.fee_cents, r.created_at, v.plate_display, r.cancelled_by, r.refund_reason, r.checked_in_at,
+       u.public_id as driver_id, u.email as driver_email, u.first_name as driver_first_name,
+       u.last_name as driver_last_name, (u.status = 'deleted')::bool as driver_deleted,
+       s.public_id as stay_id
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+left join stays s on s.reservation_id = r.id
+where r.lot_id = @lot_id
+  and (sqlc.narg('status')::text is null or r.status = sqlc.narg('status')::text)
+  and (sqlc.narg('from_at')::timestamptz is null or r.arrival_at >= sqlc.narg('from_at')::timestamptz)
+  and (sqlc.narg('to_at')::timestamptz is null or r.arrival_at < sqlc.narg('to_at')::timestamptz)
+  and (sqlc.narg('plate')::text is null or starts_with(v.plate_normalized, sqlc.narg('plate')::text))
+  and (sqlc.narg('email_prefix')::text is null
+       or (sqlc.narg('id_prefix')::text is not null and starts_with(r.public_id::text, sqlc.narg('id_prefix')::text))
+       or (u.status <> 'deleted' and starts_with(lower(u.email::text), sqlc.narg('email_prefix')::text)))
+  and (sqlc.narg('after_at')::timestamptz is null
+       or (r.created_at, r.public_id) < (sqlc.narg('after_at')::timestamptz, sqlc.narg('after_id')::uuid))
+order by r.created_at desc, r.public_id desc
+limit @page_size;
+
+-- name: GetAdminReservation :one
+-- One reservation of the lot by public id, with what the timeline needs.
+select r.id, r.public_id, r.status, r.arrival_at,
+       lower(r.hold_window)::timestamptz as window_start,
+       upper(r.hold_window)::timestamptz as window_end,
+       r.fee_cents, r.created_at, v.plate_display, r.cancelled_by, r.refund_reason, r.checked_in_at,
+       r.confirmed_at, r.cancelled_at, r.completed_at, r.expired_at,
+       u.public_id as driver_id, u.email as driver_email, u.first_name as driver_first_name,
+       u.last_name as driver_last_name, (u.status = 'deleted')::bool as driver_deleted,
+       s.public_id as stay_id, s.entered_at as stay_entered_at, s.exited_at as stay_exited_at
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+left join stays s on s.reservation_id = r.id
+where r.lot_id = @lot_id and r.public_id = @public_id;
+
+-- name: ListAdminReservationPayments :many
+select id, public_id, kind, method, amount_cents, status, card_brand, card_last4, failure_code,
+       created_at, succeeded_at, failed_at
+from payments
+where reservation_id = @reservation_id
+order by created_at, id;
+
+-- name: ListAdminReservationRefunds :many
+select f.public_id, f.status, f.amount_cents, f.reason, f.created_at, f.succeeded_at, f.failed_at
+from refunds f
+join payments p on p.id = f.payment_id
+where p.reservation_id = @reservation_id
+order by f.created_at, f.id;

@@ -65,6 +65,7 @@ type Row struct {
 type Repo interface {
 	ReadRepo
 	ExpiryRepo
+	AdminRepo
 	// SetTxLimits applies the driver-API lock and statement timeouts (M3B-55)
 	// to the current transaction.
 	SetTxLimits(ctx context.Context) error
@@ -261,4 +262,14 @@ type ReminderRow struct {
 	PublicID   uuid.UUID
 	ArrivalAt  time.Time
 	Window     Window
+}
+
+// AdminRepo is the part of the storage port behind the admin reads. Like Repo,
+// every method runs on the context transaction, or on the pool without one.
+type AdminRepo interface {
+	// AdminList returns at most q.Limit reservations of the lot, newest first.
+	AdminList(ctx context.Context, lotID int64, q AdminQuery) ([]AdminReservation, error)
+	// AdminDetail reads one reservation of the lot with its payments, refunds
+	// and stay times; ErrNotFound when the lot has no such reservation.
+	AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (AdminReservationDetailRow, error)
 }
