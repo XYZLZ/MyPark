@@ -146,7 +146,7 @@ func (h *AdminHandler) listSpaces(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	response.OK(w, r, http.StatusOK, spaces)
+	response.List(w, r, spaces, response.Page{Limit: len(spaces)})
 }
 
 func (h *AdminHandler) setService(inService bool) http.HandlerFunc {
