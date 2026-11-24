@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countSensorOccupied = `-- name: CountSensorOccupied :one
+select count(*)::int from spaces
+where lot_id = $1
+  and sensor_state = 'occupied'
+  and status <> 'out_of_service'
+`
+
+// What the sensors report occupied, apart from the stay counter (M4-11). An
+// out-of-service space is excluded whatever its sensor says.
+func (q *Queries) CountSensorOccupied(ctx context.Context, lotID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countSensorOccupied, lotID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertOccupancySnapshot = `-- name: InsertOccupancySnapshot :execrows
 insert into occupancy_snapshots (lot_id, captured_at, occupied, available, effective_holds,
                                  sensor_occupied, capacity, effective_capacity)

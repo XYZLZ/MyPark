@@ -3,7 +3,9 @@
 // 15 s) and purges expired rate-limit counters (every minute), expired auth
 // data (hourly), old outbox rows and device events past retention (daily). It
 // also reconciles pending fee payments with the gateway (every 15 s), sends
-// queued refunds (every 10 s), expires unpaid and no-show reservations (every
+// queued refunds (every 10 s), writes its heartbeat (every 15 s) and the
+// occupancy snapshot (every 30 s, one row per 5-minute bucket), expires
+// unpaid and no-show reservations (every
 // 30 s), publishes hold-window openings and closings (every 30 s), queues
 // reservation reminders (every minute), and it serves the health probes on
 // WORKER_HEALTH_ADDR (default :8091), /healthz for liveness and /readyz for
@@ -34,6 +36,8 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/config"
 	alertspg "github.com/XYZLZ/MyPark/apps/server/internal/features/alerts/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/availability"
+	availabilitypg "github.com/XYZLZ/MyPark/apps/server/internal/features/availability/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/devices"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
 	gatepg "github.com/XYZLZ/MyPark/apps/server/internal/features/gate/postgres"
@@ -41,6 +45,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/lots"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/notifications"
 	notificationspg "github.com/XYZLZ/MyPark/apps/server/internal/features/notifications/postgres"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/ops"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
 	paymentspg "github.com/XYZLZ/MyPark/apps/server/internal/features/payments/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/reservations"
@@ -80,7 +85,11 @@ const (
 	boundaryEvery       = 30 * time.Second
 	closureEvery        = 30 * time.Second
 	remindEvery         = time.Minute
-	deviceEventsEvery   = 24 * time.Hour
+	heartbeatEvery      = 15 * time.Second
+	// snapshotEvery is shorter than the 5-minute bucket: the insert does
+	// nothing once the bucket has its row (P16).
+	snapshotEvery     = 30 * time.Second
+	deviceEventsEvery = 24 * time.Hour
 	// purgeBatch is the rows one purge call deletes, so a backlog never holds
 	// one long transaction.
 	purgeBatch = 5000
@@ -164,6 +173,7 @@ func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, lo
 	boundary := reservations.NewHoldBoundary(pool, log)
 	// The boundary job only flips lots.status: it audits and cancels nothing.
 	closures := lots.NewClosures(database.NewTxRunner(pool), pool, nil, nil, clk)
+	snapshots := ops.NewSnapshotter(pool, availability.NewService(availabilitypg.NewRepo(pool), reservations.NewHolds(pool), clk), clk)
 	return []jobs.Job{
 		{Name: "outbox-dispatch", Every: dispatchEvery, Run: func(ctx context.Context) error {
 			_, err := dispatcher.Tick(ctx)
@@ -217,6 +227,10 @@ func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, lo
 			return err
 		}},
 		{Name: "lot_closure_boundary", Every: closureEvery, Run: closures.SyncLotStatus},
+		{Name: "service_heartbeat", Every: heartbeatEvery, Run: func(ctx context.Context) error {
+			return ops.Beat(ctx, pool, clk.Now())
+		}},
+		{Name: "occupancy_snapshot", Every: snapshotEvery, Run: snapshots.Run},
 		{Name: "reservation_reminders", Every: remindEvery, Run: func(ctx context.Context) error {
 			n, err := expiry.Reminders(ctx, clk.Now())
 			if n > 0 {
