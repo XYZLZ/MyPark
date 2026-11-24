@@ -36,14 +36,15 @@ func q(ctx context.Context) (*dbgen.Queries, error) {
 	return dbgen.New(tx), nil
 }
 
-// UpdateSpaceFromSensor implements gate.Repo.
+// UpdateSpaceFromSensor implements gate.Repo. It reports whether the public
+// status changed; a sensor-only write on an out-of-service space is false.
 func (Repo) UpdateSpaceFromSensor(ctx context.Context, lotID int64, code, state string, now time.Time) (bool, error) {
 	qs, err := q(ctx)
 	if err != nil {
 		return false, err
 	}
-	_, err = qs.UpdateSpaceFromSensor(ctx, dbgen.UpdateSpaceFromSensorParams{
-		Status: state, Now: pgtype.Timestamptz{Time: now, Valid: true}, LotID: lotID, Code: code,
+	changed, err := qs.UpdateSpaceFromSensor(ctx, dbgen.UpdateSpaceFromSensorParams{
+		State: state, Now: pgtype.Timestamptz{Time: now, Valid: true}, LotID: lotID, Code: code,
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -51,7 +52,7 @@ func (Repo) UpdateSpaceFromSensor(ctx context.Context, lotID int64, code, state 
 	case err != nil:
 		return false, fmt.Errorf("gate: update space from sensor: %w", err)
 	}
-	return true, nil
+	return changed, nil
 }
 
 // SpaceExists implements gate.Repo.

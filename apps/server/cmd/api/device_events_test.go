@@ -537,3 +537,76 @@ func TestSensor_OccupancyVersionUntouched(t *testing.T) {
 		t.Errorf("lot_occupancy.version %d -> %d, want unchanged", before, after)
 	}
 }
+
+func (e *deviceEnv) sensorColumns(code string) (state *string, at *time.Time) {
+	e.t.Helper()
+	if err := e.db.Super.QueryRow(e.t.Context(),
+		`select sensor_state, sensor_updated_at from spaces where lot_id = $1 and code = $2`,
+		e.lotID, code).Scan(&state, &at); err != nil {
+		e.t.Fatalf("sensor columns %s: %v", code, err)
+	}
+	return state, at
+}
+
+// The sensor's own column is written even when the operator's out_of_service
+// holds the public status, so a return to service can follow the sensor.
+func TestSensor_OutOfServiceStillRecordsSensorState(t *testing.T) {
+	e := newDeviceEnv(t)
+	d := e.device(authz.DeviceSensorGateway)
+	if _, err := e.db.Super.Exec(t.Context(),
+		`update spaces set status = 'out_of_service' where lot_id = $1 and code = 'E002'`, e.lotID); err != nil {
+		t.Fatal(err)
+	}
+	l := e.listenSpaces()
+	rec := e.send(d, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("E002", true)))
+	if got := dataOf(t, rec); got != `{"result":"ack"}` {
+		t.Fatalf("data = %s", got)
+	}
+	if s := e.spaceStatus("E002"); s != "out_of_service" {
+		t.Errorf("status = %s, want out_of_service", s)
+	}
+	state, at := e.sensorColumns("E002")
+	if state == nil || *state != "occupied" {
+		t.Errorf("sensor_state = %v, want occupied", state)
+	}
+	if at == nil || !at.Equal(e.clk.Now()) {
+		t.Errorf("sensor_updated_at = %v, want %v", at, e.clk.Now())
+	}
+	if got := l.drain(); len(got) != 0 {
+		t.Errorf("notifications = %v, want none", got)
+	}
+}
+
+func TestSensor_ChangeWritesBoth(t *testing.T) {
+	e := newDeviceEnv(t)
+	d := e.device(authz.DeviceSensorGateway)
+	l := e.listenSpaces()
+	dataOf(t, e.send(d, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("E001", true))))
+	if s := e.spaceStatus("E001"); s != "occupied" {
+		t.Errorf("status = %s, want occupied", s)
+	}
+	if state, _ := e.sensorColumns("E001"); state == nil || *state != "occupied" {
+		t.Errorf("sensor_state = %v, want occupied", state)
+	}
+	if got := l.drain(); len(got) != 1 || got[0] != fmt.Sprintf("%d:E001:occupied", e.lotID) {
+		t.Errorf("notifications = %v, want one", got)
+	}
+}
+
+func TestSensor_RepeatWritesNothing(t *testing.T) {
+	e := newDeviceEnv(t)
+	d := e.device(authz.DeviceSensorGateway)
+	dataOf(t, e.send(d, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("E001", true))))
+	_, first := e.sensorColumns("E001")
+	e.clk.Advance(10 * time.Second)
+	l := e.listenSpaces()
+	if got := dataOf(t, e.send(d, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("E001", true)))); got != `{"result":"ack"}` {
+		t.Fatalf("repeat data = %s", got)
+	}
+	if _, second := e.sensorColumns("E001"); first == nil || second == nil || !second.Equal(*first) {
+		t.Errorf("sensor_updated_at %v -> %v, want unchanged", first, second)
+	}
+	if got := l.drain(); len(got) != 0 {
+		t.Errorf("repeat notified %v", got)
+	}
+}

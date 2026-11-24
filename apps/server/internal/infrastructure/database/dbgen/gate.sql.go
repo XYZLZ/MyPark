@@ -830,34 +830,39 @@ func (q *Queries) SpaceExists(ctx context.Context, arg SpaceExistsParams) (bool,
 
 const updateSpaceFromSensor = `-- name: UpdateSpaceFromSensor :one
 update spaces
-set status = $1, sensor_updated_at = $2::timestamptz
+set sensor_state = $1::text,
+    sensor_updated_at = $2::timestamptz,
+    status = case when status = 'out_of_service' then status else $1::text end
 where lot_id = $3
   and code = $4
-  and status <> 'out_of_service'
-  and status <> $1
-returning code
+  and (sensor_state is distinct from $1::text
+       or (status <> 'out_of_service' and status <> $1::text))
+returning (old.status <> new.status)::boolean as status_changed
 `
 
 type UpdateSpaceFromSensorParams struct {
-	Status string
-	Now    pgtype.Timestamptz
-	LotID  int64
-	Code   string
+	State string
+	Now   pgtype.Timestamptz
+	LotID int64
+	Code  string
 }
 
-// A sensor never overrides an operator's out_of_service, and an unchanged
-// state writes nothing, so a row comes back only on a real change (design
-// §8.3). sensor_updated_at is the server clock (§8.4).
-func (q *Queries) UpdateSpaceFromSensor(ctx context.Context, arg UpdateSpaceFromSensorParams) (string, error) {
+// The sensor's own column (sensor_state) follows every sensor event, so an
+// operator's out_of_service can later return to what the sensor last said
+// (design §14). The public status follows the sensor only while the space is
+// in service. An unchanged state writes nothing, so a row comes back only on a
+// real change (design §8.3); status_changed tells whether the public status
+// moved. sensor_updated_at is the server clock (§8.4).
+func (q *Queries) UpdateSpaceFromSensor(ctx context.Context, arg UpdateSpaceFromSensorParams) (bool, error) {
 	row := q.db.QueryRow(ctx, updateSpaceFromSensor,
-		arg.Status,
+		arg.State,
 		arg.Now,
 		arg.LotID,
 		arg.Code,
 	)
-	var code string
-	err := row.Scan(&code)
-	return code, err
+	var status_changed bool
+	err := row.Scan(&status_changed)
+	return status_changed, err
 }
 
 const voidStay = `-- name: VoidStay :execrows

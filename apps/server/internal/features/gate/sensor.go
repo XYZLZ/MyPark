@@ -15,7 +15,8 @@ const (
 )
 
 // sensor applies a sensor.space_changed event (design §8.3). Only a real
-// change writes and notifies; the lot occupancy is untouched (it counts
+// change of the public status notifies (the sensor column is written on any
+// change); the lot occupancy is untouched (it counts
 // stays, not sensors). An unknown code is a business refusal.
 func (s *Service) sensor(ctx context.Context, d authz.Device, ev Event) (Result, error) {
 	p, ok := ev.Payload.(SensorChanged)

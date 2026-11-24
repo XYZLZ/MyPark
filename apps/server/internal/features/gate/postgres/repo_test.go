@@ -83,3 +83,59 @@ func TestRepo_ReservationStay(t *testing.T) {
 		t.Errorf("stay = %s accepted %v voided %v; want entry_pending at %v, voided_at kept", status, accepted, voided, reopenAt)
 	}
 }
+
+// The sensor column follows every sensor event; the public status only
+// follows it while the space is in service. The return value reports a
+// public status change.
+func TestRepo_UpdateSpaceFromSensor(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	lotID := testsupport.SeedPilotLot(t, db)
+	now := time.Date(2026, 12, 1, 14, 0, 0, 0, time.UTC)
+	repo := gatepg.NewRepo()
+	tx := database.NewTxRunner(db.App)
+	update := func(code, state string, at time.Time) bool {
+		t.Helper()
+		var changed bool
+		if err := tx.InTx(t.Context(), func(ctx context.Context) error {
+			var err error
+			changed, err = repo.UpdateSpaceFromSensor(ctx, lotID, code, state, at)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return changed
+	}
+	read := func(code string) (status string, sensor *string, at *time.Time) {
+		t.Helper()
+		if err := db.Super.QueryRow(t.Context(),
+			`select status, sensor_state, sensor_updated_at from spaces where lot_id = $1 and code = $2`,
+			lotID, code).Scan(&status, &sensor, &at); err != nil {
+			t.Fatal(err)
+		}
+		return status, sensor, at
+	}
+
+	if !update("E001", "occupied", now) {
+		t.Error("free -> occupied: changed = false, want true")
+	}
+	if update("E001", "occupied", now.Add(time.Minute)) {
+		t.Error("repeat: changed = true, want false")
+	}
+	if _, _, at := read("E001"); at == nil || !at.Equal(now) {
+		t.Errorf("repeat moved sensor_updated_at to %v, want %v", at, now)
+	}
+
+	if _, err := db.Super.Exec(t.Context(),
+		`update spaces set status = 'out_of_service' where lot_id = $1 and code = 'E002'`, lotID); err != nil {
+		t.Fatal(err)
+	}
+	if update("E002", "occupied", now) {
+		t.Error("out of service: changed = true, want false")
+	}
+	if status, sensor, _ := read("E002"); status != "out_of_service" || sensor == nil || *sensor != "occupied" {
+		t.Errorf("E002 = %s / %v, want out_of_service / occupied", status, sensor)
+	}
+	if update("E002", "occupied", now.Add(time.Minute)) {
+		t.Error("out of service repeat: changed = true, want false")
+	}
+}

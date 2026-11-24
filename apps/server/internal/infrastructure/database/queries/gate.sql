@@ -1,14 +1,19 @@
 -- name: UpdateSpaceFromSensor :one
--- A sensor never overrides an operator's out_of_service, and an unchanged
--- state writes nothing, so a row comes back only on a real change (design
--- §8.3). sensor_updated_at is the server clock (§8.4).
+-- The sensor's own column (sensor_state) follows every sensor event, so an
+-- operator's out_of_service can later return to what the sensor last said
+-- (design §14). The public status follows the sensor only while the space is
+-- in service. An unchanged state writes nothing, so a row comes back only on a
+-- real change (design §8.3); status_changed tells whether the public status
+-- moved. sensor_updated_at is the server clock (§8.4).
 update spaces
-set status = @status, sensor_updated_at = sqlc.arg(now)::timestamptz
+set sensor_state = sqlc.arg(state)::text,
+    sensor_updated_at = sqlc.arg(now)::timestamptz,
+    status = case when status = 'out_of_service' then status else sqlc.arg(state)::text end
 where lot_id = @lot_id
   and code = @code
-  and status <> 'out_of_service'
-  and status <> @status
-returning code;
+  and (sensor_state is distinct from sqlc.arg(state)::text
+       or (status <> 'out_of_service' and status <> sqlc.arg(state)::text))
+returning (old.status <> new.status)::boolean as status_changed;
 
 -- name: SpaceExists :one
 select exists (select 1 from spaces where lot_id = @lot_id and code = @code);

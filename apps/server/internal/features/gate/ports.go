@@ -21,8 +21,8 @@ type Handler interface {
 // Repo is the gate's data access. Every method takes the device's lot id
 // (M2C-21) and runs on the transaction carried by ctx.
 type Repo interface {
-	// UpdateSpaceFromSensor sets the space to state at now unless it is
-	// out_of_service or already in state, and reports whether it changed.
+	// UpdateSpaceFromSensor records the sensor state at now and reports whether
+	// the public status changed (never for an out_of_service space).
 	UpdateSpaceFromSensor(ctx context.Context, lotID int64, code, state string, now time.Time) (bool, error)
 	// SpaceExists reports whether the lot has a space with this code.
 	SpaceExists(ctx context.Context, lotID int64, code string) (bool, error)
