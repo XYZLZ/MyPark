@@ -83,58 +83,87 @@ func invalidState(st Status) error {
 	return apperr.Conflict(errcodes.ReservationInvalidState).WithDetails(map[string]any{"status": string(st)})
 }
 
-// cancelLive cancels a locked pending_payment or confirmed reservation.
-// rsv carries the lot and window; inWindow means the lot lock is held.
-func (s *Service) cancelLive(ctx context.Context, rec Record, rsv ApplyRow, inWindow bool, now time.Time) error {
-	fee, live, err := s.fees.LiveFee(ctx, rec.RowID)
-	if err != nil {
-		return err
-	}
-	confirmed := rec.Status == StatusConfirmed
-	switch {
-	case !confirmed && live && fee.Status == payments.StatusPending:
-		return apperr.Conflict(errcodes.PaymentInProgress)
-	case !confirmed && live:
-		return fmt.Errorf("reservations: pending_payment reservation %s has a %s fee", rec.ID, fee.Status)
-	case confirmed && (!live || fee.Status != payments.StatusSucceeded):
-		return fmt.Errorf("reservations: confirmed reservation %s has no succeeded fee", rec.ID)
-	}
+// cancelSpec is how one reservation is cancelled (preflight F10): who
+// cancels, the refund_reason stored ("" stores null), whether the succeeded
+// fee is refunded in full under that same reason (plan P13), and whether the
+// driver gets the reservation_cancelled email.
+type cancelSpec struct {
+	By           string
+	RefundReason string
+	Refund       bool
+	Notify       bool
+	// PendingFee lets an unpaid reservation be cancelled while its fee charge
+	// is in flight (the closure path, plan P14). A later success lands in
+	// Apply, which refunds it. Every other path answers payment.in_progress.
+	PendingFee bool
+}
 
-	refundReason, refund := "", false
+// cancelLive is the driver cancel of a locked pending_payment or confirmed
+// reservation: a refund before arrival, none at or after (FR-RES-11). rsv
+// carries the lot and window; inWindow means the lot lock is held.
+func (s *Service) cancelLive(ctx context.Context, rec Record, rsv ApplyRow, inWindow bool, now time.Time) error {
+	confirmed := rec.Status == StatusConfirmed
+	spec := cancelSpec{By: cancelledByDriver, Notify: confirmed}
 	if confirmed {
-		refund = now.Before(rec.ArrivalAt)
-		refundReason = payments.ReasonNoneAfterArrival
-		if refund {
-			refundReason = payments.RefundCancelledBeforeArrival
+		spec.Refund = now.Before(rec.ArrivalAt)
+		spec.RefundReason = payments.ReasonNoneAfterArrival
+		if spec.Refund {
+			spec.RefundReason = payments.RefundCancelledBeforeArrival
 		}
 	}
-	if err := s.repo.Cancel(ctx, rec.RowID, cancelledByDriver, refundReason, now); err != nil {
+	rsv.Status, rsv.ArrivalAt, rsv.FeeCents = rec.Status, rec.ArrivalAt, rec.FeeCents
+	if _, err := s.repo.EnsureAndLockSlots(ctx, rsv.LotID, rsv.Window); err != nil {
 		return err
 	}
-	if _, err := s.repo.EnsureAndLockSlots(ctx, rsv.LotID, rec.Window); err != nil {
+	if err := s.cancelOne(ctx, rsv, spec, now); err != nil {
 		return err
 	}
-	if err := s.repo.DecSlots(ctx, rsv.LotID, rec.Window); err != nil {
-		return err
-	}
-	if !confirmed {
-		return nil
-	}
-	status := refundNone
-	if refund {
-		status = refundPending
-		if _, err := s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, payments.RefundCancelledBeforeArrival, now); err != nil {
-			return err
-		}
-	}
-	rsv.FeeCents = rec.FeeCents
-	if err := s.enqueueCancelled(ctx, rsv, status, refundReason); err != nil {
-		return err
-	}
-	if inWindow {
+	if confirmed && inWindow {
 		return s.repo.BumpLot(ctx, rsv.LotID, now)
 	}
 	return nil
+}
+
+// cancelOne cancels one locked pending_payment or confirmed reservation. It
+// holds the M3 money rules every cancel path shares (driver, admin, closure):
+// an unpaid reservation has no settled fee, a confirmed one has a succeeded
+// fee, and only that fee is ever refunded. rsv carries Status, ArrivalAt and
+// FeeCents. The caller holds the slot locks of rsv.Window and bumps the lot
+// version when the window holds now.
+func (s *Service) cancelOne(ctx context.Context, rsv ApplyRow, spec cancelSpec, now time.Time) error {
+	fee, live, err := s.fees.LiveFee(ctx, rsv.ID)
+	if err != nil {
+		return err
+	}
+	confirmed := rsv.Status == StatusConfirmed
+	switch {
+	case !confirmed && live && fee.Status == payments.StatusPending && !spec.PendingFee:
+		return apperr.Conflict(errcodes.PaymentInProgress)
+	case !confirmed && live && fee.Status != payments.StatusPending:
+		return fmt.Errorf("reservations: pending_payment reservation %s has a %s fee", rsv.PublicID, fee.Status)
+	case confirmed && (!live || fee.Status != payments.StatusSucceeded):
+		return fmt.Errorf("reservations: confirmed reservation %s has no succeeded fee", rsv.PublicID)
+	case spec.Refund && !confirmed:
+		return fmt.Errorf("reservations: refund asked for unpaid reservation %s", rsv.PublicID)
+	}
+
+	if err := s.repo.Cancel(ctx, rsv.ID, spec.By, spec.RefundReason, now); err != nil {
+		return err
+	}
+	if err := s.repo.DecSlots(ctx, rsv.LotID, rsv.Window); err != nil {
+		return err
+	}
+	status := refundNone
+	if spec.Refund {
+		status = refundPending
+		if _, err := s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, spec.RefundReason, now); err != nil {
+			return err
+		}
+	}
+	if !spec.Notify {
+		return nil
+	}
+	return s.enqueueCancelled(ctx, rsv, status, spec.RefundReason, spec.By)
 }
 
 var _ payments.RefundNotifier = (*Service)(nil)

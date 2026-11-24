@@ -75,6 +75,55 @@ func (r *Repo) LotForReservation(ctx context.Context, lotPublicID uuid.UUID) (re
 	}, nil
 }
 
+// LockLotForBooking implements reservations.Repo.
+func (r *Repo) LockLotForBooking(ctx context.Context, lotPublicID uuid.UUID) (reservations.Lot, error) {
+	row, err := r.q(ctx).LockLotForBooking(ctx, lotPublicID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.Lot{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.Lot{}, fmt.Errorf("reservations: lock lot: %w", err)
+	}
+	return reservations.Lot{
+		ID: row.ID, PublicID: row.PublicID, Closed: row.Status == "closed",
+		Capacity: int(row.Capacity), OutOfService: int(row.OutOfService),
+	}, nil
+}
+
+// ClosureOverlaps implements reservations.Repo.
+func (r *Repo) ClosureOverlaps(ctx context.Context, lotID int64, w reservations.Window) (bool, error) {
+	ok, err := r.q(ctx).ClosureOverlaps(ctx, dbgen.ClosureOverlapsParams{LotID: lotID, WindowStart: ts(w.Start), WindowEnd: ts(w.End)})
+	if err != nil {
+		return false, fmt.Errorf("reservations: read closures of lot %d: %w", lotID, err)
+	}
+	return ok, nil
+}
+
+// OverlappingLive implements reservations.Repo.
+func (r *Repo) OverlappingLive(ctx context.Context, lotID int64, start time.Time, end *time.Time) ([]int64, error) {
+	var upper pgtype.Timestamptz
+	if end != nil {
+		upper = ts(*end)
+	}
+	ids, err := r.q(ctx).ListOverlappingLive(ctx, dbgen.ListOverlappingLiveParams{LotID: lotID, PeriodStart: ts(start), PeriodEnd: upper})
+	if err != nil {
+		return nil, fmt.Errorf("reservations: list reservations overlapping a closure of lot %d: %w", lotID, err)
+	}
+	return ids, nil
+}
+
+// SetClosureRefundReason implements reservations.Repo.
+func (r *Repo) SetClosureRefundReason(ctx context.Context, id int64, now time.Time) error {
+	n, err := r.q(ctx).SetClosureRefundReason(ctx, dbgen.SetClosureRefundReasonParams{ID: id, Now: ts(now)})
+	if err != nil {
+		return fmt.Errorf("reservations: set closure refund reason of %d: %w", id, err)
+	}
+	if n != 1 {
+		return fmt.Errorf("reservations: set closure refund reason of %d: not a closure cancel without a reason", id)
+	}
+	return nil
+}
+
 // PolicyAt implements reservations.Repo.
 func (r *Repo) PolicyAt(ctx context.Context, lotID int64, now time.Time) (reservations.Policy, error) {
 	p, err := r.q(ctx).GetPolicyVersionAt(ctx, dbgen.GetPolicyVersionAtParams{LotID: lotID, At: ts(now)})
@@ -312,6 +361,7 @@ func (r *Repo) LockForApply(ctx context.Context, id int64) (reservations.ApplyRo
 	}
 	out := applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd)
 	out.ArrivalAt, out.FeeCents, out.PlateDisplay = row.ArrivalAt.Time.UTC(), row.FeeCents, row.PlateDisplay
+	out.CancelledBy, out.RefundReason = row.CancelledBy.String, row.RefundReason.String
 	return out, nil
 }
 

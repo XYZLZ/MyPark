@@ -339,6 +339,22 @@ func (q *Queries) ListLots(ctx context.Context) ([]ListLotsRow, error) {
 	return items, nil
 }
 
+const lockLotForClosure = `-- name: LockLotForClosure :one
+select id from lots
+where id = $1
+for no key update
+`
+
+// A closure schedule's first lock (plan P2): the lot row FOR NO KEY UPDATE.
+// It conflicts with the create's FOR SHARE (LockLotForBooking), so a booking
+// and a closure of the same lot serialize; FK inserts are not blocked.
+func (q *Queries) LockLotForClosure(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockLotForClosure, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const setSpaceStatus = `-- name: SetSpaceStatus :exec
 update spaces
 set status = $1

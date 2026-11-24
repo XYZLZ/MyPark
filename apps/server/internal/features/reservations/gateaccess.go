@@ -12,9 +12,6 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
 )
 
-// cancelledBySystem is the cancelled_by value of the physically-full cancel.
-const cancelledBySystem = "system"
-
 // GateAccess implements gate.Reservations over the service's ports (design
 // 5.1). Every method but Resolve and Decide runs on the device transaction in
 // ctx, under the lot lock the gate took first (design 8.1, QR entry); none
@@ -146,7 +143,7 @@ func (g GateAccess) CancelUnadmitted(ctx context.Context, r gate.ReservationEntr
 		return err
 	}
 	rsv := ApplyRow{ID: r.ID, PublicID: r.PublicID, UserID: r.UserID, LotID: r.LotID, FeeCents: fee.AmountCents}
-	return g.s.enqueueCancelled(ctx, rsv, refundPending, payments.RefundFacilityUnavailable)
+	return g.s.enqueueCancelled(ctx, rsv, refundPending, payments.RefundFacilityUnavailable, cancelledBySystem)
 }
 
 // RestoreAfterVoid implements gate.Reservations: the void of its stay moves

@@ -73,6 +73,14 @@ from lots
 where id = @id
 for no key update;
 
+-- name: LockLotForClosure :one
+-- A closure schedule's first lock (plan P2): the lot row FOR NO KEY UPDATE.
+-- It conflicts with the create's FOR SHARE (LockLotForBooking), so a booking
+-- and a closure of the same lot serialize; FK inserts are not blocked.
+select id from lots
+where id = @id
+for no key update;
+
 -- name: UpdateLotDetails :exec
 -- Business time comes from the caller (@now), never now().
 update lots

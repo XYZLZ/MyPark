@@ -83,6 +83,30 @@ func (q *Queries) CheckInReservation(ctx context.Context, arg CheckInReservation
 	return result.RowsAffected(), nil
 }
 
+const closureOverlaps = `-- name: ClosureOverlaps :one
+select exists (
+    select 1 from lot_closures
+    where lot_id = $1 and cancelled_at is null
+      and period && tstzrange($2::timestamptz, $3::timestamptz, '[)')
+)::bool
+`
+
+type ClosureOverlapsParams struct {
+	LotID       int64
+	WindowStart pgtype.Timestamptz
+	WindowEnd   pgtype.Timestamptz
+}
+
+// A live closure of the lot overlapping the hold window (M4-38). The create
+// runs it after LockLotForBooking, as its own statement, so it sees a closure
+// committed while the lock waited.
+func (q *Queries) ClosureOverlaps(ctx context.Context, arg ClosureOverlapsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, closureOverlaps, arg.LotID, arg.WindowStart, arg.WindowEnd)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const completeReservation = `-- name: CompleteReservation :execrows
 update reservations
 set status = 'completed', completed_at = $1, updated_at = $1
@@ -814,6 +838,41 @@ func (q *Queries) ListDueUnpaid(ctx context.Context, arg ListDueUnpaidParams) ([
 	return items, nil
 }
 
+const listOverlappingLive = `-- name: ListOverlappingLive :many
+select id from reservations
+where lot_id = $1 and status in ('pending_payment', 'confirmed')
+  and hold_window && tstzrange($2::timestamptz, $3::timestamptz, '[)')
+order by id
+`
+
+type ListOverlappingLiveParams struct {
+	LotID       int64
+	PeriodStart pgtype.Timestamptz
+	PeriodEnd   pgtype.Timestamptz
+}
+
+// The pending_payment and confirmed reservations of the lot whose hold window
+// overlaps [start, end), ascending (the lock order). A null end is unbounded.
+func (q *Queries) ListOverlappingLive(ctx context.Context, arg ListOverlappingLiveParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listOverlappingLive, arg.LotID, arg.PeriodStart, arg.PeriodEnd)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReservationsForUser = `-- name: ListReservationsForUser :many
 select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
@@ -1015,10 +1074,43 @@ func (q *Queries) LockDueUnpaid(ctx context.Context, arg LockDueUnpaidParams) (L
 	return i, err
 }
 
+const lockLotForBooking = `-- name: LockLotForBooking :one
+select l.id, l.public_id, l.status, l.capacity,
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+from lots l
+where l.public_id = $1
+for share of l
+`
+
+type LockLotForBookingRow struct {
+	ID           int64
+	PublicID     uuid.UUID
+	Status       string
+	Capacity     int32
+	OutOfService int32
+}
+
+// The create's lot lock (plan P2): GetLotForReservation's columns with the lot
+// row FOR SHARE, first in the lock order. A closure schedule takes the same row
+// FOR NO KEY UPDATE, so the two serialize; FK inserts (FOR KEY SHARE) are not
+// blocked by either.
+func (q *Queries) LockLotForBooking(ctx context.Context, publicID uuid.UUID) (LockLotForBookingRow, error) {
+	row := q.db.QueryRow(ctx, lockLotForBooking, publicID)
+	var i LockLotForBookingRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Status,
+		&i.Capacity,
+		&i.OutOfService,
+	)
+	return i, err
+}
+
 const lockReservationForApply = `-- name: LockReservationForApply :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.fee_cents, v.plate_display
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.id = $1
@@ -1036,6 +1128,8 @@ type LockReservationForApplyRow struct {
 	ArrivalAt    pgtype.Timestamptz
 	FeeCents     int64
 	PlateDisplay string
+	CancelledBy  pgtype.Text
+	RefundReason pgtype.Text
 }
 
 // Joins the vehicle for the confirmation email; only the reservation row is locked.
@@ -1053,6 +1147,8 @@ func (q *Queries) LockReservationForApply(ctx context.Context, id int64) (LockRe
 		&i.ArrivalAt,
 		&i.FeeCents,
 		&i.PlateDisplay,
+		&i.CancelledBy,
+		&i.RefundReason,
 	)
 	return i, err
 }
@@ -1241,6 +1337,28 @@ func (q *Queries) ReadSlotLoads(ctx context.Context, arg ReadSlotLoadsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const setClosureRefundReason = `-- name: SetClosureRefundReason :execrows
+update reservations
+set refund_reason = 'facility_closed', updated_at = $1
+where id = $2 and status = 'cancelled' and cancelled_by = 'system' and refund_reason is null
+`
+
+type SetClosureRefundReasonParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+// A closure cancelled the reservation while its fee charge was in flight, and
+// the charge succeeded after all (plan P14): the refund is facility_closed and
+// the reservation records the same reason (P13).
+func (q *Queries) SetClosureRefundReason(ctx context.Context, arg SetClosureRefundReasonParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setClosureRefundReason, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setReservationVehicle = `-- name: SetReservationVehicle :exec

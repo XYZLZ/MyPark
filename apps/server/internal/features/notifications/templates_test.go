@@ -143,6 +143,59 @@ func TestTemplates_ReservationCancelled(t *testing.T) {
 	}
 }
 
+// P17, preflight F6: the cancel email names who cancelled. A physically-full
+// system cancel (facility_unavailable) and a driver cancel keep today's copy.
+func TestTemplate_ReservationCancelledBranches(t *testing.T) {
+	cases := []struct {
+		name          string
+		data          map[string]string
+		want, wantNot map[string]string // locale → substring
+	}{
+		{
+			name:    "admin, no refund",
+			data:    map[string]string{"cancelled_by": "admin", "refund_status": "none", "refund_reason": "", "fee_cents": "15000"},
+			want:    map[string]string{"es-DO": "El parqueo canceló tu reserva", "en": "The parking lot cancelled your reservation"},
+			wantNot: map[string]string{"es-DO": "una vez pasada la hora de llegada", "en": "once the arrival time has passed"},
+		},
+		{
+			name:    "system, facility closed",
+			data:    map[string]string{"cancelled_by": "system", "refund_status": "pending", "refund_reason": "facility_closed", "fee_cents": "15000"},
+			want:    map[string]string{"es-DO": "El parqueo estará cerrado", "en": "The parking lot will be closed"},
+			wantNot: map[string]string{"es-DO": "No pudimos mantener tu espacio", "en": "We could not keep your space"},
+		},
+		{
+			name:    "system, facility unavailable",
+			data:    map[string]string{"cancelled_by": "system", "refund_status": "pending", "refund_reason": "facility_unavailable", "fee_cents": "15000"},
+			want:    map[string]string{"es-DO": "No pudimos mantener tu espacio", "en": "We could not keep your space"},
+			wantNot: map[string]string{"es-DO": "cerrado", "en": "closed"},
+		},
+		{
+			name:    "driver, no refund",
+			data:    map[string]string{"cancelled_by": "driver", "refund_status": "none", "refund_reason": "none_after_arrival", "fee_cents": "15000"},
+			want:    map[string]string{"es-DO": "una vez pasada la hora de llegada", "en": "once the arrival time has passed"},
+			wantNot: map[string]string{"es-DO": "El parqueo", "en": "The parking lot"},
+		},
+	}
+	for _, tc := range cases {
+		for _, locale := range []string{"es-DO", "en"} {
+			t.Run(tc.name+"/"+locale, func(t *testing.T) {
+				_, text, html, err := notifications.Render(notifications.TplReservationCancelled, locale, tc.data)
+				if err != nil {
+					t.Fatalf("Render: %v", err)
+				}
+				for kind, body := range map[string]string{"text": text, "html": html} {
+					if !strings.Contains(body, tc.want[locale]) {
+						t.Errorf("%s lacks %q:\n%s", kind, tc.want[locale], body)
+					}
+					if strings.Contains(body, tc.wantNot[locale]) {
+						t.Errorf("%s must not say %q:\n%s", kind, tc.wantNot[locale], body)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestTemplates_RefundSucceeded(t *testing.T) {
 	data := map[string]string{"reservation_id": "r", "amount_cents": "15000", "amount_display": "RD$150.00"}
 	subjects := map[string]string{}

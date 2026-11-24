@@ -99,12 +99,20 @@ func (s *Service) applySuccess(ctx context.Context, paymentID int64, res payment
 		err = s.confirm(ctx, rsv, fee, res, holdsNow, now)
 	case rsv.Status == StatusPendingPayment:
 		err = s.lateSuccess(ctx, rsv, fee, res, now)
+	case closureRefundable(rsv):
+		// A lot closure cancelled the reservation while this charge was in
+		// flight (plan P14): an expected path, refunded as facility_closed.
+		s.log.InfoContext(ctx, "reservations: charge succeeded after a lot closure cancelled the reservation, refunding",
+			"reservation_id", rsv.PublicID, "payment_id", fee.PublicID)
+		if err = s.recordClosureReason(ctx, rsv, now); err == nil {
+			err = s.finalizeAndRefund(ctx, fee, res, payments.RefundFacilityClosed, now)
+		}
 	default:
 		// The guards of M3B-10 make this unreachable, but money must never
 		// be kept by accident.
 		s.log.ErrorContext(ctx, "reservations: charge succeeded on a reservation that is not payable",
 			"reservation_id", rsv.PublicID, "status", string(rsv.Status), "payment_id", fee.PublicID)
-		err = s.finalizeAndRefund(ctx, fee, res, now)
+		err = s.finalizeAndRefund(ctx, fee, res, payments.RefundFacilityUnavailable, now)
 	}
 	return err
 }
@@ -122,11 +130,13 @@ func (s *Service) finalize(ctx context.Context, fee payments.FeePayment, res pay
 	return nil
 }
 
-func (s *Service) finalizeAndRefund(ctx context.Context, fee payments.FeePayment, res payments.ChargeResult, now time.Time) error {
+// finalizeAndRefund marks the payment succeeded and queues its full refund
+// with reason, which matches the reservation's refund_reason (plan P13).
+func (s *Service) finalizeAndRefund(ctx context.Context, fee payments.FeePayment, res payments.ChargeResult, reason string, now time.Time) error {
 	if err := s.finalize(ctx, fee, res, now); err != nil {
 		return err
 	}
-	_, err := s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, payments.RefundFacilityUnavailable, now)
+	_, err := s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, reason, now)
 	return err
 }
 
@@ -167,10 +177,10 @@ func (s *Service) lateSuccess(ctx context.Context, rsv ApplyRow, fee payments.Fe
 	if err := s.expireUnpaid(ctx, rsv, payments.RefundFacilityUnavailable, now); err != nil {
 		return err
 	}
-	if err := s.finalizeAndRefund(ctx, fee, res, now); err != nil {
+	if err := s.finalizeAndRefund(ctx, fee, res, payments.RefundFacilityUnavailable, now); err != nil {
 		return err
 	}
-	return s.enqueueCancelled(ctx, rsv, refundPending, payments.RefundFacilityUnavailable)
+	return s.enqueueCancelled(ctx, rsv, refundPending, payments.RefundFacilityUnavailable, cancelledBySystem)
 }
 
 // expireUnpaid moves a pending_payment reservation to expired_unpaid and
@@ -188,12 +198,14 @@ func (s *Service) expireUnpaid(ctx context.Context, rsv ApplyRow, refundReason s
 
 // enqueueCancelled queues the reservation_cancelled email (design 12.6).
 // refundStatus is "pending" or "none"; reason is the refund reason that applies
-// (cancelled_before_arrival, none_after_arrival or facility_unavailable).
-func (s *Service) enqueueCancelled(ctx context.Context, rsv ApplyRow, refundStatus, reason string) error {
+// (cancelled_before_arrival, none_after_arrival, facility_unavailable or
+// facility_closed); cancelledBy (driver, admin or system) picks the copy (P17).
+func (s *Service) enqueueCancelled(ctx context.Context, rsv ApplyRow, refundStatus, reason, cancelledBy string) error {
 	return s.enqueue(ctx, rsv, notifications.TplReservationCancelled, map[string]string{
 		"reservation_id": rsv.PublicID.String(),
 		"refund_status":  refundStatus,
 		"refund_reason":  reason,
+		"cancelled_by":   cancelledBy,
 		"fee_cents":      strconv.FormatInt(rsv.FeeCents, 10),
 	})
 }
@@ -265,9 +277,18 @@ func (s *Service) lateCharge(ctx context.Context, rsv ApplyRow, fee payments.Fee
 		return payments.ErrSuccessAfterFinal
 	}
 	// Reservation and slots come before the payment (lock order, design 8.1).
+	// A reservation a lot closure cancelled is refunded as facility_closed and
+	// records that reason (plan P13, preflight F5).
+	reason := payments.RefundFacilityUnavailable
 	expire := rsv.Status == StatusPendingPayment
-	if expire {
-		if err := s.expireUnpaid(ctx, rsv, payments.RefundFacilityUnavailable, now); err != nil {
+	switch {
+	case expire:
+		if err := s.expireUnpaid(ctx, rsv, reason, now); err != nil {
+			return err
+		}
+	case closureRefundable(rsv):
+		reason = payments.RefundFacilityClosed
+		if err := s.recordClosureReason(ctx, rsv, now); err != nil {
 			return err
 		}
 	}
@@ -280,10 +301,10 @@ func (s *Service) lateCharge(ctx context.Context, rsv ApplyRow, fee payments.Fee
 	}
 	s.log.WarnContext(ctx, "reservations: charge landed after the payment was marked not_submitted, refunding",
 		"payment_id", fee.PublicID, "reservation_id", rsv.PublicID)
-	if _, err = s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, payments.RefundFacilityUnavailable, now); err != nil || !expire {
+	if _, err = s.fees.QueueRefund(ctx, fee.ID, fee.AmountCents, reason, now); err != nil || !expire {
 		return err
 	}
-	return s.enqueueCancelled(ctx, rsv, refundPending, payments.RefundFacilityUnavailable)
+	return s.enqueueCancelled(ctx, rsv, refundPending, reason, cancelledBySystem)
 }
 
 // refundPending and refundNone are the refund_status values of the

@@ -138,12 +138,18 @@ func (c checked) capacity() int {
 	return Cap(c.policy.MaxReservablePct, c.lot.Capacity-c.lot.OutOfService)
 }
 
+// lotLoader reads the lot of a quote or create: the quote's unlocked read, or
+// the create's FOR SHARE lock (preflight F9).
+type lotLoader func(ctx context.Context, lotPublicID uuid.UUID) (Lot, error)
+
 // check runs design 7.3 checks 1 to 8 in order. A nil vehicle skips check 2
 // (a quote without vehicle_id). The policy is read before check 5 because the
-// booking horizon comes from it; its own failures surface at check 6.
-func (s *Service) check(ctx context.Context, userID int64, lotID uuid.UUID, vehicleID *uuid.UUID, rawArrival, now time.Time) (checked, error) {
+// booking horizon comes from it; its own failures surface at check 6. A live
+// closure overlapping the hold window refuses right after the window is
+// known (M4-38): the lot-closed check covers a closure in force now.
+func (s *Service) check(ctx context.Context, loadLot lotLoader, userID int64, lotID uuid.UUID, vehicleID *uuid.UUID, rawArrival, now time.Time) (checked, error) {
 	var c checked
-	lot, err := s.repo.LotForReservation(ctx, lotID)
+	lot, err := loadLot(ctx, lotID)
 	if errors.Is(err, ErrNotFound) {
 		return c, apperr.NotFound(errcodes.LotNotFound)
 	}
@@ -187,6 +193,13 @@ func (s *Service) check(ctx context.Context, userID int64, lotID uuid.UUID, vehi
 	}
 	c.arrival = arrival
 	c.window = HoldWindow(arrival, policy)
+	closed, err := s.repo.ClosureOverlaps(ctx, lot.ID, c.window)
+	if err != nil {
+		return c, err
+	}
+	if closed {
+		return c, apperr.Conflict(errcodes.ReservationFacilityClosed)
+	}
 
 	if err := CheckPhase1(policy); err != nil {
 		s.log.ErrorContext(ctx, "reservations: policy unsupported", "lot_id", lot.ID, "err", err)
@@ -233,7 +246,7 @@ func (s *Service) Quote(ctx context.Context, userID int64, in QuoteInput) (Quote
 		if err := s.repo.SetTxLimits(ctx); err != nil {
 			return err
 		}
-		c, err := s.check(ctx, userID, in.LotID, in.VehicleID, in.ArrivalAt, s.clock.Now())
+		c, err := s.check(ctx, s.repo.LotForReservation, userID, in.LotID, in.VehicleID, in.ArrivalAt, s.clock.Now())
 		if err != nil {
 			return err
 		}

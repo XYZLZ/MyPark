@@ -6,6 +6,43 @@ select l.id, l.public_id, l.status, l.capacity,
 from lots l
 where l.public_id = @public_id;
 
+-- name: LockLotForBooking :one
+-- The create's lot lock (plan P2): GetLotForReservation's columns with the lot
+-- row FOR SHARE, first in the lock order. A closure schedule takes the same row
+-- FOR NO KEY UPDATE, so the two serialize; FK inserts (FOR KEY SHARE) are not
+-- blocked by either.
+select l.id, l.public_id, l.status, l.capacity,
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+from lots l
+where l.public_id = @public_id
+for share of l;
+
+-- name: ClosureOverlaps :one
+-- A live closure of the lot overlapping the hold window (M4-38). The create
+-- runs it after LockLotForBooking, as its own statement, so it sees a closure
+-- committed while the lock waited.
+select exists (
+    select 1 from lot_closures
+    where lot_id = @lot_id and cancelled_at is null
+      and period && tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)')
+)::bool;
+
+-- name: ListOverlappingLive :many
+-- The pending_payment and confirmed reservations of the lot whose hold window
+-- overlaps [start, end), ascending (the lock order). A null end is unbounded.
+select id from reservations
+where lot_id = @lot_id and status in ('pending_payment', 'confirmed')
+  and hold_window && tstzrange(@period_start::timestamptz, sqlc.narg('period_end')::timestamptz, '[)')
+order by id;
+
+-- name: SetClosureRefundReason :execrows
+-- A closure cancelled the reservation while its fee charge was in flight, and
+-- the charge succeeded after all (plan P14): the refund is facility_closed and
+-- the reservation records the same reason (P13).
+update reservations
+set refund_reason = 'facility_closed', updated_at = @now
+where id = @id and status = 'cancelled' and cancelled_by = 'system' and refund_reason is null;
+
 -- name: GetPolicyVersionAt :one
 -- The policy in force at @at: the latest one already effective.
 select *
@@ -160,7 +197,7 @@ where r.id = @id;
 -- Joins the vehicle for the confirmation email; only the reservation row is locked.
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.fee_cents, v.plate_display
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.id = @id

@@ -20,7 +20,7 @@ var (
 	ErrActiveExists = errors.New("reservations: active reservation exists")
 )
 
-// Lot is the lot as the create and quote checks read it (unlocked).
+// Lot is the lot as the create and quote checks read it.
 type Lot struct {
 	ID           int64
 	PublicID     uuid.UUID
@@ -70,6 +70,18 @@ type Repo interface {
 	SetTxLimits(ctx context.Context) error
 	// LotForReservation is an unlocked read; ErrNotFound when unknown.
 	LotForReservation(ctx context.Context, lotPublicID uuid.UUID) (Lot, error)
+	// LockLotForBooking is LotForReservation with the lot row FOR SHARE, the
+	// create's first lock (plan P2); ErrNotFound when unknown.
+	LockLotForBooking(ctx context.Context, lotPublicID uuid.UUID) (Lot, error)
+	// ClosureOverlaps reports a live closure of the lot overlapping w.
+	ClosureOverlaps(ctx context.Context, lotID int64, w Window) (bool, error)
+	// OverlappingLive lists, unlocked and ascending, the pending_payment and
+	// confirmed reservations whose hold window overlaps [start, end); a nil
+	// end is unbounded.
+	OverlappingLive(ctx context.Context, lotID int64, start time.Time, end *time.Time) ([]int64, error)
+	// SetClosureRefundReason records facility_closed on a reservation a
+	// closure cancelled without a reason (plan P14). Fenced.
+	SetClosureRefundReason(ctx context.Context, id int64, now time.Time) error
 	// PolicyAt returns the policy in force at now, or ErrNoPolicy.
 	PolicyAt(ctx context.Context, lotID int64, now time.Time) (Policy, error)
 	// VehicleForShare reads a live vehicle of the user with FOR SHARE;
@@ -187,6 +199,10 @@ type ApplyRow struct {
 	ArrivalAt    time.Time
 	FeeCents     int64
 	PlateDisplay string
+
+	// Set by LockForApply only; "" when null.
+	CancelledBy  string
+	RefundReason string
 }
 
 // QRData is what a reservation's QR token is built from.

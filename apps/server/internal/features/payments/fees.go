@@ -16,6 +16,11 @@ const (
 const (
 	RefundFacilityUnavailable    = "facility_unavailable"
 	RefundCancelledBeforeArrival = "cancelled_before_arrival"
+	// RefundFacilityClosed is a lot closure cancel (M4-38). RefundAdminOverride
+	// is an admin cancel whose refund choice deviates from the driver rules,
+	// in either direction (M4-37).
+	RefundFacilityClosed = "facility_closed"
+	RefundAdminOverride  = "admin_override"
 
 	// ReasonNoneAfterArrival is the reservation refund_reason of a cancel at or
 	// after arrival: no refund row exists for it.

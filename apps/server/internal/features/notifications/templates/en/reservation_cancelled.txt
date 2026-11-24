@@ -1,9 +1,11 @@
 Hello{{with .first_name}} {{.}}{{end}},
 
-Your reservation was cancelled.
-{{if eq .refund_status "pending"}}
+{{if eq .cancelled_by "admin"}}The parking lot cancelled your reservation.
+{{else if and (eq .cancelled_by "system") (eq .refund_reason "facility_closed")}}The parking lot will be closed during your reservation, so we cancelled it.
+{{else}}Your reservation was cancelled.
+{{end}}{{if eq .refund_status "pending"}}
 {{if eq .refund_reason "facility_unavailable"}}We could not keep your space. {{end}}The full reservation fee is being refunded to the card you paid with. The bank may take a few days to show it.
-{{else}}
+{{else if ne .cancelled_by "admin"}}
 The reservation fee is not refundable once the arrival time has passed.
 {{end}}
 -- 
