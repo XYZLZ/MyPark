@@ -40,6 +40,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/lots"
 	lotspg "github.com/XYZLZ/MyPark/apps/server/internal/features/lots/postgres"
 	notificationspg "github.com/XYZLZ/MyPark/apps/server/internal/features/notifications/postgres"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/ops"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
 	paymentspg "github.com/XYZLZ/MyPark/apps/server/internal/features/payments/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/reservations"
@@ -309,7 +310,8 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	pilot := func(ctx context.Context) (admin.Lot, error) {
 		return admin.PilotLot(ctx, dbgen.New(database.Conn(ctx, d.pool)))
 	}
-	lots.NewAdminHandler(lots.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
+	lotsAdmin := lots.NewAdmin(tx, d.pool, auditRec, d.clock)
+	lots.NewAdminHandler(lotsAdmin, validation.New(), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
 	gateSvc := gate.NewService(gate.Deps{
 		Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,
@@ -348,6 +350,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 
 	reservations.NewHandler(reservationSvc, validation.New(), d.log).Register(r)
 	reservations.NewAdminHandler(reservationSvc, pilot, d.log).Register(r)
+	ops.NewHandler(ops.New(ops.Deps{Pool: d.pool, Clock: d.clock, Avail: availSvc, Lots: lotsAdmin, Reservations: reservationSvc}), d.log).Register(r)
 
 	payments.NewReceiptHandler(payments.NewReceiptService(tx, paymentspg.NewReceiptRepo(d.pool)), d.log).Register(r)
 

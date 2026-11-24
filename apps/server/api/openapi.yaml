@@ -1332,7 +1332,6 @@ paths:
         the polling fallback of the admin stream.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       responses:
         "200":
           description: The dashboard.

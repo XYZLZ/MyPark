@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countActiveReservations = `-- name: CountActiveReservations :one
+select count(*)::int from reservations
+where lot_id = $1 and status in ('pending_payment', 'confirmed', 'checked_in')
+`
+
+// Reservations that still need a space or a payment.
+func (q *Queries) CountActiveReservations(ctx context.Context, lotID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countActiveReservations, lotID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countOpenAlerts = `-- name: CountOpenAlerts :one
+select count(*)::int from reconciliation_alerts where lot_id = $1 and resolved_at is null
+`
+
+func (q *Queries) CountOpenAlerts(ctx context.Context, lotID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, countOpenAlerts, lotID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countSensorOccupied = `-- name: CountSensorOccupied :one
 select count(*)::int from spaces
 where lot_id = $1
@@ -27,6 +51,33 @@ func (q *Queries) CountSensorOccupied(ctx context.Context, lotID int64) (int32, 
 	return column_1, err
 }
 
+const eventLatencyP50 = `-- name: EventLatencyP50 :one
+select count(*)::int as events,
+       coalesce(percentile_cont(0.5) within group (order by latency_ms), 0)::float8 as p50_ms
+from (
+    select greatest(0, extract(epoch from (received_at - occurred_at)) * 1000)::float8 as latency_ms
+    from device_events
+    where lot_id = $1
+    order by received_at desc, id desc
+    limit 50
+) recent
+`
+
+type EventLatencyP50Row struct {
+	Events int32
+	P50Ms  float64
+}
+
+// Median of received_at - occurred_at, in ms, over the lot's last 50 device
+// events; events is 0 when there are none (p50_ms is then meaningless). A
+// device clock ahead of ours counts as 0.
+func (q *Queries) EventLatencyP50(ctx context.Context, lotID int64) (EventLatencyP50Row, error) {
+	row := q.db.QueryRow(ctx, eventLatencyP50, lotID)
+	var i EventLatencyP50Row
+	err := row.Scan(&i.Events, &i.P50Ms)
+	return i, err
+}
+
 const getLotOccupied = `-- name: GetLotOccupied :one
 select occupied from lot_occupancy where lot_id = $1
 `
@@ -38,6 +89,18 @@ func (q *Queries) GetLotOccupied(ctx context.Context, lotID int64) (int32, error
 	var occupied int32
 	err := row.Scan(&occupied)
 	return occupied, err
+}
+
+const getServiceHeartbeat = `-- name: GetServiceHeartbeat :one
+select last_seen_at from service_heartbeats where name = $1
+`
+
+// When a service last reported; no row before its first beat.
+func (q *Queries) GetServiceHeartbeat(ctx context.Context, name string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getServiceHeartbeat, name)
+	var last_seen_at pgtype.Timestamptz
+	err := row.Scan(&last_seen_at)
+	return last_seen_at, err
 }
 
 const insertOccupancySnapshot = `-- name: InsertOccupancySnapshot :execrows
@@ -75,6 +138,68 @@ func (q *Queries) InsertOccupancySnapshot(ctx context.Context, arg InsertOccupan
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const latestSimulatorDeviceSeen = `-- name: LatestSimulatorDeviceSeen :one
+select max(last_seen_at)::timestamptz as last_seen_at from devices
+where lot_id = $1
+  and status = 'active'
+  and kind in ('sensor_gateway', 'podium')
+`
+
+// The newest sign of life from the simulated fleet: the sensor gateway and the
+// podium. NULL when none was ever seen (M4-12).
+func (q *Queries) LatestSimulatorDeviceSeen(ctx context.Context, lotID int64) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, latestSimulatorDeviceSeen, lotID)
+	var last_seen_at pgtype.Timestamptz
+	err := row.Scan(&last_seen_at)
+	return last_seen_at, err
+}
+
+const listSnapshotsBetween = `-- name: ListSnapshotsBetween :many
+select captured_at, occupied, available, effective_capacity
+from occupancy_snapshots
+where lot_id = $1 and captured_at >= $2 and captured_at <= $3
+order by captured_at
+`
+
+type ListSnapshotsBetweenParams struct {
+	LotID  int64
+	FromAt pgtype.Timestamptz
+	ToAt   pgtype.Timestamptz
+}
+
+type ListSnapshotsBetweenRow struct {
+	CapturedAt        pgtype.Timestamptz
+	Occupied          int32
+	Available         int32
+	EffectiveCapacity int32
+}
+
+// The occupancy points of a lot in [from, to], oldest first.
+func (q *Queries) ListSnapshotsBetween(ctx context.Context, arg ListSnapshotsBetweenParams) ([]ListSnapshotsBetweenRow, error) {
+	rows, err := q.db.Query(ctx, listSnapshotsBetween, arg.LotID, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSnapshotsBetweenRow{}
+	for rows.Next() {
+		var i ListSnapshotsBetweenRow
+		if err := rows.Scan(
+			&i.CapturedAt,
+			&i.Occupied,
+			&i.Available,
+			&i.EffectiveCapacity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockReconciliationState = `-- name: LockReconciliationState :one

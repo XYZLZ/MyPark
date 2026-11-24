@@ -305,6 +305,10 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("POST", "/v1/admin/spaces/E010/in-service", map[string]any{"reason": "Sensor fixed"})
 	}},
+	"GET /v1/admin/dashboard": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/dashboard", nil)
+	}},
 	"GET /v1/admin/stays": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/stays", nil)
@@ -634,6 +638,7 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/dashboard":                     {access: "admin"},
 	"GET /v1/admin/stays":                         {access: "admin"},
 	"GET /v1/admin/stays/{id}":                    {access: "admin"},
 	"POST /v1/admin/stays/{id}/lost-ticket":       {access: "admin", limit: &ratelimit.AdminWriteUser},
