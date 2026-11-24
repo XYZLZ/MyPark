@@ -29,3 +29,8 @@ var transitions = map[Status][]Status{
 func CanTransition(from, to Status) bool {
 	return slices.Contains(transitions[from], to)
 }
+
+// CanForceClose reports whether staff may force-close a stay (M4-13, P4):
+// only a stay that is inside. It is not an edge of transitions, so no device
+// path can take an active stay straight to exited.
+func CanForceClose(from Status) bool { return from == StatusActive || from == StatusPaid }

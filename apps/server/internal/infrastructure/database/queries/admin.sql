@@ -57,3 +57,38 @@ from refunds f
 join payments p on p.id = f.payment_id
 where p.reservation_id = @reservation_id
 order by f.created_at, f.id;
+
+-- name: ListAdminStays :many
+-- One page of the lot's stays for staff, newest accepted first (M4-31). from
+-- and to bound accepted_at, both inclusive.
+select sqlc.embed(s), r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id
+from stays s
+left join reservations r on r.id = s.reservation_id
+left join vehicles v on v.id = r.vehicle_id
+left join employee_cards c on c.id = s.employee_card_id
+where s.lot_id = @lot_id
+  and (sqlc.narg('status')::text is null or s.status = sqlc.narg('status')::text)
+  and (sqlc.narg('credential')::text is null or s.credential_kind = sqlc.narg('credential')::text)
+  and (sqlc.narg('from_at')::timestamptz is null or s.accepted_at >= sqlc.narg('from_at')::timestamptz)
+  and (sqlc.narg('to_at')::timestamptz is null or s.accepted_at <= sqlc.narg('to_at')::timestamptz)
+  and (sqlc.narg('after_at')::timestamptz is null
+       or (s.accepted_at, s.public_id) < (sqlc.narg('after_at')::timestamptz, sqlc.narg('after_id')::uuid))
+order by s.accepted_at desc, s.public_id desc
+limit @page_size;
+
+-- name: GetAdminStay :one
+-- One stay of the lot by public id, with its card's employee code.
+select sqlc.embed(s), r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id,
+       c.employee_code
+from stays s
+left join reservations r on r.id = s.reservation_id
+left join vehicles v on v.id = r.vehicle_id
+left join employee_cards c on c.id = s.employee_card_id
+where s.lot_id = @lot_id and s.public_id = @public_id;
+
+-- name: ListAdminStayPayments :many
+select id, public_id, kind, method, amount_cents, status, card_brand, card_last4, failure_code,
+       created_at, succeeded_at
+from payments
+where stay_id = @stay_id
+order by created_at, id;

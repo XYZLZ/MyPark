@@ -128,6 +128,30 @@ func (q *Queries) CountOutOfService(ctx context.Context, lotID int64) (int64, er
 	return count, err
 }
 
+const forceCloseStay = `-- name: ForceCloseStay :execrows
+update stays
+set status = 'exited', exited_at = $1::timestamptz, closed_by_admin = true,
+    exit_authorized_at = null, updated_at = $1::timestamptz
+where lot_id = $2 and id = $3 and status in ('active', 'paid')
+`
+
+type ForceCloseStayParams struct {
+	Now   pgtype.Timestamptz
+	LotID int64
+	ID    int64
+}
+
+// An admin force-close (M4-13, P4): the locked active or paid stay leaves the
+// count without a payment. paid_at is never stamped, so an unpaid stay stays
+// visibly unpaid, and any exit authorization is dropped.
+func (q *Queries) ForceCloseStay(ctx context.Context, arg ForceCloseStayParams) (int64, error) {
+	result, err := q.db.Exec(ctx, forceCloseStay, arg.Now, arg.LotID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getActiveCardByHash = `-- name: GetActiveCardByHash :one
 select id, public_id from employee_cards
 where lot_id = $1 and card_uid_hash = $2 and status = 'active'

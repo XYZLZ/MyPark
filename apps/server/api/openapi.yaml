@@ -1530,7 +1530,6 @@ paths:
       description: Newest first, keyset-paginated. `from` and `to` bound `accepted_at` (`to` on or after `from`).
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [entry_pending, active, paid, exited, voided] } }
         - { name: credential, in: query, required: false, schema: { type: string, enum: [ticket, reservation, employee_card] } }
@@ -1564,7 +1563,6 @@ paths:
       description: Audited as `stay.viewed`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       responses:
         "200":
           description: The stay detail.
@@ -1592,7 +1590,6 @@ paths:
         by clients. A stay that is not a ticket stay answers `stay.not_ticket`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:
@@ -1640,7 +1637,6 @@ paths:
         `voided` stay answers `stay.not_closable` with `details.status`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-ops
       requestBody:
         required: true
         content:

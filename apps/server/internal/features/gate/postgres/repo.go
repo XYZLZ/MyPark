@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
@@ -493,4 +494,123 @@ func (Repo) SetTxLimits(ctx context.Context) error {
 		return fmt.Errorf("gate: set transaction limits: %w", err)
 	}
 	return nil
+}
+
+// ForceCloseStay implements gate.Repo.
+func (Repo) ForceCloseStay(ctx context.Context, lotID, stayID int64, now time.Time) error {
+	qs, err := q(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := qs.ForceCloseStay(ctx, dbgen.ForceCloseStayParams{Now: ts(now), LotID: lotID, ID: stayID})
+	return oneRow("force-close stay", stayID, n, err)
+}
+
+// AdminRead is the Postgres gate.AdminReadRepo. It reads through the
+// transaction in the context when there is one, else through the pool.
+type AdminRead struct{ pool *pgxpool.Pool }
+
+var _ gate.AdminReadRepo = AdminRead{}
+
+// NewAdminRead returns an AdminRead over pool.
+func NewAdminRead(pool *pgxpool.Pool) AdminRead { return AdminRead{pool: pool} }
+
+func optTime(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
+}
+
+func optUUID(u pgtype.UUID) *uuid.UUID {
+	if !u.Valid {
+		return nil
+	}
+	id := uuid.UUID(u.Bytes)
+	return &id
+}
+
+func optText(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
+}
+
+// adminStay maps the columns the list and the detail share.
+func adminStay(s dbgen.Stay, reservation pgtype.UUID, plate pgtype.Text, card pgtype.UUID) gate.AdminStay {
+	return gate.AdminStay{
+		ID: s.PublicID, Status: gate.Status(s.Status), CredentialKind: s.CredentialKind, AcceptedAt: s.AcceptedAt.Time.UTC(),
+		EnteredAt: optTime(s.EnteredAt), PaidAt: optTime(s.PaidAt), ExitDeadlineAt: optTime(s.ExitDeadlineAt),
+		ExitedAt: optTime(s.ExitedAt), VoidedAt: optTime(s.VoidedAt), LostTicket: s.LostTicket, ClosedByAdmin: s.ClosedByAdmin,
+		ReservationID: optUUID(reservation), PlateDisplay: optText(plate), EmployeeCardID: optUUID(card),
+	}
+}
+
+// ListStays implements gate.AdminReadRepo.
+func (r AdminRead) ListStays(ctx context.Context, lotID int64, f gate.StayFilter) ([]gate.AdminStay, error) {
+	p := dbgen.ListAdminStaysParams{LotID: lotID, PageSize: int32(f.Limit)}
+	if f.Status != "" {
+		p.Status = pgtype.Text{String: string(f.Status), Valid: true}
+	}
+	if f.Credential != "" {
+		p.Credential = pgtype.Text{String: f.Credential, Valid: true}
+	}
+	if f.From != nil {
+		p.FromAt = ts(*f.From)
+	}
+	if f.To != nil {
+		p.ToAt = ts(*f.To)
+	}
+	if f.After != nil {
+		p.AfterAt = ts(f.After.AcceptedAt)
+		p.AfterID = pgtype.UUID{Bytes: f.After.PublicID, Valid: true}
+	}
+	rows, err := dbgen.New(database.Conn(ctx, r.pool)).ListAdminStays(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("gate: admin list stays: %w", err)
+	}
+	out := make([]gate.AdminStay, len(rows))
+	for i, x := range rows {
+		out[i] = adminStay(x.Stay, x.ReservationPublicID, x.PlateDisplay, x.CardPublicID)
+	}
+	return out, nil
+}
+
+// StayDetail implements gate.AdminReadRepo.
+func (r AdminRead) StayDetail(ctx context.Context, lotID int64, id uuid.UUID) (gate.AdminStayRow, error) {
+	qs := dbgen.New(database.Conn(ctx, r.pool))
+	x, err := qs.GetAdminStay(ctx, dbgen.GetAdminStayParams{LotID: lotID, PublicID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return gate.AdminStayRow{}, gate.ErrNotFound
+	}
+	if err != nil {
+		return gate.AdminStayRow{}, fmt.Errorf("gate: admin stay: %w", err)
+	}
+	stay, err := toStay(x.Stay, nil)
+	if err != nil {
+		return gate.AdminStayRow{}, err
+	}
+	out := gate.AdminStayRow{
+		AdminStay: adminStay(x.Stay, x.ReservationPublicID, x.PlateDisplay, x.CardPublicID),
+		Stay:      stay, EmployeeCode: optText(x.EmployeeCode), Payments: []gate.AdminPayment{},
+	}
+	pays, err := qs.ListAdminStayPayments(ctx, pgtype.Int8{Int64: x.Stay.ID, Valid: true})
+	if err != nil {
+		return out, fmt.Errorf("gate: admin stay payments: %w", err)
+	}
+	for _, p := range pays {
+		ap := gate.AdminPayment{
+			ID: p.PublicID, Kind: p.Kind, Method: p.Method, AmountCents: p.AmountCents, Status: p.Status,
+			CardBrand: optText(p.CardBrand), CardLast4: optText(p.CardLast4), FailureCode: optText(p.FailureCode),
+			CreatedAt: p.CreatedAt.Time.UTC(), SucceededAt: optTime(p.SucceededAt),
+		}
+		if p.Status == "succeeded" || p.Status == "refunded" {
+			no := gate.ReceiptNo(p.ID)
+			ap.ReceiptNo = &no
+		}
+		out.Payments = append(out.Payments, ap)
+	}
+	return out, nil
 }

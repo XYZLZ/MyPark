@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/authz"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/tariffs"
 )
 
 // The pay-station flows lock only the stay, then insert payments (M2C-29):
@@ -49,10 +51,6 @@ func (s *Service) lostTicket(ctx context.Context, d authz.Device, ev Event) (Res
 		return Result{}, fmt.Errorf("gate: lost ticket event carries %T", ev.Payload)
 	}
 	now := s.clock.Now()
-	code, err := NewTicketCode(s.rand)
-	if err != nil {
-		return Result{}, err
-	}
 	stay, err := s.repo.StayForUpdate(ctx, d.LotID, p.StayID)
 	if errors.Is(err, ErrNotFound) || (err == nil && (stay.CredentialKind != KindTicket || !inside(stay.Status))) {
 		return rejected(errcodes.GateStayUnknown), nil
@@ -64,11 +62,27 @@ func (s *Service) lostTicket(ctx context.Context, d authz.Device, ev Event) (Res
 	if err := s.reactivateIfLapsed(ctx, &stay, now); err != nil {
 		return Result{}, err
 	}
-	if !stay.LostTicket && stay.Status == StatusPaid && !CanTransition(StatusPaid, StatusActive) {
-		return Result{}, fmt.Errorf("gate: stay %s cannot go from %s to %s", stay.PublicID, stay.Status, StatusActive)
-	}
-	if err := s.repo.MarkStayLost(ctx, d.LotID, stay.ID, HashTicketCode(code), now); err != nil {
+	code, due, bd, err := s.markLost(ctx, d.LotID, stay, now)
+	if err != nil {
 		return Result{}, err
+	}
+	return Result{Result: OutcomeAck, StayID: &stay.PublicID, TicketCode: code, AmountCents: &due, Breakdown: &bd}, nil
+}
+
+// markLost marks the locked, inside ticket stay lost under a new code and
+// prices what it then owes. The device lost ticket and the admin one share
+// it (M4-14), so both rotate and price the same way. The caller has applied
+// reactivateIfLapsed; the code is returned once and never stored in clear.
+func (s *Service) markLost(ctx context.Context, lotID int64, stay Stay, now time.Time) (string, int64, tariffs.Breakdown, error) {
+	code, err := NewTicketCode(s.rand)
+	if err != nil {
+		return "", 0, tariffs.Breakdown{}, err
+	}
+	if !stay.LostTicket && stay.Status == StatusPaid && !CanTransition(StatusPaid, StatusActive) {
+		return "", 0, tariffs.Breakdown{}, fmt.Errorf("gate: stay %s cannot go from %s to %s", stay.PublicID, stay.Status, StatusActive)
+	}
+	if err := s.repo.MarkStayLost(ctx, lotID, stay.ID, HashTicketCode(code), now); err != nil {
+		return "", 0, tariffs.Breakdown{}, err
 	}
 	// Price what was just written. The first mark makes a paid stay owe
 	// money again (L7); a second one only rotates the code (§10.2).
@@ -77,9 +91,9 @@ func (s *Service) lostTicket(ctx context.Context, d authz.Device, ev Event) (Res
 	}
 	due, bd, _, err := s.amountDue(ctx, stay, now)
 	if err != nil {
-		return Result{}, err
+		return "", 0, tariffs.Breakdown{}, err
 	}
-	return Result{Result: OutcomeAck, StayID: &stay.PublicID, TicketCode: code, AmountCents: &due, Breakdown: &bd}, nil
+	return code, due, bd, nil
 }
 
 // cashPaid records a cash payment of exactly the amount due (design §10.3,

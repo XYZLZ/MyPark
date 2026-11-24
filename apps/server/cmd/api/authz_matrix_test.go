@@ -305,6 +305,20 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("POST", "/v1/admin/spaces/E010/in-service", map[string]any{"reason": "Sensor fixed"})
 	}},
+	"GET /v1/admin/stays": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/stays", nil)
+	}},
+	"GET /v1/admin/stays/{id}": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/admin/stays/"+matrixStay(f, "view"), nil)
+	}},
+	// Each mutation has its own active ticket stay: only the admin row changes it.
+	"POST /v1/admin/stays/{id}/lost-ticket": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/stays/"+matrixStay(f, "lost")+"/lost-ticket", map[string]any{"reason": "Ticket perdido"})
+	}},
+	"POST /v1/admin/stays/{id}/force-close": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/stays/"+matrixStay(f, "close")+"/force-close", map[string]any{"reason": "Cierre manual"})
+	}},
 }
 
 // gateCodes are the codes only the access gates produce. A request that
@@ -620,6 +634,10 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/stays":                         {access: "admin"},
+	"GET /v1/admin/stays/{id}":                    {access: "admin"},
+	"POST /v1/admin/stays/{id}/lost-ticket":       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/stays/{id}/force-close":       {access: "admin", limit: &ratelimit.AdminWriteUser},
 	// A device route declares no Policy.Limit: the router applies DeviceIP
 	// before DeviceAuth and the per-device rule after it.
 	"POST /v1/devices/events": {access: "device", deviceLimits: []ratelimit.Rule{
@@ -756,6 +774,35 @@ func matrixClosure(f *fixture, reason string, start, end time.Time) string {
 		 union all select public_id::text from lot_closures where reason = $4
 		 limit 1`, lot, start, end, reason, f.admin.userID).Scan(&id); err != nil {
 		f.env.t.Fatalf("matrix closure: %v", err)
+	}
+	return id
+}
+
+// matrixStay returns the public id of the pilot lot's active ticket stay
+// keyed by key, inserting it and counting it in the occupancy the first time
+// only: every row builds the request, and only the admin row acts on it.
+func matrixStay(f *fixture, key string) string {
+	f.env.t.Helper()
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	var id string
+	var inserted bool
+	if err := f.env.db.Super.QueryRow(f.env.t.Context(),
+		`with ins as (
+		     insert into stays (lot_id, credential_kind, ticket_code_hash, status, tariff_version_id, accepted_at, entered_at)
+		     select $1, 'ticket', sha256(('matrix:' || $2)::bytea), 'active', v.id, $3, $3
+		     from (select id from tariff_versions where lot_id = $1 order by effective_from desc limit 1) v
+		     where not exists (select 1 from stays where ticket_code_hash = sha256(('matrix:' || $2)::bytea))
+		     returning public_id)
+		 select public_id::text, true from ins
+		 union all select public_id::text, false from stays where ticket_code_hash = sha256(('matrix:' || $2)::bytea)
+		 limit 1`, lot, key, f.env.clk.Now()).Scan(&id, &inserted); err != nil {
+		f.env.t.Fatalf("matrix stay: %v", err)
+	}
+	if inserted {
+		if _, err := f.env.db.Super.Exec(f.env.t.Context(),
+			`update lot_occupancy set occupied = occupied + 1, version = version + 1 where lot_id = $1`, lot); err != nil {
+			f.env.t.Fatalf("matrix stay occupancy: %v", err)
+		}
 	}
 	return id
 }

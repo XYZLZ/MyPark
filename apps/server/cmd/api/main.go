@@ -306,17 +306,22 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 		Fees: paymentspg.NewRepo(d.pool), Gateway: gateway, Notify: notifier, Alerts: alertspg.NewRecorder(), Audit: auditRec,
 		QRKey: d.cfg.QRHMACKey(), ChargeTimeout: d.cfg.PaymentChargeTimeout(), Rand: rand.Reader,
 	})
+	pilot := func(ctx context.Context) (admin.Lot, error) {
+		return admin.PilotLot(ctx, dbgen.New(database.Conn(ctx, d.pool)))
+	}
 	lots.NewAdminHandler(lots.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
+	gateSvc := gate.NewService(gate.Deps{
+		Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,
+		// Real reservation holds since M3; ticket codes come from crypto/rand.
+		Holds: reservations.NewHolds(d.pool), CardPepper: d.cfg.CardUIDPepper(), Rand: rand.Reader,
+		Reservations: reservations.NewGateAccess(reservationSvc),
+	})
+	gate.NewAdminHandler(gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, d.clock), pilot, d.log).Register(r)
 	devices.NewHandler(devices.HandlerDeps{
-		Tx:    tx,
-		Store: deviceRepo,
-		Gate: gate.NewService(gate.Deps{
-			Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,
-			// Real reservation holds since M3; ticket codes come from crypto/rand.
-			Holds: reservations.NewHolds(d.pool), CardPepper: d.cfg.CardUIDPepper(), Rand: rand.Reader,
-			Reservations: reservations.NewGateAccess(reservationSvc),
-		}),
+		Tx:         tx,
+		Store:      deviceRepo,
+		Gate:       gateSvc,
 		Sealer:     d.sealer,
 		CardPepper: d.cfg.CardUIDPepper(),
 		Clock:      d.clock,
@@ -342,9 +347,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	vehicles.NewHandler(vehicleSvc, validation.New(), d.cfg.MaxVehiclesPerUser(), d.log).Register(r)
 
 	reservations.NewHandler(reservationSvc, validation.New(), d.log).Register(r)
-	reservations.NewAdminHandler(reservationSvc, func(ctx context.Context) (admin.Lot, error) {
-		return admin.PilotLot(ctx, dbgen.New(database.Conn(ctx, d.pool)))
-	}, d.log).Register(r)
+	reservations.NewAdminHandler(reservationSvc, pilot, d.log).Register(r)
 
 	payments.NewReceiptHandler(payments.NewReceiptService(tx, paymentspg.NewReceiptRepo(d.pool)), d.log).Register(r)
 

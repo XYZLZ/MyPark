@@ -117,6 +117,19 @@ type Repo interface {
 	// SetTxLimits applies the device lock and statement timeouts (M3B-55) to
 	// the current transaction.
 	SetTxLimits(ctx context.Context) error
+	// ForceCloseStay moves the locked active or paid stay to exited at now as
+	// an admin close (P4): closed_by_admin, no paid_at, no exit authorization.
+	ForceCloseStay(ctx context.Context, lotID, stayID int64, now time.Time) error
+}
+
+// AdminReadRepo reads stays for staff without locks. It reads through the
+// transaction in ctx when there is one, so a mutation answers with what it
+// just wrote.
+type AdminReadRepo interface {
+	// ListStays returns up to f.Limit stays of the lot, newest accepted first.
+	ListStays(ctx context.Context, lotID int64, f StayFilter) ([]AdminStay, error)
+	// StayDetail returns the lot's stay with this public id, or ErrNotFound.
+	StayDetail(ctx context.Context, lotID int64, id uuid.UUID) (AdminStayRow, error)
 }
 
 // ErrNotFound means the lot has no matching row.

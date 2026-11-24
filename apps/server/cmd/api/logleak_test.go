@@ -663,3 +663,32 @@ func TestNoSecretsInLogs_M3(t *testing.T) {
 		t.Errorf("sent outbox rows still holding a qr_token = %d, %v; want 0", tokensLeft, err)
 	}
 }
+
+// The admin lost ticket answers the new ticket code once (P5): no log line,
+// at any level, carries it, nor the ticket it replaced. The second call is a
+// 404, so the error path logs too.
+func TestNoSecretsInLogs_AdminLostTicket(t *testing.T) {
+	var logs testsupport.SyncBuffer
+	e := &exitEnv{payEnv: newPayEnv(t, func(d *deps) {
+		d.log = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})}
+	e.at(time.Hour)
+	a := newStayAdmin(e.apiEnv)
+	code, body := a.lost(e.stayID.String())
+	ticket, _ := field(body, "data.ticket_code").(string)
+	if code != http.StatusOK || ticket == "" {
+		t.Fatalf("lost = %d %v", code, body)
+	}
+	if code, _ := a.lost(uuid.NewString()); code != http.StatusNotFound {
+		t.Fatalf("unknown stay = %d, want 404", code)
+	}
+	out := logs.String()
+	if out == "" {
+		t.Fatal("no logs were captured")
+	}
+	for label, secret := range map[string]string{"new ticket code": ticket, "old ticket code": e.ticketCode} {
+		if strings.Contains(strings.ToLower(out), strings.ToLower(secret)) {
+			t.Errorf("the %s reached the logs", label)
+		}
+	}
+}

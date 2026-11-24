@@ -47,3 +47,19 @@ func TestCanTransition_VoidedToEntryPending(t *testing.T) {
 		t.Error("only a voided stay may return to entry_pending")
 	}
 }
+
+// An admin force-close (P4) takes only a stay that is inside, and does not
+// open a direct active -> exited edge for the devices.
+func TestCanForceClose(t *testing.T) {
+	for st, want := range map[gate.Status]bool{
+		gate.StatusActive: true, gate.StatusPaid: true,
+		gate.StatusEntryPending: false, gate.StatusExited: false, gate.StatusVoided: false, "": false,
+	} {
+		if got := gate.CanForceClose(st); got != want {
+			t.Errorf("CanForceClose(%q) = %v, want %v", st, got, want)
+		}
+	}
+	if gate.CanTransition(gate.StatusActive, gate.StatusExited) {
+		t.Error("active -> exited must stay closed to the devices")
+	}
+}

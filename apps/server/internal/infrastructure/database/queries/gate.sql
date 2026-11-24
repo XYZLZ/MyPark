@@ -233,3 +233,12 @@ select * from stays where lot_id = @lot_id and id = @id for update;
 update stays
 set status = 'voided', voided_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
 where lot_id = @lot_id and id = @id and status = 'entry_pending';
+
+-- name: ForceCloseStay :execrows
+-- An admin force-close (M4-13, P4): the locked active or paid stay leaves the
+-- count without a payment. paid_at is never stamped, so an unpaid stay stays
+-- visibly unpaid, and any exit authorization is dropped.
+update stays
+set status = 'exited', exited_at = sqlc.arg(now)::timestamptz, closed_by_admin = true,
+    exit_authorized_at = null, updated_at = sqlc.arg(now)::timestamptz
+where lot_id = @lot_id and id = @id and status in ('active', 'paid');

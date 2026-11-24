@@ -93,6 +93,61 @@ func (q *Queries) GetAdminReservation(ctx context.Context, arg GetAdminReservati
 	return i, err
 }
 
+const getAdminStay = `-- name: GetAdminStay :one
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id,
+       c.employee_code
+from stays s
+left join reservations r on r.id = s.reservation_id
+left join vehicles v on v.id = r.vehicle_id
+left join employee_cards c on c.id = s.employee_card_id
+where s.lot_id = $1 and s.public_id = $2
+`
+
+type GetAdminStayParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type GetAdminStayRow struct {
+	Stay                Stay
+	ReservationPublicID pgtype.UUID
+	PlateDisplay        pgtype.Text
+	CardPublicID        pgtype.UUID
+	EmployeeCode        pgtype.Text
+}
+
+// One stay of the lot by public id, with its card's employee code.
+func (q *Queries) GetAdminStay(ctx context.Context, arg GetAdminStayParams) (GetAdminStayRow, error) {
+	row := q.db.QueryRow(ctx, getAdminStay, arg.LotID, arg.PublicID)
+	var i GetAdminStayRow
+	err := row.Scan(
+		&i.Stay.ID,
+		&i.Stay.PublicID,
+		&i.Stay.LotID,
+		&i.Stay.CredentialKind,
+		&i.Stay.TicketCodeHash,
+		&i.Stay.EmployeeCardID,
+		&i.Stay.Status,
+		&i.Stay.TariffVersionID,
+		&i.Stay.AcceptedAt,
+		&i.Stay.EnteredAt,
+		&i.Stay.PaidAt,
+		&i.Stay.ExitDeadlineAt,
+		&i.Stay.ExitAuthorizedAt,
+		&i.Stay.ExitedAt,
+		&i.Stay.VoidedAt,
+		&i.Stay.LostTicket,
+		&i.Stay.UpdatedAt,
+		&i.Stay.ReservationID,
+		&i.Stay.ClosedByAdmin,
+		&i.ReservationPublicID,
+		&i.PlateDisplay,
+		&i.CardPublicID,
+		&i.EmployeeCode,
+	)
+	return i, err
+}
+
 const listAdminReservationPayments = `-- name: ListAdminReservationPayments :many
 select id, public_id, kind, method, amount_cents, status, card_brand, card_last4, failure_code,
        created_at, succeeded_at, failed_at
@@ -297,6 +352,149 @@ func (q *Queries) ListAdminReservations(ctx context.Context, arg ListAdminReserv
 			&i.DriverLastName,
 			&i.DriverDeleted,
 			&i.StayID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAdminStayPayments = `-- name: ListAdminStayPayments :many
+select id, public_id, kind, method, amount_cents, status, card_brand, card_last4, failure_code,
+       created_at, succeeded_at
+from payments
+where stay_id = $1
+order by created_at, id
+`
+
+type ListAdminStayPaymentsRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	Kind        string
+	Method      string
+	AmountCents int64
+	Status      string
+	CardBrand   pgtype.Text
+	CardLast4   pgtype.Text
+	FailureCode pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+	SucceededAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListAdminStayPayments(ctx context.Context, stayID pgtype.Int8) ([]ListAdminStayPaymentsRow, error) {
+	rows, err := q.db.Query(ctx, listAdminStayPayments, stayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdminStayPaymentsRow{}
+	for rows.Next() {
+		var i ListAdminStayPaymentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.Kind,
+			&i.Method,
+			&i.AmountCents,
+			&i.Status,
+			&i.CardBrand,
+			&i.CardLast4,
+			&i.FailureCode,
+			&i.CreatedAt,
+			&i.SucceededAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAdminStays = `-- name: ListAdminStays :many
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id
+from stays s
+left join reservations r on r.id = s.reservation_id
+left join vehicles v on v.id = r.vehicle_id
+left join employee_cards c on c.id = s.employee_card_id
+where s.lot_id = $1
+  and ($2::text is null or s.status = $2::text)
+  and ($3::text is null or s.credential_kind = $3::text)
+  and ($4::timestamptz is null or s.accepted_at >= $4::timestamptz)
+  and ($5::timestamptz is null or s.accepted_at <= $5::timestamptz)
+  and ($6::timestamptz is null
+       or (s.accepted_at, s.public_id) < ($6::timestamptz, $7::uuid))
+order by s.accepted_at desc, s.public_id desc
+limit $8
+`
+
+type ListAdminStaysParams struct {
+	LotID      int64
+	Status     pgtype.Text
+	Credential pgtype.Text
+	FromAt     pgtype.Timestamptz
+	ToAt       pgtype.Timestamptz
+	AfterAt    pgtype.Timestamptz
+	AfterID    pgtype.UUID
+	PageSize   int32
+}
+
+type ListAdminStaysRow struct {
+	Stay                Stay
+	ReservationPublicID pgtype.UUID
+	PlateDisplay        pgtype.Text
+	CardPublicID        pgtype.UUID
+}
+
+// One page of the lot's stays for staff, newest accepted first (M4-31). from
+// and to bound accepted_at, both inclusive.
+func (q *Queries) ListAdminStays(ctx context.Context, arg ListAdminStaysParams) ([]ListAdminStaysRow, error) {
+	rows, err := q.db.Query(ctx, listAdminStays,
+		arg.LotID,
+		arg.Status,
+		arg.Credential,
+		arg.FromAt,
+		arg.ToAt,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdminStaysRow{}
+	for rows.Next() {
+		var i ListAdminStaysRow
+		if err := rows.Scan(
+			&i.Stay.ID,
+			&i.Stay.PublicID,
+			&i.Stay.LotID,
+			&i.Stay.CredentialKind,
+			&i.Stay.TicketCodeHash,
+			&i.Stay.EmployeeCardID,
+			&i.Stay.Status,
+			&i.Stay.TariffVersionID,
+			&i.Stay.AcceptedAt,
+			&i.Stay.EnteredAt,
+			&i.Stay.PaidAt,
+			&i.Stay.ExitDeadlineAt,
+			&i.Stay.ExitAuthorizedAt,
+			&i.Stay.ExitedAt,
+			&i.Stay.VoidedAt,
+			&i.Stay.LostTicket,
+			&i.Stay.UpdatedAt,
+			&i.Stay.ReservationID,
+			&i.Stay.ClosedByAdmin,
+			&i.ReservationPublicID,
+			&i.PlateDisplay,
+			&i.CardPublicID,
 		); err != nil {
 			return nil, err
 		}
