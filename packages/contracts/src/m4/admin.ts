@@ -197,7 +197,7 @@ export const adminAlertsEventSchema = z.strictObject({
   latest: z.strictObject({ id: z.string(), kind: z.string(), opened_at: z.string() }).nullable(),
 });
 
-/** Payload of the `reservation` SSE event. */
+/** Payload of the `reservations` SSE event. */
 export const adminReservationEventSchema = z.strictObject({
   id: z.string(),
   status: reservationStatusSchema,

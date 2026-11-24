@@ -684,7 +684,7 @@ export interface paths {
         };
         /**
          * Stream the admin live updates (server-sent events)
-         * @description The first event is always the current `availability` snapshot. Event `data` lines are bare JSON objects, not wrapped in the response envelope. The stream sends `retry: 3000` once, then named events. `availability` (payload `Availability`), `spaces` (payload `SpacesEvent`, a full snapshot first and deltas after), `system` (payload `SystemStatus`, every 15 seconds), `alerts` (payload `AdminAlertsEvent`, on every alert change), `reservation` (payload `AdminReservationEvent`, on every reservation status change) and `heartbeat` (payload `HeartbeatEvent`, every 15 seconds). The server ends the stream after the access token lifetime (15 minutes) and the client reconnects with a fresh token, so a demoted admin loses it. The connection caps are per user and answer 429 with `Retry-After`.
+         * @description The first event is always the current `availability` snapshot. Event `data` lines are bare JSON objects, not wrapped in the response envelope. The stream sends `retry: 3000` once, then named events. `availability` (payload `Availability`), `spaces` (payload `SpacesEvent`, a full snapshot first and deltas after), `system` (payload `SystemStatus`, every 15 seconds), `alerts` (payload `AdminAlertsEvent`, on every alert change), `reservations` (payload `AdminReservationEvent`, on every reservation status change) and `heartbeat` (payload `HeartbeatEvent`, every 15 seconds). The server ends the stream after the access token lifetime (15 minutes) and the client reconnects with a fresh token, so a demoted admin loses it. The connection caps are per user and answer 429 with `Retry-After`.
          */
         get: operations["streamAdmin"];
         put?: never;
@@ -2261,7 +2261,7 @@ export interface components {
                 opened_at: string;
             } | null;
         };
-        /** @description Payload of the `reservation` SSE event. */
+        /** @description Payload of the `reservations` SSE event. */
         AdminReservationEvent: {
             /** Format: uuid */
             id: string;
@@ -4251,7 +4251,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description An open event stream. Events are `availability` (Availability), `spaces` (SpacesEvent), `system` (SystemStatus), `alerts` (AdminAlertsEvent), `reservation` (AdminReservationEvent) and `heartbeat` (HeartbeatEvent). */
+            /** @description An open event stream. Events are `availability` (Availability), `spaces` (SpacesEvent), `system` (SystemStatus), `alerts` (AdminAlertsEvent), `reservations` (AdminReservationEvent) and `heartbeat` (HeartbeatEvent). */
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";
