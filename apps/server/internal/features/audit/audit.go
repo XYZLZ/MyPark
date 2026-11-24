@@ -38,6 +38,20 @@ const (
 	GateEmployeeEntry          = "gate.employee_entry"
 	GateLateEntryPass          = "gate.late_entry_pass"
 	GateRevokedCardExit        = "gate.revoked_card_exit"
+
+	// M4 admin actions (design 13). Every mutation carries a reason.
+	ReservationViewed           = "reservation.viewed"
+	ReservationCancelledByAdmin = "reservation.cancelled_by_admin"
+	StayViewed                  = "stay.viewed"
+	StayForceClosed             = "stay.force_closed"
+	StayLostTicketMarked        = "stay.lost_ticket_marked"
+	LotUpdated                  = "lot.updated"
+	LotClosureScheduled         = "lot.closure_scheduled"
+	LotClosureEnded             = "lot.closure_ended"
+	LotClosureCancelled         = "lot.closure_cancelled"
+	SpaceOutOfService           = "space.out_of_service"
+	SpaceInService              = "space.in_service"
+	AdminSearched               = "admin.searched"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created
@@ -55,6 +69,8 @@ type Entry struct {
 	EntityID    string
 	Before      map[string]any
 	After       map[string]any
+	// Reason is the admin-supplied justification (3..500 runes); empty stores NULL.
+	Reason string
 }
 
 // Recorder appends entries to the audit log.

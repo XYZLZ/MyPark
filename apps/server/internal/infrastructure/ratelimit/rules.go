@@ -37,3 +37,7 @@ var (
 func DeviceRule(perSecond int) Rule {
 	return Rule{Name: "device", Limit: perSecond, Window: time.Second, Key: KeyDevice, Prefix: "dev:", Scope: ScopeLocal}
 }
+
+// AdminWriteUser throttles admin mutations per admin (design 13). It fails
+// open like the other write rules: the audit trail, not the limiter, is the control.
+var AdminWriteUser = Rule{Name: "admin_write_user", Limit: 60, Window: time.Minute, Key: KeyUser, Prefix: "adm_w:", FailOpen: true}

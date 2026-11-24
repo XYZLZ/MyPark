@@ -49,3 +49,9 @@ where public_id = @public_id;
 -- The boundary job walks every lot and compares the version it last saw.
 select lot_id, version from lot_occupancy
 order by lot_id;
+
+-- name: GetPilotLot :one
+-- Admin endpoints act on the pilot lot: the lowest id (plan P10).
+select id, public_id, timezone from lots
+order by id
+limit 1;

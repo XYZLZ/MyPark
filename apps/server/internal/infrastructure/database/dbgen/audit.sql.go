@@ -13,9 +13,9 @@ import (
 )
 
 const insertAuditLog = `-- name: InsertAuditLog :exec
-insert into audit_log (actor_kind, actor_user_id, action, entity_type, entity_id, before, after, ip, request_id)
+insert into audit_log (actor_kind, actor_user_id, action, entity_type, entity_id, before, after, ip, request_id, reason)
 values ($1, $2, $3, $4, $5,
-        $6, $7, $8, $9)
+        $6, $7, $8, $9, $10)
 `
 
 type InsertAuditLogParams struct {
@@ -28,6 +28,7 @@ type InsertAuditLogParams struct {
 	After       []byte
 	Ip          *netip.Addr
 	RequestID   pgtype.Text
+	Reason      pgtype.Text
 }
 
 func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error {
@@ -41,6 +42,7 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 		arg.After,
 		arg.Ip,
 		arg.RequestID,
+		arg.Reason,
 	)
 	return err
 }

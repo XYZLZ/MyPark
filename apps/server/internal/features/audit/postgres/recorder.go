@@ -47,6 +47,7 @@ func (Recorder) Record(ctx context.Context, e audit.Entry) error {
 		Before:     before,
 		After:      after,
 		RequestID:  text(reqctx.RequestID(ctx)),
+		Reason:     text(e.Reason),
 	}
 	if e.ActorUserID != nil {
 		arg.ActorUserID = pgtype.Int8{Int64: *e.ActorUserID, Valid: true}

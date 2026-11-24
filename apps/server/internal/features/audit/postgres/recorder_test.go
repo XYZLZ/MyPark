@@ -119,6 +119,38 @@ func TestRecord_ErrorDoesNotLeakRowData(t *testing.T) {
 	}
 }
 
+func TestRecorder_StoresReason(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	runner := database.NewTxRunner(db.App)
+	err := runner.InTx(t.Context(), func(ctx context.Context) error {
+		rec := postgres.NewRecorder()
+		if err := rec.Record(ctx, audit.Entry{Action: audit.LotUpdated, Actor: audit.ActorAdmin, EntityID: "with", Reason: "x y z"}); err != nil {
+			return err
+		}
+		return rec.Record(ctx, audit.Entry{Action: audit.LotUpdated, Actor: audit.ActorAdmin, EntityID: "without"})
+	})
+	if err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+	row := testsupport.AssertAudited(t, db.Super, audit.LotUpdated, "with")
+	if row.Reason != "x y z" || row.ActorKind != "admin" || row.Before != nil {
+		t.Errorf("AssertAudited row = %+v", row)
+	}
+	var with, without *string
+	if err := db.Super.QueryRow(t.Context(), `select reason from audit_log where entity_id = 'with'`).Scan(&with); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Super.QueryRow(t.Context(), `select reason from audit_log where entity_id = 'without'`).Scan(&without); err != nil {
+		t.Fatal(err)
+	}
+	if with == nil || *with != "x y z" {
+		t.Errorf("reason = %v, want x y z", with)
+	}
+	if without != nil {
+		t.Errorf("empty reason = %q, want NULL", *without)
+	}
+}
+
 func insertUser(t *testing.T, db *testsupport.TestDB) int64 {
 	t.Helper()
 	var id int64

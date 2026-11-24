@@ -77,6 +77,26 @@ func (q *Queries) GetLotIDByPublicID(ctx context.Context, publicID uuid.UUID) (i
 	return id, err
 }
 
+const getPilotLot = `-- name: GetPilotLot :one
+select id, public_id, timezone from lots
+order by id
+limit 1
+`
+
+type GetPilotLotRow struct {
+	ID       int64
+	PublicID uuid.UUID
+	Timezone string
+}
+
+// Admin endpoints act on the pilot lot: the lowest id (plan P10).
+func (q *Queries) GetPilotLot(ctx context.Context) (GetPilotLotRow, error) {
+	row := q.db.QueryRow(ctx, getPilotLot)
+	var i GetPilotLotRow
+	err := row.Scan(&i.ID, &i.PublicID, &i.Timezone)
+	return i, err
+}
+
 const initLotOccupancy = `-- name: InitLotOccupancy :exec
 insert into lot_occupancy (lot_id)
 values ($1)
