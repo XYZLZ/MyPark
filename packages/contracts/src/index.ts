@@ -51,3 +51,5 @@ export * from './m3/quote';
 export * from './m3/receipt';
 export * from './m3/reservation';
 export * from './m3/rules';
+export * from './m4/admin';
+export * from './m4/hours';

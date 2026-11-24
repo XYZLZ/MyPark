@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { openingHoursSchema } from '../m4/hours';
 
 export const lotStatusSchema = z.enum(['open', 'full', 'closed']);
 export type LotStatus = z.output<typeof lotStatusSchema>;
@@ -19,7 +20,7 @@ export const lotSchema = z.strictObject({
   map_url: z.string(),
   timezone: z.string(),
   capacity: z.number(),
-  opening_hours: z.strictObject({ always_open: z.boolean() }),
+  opening_hours: openingHoursSchema,
   status: lotStatusSchema,
 });
 
