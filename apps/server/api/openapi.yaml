@@ -1531,8 +1531,8 @@ paths:
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [entry_pending, active, paid, exited, voided] } }
         - { name: credential, in: query, required: false, schema: { type: string, enum: [ticket, reservation, employee_card] } }
-        - { name: from, in: query, required: false, description: Lot-local date; the first day of arrivals., schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }
-        - { name: to, in: query, required: false, description: Lot-local date; the last day of arrivals, inclusive. Not before from (422 after)., schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
       responses:

@@ -4273,7 +4273,9 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "pending_payment" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show";
+                /** @description Lot-local date; the first day of arrivals. */
                 from?: string;
+                /** @description Lot-local date; the last day of arrivals */
                 to?: string;
                 plate?: string;
                 q?: string;
