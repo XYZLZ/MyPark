@@ -16,13 +16,14 @@ type AuditRow struct {
 }
 
 // AssertAudited fails unless audit_log holds exactly one row with action and
+// An empty entityID matches a NULL entity_id (admin.searched has none).
 // entityID, and returns it. Reason is empty when the column is NULL; Before
 // and After are nil when NULL. It reads through db, which must see audit_log (the Super pool).
 func AssertAudited(t testing.TB, db *pgxpool.Pool, action, entityID string) AuditRow {
 	t.Helper()
 	rows, err := db.Query(t.Context(),
 		`select actor_kind, actor_user_id, reason, before, after
-		 from audit_log where action = $1 and entity_id = $2`, action, entityID)
+		 from audit_log where action = $1 and entity_id is not distinct from nullif($2, '')`, action, entityID)
 	if err != nil {
 		t.Fatalf("AssertAudited: query: %v", err)
 	}

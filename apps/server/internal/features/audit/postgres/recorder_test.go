@@ -160,3 +160,21 @@ func insertUser(t *testing.T, db *testsupport.TestDB) int64 {
 	}
 	return id
 }
+
+func TestAssertAudited_EmptyEntityIDMatchesNull(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	runner := database.NewTxRunner(db.App)
+	err := runner.InTx(t.Context(), func(ctx context.Context) error {
+		return postgres.NewRecorder().Record(ctx, audit.Entry{
+			Action: audit.AdminSearched, Actor: audit.ActorAdmin, Reason: "",
+			After: map[string]any{"query_hash": "abcdef012345"},
+		})
+	})
+	if err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+	row := testsupport.AssertAudited(t, db.Super, audit.AdminSearched, "")
+	if row.After["query_hash"] != "abcdef012345" || row.ActorKind != "admin" {
+		t.Errorf("row = %+v", row)
+	}
+}
