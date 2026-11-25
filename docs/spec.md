@@ -551,6 +551,8 @@ Clients (web, mobile, console): done on `feat/m3-clients`; demo pending (`docs/m
 - [ ] The `sensor_drift` scenario raises a reconciliation alert.
 **Demo:** a staff walkthrough of "today" (live ops) and "tomorrow" (analytics, pricing levers).
 
+Slice 1 (Ops) built on `feat/m4-ops`, not merged: the live dashboard, reservations, stays, lot settings with closures, and space service controls. Every box above stays unticked: the dashboard box is ticked only after the demo in `docs/m4-demo-script.md` runs (written, not yet run). Decisions: §10.2 item 45. Slices 2 to 4 (users, tariffs and policies, analytics, monitoring) are not started.
+
 ### M5 — Hardening + demo
 
 **Scope:** accessibility pass (WCAG 2.2 AA audit on web, screen-reader pass on mobile), security review against ASVS L1, Playwright e2e for the critical driver flows, performance check (NFR-PERF-1/3), error/empty/loading states, a demo script with seeded data, an EAS preview build (Android APK), a VPS-readiness checklist (Caddy config drafted, not deployed). Switch zod response parsing to non-strict before the first store build.
@@ -680,6 +682,40 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Two active-list hooks on web home double the edge invalidations (at most one extra request). An admin with a session hint sends one 403 per page load (M3C-46).
         - An old refresh token with no owner restores the session but shows no cold-start QR once.
         - 20 moderate `minimatch` advisories remain, below the high audit gate (the only fix is a major downgrade). Revisit in M5.
+45. M4 slice 1 (Ops). Decisions M4-6 to M4-39 are accepted as listed in the M4 design (`docs/superpowers/specs/2026-11-24-m4-admin-analytics-tariffs-design.md` §2.2). Slice 1 builds the ones for ops, closures and the admin stream. The rest (users, tariffs, analytics, the alerts page, the account deletion block M4-39) arrive in later slices. Plan decisions and rulings accepted while building (plan `docs/superpowers/plans/2026-11-24-m4-ops-admin-foundation.md`):
+    1. P1: pending operations carry `x-mypark-pending: m4-ops`, and the pending-slice regex in `cmd/api/openapi_test.go` widens to accept the M4 slice names.
+    2. P2: `Create` locks the lot row `FOR SHARE` and scheduling a closure locks it `FOR NO KEY UPDATE`, so a closure and a booking serialize. The lock order gains `lots` at its head.
+    3. P3: `reservation_changed` and `alert_changed` are sent by database triggers (migration 00012), so every write path, present and future, notifies inside its own transaction.
+    4. P4: force-close uses `gate.CanForceClose` (active or paid stays) and its own query. It never touches `paid_at`, inserts no zero payment and clears `exit_authorized_at`. `entry_pending`, `exited` and `voided` answer `409 stay.not_closable`.
+    5. P5: the admin lost-ticket action rotates the code as the device does and returns the new `ticket_code` once. The web shows it in a once-only dialog and never keeps it in the query cache or the URL.
+    6. P6: a lot status flip, or a space going in or out of service, bumps the occupancy version (delta 0) and then notifies, because the stream drops a push that is not newer.
+    7. P7: `opening_hours` keeps `always_open` and gains an optional `weekly`, present only when `always_open` is false. The public `lotSchema` is extended additively, so the installed review APK must be rebuilt before an admin first saves a weekly schedule (U1).
+    8. P8: new error codes and the validation rule `after` need `errors.*` and `validation.*` keys in both web and mobile locales (`check:i18n` parity).
+    9. P9: the codes `stay.not_found`, `stay.not_ticket`, `lot.closure_not_found` and `lot.closure_not_upcoming`, and the validation rule `after`, are added to the design's list.
+    10. P10: admin endpoints act on the pilot lot (the lot with the lowest id, `admin.PilotLot`). No `lot_id` parameter exists in slice 1.
+    11. P11: the header bell is a non-link count (`role="status"`) until slice 4 adds the alerts page. Navigation lists only finished sections: Inicio, Reservas, Estadías, Simulador, Parqueo, Espacios and sign out.
+    12. P12: web layout at 360 px and 1280 px is covered by vitest class assertions and the demo checklist. `check:layout` scans `apps/mobile/src` only.
+    13. P13: a queued refund's `refunds.reason` equals the reservation's `refund_reason` (M4-37), with new constants `facility_closed` and `admin_override`. This supersedes M4-15.
+    14. P14: a closure cancels a `pending_payment` reservation even with a charge in flight. A later success is an expected path in `Apply`: for a reservation cancelled with `refund_reason` null, or `facility_closed` by `system`, it queues a `facility_closed` refund and logs at info.
+    15. P15: the admin stream ends 15 minutes after connect (`jwt.AccessTTL`). The client reconnects silently and the web proxy refreshes the cookie on that request.
+    16. P16: the snapshot job ticks every 30 s and inserts `captured_at = now.Truncate(5 min)` with `on conflict do nothing`, giving one row per wall-aligned bucket across replicas.
+    17. P17: the admin cancel email and the closure email reuse `reservation_cancelled` with a `cancelled_by` datum. Web and mobile reservation detail show "Cancelada por el parqueo" when it is `admin` or `system`.
+    18. P18: admin confirmations use native `<dialog>` (`ReasonDialog`, `OnceSecretDialog`). CC-22 (no custom modals) stays binding for driver screens only.
+    19. P19: admin stream caps are keyed by user (`ratelimit.AdminStreamUser`, 10 per minute, and `ops.UserStreamCaps` with 3 per user and `ADMIN_SSE_MAX_STREAMS` in total), because every admin reaches Go through the BFF and shares one IP.
+    20. Account deletion does not scrub audit reasons (M4-35). Audit retention wins, and the `ReasonDialog` tells staff not to include personal data. A reason can still hold personal data if staff ignore the hint.
+    21. Rulings made during the build, in effect:
+        - When a voided reservation stay is restored, `RestoreAfterVoid` cancels the reservation (`system`, `facility_closed`, full refund, email) instead of confirming it if its hold window overlaps a non-cancelled closure. Otherwise the fee would be forfeited as a no-show.
+        - The closure dialog warns that overlapping reservations will be cancelled and refunded, without a count, because there is no preview endpoint. The count appears in the toast afterwards. M4-38 is met by the warning.
+        - The stays list filters `from` and `to` are RFC 3339 date-times (both inclusive, on `accepted_at`), as the contract says. The web sends the lot-local day bounds as date-times.
+        - The admin cancel audit entry records the effective refund outcome in `after.refund`.
+        - The map on Espacios is display-only, and the table buttons are the controls. The plan's "map with selection" is not built.
+        - Over-budget task commits (Tasks 8, 9, 14, 16, 22 and 23, from about 500 to 1,350 lines, mostly tests) were accepted as size exceptions, because the slice ships as one branch PR and tests stay with code.
+    22. Contract changes made after the S1 handoff that both developers must approve (U3): the error codes `stay.not_found`, `stay.not_ticket`, `lot.closure_not_found` and `lot.closure_not_upcoming`; the validation rule `after`; the rewritten description of the admin cancel endpoint to follow M4-37; the corrected closure error examples; and the admin stream event name `reservations` (the design called it `reservation_changed`). The admin stream events are `availability`, `spaces`, `alerts`, `reservations`, `system` and `heartbeat`. The public `lotSchema` also gains `opening_hours.weekly` (P7).
+    23. Carried to slice 4 (alerts):
+        - Resolving a `sensor_drift` alert must clear `reconciliation_state.drift_since` before it updates the alert row (lock order, deadlock risk).
+        - A `stay_overrun` alert reopens while the stay is still over, so staff must force-close the stay first.
+        - Alert `details` is a string map.
+    24. Known limits (the per-task review notes list the small ones): a reservation event can be lost while the database listener reconnects, so the web refetches the dashboard on every stream connect; the Espacios map shows a skeleton until the stream sends `spaces`; the web stays filter hardcodes the `-04:00` offset; the admin cancel and closure email templates are checked at the outbox payload, not rendered; `TestReconcile_RaceWithPayTx2` is an intermittent timing flake that predates this slice.
 
 ### 10.3 Open questions
 
