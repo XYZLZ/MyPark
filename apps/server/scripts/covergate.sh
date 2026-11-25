@@ -12,6 +12,7 @@
 #   internal/features/gate/{state,codes}.go
 #   internal/features/reservations/{domain,state,qr,qrdecide}.go
 #   internal/features/payments/{card,backoff,replay}.go
+#   internal/features/admin/{reason,search}.go
 set -eu
 
 if [ "$#" -ne 2 ]; then
@@ -35,7 +36,8 @@ function domain(f) {
 	       f ~ /\/internal\/features\/availability\/(domain|coalescer)\.go$/ ||
 	       f ~ /\/internal\/features\/gate\/(state|codes)\.go$/ ||
 	       f ~ /\/internal\/features\/reservations\/(domain|state|qr|qrdecide)\.go$/ ||
-	       f ~ /\/internal\/features\/payments\/(card|backoff|replay)\.go$/
+	       f ~ /\/internal\/features\/payments\/(card|backoff|replay)\.go$/ ||
+	       f ~ /\/internal\/features\/admin\/(reason|search)\.go$/
 }
 NR == 1 && /^mode:/ { next }
 {
