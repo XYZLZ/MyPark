@@ -202,7 +202,11 @@
     "retry": "Try again"
   },
   "admin": {
+    "menu": {
+      "label": "Account menu, {name}"
+    },
     "bell": {
+      "unknown": "Alerts",
       "label": "{count, plural, one {# open alert} other {# open alerts}}"
     },
     "title": "Administration",

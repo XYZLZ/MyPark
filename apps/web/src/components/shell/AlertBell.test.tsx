@@ -12,14 +12,16 @@ describe('AlertBell', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  test('hides the count at 0 and while unknown', () => {
+  test('hides the count at 0, and an unknown count is not announced as a number', () => {
     const { unmount } = renderWithProviders(<AlertBell count={0} />, { locale: 'en' });
     expect(screen.getByRole('status', { name: '0 open alerts' })).toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
     unmount();
 
     renderWithProviders(<AlertBell count={null} />, { locale: 'en' });
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByText('Alerts')).toBeInTheDocument();
+    expect(screen.queryByText(/open alert/)).not.toBeInTheDocument();
   });
 
   test('caps the badge at 99+', () => {

@@ -32,7 +32,10 @@ describe('AdminLayout', () => {
     expect(screen.getByRole('link', { name: en.common.nav.simulator })).toHaveAttribute('href', '/en/admin/simulator');
     expect(screen.queryByRole('link', { name: en.common.nav.vehicle })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: en.common.nav.logout })).toBeInTheDocument();
-    expect(screen.getByRole('status', { name: '0 open alerts' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Account menu, Admin' })).toBeInTheDocument();
+    expect(screen.getByText('Home', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByText(en.admin.bell.unknown)).toBeInTheDocument();
   });
 
   test('the content area is wide: no max-w-5xl, keeps min-w-0', async () => {
