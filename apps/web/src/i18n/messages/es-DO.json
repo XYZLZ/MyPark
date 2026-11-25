@@ -566,6 +566,40 @@
           "cancelled": "{count, plural, =0 {Ninguna reserva cancelada} one {# reserva cancelada} other {# reservas canceladas}}"
         }
       }
+    },
+    "spaces": {
+      "title": "Espacios",
+      "loading": "Cargando los espacios…",
+      "error": "No pudimos cargar los espacios.",
+      "retry": "Reintentar",
+      "empty": "Ningún espacio coincide con el filtro.",
+      "sensor": "Sensor: {state}",
+      "filters": {
+        "status": "Estado"
+      },
+      "columns": {
+        "code": "Espacio",
+        "status": "Estado",
+        "sensor": "Sensor",
+        "actions": "Acciones"
+      },
+      "actions": {
+        "takeOut": "Fuera de servicio {code}",
+        "backIn": "Volver a servicio {code}"
+      },
+      "dialog": {
+        "takeOut": {
+          "title": "Fuera de servicio: {code}",
+          "confirm": "Fuera de servicio",
+          "occupied": "El vehículo podrá salir normalmente.",
+          "consequence": "Baja la capacidad y el tope reservable. Las reservas existentes no se cancelan."
+        },
+        "backIn": {
+          "title": "Volver a servicio: {code}",
+          "confirm": "Volver a servicio",
+          "consequence": "El espacio quedará libre u ocupado según la última lectura del sensor."
+        }
+      }
     }
   },
   "simulator": {
