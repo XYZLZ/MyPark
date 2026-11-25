@@ -473,6 +473,21 @@ paths:
                   value:
                     error: { code: auth.password_incorrect, message: password incorrect, details: {} }
                     meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 }
+        "409":
+          description: >-
+            The account has a live reservation, a payment in flight or a
+            refund in flight (`account.deletion_blocked`, `details.reasons`
+            in the fixed order `active_reservation`, `pending_payment`,
+            `pending_refund`). Nothing is deleted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example:
+                error:
+                  code: account.deletion_blocked
+                  message: account deletion blocked
+                  details: { reasons: [active_reservation, pending_refund] }
+                meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
@@ -1962,6 +1977,628 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/SpaceNotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/tariffs:
+    get:
+      operationId: listTariffVersions
+      summary: List tariff versions
+      description: >-
+        Newest saved first, keyset-paginated by `(created_at, id)` with an
+        opaque cursor. `state` is computed: `current` is the version in force
+        now (the most recently saved version whose `effective_from` is at or
+        before now), `scheduled` has an `effective_from` in the future and
+        will take over, `superseded` was replaced before it took effect (a
+        later save has an `effective_from` at or before it), and `past` was in
+        force once and has been replaced. The integer `id` appears only in
+        the body and is never used in a URL.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of tariff versions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/TariffVersion" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: createTariffVersion
+      summary: Save a new tariff version
+      description: >-
+        Saves a new version of the pilot lot tariff; versions are never
+        edited. `effective_from` is optional: omitted means exactly now. A
+        given value is truncated to the minute, and a value within the last 60
+        seconds becomes now. An older value, one more than 30 days ahead, or
+        one already used by another version is 422
+        `tariff.effective_from_invalid` with `details {field: effective_from,
+        reason: past | too_far | taken}`. `daily_cap_cents` must be at least
+        `first_hour_cents` (rule `gte_field`). Saving never changes the past:
+        a stay or reservation keeps the version it was priced with. A version
+        scheduled for later is superseded by a newer save whose
+        `effective_from` is at or before it. Audited as
+        `tariff.version_created`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTariffRequest" }
+      responses:
+        "201":
+          description: The saved version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/TariffVersion" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ConfigValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/policies:
+    get:
+      operationId: listPolicyVersions
+      summary: List reservation policy versions
+      description: >-
+        Newest saved first, keyset-paginated by `(created_at, id)` with an
+        opaque cursor. `state` is computed like the tariff versions
+        (`current`, `scheduled`, `superseded`, `past`). The integer `id`
+        appears only in the body and is never used in a URL.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of policy versions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PolicyVersion" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: createPolicyVersion
+      summary: Save a new reservation policy version
+      description: >-
+        Saves a new version of the pilot lot reservation policy; versions are
+        never edited. `effective_from` follows the tariff rule (omitted is
+        now, truncated to the minute, 30 days ahead at most, 422
+        `tariff.effective_from_invalid` otherwise). Phase 1 fixes
+        `max_active_per_user` at 1 and `slot_min` at 5 (rule `oneof`), and the
+        two arrival windows are multiples of 5 (rule `multiple_of`). Audited
+        as `policy.version_created`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePolicyRequest" }
+      responses:
+        "201":
+          description: The saved version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/PolicyVersion" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ConfigValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/devices:
+    get:
+      operationId: listDevices
+      summary: List the devices of the pilot lot
+      description: >-
+        Newest first, keyset-paginated. The six simulator fleet devices have
+        `fleet` true. The secret is never returned by a list.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      parameters:
+        - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/DeviceKind" } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [active, revoked] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of devices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminDevice" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: createDevice
+      summary: Register a device
+      description: >-
+        Creates a device with a new random secret. The secret is 32 bytes from
+        a CSPRNG, shown once in this response as unpadded base64url (43
+        characters). The device decodes it and uses the 32 raw bytes as its
+        HMAC key. Only a sealed copy is stored, and the secret never reaches a
+        log, an audit row or a cache. The name is unique per lot (409
+        `device.name_taken`). Audited as `device.created`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDeviceRequest" }
+      responses:
+        "201":
+          description: The device and its secret, shown once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/DeviceSecretResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: Another device of the lot has this name.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: device.name_taken, message: device name taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/devices/{id}/rotate-key:
+    parameters:
+      - $ref: "#/components/parameters/AdminDeviceId"
+    post:
+      operationId: rotateDeviceKey
+      summary: Rotate the secret of a device
+      description: >-
+        Issues a new secret, shown once like on creation (32 random bytes as
+        unpadded base64url, 43 characters). The old secret stops working at
+        once. A revoked device answers 409 `device.revoked`, and a simulator
+        fleet device answers 409 `device.fleet_managed` because its key is
+        derived. Audited as `device.key_rotated`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The device and its new secret, shown once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/DeviceSecretResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DeviceNotFound" }
+        "409":
+          description: The device is revoked, or it is a fleet device whose key is derived.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                revoked:
+                  value: { error: { code: device.revoked, message: device revoked, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                fleetManaged:
+                  value: { error: { code: device.fleet_managed, message: device managed by the fleet, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/devices/{id}/disable:
+    parameters:
+      - $ref: "#/components/parameters/AdminDeviceId"
+    post:
+      operationId: disableDevice
+      summary: Disable a device
+      description: >-
+        Revokes the device: its next event is refused with 401. A disabled
+        device cannot be enabled again; register a new one instead. Repeating
+        the call on a revoked device is a `200` with no new audit row.
+        Audited as `device.disabled`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The device.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminDevice" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DeviceNotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/employee-cards:
+    get:
+      operationId: listEmployeeCards
+      summary: List employee cards
+      description: >-
+        Newest first, keyset-paginated. `q` matches the start of the holder
+        name or the employee code (case-insensitive, trimmed). A call with `q`
+        is audited as `admin.searched`. The card UID and its hash are never
+        returned.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [active, revoked] } }
+        - { name: q, in: query, required: false, schema: { type: string, pattern: '^[^\u0000-\u001f]{0,100}$' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of employee cards.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/EmployeeCard" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: registerEmployeeCard
+      summary: Register an employee card
+      description: >-
+        `card_uid` is normalized like the gate does (separators `:`, `-` and
+        spaces dropped, case folded) and must then be 8 to 20 hex characters
+        (422 `pattern` otherwise). Only a keyed hash is stored. A UID that is
+        already registered, revoked or not, in any lot, is 409
+        `card.uid_taken`. The UID is never returned or logged. Audited as
+        `card.registered`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterCardRequest" }
+      responses:
+        "201":
+          description: The registered card.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/EmployeeCard" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: The UID is already registered.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: card.uid_taken, message: card uid taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/employee-cards/{id}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/EmployeeCardId"
+    post:
+      operationId: revokeEmployeeCard
+      summary: Revoke an employee card
+      description: >-
+        A revoked card is refused at the gate. A stay already open keeps
+        going. A revoked card cannot be registered again. Repeating the call
+        on a revoked card is a `200` with no new audit row. Audited as
+        `card.revoked`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The card.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/EmployeeCard" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/EmployeeCardNotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/employee-cards/{id}/stays:
+    parameters:
+      - $ref: "#/components/parameters/EmployeeCardId"
+    get:
+      operationId: listEmployeeCardStays
+      summary: List the stays of an employee card
+      description: Newest first, keyset-paginated. A plain list, not audited.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of stays.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminStay" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/EmployeeCardNotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/users:
+    get:
+      operationId: listAdminUsers
+      summary: List users
+      description: >-
+        Newest first, keyset-paginated. `role` defaults to `driver`. `status`
+        defaults to every status except `deleted`, which only an explicit
+        `status=deleted` lists. `q` is trimmed and matches, case-insensitively,
+        the start of the email, first name, last name or public id. A call
+        with `q` is audited as `admin.searched`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string, pattern: '^[^\u0000-\u001f]{0,100}$' } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pending_verification, active, suspended, deleted] } }
+        - { name: role, in: query, required: false, schema: { type: string, enum: [driver, admin], default: driver } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminUserSummary" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AdminUserId"
+    get:
+      operationId: getAdminUser
+      summary: Get a user with vehicles and reservations
+      description: Audited as `user.viewed`. Never returns password data.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      responses:
+        "200":
+          description: The user detail.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminUserDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AdminUserNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/users/{id}/suspend:
+    parameters:
+      - $ref: "#/components/parameters/AdminUserId"
+    post:
+      operationId: suspendUser
+      summary: Suspend a driver
+      description: >-
+        Only an `active` driver can be suspended (409 `user.not_suspendable`
+        with `details {role, status}` otherwise). In one transaction the
+        driver's live reservation is cancelled (`confirmed`: cancelled by
+        `admin`, `admin_override`, a full refund and the cancel email;
+        `pending_payment`: cancelled with no charge; `checked_in`: untouched),
+        the account is set to `suspended` and every session is revoked. A
+        `pending_payment` reservation with a fee charge in flight answers 409
+        `payment.in_progress` and nothing changes. Repeating the call on a
+        suspended driver is a `200` with no new audit row. Audited as
+        `user.suspended`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The suspended user and the consequences.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/SuspendResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AdminUserNotFound" }
+        "409":
+          description: The user cannot be suspended (`user.not_suspendable`), or a payment attempt is in flight (`payment.in_progress`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                notSuspendable:
+                  value: { error: { code: user.not_suspendable, message: user not suspendable, details: { role: admin, status: active } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                inProgress:
+                  value: { error: { code: payment.in_progress, message: payment in progress, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/users/{id}/reactivate:
+    parameters:
+      - $ref: "#/components/parameters/AdminUserId"
+    post:
+      operationId: reactivateUser
+      summary: Reactivate a suspended driver
+      description: >-
+        Only a `suspended` user can be reactivated (409 `user.not_suspendable`
+        with `details {role, status}` for a pending, deleted or admin
+        account). Reservations cancelled by the suspension stay cancelled.
+        Repeating the call on an active driver is a `200` with no new audit
+        row. Audited as `user.reactivated`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: m4-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminUserDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AdminUserNotFound" }
+        "409":
+          description: The user is not suspended and cannot be reactivated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: user.not_suspendable, message: user not suspendable, details: { role: driver, status: pending_verification } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
@@ -3732,6 +4369,216 @@ components:
         status:
           type: string
           enum: [pending_payment, confirmed, checked_in, completed, cancelled, expired_unpaid, expired_no_show]
+    TariffValues:
+      type: object
+      additionalProperties: false
+      description: The editable tariff fields, in centavos and minutes. The names match the public `Tariff`.
+      required: [first_hour_cents, additional_hour_cents, daily_cap_cents, lost_ticket_cents, reservation_fee_cents, exit_grace_minutes, post_payment_exit_minutes]
+      properties:
+        first_hour_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        additional_hour_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        daily_cap_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000, description: At least `first_hour_cents` (rule `gte_field`) }
+        lost_ticket_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        reservation_fee_cents: { type: integer, format: int64, minimum: 100, maximum: 10000000 }
+        exit_grace_minutes: { type: integer, minimum: 0, maximum: 120 }
+        post_payment_exit_minutes: { type: integer, minimum: 1, maximum: 120 }
+    TariffVersion:
+      type: object
+      additionalProperties: false
+      description: A TariffValues plus its version metadata.
+      required: [id, first_hour_cents, additional_hour_cents, daily_cap_cents, lost_ticket_cents, reservation_fee_cents, exit_grace_minutes, post_payment_exit_minutes, effective_from, created_at, created_by, state]
+      properties:
+        id: { type: integer, format: int64, description: Version number. Appears only in bodies and is never used in a URL. }
+        first_hour_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        additional_hour_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        daily_cap_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000, description: At least `first_hour_cents` (rule `gte_field`) }
+        lost_ticket_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        reservation_fee_cents: { type: integer, format: int64, minimum: 100, maximum: 10000000 }
+        exit_grace_minutes: { type: integer, minimum: 0, maximum: 120 }
+        post_payment_exit_minutes: { type: integer, minimum: 1, maximum: 120 }
+        effective_from: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        created_by: { description: The admin who saved it. Null for a seeded version or a deleted account., oneOf: [{ $ref: "#/components/schemas/AdminDriver" }, { type: "null" }] }
+        state: { type: string, enum: [current, scheduled, superseded, past], description: "Computed. `current` is in force now; `scheduled` takes over later; `superseded` was replaced before it took effect; `past` was replaced after being in force." }
+    CreateTariffRequest:
+      type: object
+      additionalProperties: false
+      description: A TariffValues plus an optional start time and a reason.
+      required: [first_hour_cents, additional_hour_cents, daily_cap_cents, lost_ticket_cents, reservation_fee_cents, exit_grace_minutes, post_payment_exit_minutes, reason]
+      properties:
+        first_hour_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        additional_hour_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        daily_cap_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000, description: At least `first_hour_cents` (rule `gte_field`) }
+        lost_ticket_cents: { type: integer, format: int64, minimum: 0, maximum: 10000000 }
+        reservation_fee_cents: { type: integer, format: int64, minimum: 100, maximum: 10000000 }
+        exit_grace_minutes: { type: integer, minimum: 0, maximum: 120 }
+        post_payment_exit_minutes: { type: integer, minimum: 1, maximum: 120 }
+        effective_from: { type: string, format: date-time, description: Optional. Omitted means now. See the operation for the rules. }
+        reason: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+    PolicyValues:
+      type: object
+      additionalProperties: false
+      description: The editable reservation policy fields.
+      required: [max_reservable_pct, booking_horizon_days, arrival_grace_min, early_arrival_min, payment_timeout_min, max_active_per_user, slot_min, noshow_block_threshold, noshow_window_days, noshow_block_days]
+      properties:
+        max_reservable_pct: { type: integer, minimum: 0, maximum: 100 }
+        booking_horizon_days: { type: integer, minimum: 1, maximum: 30 }
+        arrival_grace_min: { type: integer, minimum: 5, maximum: 60, multipleOf: 5 }
+        early_arrival_min: { type: integer, minimum: 5, maximum: 60, multipleOf: 5 }
+        payment_timeout_min: { type: integer, minimum: 1, maximum: 30 }
+        max_active_per_user: { type: integer, minimum: 1, maximum: 1, description: Fixed at 1 in Phase 1 (rule `oneof`). }
+        slot_min: { type: integer, minimum: 5, maximum: 5, description: Fixed at 5 in Phase 1 (rule `oneof`). }
+        noshow_block_threshold: { type: integer, minimum: 1, maximum: 10 }
+        noshow_window_days: { type: integer, minimum: 1, maximum: 90 }
+        noshow_block_days: { type: integer, minimum: 1, maximum: 90 }
+    PolicyVersion:
+      type: object
+      additionalProperties: false
+      description: A PolicyValues plus its version metadata.
+      required: [id, max_reservable_pct, booking_horizon_days, arrival_grace_min, early_arrival_min, payment_timeout_min, max_active_per_user, slot_min, noshow_block_threshold, noshow_window_days, noshow_block_days, effective_from, created_at, created_by, state]
+      properties:
+        id: { type: integer, format: int64, description: Version number. Appears only in bodies and is never used in a URL. }
+        max_reservable_pct: { type: integer, minimum: 0, maximum: 100 }
+        booking_horizon_days: { type: integer, minimum: 1, maximum: 30 }
+        arrival_grace_min: { type: integer, minimum: 5, maximum: 60, multipleOf: 5 }
+        early_arrival_min: { type: integer, minimum: 5, maximum: 60, multipleOf: 5 }
+        payment_timeout_min: { type: integer, minimum: 1, maximum: 30 }
+        max_active_per_user: { type: integer, minimum: 1, maximum: 1, description: Fixed at 1 in Phase 1 (rule `oneof`). }
+        slot_min: { type: integer, minimum: 5, maximum: 5, description: Fixed at 5 in Phase 1 (rule `oneof`). }
+        noshow_block_threshold: { type: integer, minimum: 1, maximum: 10 }
+        noshow_window_days: { type: integer, minimum: 1, maximum: 90 }
+        noshow_block_days: { type: integer, minimum: 1, maximum: 90 }
+        effective_from: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        created_by: { description: The admin who saved it. Null for a seeded version or a deleted account., oneOf: [{ $ref: "#/components/schemas/AdminDriver" }, { type: "null" }] }
+        state: { type: string, enum: [current, scheduled, superseded, past], description: "Computed. `current` is in force now; `scheduled` takes over later; `superseded` was replaced before it took effect; `past` was replaced after being in force." }
+    CreatePolicyRequest:
+      type: object
+      additionalProperties: false
+      description: A PolicyValues plus an optional start time and a reason.
+      required: [max_reservable_pct, booking_horizon_days, arrival_grace_min, early_arrival_min, payment_timeout_min, max_active_per_user, slot_min, noshow_block_threshold, noshow_window_days, noshow_block_days, reason]
+      properties:
+        max_reservable_pct: { type: integer, minimum: 0, maximum: 100 }
+        booking_horizon_days: { type: integer, minimum: 1, maximum: 30 }
+        arrival_grace_min: { type: integer, minimum: 5, maximum: 60, multipleOf: 5 }
+        early_arrival_min: { type: integer, minimum: 5, maximum: 60, multipleOf: 5 }
+        payment_timeout_min: { type: integer, minimum: 1, maximum: 30 }
+        max_active_per_user: { type: integer, minimum: 1, maximum: 1, description: Fixed at 1 in Phase 1 (rule `oneof`). }
+        slot_min: { type: integer, minimum: 5, maximum: 5, description: Fixed at 5 in Phase 1 (rule `oneof`). }
+        noshow_block_threshold: { type: integer, minimum: 1, maximum: 10 }
+        noshow_window_days: { type: integer, minimum: 1, maximum: 90 }
+        noshow_block_days: { type: integer, minimum: 1, maximum: 90 }
+        effective_from: { type: string, format: date-time, description: Optional. Omitted means now. See the operation for the rules. }
+        reason: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+    DeviceKind:
+      type: string
+      enum: [podium, dispenser, entry_barrier, exit_barrier, pay_station, sensor_gateway]
+    AdminDevice:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name, status, fleet, last_seen_at, created_at, revoked_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DeviceKind" }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        status: { type: string, enum: [active, revoked] }
+        fleet: { type: boolean, description: True for the six simulator fleet devices. Their key is derived and cannot be rotated. }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+    CreateDeviceRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, name, reason]
+      properties:
+        kind: { $ref: "#/components/schemas/DeviceKind" }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        reason: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+    DeviceSecretResult:
+      type: object
+      additionalProperties: false
+      required: [device, secret]
+      properties:
+        device: { $ref: "#/components/schemas/AdminDevice" }
+        secret: { type: string, minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]{43}$', description: "Shown once. 32 random bytes as unpadded base64url; the device uses the decoded 32 bytes as its HMAC key. Never stored in the clear, logged or cached." }
+    EmployeeCard:
+      type: object
+      additionalProperties: false
+      required: [id, holder_name, employee_code, status, created_at, revoked_at, open_stay_id]
+      properties:
+        id: { type: string, format: uuid }
+        holder_name: { type: string, minLength: 1, maxLength: 80 }
+        employee_code: { type: string, minLength: 1, maxLength: 20 }
+        status: { type: string, enum: [active, revoked] }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+        open_stay_id: { type: [string, "null"], format: uuid, description: The stay currently open for this card, if any. }
+    RegisterCardRequest:
+      type: object
+      additionalProperties: false
+      required: [card_uid, holder_name, employee_code, reason]
+      properties:
+        card_uid: { type: string, minLength: 8, maxLength: 40, description: "Normalized like the gate does; 8 to 20 hex characters must remain (rule `pattern`). Never returned." }
+        holder_name: { type: string, minLength: 1, maxLength: 80 }
+        employee_code: { type: string, minLength: 1, maxLength: 20 }
+        reason: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+    AdminUserSummary:
+      type: object
+      additionalProperties: false
+      required: [id, email, first_name, last_name, role, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: [string, "null"], description: Null for a deleted account. }
+        first_name: { type: string }
+        last_name: { type: string }
+        role: { type: string, enum: [driver, admin] }
+        status: { type: string, enum: [pending_verification, active, suspended, deleted] }
+        created_at: { type: string, format: date-time }
+    AdminUserDetail:
+      type: object
+      additionalProperties: false
+      description: An AdminUserSummary plus the profile, vehicles and reservations. No password data.
+      required: [id, email, first_name, last_name, role, status, created_at, phone, locale, email_verified_at, reservation_blocked_until, vehicles, reservations, active_reservation_id]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: [string, "null"], description: Null for a deleted account. }
+        first_name: { type: string }
+        last_name: { type: string }
+        role: { type: string, enum: [driver, admin] }
+        status: { type: string, enum: [pending_verification, active, suspended, deleted] }
+        created_at: { type: string, format: date-time }
+        phone: { type: [string, "null"], description: E.164. }
+        locale: { type: string, enum: [es-DO, en] }
+        email_verified_at: { type: [string, "null"], format: date-time }
+        reservation_blocked_until: { type: [string, "null"], format: date-time, description: The end of a no-show block, if one is active. }
+        vehicles: { type: array, items: { $ref: "#/components/schemas/AdminVehicle" } }
+        reservations: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AdminReservation" }, description: The 20 newest reservations of the pilot lot. }
+        active_reservation_id: { type: [string, "null"], format: uuid }
+    AdminVehicle:
+      type: object
+      additionalProperties: false
+      required: [id, plate_display, make, model, color]
+      properties:
+        id: { type: string, format: uuid }
+        plate_display: { type: string }
+        make: { type: [string, "null"] }
+        model: { type: [string, "null"] }
+        color: { type: [string, "null"] }
+    SuspendResult:
+      type: object
+      additionalProperties: false
+      required: [user, cancelled_reservation_id, refund_id]
+      properties:
+        user: { $ref: "#/components/schemas/AdminUserDetail" }
+        cancelled_reservation_id: { type: [string, "null"], format: uuid, description: The reservation cancelled by the suspension, if any. }
+        refund_id: { type: [string, "null"], format: uuid, description: The refund queued for it, if any. }
+    DeletionBlockedDetails:
+      type: object
+      additionalProperties: false
+      description: The `details` of a 409 `account.deletion_blocked`.
+      required: [reasons]
+      properties:
+        reasons: { type: array, minItems: 1, uniqueItems: true, items: { type: string, enum: [active_reservation, pending_payment, pending_refund] }, description: "In the fixed order active_reservation, pending_payment, pending_refund." }
   parameters:
     CarId:
       name: car_id
@@ -3793,6 +4640,24 @@ components:
       required: true
       description: Space code, for example `E001`. An unknown code is answered 404 space.not_found.
       schema: { type: string, pattern: '^[A-Z0-9-]{1,10}$' }
+    AdminDeviceId:
+      name: id
+      in: path
+      required: true
+      description: Device public id. A malformed or unknown id is answered 404 device.not_found.
+      schema: { type: string, format: uuid }
+    EmployeeCardId:
+      name: id
+      in: path
+      required: true
+      description: Employee card public id. A malformed or unknown id is answered 404 card.not_found.
+      schema: { type: string, format: uuid }
+    AdminUserId:
+      name: id
+      in: path
+      required: true
+      description: User public id. A malformed or unknown id is answered 404 user.not_found.
+      schema: { type: string, format: uuid }
   headers:
     IdempotentReplayed:
       description: Present, with the value `true`, only when this is the stored answer of an earlier call.
@@ -4109,3 +4974,37 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
           example: { error: { code: space.not_found, message: space not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    DeviceNotFound:
+      description: The device does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: device.not_found, message: device not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    EmployeeCardNotFound:
+      description: The card does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: card.not_found, message: card not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    AdminUserNotFound:
+      description: The user does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: user.not_found, message: user not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    ConfigValidationFailed:
+      description: >-
+        Input validation failed (`validation.failed`, including the rules
+        `multiple_of` and `gte_field`), the reason is missing
+        (`admin.reason_required`), or `effective_from` is refused
+        (`tariff.effective_from_invalid`, `details {field, reason}`).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            validationFailed:
+              value: { error: { code: validation.failed, message: validation failed, details: { fields: [{ field: daily_cap_cents, rule: gte_field, param: first_hour_cents }, { field: early_arrival_min, rule: multiple_of, param: "5" }] } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+            reasonRequired:
+              value: { error: { code: admin.reason_required, message: reason required, details: { min: 3, max: 500 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+            effectiveFromInvalid:
+              value: { error: { code: tariff.effective_from_invalid, message: effective_from invalid, details: { field: effective_from, reason: too_far } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
