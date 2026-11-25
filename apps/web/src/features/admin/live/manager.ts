@@ -2,10 +2,9 @@ import {
   adminAlertsEventSchema,
   ApiError,
   availabilitySchema,
-  BACKOFF_BASE_MS,
-  BACKOFF_MAX_MS,
   FRESH_WINDOW_MS,
   HTTP_FAILURE_FLOOR_MS,
+  nextDelay,
   spacesEventSchema,
   systemStatusSchema,
   type AdminDashboard,
@@ -37,12 +36,6 @@ export type AdminLiveDeps = {
 };
 
 export type AdminLive = { start(): void; stop(): void; store: AdminLiveStore };
-
-/** `min(30 000, 1 000 x 2^attempt) x (0.5 + 0.5 x random())`, never below `floorMs` (the shared lot rule). */
-function backoff(attempt: number, random: () => number, floorMs: number): number {
-  const ceiling = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** attempt);
-  return Math.max(floorMs, ceiling * (0.5 + 0.5 * random()));
-}
 
 function parse<T extends z.ZodType>(schema: T, text: string): z.output<T> | null {
   try {
@@ -196,7 +189,7 @@ export function createAdminLive(deps: AdminLiveDeps): AdminLive {
     reconnectTimer = deps.setTimer(() => {
       reconnectTimer = null;
       if (run === myRun) connect();
-    }, backoff(attempt++, deps.random, floorMs));
+    }, nextDelay(attempt++, deps.random, floorMs));
   }
 
   function connect() {
