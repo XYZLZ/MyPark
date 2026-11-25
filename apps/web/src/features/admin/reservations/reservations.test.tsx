@@ -1,0 +1,202 @@
+import type { AdminReservationDetail } from '@mypark/contracts';
+import { adminReservationDetailFixture, adminReservationFixture, errorBody, successBody } from '@mypark/contracts/fixtures';
+import { QueryClient } from '@tanstack/react-query';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { router, usePathname } from '@/testing/navigation';
+import { jsonResponse, sentBody, stubFetch } from '@/testing/fetch';
+import { renderWithProviders } from '@/testing/render';
+import { adminKeys } from '../keys';
+import { AdminCancel } from './AdminCancel';
+import { ReservationDetail } from './ReservationDetail';
+import { ReservationsList } from './ReservationsList';
+
+let search = '';
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(search) }));
+
+const page = (items: unknown[], nextCursor: string | null = null) =>
+  jsonResponse(200, { data: items, meta: { request_id: 'req-1', page: { limit: 50, next_cursor: nextCursor } } });
+
+const row = (n: number) => ({
+  ...adminReservationFixture,
+  id: `0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a${String(n).padStart(2, '0')}`,
+  plate_display: `A00000${n}`,
+});
+
+// The fixture books 2026-12-01 15:00Z. Before it a cancel preselects the refund, from it on nothing.
+const BEFORE = new Date('2026-12-01T12:00:00Z');
+const AFTER = new Date('2026-12-01T16:00:00Z');
+
+const confirmed: AdminReservationDetail = {
+  ...adminReservationDetailFixture,
+  status: 'confirmed',
+  cancelled_by: null,
+  refund_reason: null,
+  refunds: [],
+};
+
+beforeEach(() => {
+  search = '';
+  usePathname.mockReturnValue('/admin/reservations');
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('ReservationsList', () => {
+  test('filters come from the URL, go to the request, and Cargar más appends the next page', async () => {
+    search = 'status=confirmed&plate=A-123&cursor=old';
+    const fetchMock = stubFetch(page([row(1)], 'next-1'), page([row(2)]));
+    renderWithProviders(<ReservationsList />);
+
+    expect(await screen.findByText('0191a2b3')).toBeInTheDocument();
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/reservations?status=confirmed&plate=A-123');
+    expect(screen.getByLabelText('Placa')).toHaveValue('A-123');
+    expect(screen.getByText('A000001')).toBeInTheDocument();
+    expect(screen.getByText('maria.perez@example.com')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '0191a2b3' })[0]).toHaveAttribute(
+      'href',
+      `/es-DO/admin/reservations/${row(1).id}`,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+
+    expect(await screen.findByText('A000002')).toBeInTheDocument();
+    expect(screen.getByText('A000001')).toBeInTheDocument();
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/admin/v1/reservations?status=confirmed&plate=A-123&cursor=next-1');
+    expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
+  });
+
+  test('typing a code writes it to the URL, and an empty q is no filter', async () => {
+    const fetchMock = stubFetch(page([row(1)]));
+    renderWithProviders(<ReservationsList />);
+    await screen.findByText('A000001');
+
+    const input = screen.getByLabelText('Código o correo');
+    fireEvent.change(input, { target: { value: 'cafe' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(router.replace).toHaveBeenLastCalledWith('/admin/reservations?q=cafe');
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/admin/v1/reservations?q=cafe'));
+
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // Clearing the box drops the parameter from the URL: no empty q reaches the API.
+    expect(router.replace).toHaveBeenLastCalledWith('/admin/reservations');
+    expect(fetchMock.mock.calls.every(([url]) => !/[?&]q=(&|$)/.test(String(url)))).toBe(true);
+  });
+
+  test('empty state', async () => {
+    stubFetch(page([]));
+    renderWithProviders(<ReservationsList />);
+    expect(screen.getByRole('status', { name: 'Cargando reservas…' })).toBeInTheDocument();
+    expect(await screen.findByText('No hay reservas con estos filtros.')).toBeInTheDocument();
+  });
+
+  test('error state with retry', async () => {
+    stubFetch(jsonResponse(422, errorBody('validation.failed')), page([row(1)]));
+    renderWithProviders(<ReservationsList />);
+    expect(await screen.findByText('No se pudieron cargar las reservas.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('A000001')).toBeInTheDocument();
+  });
+});
+
+describe('ReservationDetail', () => {
+  test('timeline in order, payments and refunds with their status', async () => {
+    stubFetch(jsonResponse(200, successBody(adminReservationDetailFixture)));
+    renderWithProviders(<ReservationDetail id={adminReservationDetailFixture.id} />);
+
+    expect(await screen.findByRole('heading', { level: 1, name: /Reserva 0191a2b3/ })).toBeInTheDocument();
+    const events = within(screen.getByRole('region', { name: 'Historial' })).getAllByRole('listitem');
+    expect(events.map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Reserva creada'),
+      expect.stringContaining('Intento de pago'),
+      expect.stringContaining('Pago aprobado'),
+      expect.stringContaining('Reserva confirmada'),
+      expect.stringContaining('Reserva cancelada'),
+      expect.stringContaining('Reembolso en cola'),
+    ]);
+    const refunds = within(screen.getByRole('region', { name: 'Reembolsos' })).getByRole('listitem');
+    expect(refunds).toHaveTextContent('RD$150.00');
+    expect(refunds).toHaveTextContent('En proceso');
+    expect(refunds).toHaveTextContent('Decisión del administrador');
+    expect(within(screen.getByRole('region', { name: 'Pagos' })).getByText(/MP-00000123/)).toBeInTheDocument();
+    // A cancelled reservation cannot be cancelled again.
+    expect(screen.queryByRole('button', { name: 'Cancelar reserva' })).not.toBeInTheDocument();
+  });
+
+  test('a missing reservation shows the translated error', async () => {
+    stubFetch(jsonResponse(404, errorBody('reservation.not_found')));
+    renderWithProviders(<ReservationDetail id="nope" />);
+    expect(await screen.findByText('No encontramos esa reserva.')).toBeInTheDocument();
+  });
+});
+
+describe('AdminCancel', () => {
+  function open(reservation: AdminReservationDetail, now: Date) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    renderWithProviders(<AdminCancel reservation={reservation} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar reserva' }));
+    return { invalidate };
+  }
+
+  test('before arrival it preselects the refund and names the amount', () => {
+    open(confirmed, BEFORE);
+    expect(screen.getByRole('radio', { name: 'Con reembolso' })).toBeChecked();
+    expect(screen.getByText('Se reembolsarán RD$150.00')).toBeInTheDocument();
+    expect(screen.queryByText('Esto se registra como excepción del administrador')).not.toBeInTheDocument();
+  });
+
+  test('at or after arrival it preselects no refund; switching shows the exception note', () => {
+    open(confirmed, AFTER);
+    expect(screen.getByRole('radio', { name: 'Sin reembolso' })).toBeChecked();
+    expect(screen.getByText('No se reembolsará')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Con reembolso' }));
+
+    expect(screen.getByText('Se reembolsarán RD$150.00')).toBeInTheDocument();
+    expect(screen.getByText('Esto se registra como excepción del administrador')).toBeInTheDocument();
+  });
+
+  test('sends the reason and the choice, then invalidates reservation, reservations and dashboard', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, successBody(adminReservationDetailFixture)));
+    const { invalidate } = open(confirmed, BEFORE);
+    fireEvent.click(screen.getByRole('radio', { name: 'Sin reembolso' }));
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: '  Barrera averiada ' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar reserva' }));
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/admin/v1/reservations/${confirmed.id}/cancel`);
+    expect(sentBody(fetchMock)).toEqual({ reason: 'Barrera averiada', refund: 'none' });
+    const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
+    expect(keys).toEqual(
+      expect.arrayContaining([adminKeys.reservation(confirmed.id), adminKeys.reservationsAll, adminKeys.dashboard]),
+    );
+  });
+
+  test('pending_payment shows no refund choice', () => {
+    open({ ...confirmed, status: 'pending_payment' }, BEFORE);
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByText('La reserva aún no está pagada: no hay nada que reembolsar.')).toBeInTheDocument();
+  });
+
+  test('a completed reservation has no cancel button', () => {
+    renderWithProviders(<AdminCancel reservation={{ ...confirmed, status: 'completed' }} />);
+    expect(screen.queryByRole('button', { name: 'Cancelar reserva' })).not.toBeInTheDocument();
+  });
+
+  test('409 payment.in_progress is shown in the dialog', async () => {
+    stubFetch(jsonResponse(409, errorBody('payment.in_progress')));
+    open(confirmed, BEFORE);
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Barrera averiada' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar reserva' }));
+
+    expect(await within(screen.getByRole('dialog')).findByText('Hay un pago en proceso; espera a que termine.')).toBeInTheDocument();
+  });
+});

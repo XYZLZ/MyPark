@@ -299,6 +299,119 @@
           "unknown": "No data"
         }
       }
+    },
+    "reservations": {
+      "title": "Reservations",
+      "detailTitle": "Reservation",
+      "loading": "Loading reservations…",
+      "empty": "No reservations match these filters.",
+      "error": "Reservations could not be loaded.",
+      "retry": "Try again",
+      "back": "Back to reservations",
+      "notFound": "We could not find that reservation.",
+      "filters": {
+        "status": "Status",
+        "from": "From",
+        "to": "To",
+        "plate": "Plate",
+        "q": "Code or email"
+      },
+      "table": {
+        "caption": "Reservations",
+        "code": "Code",
+        "plate": "Plate",
+        "driver": "Driver",
+        "arrival": "Arrival",
+        "status": "Status",
+        "fee": "Fee"
+      },
+      "deletedDriver": "Deleted account",
+      "detail": {
+        "arrival": "Arrival",
+        "window": "Window",
+        "windowRange": "{start} to {end}",
+        "driver": "Driver",
+        "plate": "Plate",
+        "fee": "Fee",
+        "cancelledBy": "Cancelled by",
+        "code": "Code"
+      },
+      "by": {
+        "driver": "the driver",
+        "admin": "an administrator",
+        "system": "the system",
+        "device": "a device"
+      },
+      "payments": {
+        "title": "Payments",
+        "none": "No payments.",
+        "receipt": "Receipt",
+        "kind": {
+          "reservation_fee": "Reservation fee",
+          "parking_fee": "Parking fee"
+        },
+        "status": {
+          "pending": "Pending",
+          "succeeded": "Paid",
+          "failed": "Declined",
+          "refunded": "Refunded"
+        },
+        "failure": {
+          "card_declined": "Card declined",
+          "card_not_supported": "Card not supported",
+          "not_submitted": "Not submitted"
+        },
+        "card": "{brand} card ···· {last4}"
+      },
+      "refunds": {
+        "title": "Refunds",
+        "none": "No refunds.",
+        "status": {
+          "pending": "In progress",
+          "succeeded": "Refunded",
+          "failed": "Failed"
+        },
+        "reason": {
+          "cancelled_before_arrival": "Cancelled before arrival",
+          "none_after_arrival": "No refund after arrival",
+          "facility_unavailable": "Lot unavailable",
+          "facility_closed": "Lot closed",
+          "admin_override": "Administrator decision"
+        }
+      },
+      "timeline": {
+        "title": "History",
+        "actor": "by {actor}",
+        "kind": {
+          "created": "Reservation created",
+          "payment_attempt": "Payment attempt",
+          "payment_succeeded": "Payment approved",
+          "payment_failed": "Payment declined",
+          "confirmed": "Reservation confirmed",
+          "checked_in": "Checked in",
+          "completed": "Reservation completed",
+          "cancelled": "Reservation cancelled",
+          "expired_unpaid": "Expired unpaid",
+          "expired_no_show": "Expired, no show",
+          "refund_queued": "Refund queued",
+          "refund_succeeded": "Refund completed",
+          "refund_failed": "Refund failed",
+          "stay_entered": "Entered the lot",
+          "stay_exited": "Left the lot"
+        }
+      },
+      "cancel": {
+        "open": "Cancel reservation",
+        "title": "Cancel reservation",
+        "confirm": "Cancel reservation",
+        "refundLegend": "Fee refund",
+        "full": "With refund",
+        "none": "Without refund",
+        "willRefund": "{amount} will be refunded",
+        "willNotRefund": "No refund will be issued",
+        "unpaid": "The reservation is not paid yet: there is nothing to refund.",
+        "exception": "This is recorded as an administrator exception"
+      }
     }
   },
   "simulator": {

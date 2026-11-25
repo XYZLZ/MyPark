@@ -299,6 +299,119 @@
           "unknown": "Sin datos"
         }
       }
+    },
+    "reservations": {
+      "title": "Reservas",
+      "detailTitle": "Reserva",
+      "loading": "Cargando reservas…",
+      "empty": "No hay reservas con estos filtros.",
+      "error": "No se pudieron cargar las reservas.",
+      "retry": "Reintentar",
+      "back": "Volver a reservas",
+      "notFound": "No encontramos esa reserva.",
+      "filters": {
+        "status": "Estado",
+        "from": "Desde",
+        "to": "Hasta",
+        "plate": "Placa",
+        "q": "Código o correo"
+      },
+      "table": {
+        "caption": "Reservas",
+        "code": "Código",
+        "plate": "Placa",
+        "driver": "Conductor",
+        "arrival": "Llegada",
+        "status": "Estado",
+        "fee": "Tarifa"
+      },
+      "deletedDriver": "Cuenta eliminada",
+      "detail": {
+        "arrival": "Llegada",
+        "window": "Ventana",
+        "windowRange": "{start} a {end}",
+        "driver": "Conductor",
+        "plate": "Placa",
+        "fee": "Tarifa",
+        "cancelledBy": "Cancelada por",
+        "code": "Código"
+      },
+      "by": {
+        "driver": "el conductor",
+        "admin": "un administrador",
+        "system": "el sistema",
+        "device": "un dispositivo"
+      },
+      "payments": {
+        "title": "Pagos",
+        "none": "Sin pagos.",
+        "receipt": "Recibo",
+        "kind": {
+          "reservation_fee": "Tarifa de reserva",
+          "parking_fee": "Tarifa de parqueo"
+        },
+        "status": {
+          "pending": "Pendiente",
+          "succeeded": "Pagado",
+          "failed": "Rechazado",
+          "refunded": "Reembolsado"
+        },
+        "failure": {
+          "card_declined": "Tarjeta rechazada",
+          "card_not_supported": "Tarjeta no aceptada",
+          "not_submitted": "No se envió"
+        },
+        "card": "Tarjeta {brand} ···· {last4}"
+      },
+      "refunds": {
+        "title": "Reembolsos",
+        "none": "Sin reembolsos.",
+        "status": {
+          "pending": "En proceso",
+          "succeeded": "Reembolsado",
+          "failed": "Falló"
+        },
+        "reason": {
+          "cancelled_before_arrival": "Cancelada antes de la llegada",
+          "none_after_arrival": "Sin reembolso después de la llegada",
+          "facility_unavailable": "Parqueo no disponible",
+          "facility_closed": "Parqueo cerrado",
+          "admin_override": "Decisión del administrador"
+        }
+      },
+      "timeline": {
+        "title": "Historial",
+        "actor": "por {actor}",
+        "kind": {
+          "created": "Reserva creada",
+          "payment_attempt": "Intento de pago",
+          "payment_succeeded": "Pago aprobado",
+          "payment_failed": "Pago rechazado",
+          "confirmed": "Reserva confirmada",
+          "checked_in": "Entrada registrada",
+          "completed": "Reserva completada",
+          "cancelled": "Reserva cancelada",
+          "expired_unpaid": "Venció sin pagar",
+          "expired_no_show": "Venció sin llegar",
+          "refund_queued": "Reembolso en cola",
+          "refund_succeeded": "Reembolso completado",
+          "refund_failed": "Reembolso fallido",
+          "stay_entered": "Entró al parqueo",
+          "stay_exited": "Salió del parqueo"
+        }
+      },
+      "cancel": {
+        "open": "Cancelar reserva",
+        "title": "Cancelar reserva",
+        "confirm": "Cancelar reserva",
+        "refundLegend": "Reembolso de la tarifa",
+        "full": "Con reembolso",
+        "none": "Sin reembolso",
+        "willRefund": "Se reembolsarán {amount}",
+        "willNotRefund": "No se reembolsará",
+        "unpaid": "La reserva aún no está pagada: no hay nada que reembolsar.",
+        "exception": "Esto se registra como excepción del administrador"
+      }
     }
   },
   "simulator": {
