@@ -217,6 +217,41 @@
       "time": "Hora",
       "occupied": "Ocupados",
       "empty": "Aún no hay datos de ocupación para hoy."
+    },
+    "common": {
+      "reasonLabel": "Motivo",
+      "reasonHint": "No incluyas datos personales",
+      "cancel": "Volver",
+      "confirm": "Confirmar",
+      "working": "Procesando…",
+      "close": "Cerrar",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "secretOnce": "No volverá a mostrarse",
+      "loadMore": "Cargar más",
+      "loadingMore": "Cargando…",
+      "filters": "Filtros",
+      "all": "Todos",
+      "status": {
+        "stay": {
+          "entry_pending": "Entrada pendiente",
+          "active": "Dentro",
+          "paid": "Pagada",
+          "exited": "Salió",
+          "voided": "Anulada"
+        },
+        "closure": {
+          "upcoming": "Programado",
+          "active": "En curso",
+          "past": "Terminado",
+          "cancelled": "Cancelado"
+        },
+        "space": {
+          "free": "Libre",
+          "occupied": "Ocupado",
+          "out_of_service": "Fuera de servicio"
+        }
+      }
     }
   },
   "simulator": {

@@ -217,6 +217,41 @@
       "time": "Time",
       "occupied": "Occupied",
       "empty": "No occupancy data for today yet."
+    },
+    "common": {
+      "reasonLabel": "Reason",
+      "reasonHint": "Do not include personal data",
+      "cancel": "Go back",
+      "confirm": "Confirm",
+      "working": "Working…",
+      "close": "Close",
+      "copy": "Copy",
+      "copied": "Copied",
+      "secretOnce": "It will not be shown again",
+      "loadMore": "Load more",
+      "loadingMore": "Loading…",
+      "filters": "Filters",
+      "all": "All",
+      "status": {
+        "stay": {
+          "entry_pending": "Entry pending",
+          "active": "Inside",
+          "paid": "Paid",
+          "exited": "Exited",
+          "voided": "Voided"
+        },
+        "closure": {
+          "upcoming": "Scheduled",
+          "active": "In effect",
+          "past": "Ended",
+          "cancelled": "Cancelled"
+        },
+        "space": {
+          "free": "Free",
+          "occupied": "Occupied",
+          "out_of_service": "Out of service"
+        }
+      }
     }
   },
   "simulator": {

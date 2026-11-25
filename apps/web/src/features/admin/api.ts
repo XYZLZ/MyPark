@@ -1,0 +1,148 @@
+import {
+  adminDashboardSchema,
+  adminLotSchema,
+  adminReservationDetailSchema,
+  adminReservationSchema,
+  adminSpaceSchema,
+  adminStayDetailSchema,
+  adminStaySchema,
+  lostTicketResultSchema,
+  lotClosureSchema,
+  parseEnvelope,
+  parseListEnvelope,
+  scheduleClosureResultSchema,
+  type AdminCancelRequest,
+  type AdminDashboard,
+  type AdminLot,
+  type AdminReservation,
+  type AdminReservationDetail,
+  type AdminSpace,
+  type AdminStay,
+  type AdminStayDetail,
+  type LostTicketResult,
+  type LotClosure,
+  type Page,
+  type ReservationStatus,
+  type ScheduleClosureRequest,
+  type ScheduleClosureResult,
+  type UpdateLotRequest,
+} from '@mypark/contracts';
+import { z } from 'zod';
+import { apiFetch } from '@/lib/api/client';
+
+export type ClosureState = 'upcoming' | 'active' | 'past';
+export type StayStatus = AdminStay['status'];
+
+export type ReservationFilters = {
+  status?: ReservationStatus;
+  /** Local dates, `YYYY-MM-DD`. */
+  from?: string;
+  to?: string;
+  plate?: string;
+  q?: string;
+};
+
+export type StayFilters = {
+  status?: StayStatus;
+  credential?: AdminStay['credential_kind'];
+  /** Instants, RFC 3339. */
+  from?: string;
+  to?: string;
+};
+
+type Paged<T> = { items: T[]; page: Page };
+type Cursor = { cursor?: string | null; signal?: AbortSignal };
+
+const parseDashboard = parseEnvelope(adminDashboardSchema);
+const parseReservations = parseListEnvelope(adminReservationSchema);
+const parseReservationDetail = parseEnvelope(adminReservationDetailSchema);
+const parseStays = parseListEnvelope(adminStaySchema);
+const parseStayDetail = parseEnvelope(adminStayDetailSchema);
+const parseLostTicket = parseEnvelope(lostTicketResultSchema);
+const parseLot = parseEnvelope(adminLotSchema);
+const parseClosures = parseListEnvelope(lotClosureSchema);
+const parseClosure = parseEnvelope(lotClosureSchema);
+const parseScheduled = parseEnvelope(scheduleClosureResultSchema);
+const parseSpaces = parseEnvelope(z.array(adminSpaceSchema));
+const parseSpace = parseEnvelope(adminSpaceSchema);
+
+const BASE = '/api/admin/v1';
+const idPath = (resource: string, id: string) => `${BASE}/${resource}/${encodeURIComponent(id)}`;
+
+/** `?a=b&c=d` from the non-empty values, or an empty string. Empty values mean "no filter". */
+function queryString(params: Record<string, string | null | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') search.set(name, value);
+  }
+  const text = search.toString();
+  return text === '' ? '' : `?${text}`;
+}
+
+export function getDashboard(signal?: AbortSignal): Promise<AdminDashboard> {
+  return apiFetch(`${BASE}/dashboard`, parseDashboard, { signal });
+}
+
+export function listReservations(params: ReservationFilters & Cursor = {}): Promise<Paged<AdminReservation>> {
+  const { signal, ...query } = params;
+  return apiFetch(`${BASE}/reservations${queryString(query)}`, parseReservations, { signal });
+}
+
+export function getReservation(id: string, signal?: AbortSignal): Promise<AdminReservationDetail> {
+  return apiFetch(idPath('reservations', id), parseReservationDetail, { signal });
+}
+
+export function cancelReservation(id: string, body: AdminCancelRequest): Promise<AdminReservationDetail> {
+  return apiFetch(`${idPath('reservations', id)}/cancel`, parseReservationDetail, { method: 'POST', body });
+}
+
+export function listStays(params: StayFilters & Cursor = {}): Promise<Paged<AdminStay>> {
+  const { signal, ...query } = params;
+  return apiFetch(`${BASE}/stays${queryString(query)}`, parseStays, { signal });
+}
+
+export function getStay(id: string, signal?: AbortSignal): Promise<AdminStayDetail> {
+  return apiFetch(idPath('stays', id), parseStayDetail, { signal });
+}
+
+export function forceCloseStay(id: string, reason: string): Promise<AdminStayDetail> {
+  return apiFetch(`${idPath('stays', id)}/force-close`, parseStayDetail, { method: 'POST', body: { reason } });
+}
+
+/** The result holds the new ticket code: show it once and never put it in a query cache or a URL. */
+export function markStayLost(id: string, reason: string): Promise<LostTicketResult> {
+  return apiFetch(`${idPath('stays', id)}/lost-ticket`, parseLostTicket, { method: 'POST', body: { reason } });
+}
+
+export function getLot(signal?: AbortSignal): Promise<AdminLot> {
+  return apiFetch(`${BASE}/lot`, parseLot, { signal });
+}
+
+export function updateLot(body: UpdateLotRequest): Promise<AdminLot> {
+  return apiFetch(`${BASE}/lot`, parseLot, { method: 'PATCH', body });
+}
+
+export function listClosures(state: ClosureState, cursor?: string | null, signal?: AbortSignal): Promise<Paged<LotClosure>> {
+  return apiFetch(`${BASE}/lot/closures${queryString({ state, cursor })}`, parseClosures, { signal });
+}
+
+export function scheduleClosure(body: ScheduleClosureRequest): Promise<ScheduleClosureResult> {
+  return apiFetch(`${BASE}/lot/closures`, parseScheduled, { method: 'POST', body });
+}
+
+export function endClosure(id: string, reason: string): Promise<LotClosure> {
+  return apiFetch(`${idPath('lot/closures', id)}/end`, parseClosure, { method: 'POST', body: { reason } });
+}
+
+export function cancelClosure(id: string, reason: string): Promise<LotClosure> {
+  return apiFetch(`${idPath('lot/closures', id)}/cancel`, parseClosure, { method: 'POST', body: { reason } });
+}
+
+export function listSpaces(signal?: AbortSignal): Promise<AdminSpace[]> {
+  return apiFetch(`${BASE}/spaces`, parseSpaces, { signal });
+}
+
+export function setSpaceService(code: string, inService: boolean, reason: string): Promise<AdminSpace> {
+  const action = inService ? 'in-service' : 'out-of-service';
+  return apiFetch(`${idPath('spaces', code)}/${action}`, parseSpace, { method: 'POST', body: { reason } });
+}

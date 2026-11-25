@@ -1,0 +1,93 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
+import { useId } from 'react';
+import { inputClass } from '@/components/ui/Field';
+import { usePathname, useRouter } from '@/i18n/navigation';
+
+export type FilterField<K extends string = string> = {
+  name: K;
+  label: string;
+  kind: 'select' | 'text' | 'date';
+  /** For a select: the choices after the leading "all". */
+  options?: ReadonlyArray<{ value: string; label: string }>;
+};
+
+/** The filter values of a list, read from the URL. Empty or missing values are left out. */
+export function filtersFromSearchParams<K extends string>(
+  params: URLSearchParams,
+  names: readonly K[],
+): Partial<Record<K, string>> {
+  const value: Partial<Record<K, string>> = {};
+  for (const name of names) {
+    const found = params.get(name);
+    if (found) value[name] = found;
+  }
+  return value;
+}
+
+type Props<F extends Record<string, string | undefined>> = {
+  fields: ReadonlyArray<FilterField<Extract<keyof F, string>>>;
+  value: F;
+  onChange: (next: F) => void;
+};
+
+/**
+ * Filters kept in the URL (§9.2): a change writes the new values with `router.replace`, drops `cursor`
+ * so the list starts again from its first page, and tells the parent.
+ */
+export function FilterBar<F extends Record<string, string | undefined>>({ fields, value, onChange }: Props<F>) {
+  const t = useTranslations('admin.common');
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const baseId = useId();
+
+  function change(name: string, raw: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (raw === '') params.delete(name);
+    else params.set(name, raw);
+    params.delete('cursor');
+    const query = params.toString();
+    router.replace(query === '' ? pathname : `${pathname}?${query}`);
+    const next = { ...value } as Record<string, string | undefined>;
+    if (raw === '') delete next[name];
+    else next[name] = raw;
+    onChange(next as F);
+  }
+
+  return (
+    <form role="search" aria-label={t('filters')} onSubmit={(event) => event.preventDefault()} className="mb-4 flex flex-wrap items-end gap-3">
+      {fields.map((field) => {
+        const id = `${baseId}-${field.name}`;
+        const current = value[field.name] ?? '';
+        return (
+          <div key={field.name} className="flex flex-col gap-1.5">
+            <label htmlFor={id} className="text-sm font-medium text-ink">
+              {field.label}
+            </label>
+            {field.kind === 'select' ? (
+              <select id={id} className={inputClass} value={current} onChange={(event) => change(field.name, event.target.value)}>
+                <option value="">{t('all')}</option>
+                {field.options?.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id={id}
+                type={field.kind === 'date' ? 'date' : 'search'}
+                className={inputClass}
+                value={current}
+                onChange={(event) => change(field.name, event.target.value)}
+              />
+            )}
+          </div>
+        );
+      })}
+    </form>
+  );
+}
