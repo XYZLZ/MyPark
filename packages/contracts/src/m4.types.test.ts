@@ -5,6 +5,7 @@ import type {
   AdminAlertsEvent,
   AdminCancelRequest,
   AdminDashboard,
+  AdminDevice,
   AdminLot,
   AdminReservation,
   AdminReservationDetail,
@@ -12,12 +13,28 @@ import type {
   AdminSpace,
   AdminStay,
   AdminStayDetail,
+  AdminUserDetail,
+  AdminUserSummary,
+  AdminVehicle,
+  CreateDeviceRequest,
+  CreatePolicyRequest,
+  CreateTariffRequest,
+  DeletionBlockedDetails,
+  DeviceSecretResult,
+  EmployeeCard,
+  InviteAdminRequest,
   LostTicketResult,
   LotClosure,
   OpeningHours,
+  PolicyValues,
+  PolicyVersion,
+  RegisterCardRequest,
   ScheduleClosureRequest,
   ScheduleClosureResult,
+  SuspendResult,
   SystemStatus,
+  TariffValues,
+  TariffVersion,
   UpdateLotRequest,
 } from './index';
 
@@ -102,4 +119,55 @@ test('ERROR_CODES includes the M4 config codes', () => {
       'account.deletion_blocked',
     ]),
   );
+});
+
+test('every M4 config path exists', () => {
+  expectTypeOf<paths['/v1/admin/tariffs']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/tariffs']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/policies']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/policies']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/devices']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/devices']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/devices/{id}/rotate-key']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/devices/{id}/disable']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/employee-cards']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/employee-cards']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/employee-cards/{id}/revoke']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/employee-cards/{id}/stays']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/users']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/users/{id}']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/users/{id}/suspend']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/users/{id}/reactivate']['post']>().not.toBeNever();
+  expectTypeOf<409>().toExtend<keyof paths['/v1/me']['delete']['responses']>();
+});
+
+test('M4 config schema types match the OpenAPI types', () => {
+  expectTypeOf<TariffValues>().toEqualTypeOf<Schemas['TariffValues']>();
+  expectTypeOf<TariffVersion>().toEqualTypeOf<Schemas['TariffVersion']>();
+  expectTypeOf<PolicyValues>().toEqualTypeOf<Schemas['PolicyValues']>();
+  expectTypeOf<PolicyVersion>().toEqualTypeOf<Schemas['PolicyVersion']>();
+  expectTypeOf<AdminDevice>().toEqualTypeOf<Schemas['AdminDevice']>();
+  expectTypeOf<DeviceSecretResult>().toEqualTypeOf<Schemas['DeviceSecretResult']>();
+  expectTypeOf<EmployeeCard>().toEqualTypeOf<Schemas['EmployeeCard']>();
+  expectTypeOf<AdminUserSummary>().toEqualTypeOf<Schemas['AdminUserSummary']>();
+  expectTypeOf<AdminUserDetail>().toEqualTypeOf<Schemas['AdminUserDetail']>();
+  expectTypeOf<AdminVehicle>().toEqualTypeOf<Schemas['AdminVehicle']>();
+  expectTypeOf<SuspendResult>().toEqualTypeOf<Schemas['SuspendResult']>();
+  expectTypeOf<DeletionBlockedDetails>().toEqualTypeOf<Schemas['DeletionBlockedDetails']>();
+});
+
+test('M4 config request types match the OpenAPI types', () => {
+  expectTypeOf<CreateTariffRequest>().toEqualTypeOf<Schemas['CreateTariffRequest']>();
+  // The fixed values are literals in zod and plain integers (minimum = maximum) in OpenAPI, so the zod output is the narrower type.
+  expectTypeOf<CreatePolicyRequest>().toExtend<Schemas['CreatePolicyRequest']>();
+  expectTypeOf<CreateDeviceRequest>().toEqualTypeOf<Schemas['CreateDeviceRequest']>();
+  expectTypeOf<RegisterCardRequest>().toEqualTypeOf<Schemas['RegisterCardRequest']>();
+  // `locale` has a server default, so OpenAPI types it required while zod leaves it optional.
+  expectTypeOf<Schemas['CreateAdminRequest']>().toExtend<InviteAdminRequest>();
+});
+
+test('key sets match the zod output', () => {
+  expectTypeOf<keyof TariffVersion>().toEqualTypeOf<keyof Schemas['TariffVersion']>();
+  expectTypeOf<keyof AdminUserDetail>().toEqualTypeOf<keyof Schemas['AdminUserDetail']>();
+  expectTypeOf<keyof DeviceSecretResult>().toEqualTypeOf<keyof Schemas['DeviceSecretResult']>();
 });
