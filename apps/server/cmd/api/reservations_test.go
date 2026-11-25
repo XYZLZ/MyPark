@@ -209,7 +209,7 @@ func TestCreate_ZeroFeeTariffIs500(t *testing.T) {
 	if n := e.count(`select count(*) from reservations`); n != 0 {
 		t.Errorf("reservations stored = %d, want 0", n)
 	}
-	if !strings.Contains(e.logs.String(), "reservation fee") {
+	if !strings.Contains(e.logs.String(), "reservation_fee_cents") {
 		t.Errorf("log has no cause for the zero fee: %s", e.logs)
 	}
 	testsupport.AssertSlotInvariant(t, e.db.App, e.lotID)

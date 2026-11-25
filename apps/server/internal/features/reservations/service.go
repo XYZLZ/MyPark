@@ -212,8 +212,8 @@ func (s *Service) check(ctx context.Context, loadLot lotLoader, userID int64, lo
 	if err != nil {
 		return c, fmt.Errorf("reservations: tariff of lot %d: %w", lot.ID, err)
 	}
-	if tv.Tariff.ReservationFee <= 0 {
-		err := fmt.Errorf("reservations: tariff version %d has reservation fee %d, want > 0 (M3B-49)", tv.ID, tv.Tariff.ReservationFee)
+	if fields := tariffs.CheckTariff(tv.Tariff); len(fields) > 0 {
+		err := fmt.Errorf("reservations: tariff version %d is unusable: %v (M3B-49)", tv.ID, fields)
 		s.log.ErrorContext(ctx, "reservations: tariff unusable", "lot_id", lot.ID, "err", err)
 		return c, err
 	}

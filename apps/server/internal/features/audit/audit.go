@@ -52,6 +52,20 @@ const (
 	SpaceOutOfService           = "space.out_of_service"
 	SpaceInService              = "space.in_service"
 	AdminSearched               = "admin.searched"
+
+	// M4 slice 2 admin actions (plan C22). before/after hold ids, statuses,
+	// changed field names and amounts only: never a secret, UID, UID hash,
+	// holder name, email or plate.
+	TariffVersionCreated = "tariff.version_created"
+	PolicyVersionCreated = "policy.version_created"
+	DeviceCreated        = "device.created"
+	DeviceKeyRotated     = "device.key_rotated"
+	DeviceDisabled       = "device.disabled"
+	CardRegistered       = "card.registered"
+	CardRevoked          = "card.revoked"
+	UserSuspended        = "user.suspended"
+	UserReactivated      = "user.reactivated"
+	UserViewed           = "user.viewed"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created

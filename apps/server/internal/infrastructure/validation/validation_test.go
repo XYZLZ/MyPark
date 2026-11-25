@@ -172,3 +172,29 @@ func TestValidator_MultipleOfAndGteField(t *testing.T) {
 		}
 	}
 }
+
+// A rule that names another field reports that field by its JSON name, so a
+// client can map the error onto its own form input.
+func TestValidator_FieldParamUsesJSONName(t *testing.T) {
+	type inner struct {
+		FirstHour int `json:"first_hour_cents"`
+		Cap       int `json:"daily_cap_cents" validate:"gte_field=FirstHour"`
+	}
+	type outer struct {
+		Tariff inner `json:"tariff"`
+	}
+	for name, v := range map[string]any{
+		"flat":   inner{FirstHour: 100, Cap: 99},
+		"nested": outer{Tariff: inner{FirstHour: 100, Cap: 99}},
+		"ptr":    &inner{FirstHour: 100, Cap: 99},
+	} {
+		err := validation.New().Struct(v)
+		verr, ok := errors.AsType[*validation.Error](err)
+		if !ok || len(verr.Fields) != 1 {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+		if got := verr.Fields[0].Param; got != "first_hour_cents" {
+			t.Errorf("%s: param = %q, want first_hour_cents", name, got)
+		}
+	}
+}

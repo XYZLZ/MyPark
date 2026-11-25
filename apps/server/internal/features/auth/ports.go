@@ -154,6 +154,8 @@ const (
 	ReasonPasswordReset  = "password_reset"
 	ReasonReuseDetected  = "reuse_detected"
 	ReasonAccountDeleted = "account_deleted"
+	// ReasonAccountSuspended is set when an admin suspends the account (M4-30).
+	ReasonAccountSuspended = "account_suspended"
 )
 
 // SessionPrincipal is a session and its user, as the per-request check reads

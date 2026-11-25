@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/tariffs"
 )
 
 const slotStep = 5 * time.Minute
@@ -98,17 +99,23 @@ func CapReached(held []int, cap int) bool {
 	return false
 }
 
-// CheckPhase1 rejects policies the Phase 1 implementation cannot honour (M3B-48).
+// CheckPhase1 rejects policies the Phase 1 implementation cannot honour
+// (M3B-48). It wraps the shared validator tariffs.CheckPolicy (M4-18), so it
+// also enforces the admin form bounds (booking horizon at most 30 days,
+// payment timeout at most 30 min, and so on): a stored version outside them
+// makes the create path refuse with a logged 500. The seeded policy is in
+// bounds.
 func CheckPhase1(p Policy) error {
-	switch {
-	case p.MaxActivePerUser != 1:
-		return fmt.Errorf("%w: MaxActivePerUser=%d, want 1", ErrPolicyUnsupported, p.MaxActivePerUser)
-	case p.SlotMin != 5:
-		return fmt.Errorf("%w: SlotMin=%d, want 5", ErrPolicyUnsupported, p.SlotMin)
-	case p.EarlyArrivalMin%5 != 0:
-		return fmt.Errorf("%w: EarlyArrivalMin=%d, want a multiple of 5", ErrPolicyUnsupported, p.EarlyArrivalMin)
-	case p.ArrivalGraceMin%5 != 0:
-		return fmt.Errorf("%w: ArrivalGraceMin=%d, want a multiple of 5", ErrPolicyUnsupported, p.ArrivalGraceMin)
+	fields := tariffs.CheckPolicy(tariffs.PolicyValues{
+		MaxReservablePct: p.MaxReservablePct, BookingHorizonDays: p.BookingHorizonDays,
+		ArrivalGraceMin: p.ArrivalGraceMin, EarlyArrivalMin: p.EarlyArrivalMin,
+		PaymentTimeoutMin: p.PaymentTimeoutMin, MaxActivePerUser: p.MaxActivePerUser,
+		SlotMin: p.SlotMin, NoShowThreshold: p.NoShowThreshold,
+		NoShowWindowDays: p.NoShowWindowDays, NoShowBlockDays: p.NoShowBlockDays,
+	})
+	if len(fields) == 0 {
+		return nil
 	}
-	return nil
+	f := fields[0]
+	return fmt.Errorf("%w: %s fails %s %s", ErrPolicyUnsupported, f.Field, f.Rule, f.Param)
 }
