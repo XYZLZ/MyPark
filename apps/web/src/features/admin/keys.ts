@@ -12,6 +12,8 @@ export const adminKeys = {
   stays: (filters: StayFilters) => ['admin', 'stays', filters] as const,
   stay: (id: string) => ['admin', 'stay', id] as const,
   lot: ['admin', 'lot'] as const,
+  /** Prefix of every closures list, whatever its state. */
+  closuresAll: ['admin', 'closures'] as const,
   closures: (state: ClosureState) => ['admin', 'closures', state] as const,
   spaces: ['admin', 'spaces'] as const,
 };

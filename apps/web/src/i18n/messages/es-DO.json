@@ -477,6 +477,95 @@
           "secretTitle": "Código nuevo del ticket"
         }
       }
+    },
+    "lot": {
+      "title": "Parqueo",
+      "loading": "Cargando el parqueo…",
+      "error": "No pudimos cargar el parqueo.",
+      "retry": "Reintentar",
+      "form": {
+        "title": "Datos del parqueo",
+        "name": "Nombre",
+        "address": "Dirección",
+        "latitude": "Latitud",
+        "longitude": "Longitud",
+        "save": "Guardar cambios",
+        "saveTitle": "Guardar el parqueo",
+        "saveConsequence": "Los cambios se aplican de inmediato. El horario solo se muestra a los conductores: no cierra ni abre el parqueo.",
+        "saveConfirm": "Guardar",
+        "saved": "Cambios guardados."
+      },
+      "hours": {
+        "title": "Horario de atención",
+        "alwaysOpen": "24 horas",
+        "closed": "Cerrado",
+        "opens": "Abre",
+        "closes": "Cierra",
+        "hint": "Horas de Santo Domingo (UTC−4). Solo se muestran; para cerrar el parqueo programa un cierre.",
+        "days": {
+          "mon": "Lunes",
+          "tue": "Martes",
+          "wed": "Miércoles",
+          "thu": "Jueves",
+          "fri": "Viernes",
+          "sat": "Sábado",
+          "sun": "Domingo"
+        }
+      },
+      "closures": {
+        "title": "Cierres",
+        "status": {
+          "open": "Abierto",
+          "closedUntil": "Cerrado hasta {at}",
+          "closedOpenEnded": "Cerrado sin fecha de reapertura",
+          "closedHours": "Cerrado por horario"
+        },
+        "reopen": {
+          "open": "Reabrir ahora",
+          "title": "Reabrir el parqueo",
+          "consequence": "El cierre termina ahora y el parqueo vuelve a abrir. Las reservas ya canceladas no se restauran.",
+          "confirm": "Reabrir"
+        },
+        "tabs": {
+          "label": "Cierres por estado",
+          "upcoming": "Próximos",
+          "active": "Activo",
+          "past": "Pasados"
+        },
+        "empty": "No hay cierres en esta lista.",
+        "loading": "Cargando cierres…",
+        "error": "No pudimos cargar los cierres.",
+        "until": "Hasta reabrir",
+        "table": {
+          "caption": "Cierres del parqueo",
+          "starts": "Inicio",
+          "ends": "Fin",
+          "reason": "Motivo",
+          "status": "Estado",
+          "actions": "Acciones"
+        },
+        "cancel": {
+          "open": "Cancelar",
+          "title": "Cancelar el cierre",
+          "consequence": "El cierre programado se cancela y el parqueo seguirá abierto en ese horario.",
+          "confirm": "Cancelar cierre"
+        },
+        "schedule": {
+          "title": "Programar un cierre",
+          "startsNow": "Empieza ahora",
+          "starts": "Inicio",
+          "ends": "Fin (opcional)",
+          "hint": "Fechas y horas de Santo Domingo. Sin fin, el parqueo sigue cerrado hasta que lo reabras.",
+          "submit": "Programar cierre",
+          "dialogTitle": "Programar el cierre",
+          "consequence": "Se cancelarán y reembolsarán las reservas confirmadas que se crucen con este cierre.",
+          "confirm": "Programar cierre",
+          "startRequired": "Elige cuándo empieza el cierre.",
+          "endBeforeStart": "El fin debe ser posterior al inicio.",
+          "endInvalid": "La fecha de fin no es válida.",
+          "cancelled": "{count, plural, =0 {Ninguna reserva cancelada} one {# reserva cancelada} other {# reservas canceladas}}"
+        }
+      }
     }
   },
   "simulator": {
