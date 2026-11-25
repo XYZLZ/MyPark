@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { inputClass } from '@/components/ui/Field';
 import { usePathname, useRouter } from '@/i18n/navigation';
 
@@ -25,6 +25,43 @@ export function filtersFromSearchParams<K extends string>(
     if (found) value[name] = found;
   }
   return value;
+}
+
+/** Text filters wait for a pause, Enter or blur: each applied q/plate is an audited, rate-limited list request (M4-34). */
+export const TEXT_FILTER_DEBOUNCE_MS = 400;
+
+function TextFilter({ id, type, value, onCommit }: { id: string; type: string; value: string; onCommit: (next: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  // A value that changed from outside (back button, reset) replaces the draft.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDraft(value);
+  }
+  useEffect(() => {
+    if (draft === value) return;
+    const timer = setTimeout(() => onCommit(draft), TEXT_FILTER_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [draft, value, onCommit]);
+  const commit = () => {
+    if (draft !== value) onCommit(draft);
+  };
+  return (
+    <input
+      id={id}
+      type={type}
+      className={inputClass}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
+  );
 }
 
 type Props<F extends Record<string, string | undefined>> = {
@@ -76,14 +113,10 @@ export function FilterBar<F extends Record<string, string | undefined>>({ fields
                   </option>
                 ))}
               </select>
+            ) : field.kind === 'date' ? (
+              <input id={id} type="date" className={inputClass} value={current} onChange={(event) => change(field.name, event.target.value)} />
             ) : (
-              <input
-                id={id}
-                type={field.kind === 'date' ? 'date' : 'search'}
-                className={inputClass}
-                value={current}
-                onChange={(event) => change(field.name, event.target.value)}
-              />
+              <TextFilter id={id} type="search" value={current} onCommit={(next) => change(field.name, next)} />
             )}
           </div>
         );

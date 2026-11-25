@@ -1,5 +1,6 @@
 import { ApiError } from '@mypark/contracts';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { renderWithProviders } from '@/testing/render';
 import { ReasonDialog } from './ReasonDialog';
@@ -64,5 +65,35 @@ describe('ReasonDialog', () => {
     const child = screen.getByText('Reembolso');
     const field = screen.getByLabelText('Motivo');
     expect(child.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('the native cancel event closes through onClose', () => {
+    const { onClose } = setup();
+    const event = new Event('cancel', { cancelable: true, bubbles: false });
+    fireEvent(screen.getByRole('dialog'), event);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  test('focus returns to the opener when the dialog closes', () => {
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Abrir</button>
+          {open ? <ReasonDialog title="T" consequence="C" confirmLabel="Ok" onConfirm={vi.fn()} onClose={() => setOpen(false)} /> : null}
+        </>
+      );
+    }
+    renderWithProviders(<Host />);
+    const opener = screen.getByRole('button', { name: 'Abrir' });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByLabelText('Motivo')).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener).toHaveFocus();
   });
 });
