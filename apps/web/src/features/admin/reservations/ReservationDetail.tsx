@@ -146,7 +146,7 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
   );
 }
 
-function PaymentRow({ payment: p, money, when }: { payment: AdminPayment; money: (cents: number) => string; when: (at: string) => string }) {
+export function PaymentRow({ payment: p, money, when }: { payment: AdminPayment; money: (cents: number) => string; when: (at: string) => string }) {
   const t = useTranslations('admin.reservations.payments');
   const brand = p.card_brand && p.card_brand !== 'other' ? p.card_brand : null;
   return (

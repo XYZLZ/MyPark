@@ -7,6 +7,8 @@ export const adminKeys = {
   reservationsAll: ['admin', 'reservations'] as const,
   reservations: (filters: ReservationFilters) => ['admin', 'reservations', filters] as const,
   reservation: (id: string) => ['admin', 'reservation', id] as const,
+  /** Prefix of every stays list, whatever its filters. */
+  staysAll: ['admin', 'stays'] as const,
   stays: (filters: StayFilters) => ['admin', 'stays', filters] as const,
   stay: (id: string) => ['admin', 'stay', id] as const,
   lot: ['admin', 'lot'] as const,

@@ -412,6 +412,71 @@
         "unpaid": "La reserva aún no está pagada: no hay nada que reembolsar.",
         "exception": "Esto se registra como excepción del administrador"
       }
+    },
+    "stays": {
+      "title": "Estadías",
+      "detailTitle": "Estadía",
+      "loading": "Cargando estadías…",
+      "empty": "No hay estadías con estos filtros.",
+      "error": "No se pudieron cargar las estadías.",
+      "retry": "Reintentar",
+      "back": "Volver a estadías",
+      "filters": {
+        "status": "Estado",
+        "credential": "Credencial",
+        "from": "Desde",
+        "to": "Hasta"
+      },
+      "credential": {
+        "ticket": "Ticket",
+        "reservation": "Reserva",
+        "employee_card": "Tarjeta de empleado"
+      },
+      "table": {
+        "caption": "Estadías",
+        "code": "Código",
+        "credential": "Credencial",
+        "plate": "Placa",
+        "entered": "Entrada",
+        "status": "Estado"
+      },
+      "flags": {
+        "lostTicket": "Ticket perdido",
+        "closedByAdmin": "Cerrada por administración"
+      },
+      "detail": {
+        "credential": "Credencial",
+        "plate": "Placa",
+        "employeeCode": "Código de empleado",
+        "reservation": "Reserva",
+        "amountDue": "Monto a pagar ahora",
+        "accepted": "Aceptada",
+        "entered": "Entrada",
+        "paid": "Pagada",
+        "exitDeadline": "Plazo para salir",
+        "exited": "Salida",
+        "voided": "Anulada"
+      },
+      "payments": {
+        "title": "Pagos",
+        "none": "Sin pagos."
+      },
+      "actions": {
+        "close": {
+          "open": "Cerrar estadía",
+          "title": "Cerrar estadía",
+          "confirm": "Cerrar estadía",
+          "consequence": "La estadía se cerrará y el espacio quedará libre.",
+          "consequenceDue": "No se cobrarán {amount}. La estadía se cerrará y el espacio quedará libre."
+        },
+        "lost": {
+          "open": "Marcar ticket perdido",
+          "title": "Marcar ticket perdido",
+          "confirm": "Marcar como perdido",
+          "consequence": "Se generará un código nuevo y el ticket anterior dejará de funcionar.",
+          "secretTitle": "Código nuevo del ticket"
+        }
+      }
     }
   },
   "simulator": {

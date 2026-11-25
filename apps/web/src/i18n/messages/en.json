@@ -412,6 +412,71 @@
         "unpaid": "The reservation is not paid yet: there is nothing to refund.",
         "exception": "This is recorded as an administrator exception"
       }
+    },
+    "stays": {
+      "title": "Stays",
+      "detailTitle": "Stay",
+      "loading": "Loading stays…",
+      "empty": "No stays match these filters.",
+      "error": "Could not load the stays.",
+      "retry": "Retry",
+      "back": "Back to stays",
+      "filters": {
+        "status": "Status",
+        "credential": "Credential",
+        "from": "From",
+        "to": "To"
+      },
+      "credential": {
+        "ticket": "Ticket",
+        "reservation": "Reservation",
+        "employee_card": "Employee card"
+      },
+      "table": {
+        "caption": "Stays",
+        "code": "Code",
+        "credential": "Credential",
+        "plate": "Plate",
+        "entered": "Entered",
+        "status": "Status"
+      },
+      "flags": {
+        "lostTicket": "Lost ticket",
+        "closedByAdmin": "Closed by an administrator"
+      },
+      "detail": {
+        "credential": "Credential",
+        "plate": "Plate",
+        "employeeCode": "Employee code",
+        "reservation": "Reservation",
+        "amountDue": "Amount due now",
+        "accepted": "Accepted",
+        "entered": "Entered",
+        "paid": "Paid",
+        "exitDeadline": "Exit deadline",
+        "exited": "Exited",
+        "voided": "Voided"
+      },
+      "payments": {
+        "title": "Payments",
+        "none": "No payments."
+      },
+      "actions": {
+        "close": {
+          "open": "Close stay",
+          "title": "Close stay",
+          "confirm": "Close stay",
+          "consequence": "The stay will be closed and the space freed.",
+          "consequenceDue": "{amount} will not be collected. The stay will be closed and the space freed."
+        },
+        "lost": {
+          "open": "Mark ticket lost",
+          "title": "Mark ticket lost",
+          "confirm": "Mark as lost",
+          "consequence": "A new code will be issued and the old ticket will stop working.",
+          "secretTitle": "New ticket code"
+        }
+      }
     }
   },
   "simulator": {
