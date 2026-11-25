@@ -98,3 +98,26 @@ test('a 409 on the QR refetches the reservation and leaves no loading state', as
   expect(screen.queryByTestId('qr-drawing')).toBeNull();
   expect(request.mock.calls.filter(([req]) => !req.path.endsWith('/qr'))).toHaveLength(2);
 });
+
+test('reservation detail shows Cancelada por el parqueo for admin', async () => {
+  const byAdmin = { ...reservationCancelledNoRefundFixture, cancelled_by: 'admin' as const, refund_reason: 'admin_override' as const };
+  api(reply(200, successBody(byAdmin)));
+  await renderScreen(<ReservationDetailScreen id={byAdmin.id} />, { language: 'es-DO' });
+  expect(await screen.findByText('Cancelada por el parqueo')).toBeTruthy();
+});
+
+test('a closure cancel shows the closure line instead', async () => {
+  const closed = { ...reservationCancelledNoRefundFixture, cancelled_by: 'system' as const, refund_reason: 'facility_closed' as const };
+  api(reply(200, successBody(closed)));
+  await renderScreen(<ReservationDetailScreen id={closed.id} />, { language: 'es-DO' });
+  expect(await screen.findByText('Cancelada por cierre del parqueo')).toBeTruthy();
+  expect(screen.queryByText('Cancelada por el parqueo')).toBeNull();
+});
+
+test('a physically-full system cancel keeps the old copy, with no lot line', async () => {
+  const full = { ...reservationCancelledNoRefundFixture, cancelled_by: 'system' as const, refund_reason: 'facility_unavailable' as const };
+  api(reply(200, successBody(full)));
+  await renderScreen(<ReservationDetailScreen id={full.id} />, { language: 'es-DO' });
+  expect(await screen.findByText('Cancelada')).toBeTruthy();
+  expect(screen.queryByText(/Cancelada por/)).toBeNull();
+});

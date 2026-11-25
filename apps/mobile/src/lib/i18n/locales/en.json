@@ -326,7 +326,18 @@
     "hours": {
       "label": "Hours",
       "alwaysOpen": "Open 24 hours",
-      "varies": "Hours vary"
+      "varies": "Hours vary",
+      "weekly": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      },
+      "closedDay": "Closed",
+      "range": "{{open}} – {{close}}"
     },
     "hero": {
       "title": "Check parking availability in real time",
@@ -493,7 +504,9 @@
     "changeVehicleSave": "Save change",
     "changeVehicleCurrent": "current",
     "changeVehicleHint": "You can change it until the arrival time.",
-    "changeVehicleNoteBody": "The fee and the window do not change."
+    "changeVehicleNoteBody": "The fee and the window do not change.",
+    "cancelledByLot": "Cancelled by the lot",
+    "cancelledLotClosed": "Cancelled because the lot closed"
   },
   "reserve": {
     "title": "Reserve a space",

@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format/money';
 import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
+import { CancelledByLotLine } from './CancelledByLotLine';
 import { RefundLine } from './RefundLine';
 import { ReservationStatusPill } from './ReservationStatusPill';
 import { StaySummary } from './StaySummary';
@@ -59,6 +60,7 @@ export function ActiveReservationBlock({
         </p>
       ) : null}
       <div className="mt-2 flex flex-col gap-1">
+        <CancelledByLotLine reservation={reservation} />
         <RefundLine reservation={reservation} />
         {reservation.stay ? <StaySummary stay={reservation.stay} /> : null}
       </div>

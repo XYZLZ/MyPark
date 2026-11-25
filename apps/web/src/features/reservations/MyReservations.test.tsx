@@ -232,6 +232,30 @@ describe('ReservationDetail', () => {
     expect(screen.queryByRole('img', { name: 'QR de tu reserva' })).toBeNull();
   });
 
+  test('shows Cancelada por el parqueo when an admin cancelled, and the closure line for a closure', async () => {
+    const byAdmin = { ...reservationCancelledRefundedFixture, cancelled_by: 'admin' as const, refund_reason: 'admin_override' as const };
+    api({ one: jsonResponse(200, successBody(byAdmin)) });
+    const first = renderWithProviders(<ReservationDetail id={byAdmin.id} />);
+    await flush();
+    expect(screen.getByText('Cancelada por el parqueo')).toBeInTheDocument();
+    first.unmount();
+
+    const closed = { ...byAdmin, cancelled_by: 'system' as const, refund_reason: 'facility_closed' as const };
+    api({ one: jsonResponse(200, successBody(closed)) });
+    renderWithProviders(<ReservationDetail id={closed.id} />);
+    await flush();
+    expect(screen.getByText('Cancelada por cierre del parqueo')).toBeInTheDocument();
+    expect(screen.queryByText('Cancelada por el parqueo')).toBeNull();
+  });
+
+  test('a physically-full system cancel keeps the old copy, with no lot line', async () => {
+    const full = { ...reservationCancelledRefundedFixture, cancelled_by: 'system' as const, refund_reason: 'facility_unavailable' as const };
+    api({ one: jsonResponse(200, successBody(full)) });
+    renderWithProviders(<ReservationDetail id={full.id} />);
+    await flush();
+    expect(screen.queryByText(/Cancelada por/)).toBeNull();
+  });
+
   test('not_found shows the message and a link back', async () => {
     api({});
     renderWithProviders(<ReservationDetail id="missing" />);

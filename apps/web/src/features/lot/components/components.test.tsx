@@ -81,6 +81,41 @@ describe('LotInfo', () => {
     expect(screen.queryByText('Open 24 hours')).not.toBeInTheDocument();
   });
 
+  const WEEK = {
+    mon: { open: '06:00', close: '22:00' },
+    tue: { open: '06:00', close: '22:00' },
+    wed: { open: '06:00', close: '22:00' },
+    thu: { open: '06:00', close: '22:00' },
+    fri: { open: '06:00', close: '22:00' },
+    sat: { open: '08:00', close: '20:00' },
+    sun: { closed: true as const },
+  };
+
+  test('LotInfo shows the weekly schedule with a closed Sunday', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-25T16:00:00Z') }); // a Wednesday in Santo Domingo
+    try {
+      renderWithProviders(<LotInfo lot={{ ...lotFixture, opening_hours: { always_open: false, weekly: WEEK } }} />, { locale: 'es-DO' });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
+    expect(rows).toHaveLength(7);
+    expect(rows[0]).toBe('Lunes06:00 – 22:00');
+    expect(rows[5]).toBe('Sábado08:00 – 20:00');
+    expect(rows[6]).toBe('DomingoCerrado');
+    expect(screen.getByText('Miércoles').closest('li')).toHaveAttribute('aria-current', 'date');
+    expect(screen.getByText('Lunes').closest('li')).not.toHaveAttribute('aria-current');
+    expect(screen.queryByText('El horario varía')).not.toBeInTheDocument();
+  });
+
+  test('LotInfo keeps "Abierto 24 horas" for always_open', () => {
+    renderWithProviders(<LotInfo lot={lotFixture} />, { locale: 'es-DO' });
+
+    expect(screen.getByText('Abierto 24 horas')).toBeInTheDocument();
+    expect(screen.queryByText('Domingo')).not.toBeInTheDocument();
+  });
+
   test.each(['javascript:alert(1)', 'data:text/html,x', '', 'not a url'])('LotInfo never links a non-http map_url (%s)', (map_url) => {
     renderWithProviders(<LotInfo lot={{ ...lotFixture, map_url }} />, { locale: 'en' });
 

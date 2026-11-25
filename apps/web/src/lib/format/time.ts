@@ -1,3 +1,4 @@
+import type { Weekday } from '@mypark/contracts';
 import type { Locale } from '@/i18n/routing';
 
 /**
@@ -61,4 +62,13 @@ export function formatDayMonth(at: string | number, locale: Locale): string {
   if (Number.isNaN(date.getTime())) return '';
   const text = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'America/Santo_Domingo' }).format(date);
   return locale === 'es-DO' ? text.replace(/\./g, '') : text;
+}
+
+const WEEKDAY_KEYS: Record<string, Weekday> = { Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat', Sun: 'sun' };
+
+/** The day of the week in Santo Domingo, as the `weekly` opening hours key it. */
+export function weekdayKey(at: string | number): Weekday | null {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return null;
+  return WEEKDAY_KEYS[new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'America/Santo_Domingo' }).format(date)] ?? null;
 }

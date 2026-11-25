@@ -1,6 +1,7 @@
-import type { Lot } from '@mypark/contracts';
+import { WEEKDAYS, type Lot } from '@mypark/contracts';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { weekdayKey } from '@/lib/format/time';
 import { Icon, type IconName } from './icons';
 
 /** `map_url` comes from the API; only an absolute http(s) URL becomes a link. */
@@ -27,6 +28,30 @@ function Row({ icon, label, children }: { icon: IconName; label: string; childre
   );
 }
 
+/** The seven days, today first marked. Display only: nothing here gates booking (M4-33). */
+function WeeklyHours({ weekly }: { weekly: NonNullable<Lot['opening_hours']['weekly']> }) {
+  const t = useTranslations('lot.hours');
+  const [today] = useState(() => weekdayKey(Date.now()));
+  return (
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+      {WEEKDAYS.map((day) => {
+        const hours = weekly[day];
+        const isToday = day === today;
+        return (
+          <li
+            key={day}
+            aria-current={isToday ? 'date' : undefined}
+            className={`flex justify-between gap-4 rounded-control px-2 py-0.5 text-sm ${isToday ? 'bg-brand-sky font-bold text-brand-navy' : ''}`}
+          >
+            <span>{t(`weekly.${day}`)}</span>
+            <span>{'closed' in hours ? t('closedDay') : t('range', { open: hours.open, close: hours.close })}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Address, hours and the Maps link (M2B-25). The link opens a new tab and says so in text. */
 export function LotInfo({ lot }: { lot: Lot }) {
   const t = useTranslations('lot');
@@ -43,7 +68,13 @@ export function LotInfo({ lot }: { lot: Lot }) {
           {lot.address}
         </Row>
         <Row icon="clock" label={t('hours.label')}>
-          {lot.opening_hours.always_open ? t('hours.alwaysOpen') : t('hours.varies')}
+          {lot.opening_hours.always_open ? (
+            t('hours.alwaysOpen')
+          ) : lot.opening_hours.weekly ? (
+            <WeeklyHours weekly={lot.opening_hours.weekly} />
+          ) : (
+            t('hours.varies')
+          )}
         </Row>
         {href ? (
           <Row icon="external" label={t('location')}>
