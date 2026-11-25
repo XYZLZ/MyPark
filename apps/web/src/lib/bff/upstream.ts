@@ -33,6 +33,21 @@ export function bffValidationError(field: string, rule: string): NextResponse {
   );
 }
 
+/** The raw body when it is a JSON object of at most `maxBytes`, else the error to send. */
+export async function readJsonObject(request: NextRequest, maxBytes: number): Promise<string | NextResponse> {
+  const declared = Number(request.headers.get('content-length'));
+  if (declared > maxBytes) return bffError(413, 'http.payload_too_large');
+  const text = await request.text();
+  if (Buffer.byteLength(text, 'utf8') > maxBytes) return bffError(413, 'http.payload_too_large');
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return bffError(400, 'http.invalid_json');
+  }
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? text : bffError(400, 'http.invalid_json');
+}
+
 const PASSTHROUGH_HEADERS = ['content-type', 'retry-after', 'idempotent-replayed', 'x-request-id'] as const;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 

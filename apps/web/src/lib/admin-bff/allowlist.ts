@@ -1,0 +1,83 @@
+import { RESERVATION_STATUSES } from '@mypark/contracts';
+
+export type AdminRoute = { upstreamPath: string; query?: Readonly<Record<string, RegExp>> };
+
+export type AdminEntry = { method: 'GET' | 'POST' | 'PATCH'; path: string; query?: Readonly<Record<string, RegExp>> };
+
+const ID = ':id';
+const CODE = ':code';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SPACE_CODE = /^[A-Z0-9-]{1,10}$/;
+
+const PAGE = {
+  limit: /^([1-9]|[1-9][0-9]|100)$/,
+  // The server encodes cursors as unpadded base64url, decoded at most 128 bytes.
+  cursor: /^[A-Za-z0-9_-]{1,172}$/,
+} as const;
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// Stays filter `accepted_at` by instant: Go parses RFC 3339 (openapi `date-time`).
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+
+// Design §9.2 "Admin BFF". Paths are relative to /api/admin/v1 and to /v1/admin upstream.
+// The stream has its own route (`./stream.ts`). Empty `q` and `plate` reach Go as "no filter".
+export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
+  { method: 'GET', path: 'dashboard' },
+  {
+    method: 'GET',
+    path: 'reservations',
+    query: {
+      status: new RegExp(`^(${RESERVATION_STATUSES.join('|')})$`),
+      from: LOCAL_DATE,
+      to: LOCAL_DATE,
+      plate: /^[A-Za-z0-9 -]{0,15}$/,
+      q: /^[^\u0000-\u001f]{0,100}$/,
+      ...PAGE,
+    },
+  },
+  { method: 'GET', path: `reservations/${ID}` },
+  { method: 'POST', path: `reservations/${ID}/cancel` },
+  {
+    method: 'GET',
+    path: 'stays',
+    query: {
+      status: /^(entry_pending|active|paid|exited|voided)$/,
+      credential: /^(ticket|reservation|employee_card)$/,
+      from: INSTANT,
+      to: INSTANT,
+      ...PAGE,
+    },
+  },
+  { method: 'GET', path: `stays/${ID}` },
+  { method: 'POST', path: `stays/${ID}/lost-ticket` },
+  { method: 'POST', path: `stays/${ID}/force-close` },
+  { method: 'GET', path: 'lot' },
+  { method: 'PATCH', path: 'lot' },
+  { method: 'GET', path: 'lot/closures', query: { state: /^(upcoming|active|past)$/, ...PAGE } },
+  { method: 'POST', path: 'lot/closures' },
+  { method: 'POST', path: `lot/closures/${ID}/end` },
+  { method: 'POST', path: `lot/closures/${ID}/cancel` },
+  { method: 'GET', path: 'spaces' },
+  { method: 'POST', path: `spaces/${CODE}/out-of-service` },
+  { method: 'POST', path: `spaces/${CODE}/in-service` },
+];
+
+function partMatches(part: string, segment: string): boolean {
+  if (part === ID) return UUID.test(segment);
+  if (part === CODE) return SPACE_CODE.test(segment);
+  return part === segment;
+}
+
+/**
+ * The upstream call for an admin request, or null. Literal segments must be
+ * equal, ids must be UUIDs and space codes must match their anchored pattern,
+ * so no segment can carry a separator or a dot-dot.
+ */
+export function matchAdminRoute(method: string, segments: string[]): AdminRoute | null {
+  for (const entry of ADMIN_BFF_ENTRIES) {
+    if (entry.method !== method) continue;
+    const pattern = entry.path.split('/');
+    if (pattern.length !== segments.length || !pattern.every((part, i) => partMatches(part, segments[i]!))) continue;
+    return { upstreamPath: `/v1/admin/${segments.join('/')}`, query: entry.query };
+  }
+  return null;
+}

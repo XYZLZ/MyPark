@@ -96,7 +96,7 @@ type Rejected = { ok: false; field: string; rule: ValidationRule };
  * once and matching its pattern. Unknown parameters are dropped. The caller
  * answers a failure with a 422 naming the field and rule, and never the value.
  */
-export function buildUpstreamQuery(route: BffRoute, params: URLSearchParams): { ok: true; search: string } | Rejected {
+export function buildUpstreamQuery(route: Pick<BffRoute, 'query'>, params: URLSearchParams): { ok: true; search: string } | Rejected {
   const out = new URLSearchParams();
   for (const [name, pattern] of Object.entries(route.query ?? {})) {
     const values = params.getAll(name);
