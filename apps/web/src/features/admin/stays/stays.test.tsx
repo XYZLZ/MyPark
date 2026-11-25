@@ -236,4 +236,36 @@ describe('StayActions', () => {
       await within(screen.getByRole('dialog')).findByText('Esta estadía no se puede cerrar en su estado actual.'),
     ).toBeInTheDocument();
   });
+
+  test('a refetch that closes the stay keeps the 409 error visible in the dialog', async () => {
+    const exited: AdminStayDetail = { ...active, status: 'exited' };
+    stubFetch(jsonResponse(200, successBody(active)), jsonResponse(409, errorBody('stay.not_closable')), jsonResponse(200, successBody(exited)));
+    renderWithProviders(<StayDetail id={active.id} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar estadía' }));
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Barrera averiada' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar estadía' }));
+
+    // The detail now says exited (the buttons are gone) but the dialog still explains the failure.
+    await waitFor(() => expect(screen.getByText('Salió')).toBeInTheDocument());
+    expect(within(screen.getByRole('dialog')).getByText('Esta estadía no se puede cerrar en su estado actual.')).toBeInTheDocument();
+  });
+
+  test('a refetch that closes the stay keeps the lost-ticket code open until it is dismissed', async () => {
+    const exited: AdminStayDetail = { ...active, status: 'exited' };
+    stubFetch(
+      jsonResponse(200, successBody(active)),
+      jsonResponse(200, successBody({ stay: active, ticket_code: NEW_CODE })),
+      jsonResponse(200, successBody(exited)),
+    );
+    renderWithProviders(<StayDetail id={active.id} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar ticket perdido' }));
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'El conductor lo perdió' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Marcar como perdido' }));
+
+    expect(await screen.findByText(NEW_CODE)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Salió')).toBeInTheDocument());
+    expect(screen.getByText(NEW_CODE)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByText(NEW_CODE)).not.toBeInTheDocument());
+  });
 });

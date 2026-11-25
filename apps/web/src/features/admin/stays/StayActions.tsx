@@ -23,19 +23,22 @@ export function StayActions({ stay }: { stay: AdminStayDetail }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   // The replacement ticket code lives here and nowhere else: not in a query, the URL or storage.
   const [secret, setSecret] = useState<string | null>(null);
-  if (!isOpen(stay)) return null;
+  // Only the buttons depend on the state: a refetch that closes the stay must not unmount an open dialog or the one-time code.
+  const open = isOpen(stay);
   return (
     <>
+      {open ? (
       <div className="flex flex-wrap gap-3">
-        <Button variant="danger" onClick={() => setDialog('close')}>
-          {t('close.open')}
-        </Button>
-        {stay.credential_kind === 'ticket' ? (
-          <Button variant="outline" onClick={() => setDialog('lost')}>
-            {t('lost.open')}
+          <Button variant="danger" onClick={() => setDialog('close')}>
+            {t('close.open')}
           </Button>
-        ) : null}
-      </div>
+          {stay.credential_kind === 'ticket' ? (
+            <Button variant="outline" onClick={() => setDialog('lost')}>
+              {t('lost.open')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {dialog === 'close' ? <CloseDialog stay={stay} onClose={() => setDialog(null)} /> : null}
       {dialog === 'lost' ? (
         <LostDialog
