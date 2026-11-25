@@ -198,7 +198,13 @@
   "admin": {
     "title": "Administration",
     "greeting": "Hello, {name}.",
-    "body": "You are in the MyPark administration area."
+    "body": "You are in the MyPark administration area.",
+    "occupancy": {
+      "title": "Occupancy today",
+      "time": "Time",
+      "occupied": "Occupied",
+      "empty": "No occupancy data for today yet."
+    }
   },
   "simulator": {
     "title": "Simulator console",
