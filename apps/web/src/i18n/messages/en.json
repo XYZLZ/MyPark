@@ -754,7 +754,11 @@
       "unauthenticated": "Device authentication failed.",
       "timestamp_out_of_window": "Device clock is out of the allowed window.",
       "event_not_allowed": "This device may not send that event.",
-      "event_conflict": "Event id already used with different content."
+      "event_conflict": "Event id already used with different content.",
+      "not_found": "We could not find that device.",
+      "name_taken": "A device with that name already exists.",
+      "revoked": "That device is disabled.",
+      "fleet_managed": "This device belongs to the simulator; its key cannot be changed."
     },
     "gate": {
       "lot_full": "The lot is full.",
@@ -834,7 +838,9 @@
       "car_not_found": "We could not find that car."
     },
     "user": {
-      "email_taken": "We could not complete the sign-up with that email."
+      "email_taken": "We could not complete the sign-up with that email.",
+      "not_found": "We could not find that user.",
+      "not_suspendable": "This account cannot be suspended or reactivated in its current state."
     },
     "validation": {
       "failed": "Check the highlighted fields."
@@ -859,6 +865,21 @@
     },
     "space": {
       "not_found": "We could not find that space."
+    },
+    "tariff": {
+      "effective_from_invalid": "The effective date is not valid."
+    },
+    "card": {
+      "not_found": "We could not find that card.",
+      "uid_taken": "That card is already registered."
+    },
+    "account": {
+      "deletion_blocked": "You cannot delete your account yet.",
+      "deletion_blocked_reasons": {
+        "active_reservation": "You have an active reservation. Cancel it or wait for it to end.",
+        "pending_payment": "A reservation payment is being processed.",
+        "pending_refund": "A refund is on its way. It usually arrives in under 2 hours."
+      }
     }
   },
   "validation": {
@@ -883,6 +904,8 @@
     "numeric": "Enter a number.",
     "idempotency_key": "The request key is not valid.",
     "after": "The closing time must be after the opening time.",
+    "multiple_of": "Must be a multiple of {param}.",
+    "gte_field": "It cannot be less than the other value.",
     "unknown": "Check this field."
   },
   "lot": {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -111,6 +112,24 @@ var shared = sync.OnceValue(func() *validator.Validate {
 			return fl.Field().String() > other.String()
 		}
 		return false
+	})
+	// multiple_of passes an integer that divides evenly by the parameter:
+	// `multiple_of=5`.
+	_ = v.RegisterValidation("multiple_of", func(fl validator.FieldLevel) bool {
+		n, err := strconv.ParseInt(fl.Param(), 10, 64)
+		if err != nil || n == 0 || !fl.Field().CanInt() {
+			return false
+		}
+		return fl.Field().Int()%n == 0
+	})
+	// gte_field goes on the larger field and names the smaller one as its
+	// parameter: `gte_field=First`. Equal passes. It compares integers.
+	_ = v.RegisterValidation("gte_field", func(fl validator.FieldLevel) bool {
+		other := fl.Parent().FieldByName(fl.Param())
+		if !other.IsValid() || !other.CanInt() || !fl.Field().CanInt() {
+			return false
+		}
+		return fl.Field().Int() >= other.Int()
 	})
 	return v
 })

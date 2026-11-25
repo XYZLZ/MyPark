@@ -10,6 +10,7 @@ import (
 
 func TestAll_SortedAndComplete(t *testing.T) {
 	want := []errcodes.Code{
+		"account.deletion_blocked",
 		"admin.reason_required",
 		"auth.account_suspended",
 		"auth.code_invalid",
@@ -20,8 +21,14 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"auth.refresh_invalid",
 		"auth.session_revoked",
 		"auth.unauthenticated",
+		"card.not_found",
+		"card.uid_taken",
 		"device.event_conflict",
 		"device.event_not_allowed",
+		"device.fleet_managed",
+		"device.name_taken",
+		"device.not_found",
+		"device.revoked",
 		"device.timestamp_out_of_window",
 		"device.unauthenticated",
 		"gate.amount_mismatch",
@@ -81,7 +88,10 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"stay.not_closable",
 		"stay.not_found",
 		"stay.not_ticket",
+		"tariff.effective_from_invalid",
 		"user.email_taken",
+		"user.not_found",
+		"user.not_suspendable",
 		"validation.failed",
 		"vehicle.in_use",
 		"vehicle.limit_reached",
@@ -283,5 +293,45 @@ func TestCatalog_M4Ops(t *testing.T) {
 			t.Errorf("duplicate %q in table", tc.c)
 		}
 		seen[tc.c] = true
+	}
+}
+
+var m4ConfigCodes = []struct {
+	c    errcodes.Code
+	want string
+}{
+	{errcodes.TariffEffectiveFromInvalid, "tariff.effective_from_invalid"},
+	{errcodes.DeviceNotFound, "device.not_found"},
+	{errcodes.DeviceNameTaken, "device.name_taken"},
+	{errcodes.DeviceRevoked, "device.revoked"},
+	{errcodes.DeviceFleetManaged, "device.fleet_managed"},
+	{errcodes.CardNotFound, "card.not_found"},
+	{errcodes.CardUIDTaken, "card.uid_taken"},
+	{errcodes.UserNotFound, "user.not_found"},
+	{errcodes.UserNotSuspendable, "user.not_suspendable"},
+	{errcodes.AccountDeletionBlocked, "account.deletion_blocked"},
+}
+
+func TestCatalog_M4Config(t *testing.T) {
+	all := errcodes.All()
+	pattern := regexp.MustCompile(`^[a-z]+(_[a-z]+)*\.[a-z]+(_[a-z]+)*$`)
+	seen := map[errcodes.Code]bool{}
+	for _, tc := range m4ConfigCodes {
+		if string(tc.c) != tc.want {
+			t.Errorf("constant = %q, want %q", tc.c, tc.want)
+		}
+		if !pattern.MatchString(tc.want) {
+			t.Errorf("%q is not <domain>.<reason>", tc.want)
+		}
+		if seen[tc.c] {
+			t.Errorf("%q listed twice", tc.c)
+		}
+		seen[tc.c] = true
+		if n := slices.Index(all, tc.c); n < 0 {
+			t.Errorf("%q missing from All()", tc.c)
+		}
+	}
+	if len(slices.Compact(slices.Clone(all))) != len(all) {
+		t.Error("All() holds a duplicate code")
 	}
 }

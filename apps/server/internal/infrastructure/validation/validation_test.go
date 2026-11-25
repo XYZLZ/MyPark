@@ -143,3 +143,32 @@ func TestValidator_AfterTag(t *testing.T) {
 		}
 	}
 }
+
+func TestValidator_MultipleOfAndGteField(t *testing.T) {
+	type form struct {
+		First int `json:"first"`
+		Cap   int `json:"cap" validate:"gte_field=First"`
+		Grace int `json:"grace" validate:"multiple_of=5"`
+	}
+	for name, tc := range map[string]struct {
+		v    form
+		rule string
+	}{
+		"valid":          {form{100, 300, 15}, ""},
+		"cap equal":      {form{100, 100, 0}, ""},
+		"cap below":      {form{100, 99, 10}, "gte_field"},
+		"grace off step": {form{100, 300, 7}, "multiple_of"},
+	} {
+		err := validation.New().Struct(tc.v)
+		if (err == nil) != (tc.rule == "") {
+			t.Errorf("%s: err = %v, want rule %q", name, err, tc.rule)
+			continue
+		}
+		if err != nil {
+			verr, ok := errors.AsType[*validation.Error](err)
+			if !ok || verr.Fields[0].Rule != tc.rule {
+				t.Errorf("%s: fields = %+v, want rule %s", name, verr, tc.rule)
+			}
+		}
+	}
+}

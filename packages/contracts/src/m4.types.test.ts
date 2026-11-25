@@ -86,3 +86,20 @@ test('ERROR_CODES includes the M4 ops codes', () => {
     ]),
   );
 });
+
+test('ERROR_CODES includes the M4 config codes', () => {
+  expect(ERROR_CODES).toEqual(
+    expect.arrayContaining([
+      'tariff.effective_from_invalid',
+      'device.not_found',
+      'device.name_taken',
+      'device.revoked',
+      'device.fleet_managed',
+      'card.not_found',
+      'card.uid_taken',
+      'user.not_found',
+      'user.not_suspendable',
+      'account.deletion_blocked',
+    ]),
+  );
+});

@@ -754,7 +754,11 @@
       "unauthenticated": "Falló la autenticación del dispositivo.",
       "timestamp_out_of_window": "El reloj del dispositivo está fuera de la ventana permitida.",
       "event_not_allowed": "Este dispositivo no puede enviar ese evento.",
-      "event_conflict": "El id del evento ya se usó con otro contenido."
+      "event_conflict": "El id del evento ya se usó con otro contenido.",
+      "not_found": "No encontramos ese dispositivo.",
+      "name_taken": "Ya hay un dispositivo con ese nombre.",
+      "revoked": "Ese dispositivo está desactivado.",
+      "fleet_managed": "Este dispositivo es del simulador; su clave no se puede cambiar."
     },
     "gate": {
       "lot_full": "El estacionamiento está lleno.",
@@ -834,7 +838,9 @@
       "car_not_found": "No pudimos encontrar ese auto."
     },
     "user": {
-      "email_taken": "No pudimos completar el registro con ese correo."
+      "email_taken": "No pudimos completar el registro con ese correo.",
+      "not_found": "No encontramos a ese usuario.",
+      "not_suspendable": "Esta cuenta no se puede suspender ni reactivar en su estado actual."
     },
     "validation": {
       "failed": "Revisa los campos marcados."
@@ -859,6 +865,21 @@
     },
     "space": {
       "not_found": "No encontramos ese espacio."
+    },
+    "tariff": {
+      "effective_from_invalid": "La fecha de entrada en vigor no es válida."
+    },
+    "card": {
+      "not_found": "No encontramos esa tarjeta.",
+      "uid_taken": "Esa tarjeta ya está registrada."
+    },
+    "account": {
+      "deletion_blocked": "Aún no puedes eliminar tu cuenta.",
+      "deletion_blocked_reasons": {
+        "active_reservation": "Tienes una reserva activa. Cancélala o espera a que termine.",
+        "pending_payment": "Hay un pago de reserva en proceso.",
+        "pending_refund": "Hay un reembolso en camino. Normalmente llega en menos de 2 horas."
+      }
     }
   },
   "validation": {
@@ -883,6 +904,8 @@
     "numeric": "Escribe un número.",
     "idempotency_key": "La clave de la solicitud no es válida.",
     "after": "La hora de cierre debe ser posterior a la de apertura.",
+    "multiple_of": "Debe ser múltiplo de {param}.",
+    "gte_field": "No puede ser menor que el otro valor.",
     "unknown": "Revisa este campo."
   },
   "lot": {
