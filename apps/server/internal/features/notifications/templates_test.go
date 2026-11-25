@@ -158,6 +158,12 @@ func TestTemplate_ReservationCancelledBranches(t *testing.T) {
 			wantNot: map[string]string{"es-DO": "una vez pasada la hora de llegada", "en": "once the arrival time has passed"},
 		},
 		{
+			name:    "admin, paid, no refund",
+			data:    map[string]string{"cancelled_by": "admin", "refund_status": "none", "refund_reason": "admin_override", "fee_cents": "15000"},
+			want:    map[string]string{"es-DO": "No se reembolsará el costo de la reserva", "en": "The reservation fee will not be refunded"},
+			wantNot: map[string]string{"es-DO": "una vez pasada la hora de llegada", "en": "once the arrival time has passed"},
+		},
+		{
 			name:    "system, facility closed",
 			data:    map[string]string{"cancelled_by": "system", "refund_status": "pending", "refund_reason": "facility_closed", "fee_cents": "15000"},
 			want:    map[string]string{"es-DO": "El parqueo estará cerrado", "en": "The parking lot will be closed"},

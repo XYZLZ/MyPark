@@ -42,6 +42,9 @@ describe('RefundLine', () => {
 
     view.rerender(<RefundLine reservation={reservationCancelledNoRefundFixture} />);
     expect(screen.getByText('Sin reembolso (cancelada después de la llegada)')).toBeInTheDocument();
+
+    view.rerender(<RefundLine reservation={{ ...reservationCancelledNoRefundFixture, refund_reason: 'admin_override' }} />);
+    expect(screen.getByText('El costo de la reserva no se reembolsa')).toBeInTheDocument();
   });
 
   test('renders nothing when there is no refund to report', () => {

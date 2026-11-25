@@ -5,6 +5,8 @@ Hello{{with .first_name}} {{.}}{{end}},
 {{else}}Your reservation was cancelled.
 {{end}}{{if eq .refund_status "pending"}}
 {{if eq .refund_reason "facility_unavailable"}}We could not keep your space. {{end}}The full reservation fee is being refunded to the card you paid with. The bank may take a few days to show it.
+{{else if and (eq .cancelled_by "admin") (ne .refund_reason "")}}
+The reservation fee will not be refunded.
 {{else if ne .cancelled_by "admin"}}
 The reservation fee is not refundable once the arrival time has passed.
 {{end}}

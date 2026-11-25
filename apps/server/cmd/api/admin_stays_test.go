@@ -364,3 +364,60 @@ func TestAdminStays_GarbageIDsAre404(t *testing.T) {
 	}
 	e.invariant()
 }
+
+// forceClosePaid pays a ticket stay at 90 minutes (7500), moves the clock to
+// closeAt and force-closes it without any scan, so the stay is still stored as
+// paid, whether or not its exit window has lapsed.
+func forceClosePaid(t *testing.T, closeAt time.Duration, wantUncollected int64) {
+	t.Helper()
+	e := newExitEnv(t)
+	paid := e.payAt(90*time.Minute, 7500)
+	before := e.payStay()
+	if before.Status != "paid" || before.PaidAt == nil || before.Exit == nil || paid.PaidAt == nil {
+		t.Fatalf("stay before = %+v, want paid with a window", before)
+	}
+	e.at(closeAt)
+	payments := e.payments()
+	occupied, version := e.occupancy()
+	a := newStayAdmin(e.apiEnv)
+
+	code, body := a.forceClose(e.stayID.String())
+	if code != http.StatusOK {
+		t.Fatalf("force-close = %d %v, want 200", code, body)
+	}
+	if got := field(body, "data.status"); got != "exited" || field(body, "data.closed_by_admin") != true {
+		t.Errorf("status %v closed_by_admin %v, want exited by admin", got, field(body, "data.closed_by_admin"))
+	}
+	var status string
+	var paidAt, exitedAt *time.Time
+	var closed bool
+	if err := e.db.Super.QueryRow(t.Context(),
+		`select status, paid_at, exited_at, closed_by_admin from stays where public_id = $1`, e.stayID).
+		Scan(&status, &paidAt, &exitedAt, &closed); err != nil {
+		t.Fatal(err)
+	}
+	if status != "exited" || paidAt == nil || !paidAt.Equal(*before.PaidAt) || exitedAt == nil || !exitedAt.Equal(e.clk.Now()) || !closed {
+		t.Errorf("stay = %s paid_at %v exited_at %v closed %v, want exited at now, paid_at kept at %v, closed", status, paidAt, exitedAt, closed, *before.PaidAt)
+	}
+	if n := e.payments(); n != payments {
+		t.Errorf("payments = %d, want %d (nothing is collected)", n, payments)
+	}
+	if o, v := e.occupancy(); o != occupied-1 || v != version+1 {
+		t.Errorf("occupancy = %d v%d, want %d v%d", o, v, occupied-1, version+1)
+	}
+	row := testsupport.AssertAudited(t, e.db.Super, "stay.force_closed", e.stayID.String())
+	wantAfter := map[string]any{"status": "exited", "uncollected_cents": float64(wantUncollected)}
+	if !reflect.DeepEqual(row.Before, map[string]any{"status": "paid"}) || !reflect.DeepEqual(row.After, wantAfter) {
+		t.Errorf("audit before %v after %v, want before paid, after %v", row.Before, row.After, wantAfter)
+	}
+	e.invariant()
+}
+
+func TestForceClose_PaidInsideExitWindowOwesNothing(t *testing.T) {
+	forceClosePaid(t, 95*time.Minute, 0)
+}
+
+func TestForceClose_PaidAfterWindowAuditsTheOverstay(t *testing.T) {
+	// The overstay fixture (paid at 90 minutes, scanned at 110) prices 5000.
+	forceClosePaid(t, 110*time.Minute, 5000)
+}

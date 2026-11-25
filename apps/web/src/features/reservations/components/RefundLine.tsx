@@ -26,5 +26,6 @@ export function RefundLine({
     return <p className={`text-sm ${tone}`}>{text}</p>;
   }
   if (reason === 'none_after_arrival') return <p className="text-sm text-ink-muted">{t('none_after_arrival')}</p>;
+  if (reason === 'admin_override') return <p className="text-sm text-ink-muted">{t('none_admin_override')}</p>;
   return empty;
 }

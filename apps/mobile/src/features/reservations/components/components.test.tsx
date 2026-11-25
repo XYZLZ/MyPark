@@ -49,6 +49,9 @@ describe('RefundLine', () => {
 
     await renderScreen(<RefundLine reservation={reservationCancelledNoRefundFixture} />, { language: 'es-DO' });
     expect(screen.getByText('Sin reembolso (cancelada después de la llegada)')).toBeTruthy();
+
+    await renderScreen(<RefundLine reservation={{ ...reservationCancelledNoRefundFixture, refund_reason: 'admin_override' }} />, { language: 'es-DO' });
+    expect(screen.getByText('El costo de la reserva no se reembolsa')).toBeTruthy();
   });
 
   test('renders nothing when there is no refund to report, or the empty slot', async () => {

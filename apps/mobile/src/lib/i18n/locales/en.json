@@ -434,7 +434,8 @@
       "pending": "Refund in progress",
       "succeeded": "Refunded on {{date}}",
       "failed": "Refund problem; we are looking into it",
-      "none_after_arrival": "No refund (cancelled after arrival)"
+      "none_after_arrival": "No refund (cancelled after arrival)",
+      "none_admin_override": "The reservation fee is not refunded"
     },
     "stay": {
       "summary": "You entered {{entered}} · You left {{exited}} · You paid {{amount}} at the cashier"

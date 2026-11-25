@@ -9,6 +9,7 @@
 {{else if and (eq .cancelled_by "system") (eq .refund_reason "facility_closed")}}<p>El parqueo estará cerrado durante el horario de tu reserva, por eso la cancelamos.</p>
 {{else}}<p>Tu reserva fue cancelada.</p>
 {{end}}{{if eq .refund_status "pending"}}<p>{{if eq .refund_reason "facility_unavailable"}}No pudimos mantener tu espacio. {{end}}Estamos reembolsando el costo completo de la reserva a la tarjeta con la que pagaste. El banco puede tardar unos días en mostrarlo.</p>
+{{else if and (eq .cancelled_by "admin") (ne .refund_reason "")}}<p>No se reembolsará el costo de la reserva.</p>
 {{else if ne .cancelled_by "admin"}}<p>El costo de la reserva no es reembolsable una vez pasada la hora de llegada.</p>
 {{end}}{{template "brand_footer"}}
 </div>

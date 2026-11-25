@@ -25,5 +25,6 @@ export function RefundLine({
     return <AppText variant="caption" className={refund.status === 'failed' ? 'text-status-full' : undefined}>{text}</AppText>;
   }
   if (reason === 'none_after_arrival') return <AppText variant="caption">{t('reservations.refund.none_after_arrival')}</AppText>;
+  if (reason === 'admin_override') return <AppText variant="caption">{t('reservations.refund.none_admin_override')}</AppText>;
   return empty;
 }

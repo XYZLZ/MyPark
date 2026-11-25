@@ -1003,7 +1003,8 @@
       "pending": "Reembolso en proceso",
       "succeeded": "Reembolsado el {date}",
       "failed": "Reembolso con problema; lo estamos revisando",
-      "none_after_arrival": "Sin reembolso (cancelada después de la llegada)"
+      "none_after_arrival": "Sin reembolso (cancelada después de la llegada)",
+      "none_admin_override": "El costo de la reserva no se reembolsa"
     },
     "stay": {
       "summary": "Entraste {entered} · Saliste {exited} · Pagaste {amount} en caja"
