@@ -12,11 +12,13 @@ type AppShellProps = {
   greetingName?: string;
   languageSwitch: ReactNode;
   sidebarFooter: ReactNode;
+  /** Rendered at the start of the top bar actions (the admin alert bell). */
+  headerEnd?: ReactNode;
   children: ReactNode;
 };
 
 /** Skip link, navy sidebar, top bar, then `main`. Server component: `Sidebar` and the driver's reservation watch (the window toast) are the client parts. */
-export function AppShell({ variant, greetingName, languageSwitch, sidebarFooter, children }: AppShellProps) {
+export function AppShell({ variant, greetingName, languageSwitch, sidebarFooter, headerEnd, children }: AppShellProps) {
   const t = useTranslations('common');
 
   return (
@@ -31,7 +33,7 @@ export function AppShell({ variant, greetingName, languageSwitch, sidebarFooter,
       <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[14.25rem_minmax(0,1fr)]">
         <Sidebar variant={variant} footer={sidebarFooter} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar greetingName={greetingName} languageSwitch={languageSwitch} />
+          <TopBar greetingName={greetingName} languageSwitch={languageSwitch} endSlot={headerEnd} />
           <main id="main" className="flex flex-1 flex-col">
             {children}
           </main>

@@ -34,7 +34,6 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
       <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
     </>
   ),
-  admin: <path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z" />,
   simulator: (
     <>
       <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
@@ -43,6 +42,28 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
       <circle cx="18" cy="18" r="2" />
     </>
   ),
+  adminHome: <path d="M3 11 12 4l9 7M5 10v10h14V10" />,
+  adminReservations: (
+    <>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M8 3v4M16 3v4M4 10h16" />
+    </>
+  ),
+  monitoring: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  stays: <rect x="4" y="4" width="16" height="16" rx="2" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+    </>
+  ),
+  settingsLot: <rect x="4" y="4" width="16" height="16" rx="2" />,
+  settingsSpaces: <rect x="4" y="4" width="16" height="16" rx="2" />,
   logout: (
     <>
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />

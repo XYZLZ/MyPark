@@ -16,8 +16,14 @@
       "vehicle": "My Vehicle",
       "receipts": "Receipts",
       "profile": "Profile",
-      "admin": "Administration",
       "simulator": "Simulator",
+      "adminHome": "Home",
+      "adminReservations": "Reservations",
+      "monitoring": "Monitoring",
+      "stays": "Stays",
+      "settings": "Settings",
+      "settingsLot": "Lot",
+      "settingsSpaces": "Spaces",
       "logout": "Log out",
       "menu": "Menu"
     }
@@ -196,6 +202,9 @@
     "retry": "Try again"
   },
   "admin": {
+    "bell": {
+      "label": "{count, plural, one {# open alert} other {# open alerts}}"
+    },
     "title": "Administration",
     "greeting": "Hello, {name}.",
     "body": "You are in the MyPark administration area.",

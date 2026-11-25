@@ -16,8 +16,14 @@
       "vehicle": "Mi Vehículo",
       "receipts": "Recibos",
       "profile": "Perfil",
-      "admin": "Administración",
       "simulator": "Simulador",
+      "adminHome": "Inicio",
+      "adminReservations": "Reservas",
+      "monitoring": "Monitoreo",
+      "stays": "Estadías",
+      "settings": "Configuración",
+      "settingsLot": "Parqueo",
+      "settingsSpaces": "Espacios",
       "logout": "Cerrar sesión",
       "menu": "Menú"
     }
@@ -196,6 +202,9 @@
     "retry": "Intentar de nuevo"
   },
   "admin": {
+    "bell": {
+      "label": "{count, plural, one {# alerta abierta} other {# alertas abiertas}}"
+    },
     "title": "Administración",
     "greeting": "Hola, {name}.",
     "body": "Estás en el área de administración de MyPark.",

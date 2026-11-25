@@ -2,7 +2,7 @@ import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
 /** Banner landmark: the lot's name and place, the language switch and, when signed in, the greeting. */
-export function TopBar({ greetingName, languageSwitch }: { greetingName?: string; languageSwitch: ReactNode }) {
+export function TopBar({ greetingName, languageSwitch, endSlot }: { greetingName?: string; languageSwitch: ReactNode; endSlot?: ReactNode }) {
   const t = useTranslations('common');
 
   return (
@@ -10,6 +10,7 @@ export function TopBar({ greetingName, languageSwitch }: { greetingName?: string
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 lg:px-7">
         <p className="text-xl font-extrabold text-brand-navy">{t('location')}</p>
         <div className="ml-auto flex flex-wrap items-center gap-2.5 text-brand-navy">
+          {endSlot}
           {languageSwitch}
           {greetingName ? <p className="font-semibold text-ink">{t('greeting', { name: greetingName })}</p> : null}
         </div>

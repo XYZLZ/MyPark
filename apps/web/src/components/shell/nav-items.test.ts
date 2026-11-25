@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { currentHref, navItems } from './nav-items';
+import { currentHref, currentKey, navItems } from './nav-items';
 
 describe('navItems', () => {
   test('driver nav is Inicio, Mis reservas, Mi Vehículo, Recibos, Perfil', () => {
@@ -8,7 +8,7 @@ describe('navItems', () => {
 
   test('navItems per variant', () => {
     expect(navItems('guest').map((i) => i.key)).toEqual(['home']);
-    expect(navItems('admin').map((i) => i.key)).toEqual(['home', 'admin', 'simulator']);
+    expect(navItems('admin').map((i) => i.key)).toEqual(['adminHome', 'adminReservations', 'monitoring', 'settings']);
   });
 });
 
@@ -33,5 +33,25 @@ describe('currentHref', () => {
 
   test('a sibling path that only shares a prefix does not match', () => {
     expect(currentHref('/vehicles-old', navItems('driver'))).toBeNull();
+  });
+});
+
+describe('admin nav', () => {
+  const admin = navItems('admin');
+
+  test('lists the slice-1 sections in mockup order, with no Usuarios or Reportes', () => {
+    const keys = admin.flatMap((i) => [i.key, ...(i.children?.map((c) => c.key) ?? [])]);
+    expect(keys).toEqual(['adminHome', 'adminReservations', 'monitoring', 'stays', 'simulator', 'settings', 'settingsLot', 'settingsSpaces']);
+  });
+
+  test('currentHref marks Monitoreo for /admin/stays/123 and Estadías as the active child', () => {
+    expect(currentKey('/admin/stays/123', admin)).toBe('monitoring');
+    expect(currentHref('/admin/stays/123', admin)).toBe('/admin/stays');
+    expect(currentKey('/admin/settings/spaces', admin)).toBe('settings');
+  });
+
+  test('/admin matches only the home item and never an ADMIN or SIMULATOR entry for drivers', () => {
+    expect(currentKey('/admin/reservations/abc', admin)).toBe('adminReservations');
+    expect(navItems('driver').some((i) => i.href?.startsWith('/admin'))).toBe(false);
   });
 });

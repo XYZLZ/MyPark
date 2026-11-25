@@ -1,32 +1,93 @@
 export type ShellVariant = 'guest' | 'driver' | 'admin';
-export type NavKey = 'home' | 'reservations' | 'vehicle' | 'receipts' | 'profile' | 'admin' | 'simulator';
-export type NavItem = { key: NavKey; href: '/' | '/reservations' | '/vehicles' | '/receipts' | '/profile' | '/admin' | '/admin/simulator' };
+export type NavKey =
+  | 'home'
+  | 'reservations'
+  | 'vehicle'
+  | 'receipts'
+  | 'profile'
+  | 'simulator'
+  | 'adminHome'
+  | 'adminReservations'
+  | 'monitoring'
+  | 'stays'
+  | 'settings'
+  | 'settingsLot'
+  | 'settingsSpaces';
+export type NavHref =
+  | '/'
+  | '/reservations'
+  | '/vehicles'
+  | '/receipts'
+  | '/profile'
+  | '/admin'
+  | '/admin/reservations'
+  | '/admin/stays'
+  | '/admin/simulator'
+  | '/admin/settings/lot'
+  | '/admin/settings/spaces';
+/** A group (`children`, no `href`) is a heading over its links; a leaf is a link. */
+export type NavItem = { key: NavKey; href?: NavHref; children?: readonly NavItem[] };
 
 const HOME = { key: 'home', href: '/' } as const;
 const RESERVATIONS = { key: 'reservations', href: '/reservations' } as const;
 const VEHICLE = { key: 'vehicle', href: '/vehicles' } as const;
 const RECEIPTS = { key: 'receipts', href: '/receipts' } as const;
 const PROFILE = { key: 'profile', href: '/profile' } as const;
-const ADMIN = { key: 'admin', href: '/admin' } as const;
-const SIMULATOR = { key: 'simulator', href: '/admin/simulator' } as const;
 
 // An admin has no Vehicle or Profile items: `requireDriver` sends admins to /admin (PF7).
+// Slice 1 lists only finished sections (U6): no Usuarios or Reportes yet.
+const ADMIN_ITEMS: readonly NavItem[] = [
+  { key: 'adminHome', href: '/admin' },
+  { key: 'adminReservations', href: '/admin/reservations' },
+  {
+    key: 'monitoring',
+    children: [
+      { key: 'stays', href: '/admin/stays' },
+      { key: 'simulator', href: '/admin/simulator' },
+    ],
+  },
+  {
+    key: 'settings',
+    children: [
+      { key: 'settingsLot', href: '/admin/settings/lot' },
+      { key: 'settingsSpaces', href: '/admin/settings/spaces' },
+    ],
+  },
+];
+
 const ITEMS: Record<ShellVariant, readonly NavItem[]> = {
   guest: [HOME],
   driver: [HOME, RESERVATIONS, VEHICLE, RECEIPTS, PROFILE],
-  admin: [HOME, ADMIN, SIMULATOR],
+  admin: ADMIN_ITEMS,
 };
 
 export function navItems(variant: ShellVariant): readonly NavItem[] {
   return ITEMS[variant];
 }
 
-/** The item whose section contains `pathname`: the longest prefix wins, and `/` matches only itself. */
-export function currentHref(pathname: string, items: readonly NavItem[]): NavItem['href'] | null {
-  let best: NavItem | null = null;
-  for (const item of items) {
-    const matches = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
-    if (matches && (best === null || item.href.length > best.href.length)) best = item;
+function matches(pathname: string, href: NavHref): boolean {
+  return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+type Entry = { leaf: NavItem; top: NavItem };
+
+function best(pathname: string, items: readonly NavItem[]): Entry | null {
+  let found: Entry | null = null;
+  for (const top of items) {
+    for (const leaf of top.children ?? [top]) {
+      const href = leaf.href;
+      if (href && matches(pathname, href) && (found === null || href.length > (found.leaf.href?.length ?? 0))) found = { leaf, top };
+    }
   }
-  return best?.href ?? null;
+  return found;
+}
+
+/** The link whose section contains `pathname`, children included: the longest prefix wins, and `/` matches only itself. */
+export function currentHref(pathname: string, items: readonly NavItem[]): NavHref | null {
+  return best(pathname, items)?.leaf.href ?? null;
+}
+
+/** The top-level item that contains `pathname`: a group when the active link is one of its children. */
+export function currentKey(pathname: string, items: readonly NavItem[]): NavKey | null {
+  return best(pathname, items)?.top.key ?? null;
 }

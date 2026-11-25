@@ -57,10 +57,10 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: en.common.nav.profile })).toHaveAttribute('href', '/en/profile');
   });
 
-  test('admin shows Administration and Simulator, never My vehicle', () => {
+  test('admin shows the section links and the grouped children, never My vehicle', () => {
     renderShell('admin');
 
-    expect(screen.getByRole('link', { name: en.common.nav.admin })).toHaveAttribute('href', '/en/admin');
+    expect(screen.getByRole('link', { name: en.common.nav.adminHome })).toHaveAttribute('href', '/en/admin');
     expect(screen.getByRole('link', { name: en.common.nav.simulator })).toHaveAttribute('href', '/en/admin/simulator');
     expect(screen.queryByRole('link', { name: en.common.nav.vehicle })).not.toBeInTheDocument();
   });

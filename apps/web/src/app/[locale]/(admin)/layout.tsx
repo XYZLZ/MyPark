@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AppShell } from '@/components/shell/AppShell';
+import { LiveAlertBell } from '@/components/shell/LiveAlertBell';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { AccountBlocked } from '@/features/account/AccountBlocked';
 import { LogoutButtons } from '@/features/profile/LogoutButtons';
@@ -20,9 +21,10 @@ export default async function AdminLayout({ children, params }: { children: Reac
       variant={ready ? 'admin' : 'guest'}
       greetingName={ready ? gate.user.first_name : undefined}
       languageSwitch={ready ? <PersistedLanguageSwitch appearance="on-light" /> : <LanguageSwitch appearance="on-light" />}
+      headerEnd={ready ? <LiveAlertBell /> : null}
       sidebarFooter={ready ? <LogoutButtons scope="this" appearance="sidebar" /> : null}
     >
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-8">
+      <div className="mx-auto flex w-full max-w-[90rem] min-w-0 flex-1 flex-col px-4 py-8 lg:px-6">
         {ready ? children : gate.state === 'suspended' ? <AccountBlocked /> : <SessionUnavailable />}
       </div>
     </AppShell>

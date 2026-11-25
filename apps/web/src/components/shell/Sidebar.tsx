@@ -5,7 +5,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { ParkingSign } from '@/components/ui/ParkingSign';
 import { Link, usePathname } from '@/i18n/navigation';
 import { NavIcon } from './NavIcon';
-import { currentHref, navItems, type ShellVariant } from './nav-items';
+import { currentHref, currentKey, navItems, type NavItem, type ShellVariant } from './nav-items';
 import { SIDEBAR_ITEM_CLASS, SIDEBAR_ITEM_CURRENT_CLASS } from './sidebar-item';
 
 /**
@@ -21,11 +21,29 @@ export function Sidebar({ variant, footer }: { variant: ShellVariant; footer: Re
   const navId = useId();
   const items = navItems(variant);
   const current = currentHref(pathname, items);
+  const currentGroup = currentKey(pathname, items);
 
   function closeFromKeyboard(key: string) {
     if (key !== 'Escape' || !open) return;
     setOpen(false);
     toggleRef.current?.focus();
+  }
+
+  function navLink({ key, href }: NavItem, nested: boolean) {
+    if (!href) return null;
+    const isCurrent = href === current;
+    return (
+      <Link
+        key={key}
+        href={href}
+        aria-current={isCurrent ? 'page' : undefined}
+        onClick={() => setOpen(false)}
+        className={`${SIDEBAR_ITEM_CLASS} ${nested ? 'pl-12' : ''} ${isCurrent ? SIDEBAR_ITEM_CURRENT_CLASS : ''}`}
+      >
+        {nested ? null : <NavIcon name={key} />}
+        {t(`nav.${key}`)}
+      </Link>
+    );
   }
 
   return (
@@ -54,21 +72,23 @@ export function Sidebar({ variant, footer }: { variant: ShellVariant; footer: Re
         </button>
       </div>
       <nav id={navId} aria-label={t('nav.label')} className={`${open ? 'grid' : 'hidden'} gap-1.5 pt-3 lg:grid lg:pt-0`}>
-        {items.map(({ key, href }) => {
-          const isCurrent = href === current;
-          return (
-            <Link
-              key={key}
-              href={href}
-              aria-current={isCurrent ? 'page' : undefined}
-              onClick={() => setOpen(false)}
-              className={`${SIDEBAR_ITEM_CLASS} ${isCurrent ? SIDEBAR_ITEM_CURRENT_CLASS : ''}`}
-            >
-              <NavIcon name={key} />
-              {t(`nav.${key}`)}
-            </Link>
-          );
-        })}
+        {items.map((item) =>
+          item.children ? (
+            <div key={item.key} role="group" aria-labelledby={`${navId}-${item.key}`} className="grid gap-1.5">
+              <p
+                id={`${navId}-${item.key}`}
+                data-active={currentGroup === item.key}
+                className="flex min-h-12 items-center gap-3.5 px-4 text-base font-medium data-[active=true]:font-bold"
+              >
+                <NavIcon name={item.key} />
+                {t(`nav.${item.key}`)}
+              </p>
+              {item.children.map((child) => navLink(child, true))}
+            </div>
+          ) : (
+            navLink(item, false)
+          ),
+        )}
         {footer ? (
           <>
             <div aria-hidden="true" className="mx-1.5 my-2 border-t border-white/15" />
