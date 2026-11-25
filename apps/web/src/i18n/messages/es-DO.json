@@ -210,8 +210,6 @@
       "label": "{count, plural, one {# alerta abierta} other {# alertas abiertas}}"
     },
     "title": "Administración",
-    "greeting": "Hola, {name}.",
-    "body": "Estás en el área de administración de MyPark.",
     "occupancy": {
       "title": "Ocupación de hoy",
       "time": "Hora",
@@ -252,12 +250,60 @@
           "out_of_service": "Fuera de servicio"
         }
       }
+    },
+    "dashboard": {
+      "loading": "Cargando el panel…",
+      "error": {
+        "title": "No se pudo cargar el panel.",
+        "retry": "Reintentar"
+      },
+      "kpi": {
+        "total": "Total de espacios",
+        "available": "Disponibles",
+        "occupied": "Ocupados",
+        "active": "Reservas activas",
+        "activeLink": "Ver reservas activas"
+      },
+      "map": {
+        "title": "Mapa del parqueo",
+        "reserved": "{count, plural, one {# reservado} other {# reservados}}"
+      },
+      "recent": {
+        "title": "Reservas recientes",
+        "viewAll": "Ver todas",
+        "empty": "Aún no hay reservas."
+      },
+      "cameras": {
+        "title": "Cámaras",
+        "tile": "Cámara {n} · Fase 2"
+      },
+      "history": {
+        "title": "Historial de ocupación",
+        "view": "Vista del historial",
+        "chart": "Gráfico",
+        "table": "Tabla",
+        "capacity": "Capacidad efectiva"
+      },
+      "system": {
+        "title": "Sistema",
+        "api": "API",
+        "worker": "Worker",
+        "simulator": "Simulador",
+        "latency": "Tiempo de respuesta (p50)",
+        "ms": "{ms} ms",
+        "noData": "sin datos",
+        "updated": "Última actualización: {time}",
+        "status": {
+          "ok": "En línea",
+          "down": "Caído",
+          "unknown": "Sin datos"
+        }
+      }
     }
   },
   "simulator": {
     "title": "Consola del simulador",
     "refreshNote": "Se actualiza cada 2 s",
-    "adminLink": "Consola del simulador",
     "notConfigured": "El simulador no está configurado en este servidor.",
     "unreachable": "No pudimos comunicarnos con el simulador. Seguimos intentando.",
     "status": {

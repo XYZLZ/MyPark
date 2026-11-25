@@ -1,8 +1,10 @@
 'use client';
 
+import { useAdminLive } from '@/features/admin/live/useAdminLive';
 import { AlertBell } from './AlertBell';
 
-/** Client boundary for the header bell. Task 22 feeds it `useAdminLive().openAlerts`; until then the count is unknown. */
+/** Client boundary for the header bell: the open alert count from the admin stream (or its dashboard polls). */
 export function LiveAlertBell() {
-  return <AlertBell count={null} />;
+  const { openAlerts } = useAdminLive();
+  return <AlertBell count={openAlerts} />;
 }

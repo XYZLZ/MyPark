@@ -18,7 +18,7 @@ vi.mock('next-intl/server', () => ({ getLocale: async () => 'en', getTranslation
 vi.mock('@/features/vehicles/VehiclesScreen', () => ({ VehiclesScreen: () => <p>vehicles screen</p> }));
 vi.mock('@/features/vehicles/VehicleForm', () => ({ VehicleForm: () => <p>vehicle form</p> }));
 vi.mock('@/features/profile/ProfileForm', () => ({ ProfileForm: () => <p>profile form</p> }));
-vi.mock('@/features/admin/AdminLanding', () => ({ AdminLanding: () => <p>admin landing</p> }));
+vi.mock('@/features/admin/dashboard/Dashboard', () => ({ Dashboard: () => <p>admin dashboard</p> }));
 
 type Gate = Awaited<ReturnType<typeof requireDriver>>;
 const NOT_READY: Array<[string, Gate]> = [
@@ -72,7 +72,7 @@ describe('admin page', () => {
     renderWithProviders((await AdminPage()) as ReactElement, { locale: 'en' });
 
     expect(requireAdmin).toHaveBeenCalledWith('en');
-    expect(screen.getByText('admin landing')).toBeInTheDocument();
+    expect(screen.getByText('admin dashboard')).toBeInTheDocument();
   });
 
   test.each([['suspended', { state: 'suspended' }], ['unavailable', { state: 'unavailable' }]] as const)(
@@ -82,7 +82,7 @@ describe('admin page', () => {
 
       renderWithProviders((await AdminPage()) as ReactElement, { locale: 'en' });
 
-      expect(screen.queryByText('admin landing')).not.toBeInTheDocument();
+      expect(screen.queryByText('admin dashboard')).not.toBeInTheDocument();
       expect(router.refresh).toHaveBeenCalledTimes(1);
     },
   );

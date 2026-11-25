@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
+import { formatClock } from '@/lib/format/time';
 import { renderWithProviders } from '@/testing/render';
 import { OccupancyChart } from './OccupancyChart';
 
@@ -19,12 +20,16 @@ describe('OccupancyChart', () => {
     expect(chart.querySelector('svg')).not.toBeNull();
     expect(chart.querySelector('path.recharts-area-area')).not.toBeNull();
     expect(container.querySelector('table')).toBeNull();
+    // Both series have a visible key, the dashed capacity line included; the text stays in ink.
+    const keys = screen.getAllByRole('listitem');
+    expect(keys.map((key) => key.textContent)).toEqual(['Ocupados', 'Capacidad efectiva']);
+    expect(keys[1]!.querySelector('line')).toHaveAttribute('stroke-dasharray', '6 4');
 
     rerender(<OccupancyChart points={POINTS} capacityLabel="Capacidad efectiva" view="table" />);
     const table = screen.getByRole('table');
     const body = table.querySelectorAll('tbody tr');
     expect(body).toHaveLength(3);
-    expect(within(body[0] as HTMLElement).getByText('10:00 a. m.')).toBeInTheDocument();
+    expect(within(body[0] as HTMLElement).getByText(formatClock(POINTS[0]!.at, 'es-DO'))).toBeInTheDocument();
     expect(within(body[2] as HTMLElement).getByText('52')).toBeInTheDocument();
     expect(table.querySelector('caption')).toHaveTextContent('Ocupación de hoy');
     expect(screen.getByRole('columnheader', { name: 'Capacidad efectiva' })).toBeInTheDocument();

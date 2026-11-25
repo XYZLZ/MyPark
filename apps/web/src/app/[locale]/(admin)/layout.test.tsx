@@ -1,9 +1,11 @@
 import { adminFixture } from '@mypark/contracts/fixtures';
-import { screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { createTranslator } from 'next-intl';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import en from '@/i18n/messages/en.json';
+import { resetAdminLiveForTests } from '@/features/admin/live/useAdminLive';
 import { requireAdmin } from '@/lib/auth/guards';
+import { FakeEventSource } from '@/testing/event-source';
 import { renderWithProviders } from '@/testing/render';
 import AdminLayout from './layout';
 
@@ -11,6 +13,17 @@ vi.mock('@/lib/auth/guards', () => ({ requireAdmin: vi.fn() }));
 vi.mock('next-intl/server', () => ({
   getTranslations: async (namespace: string) => createTranslator({ locale: 'en', messages: en, namespace: namespace as 'common' }),
 }));
+
+// The header bell opens the admin stream.
+beforeEach(() => {
+  vi.stubGlobal('EventSource', FakeEventSource);
+});
+
+afterEach(() => {
+  cleanup();
+  resetAdminLiveForTests();
+  FakeEventSource.instances = [];
+});
 
 const props = { children: <p>admin content</p>, params: Promise.resolve({ locale: 'en' }) };
 
