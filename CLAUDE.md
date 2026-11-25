@@ -12,7 +12,7 @@ Monorepo: Go API + worker + simulator (`apps/server`), Next.js web (`apps/web`),
 | M1 | Auth + vehicles (backend + clients) | Done, on `main` |
 | M2 | Live availability, gates, simulator, console | Done, on `main` (`3db159e`) |
 | M3 | Reservations + payments | Track A (backend) merged to `main` (`43384e8`, pushed). Track B (clients: web, mobile, console) done on `feat/m3-clients` (2026-11-22), **not merged**. The user decides on merge and push. Design: `docs/superpowers/specs/2026-11-16-m3-backend-reservations-payments-design.md` and `docs/superpowers/specs/2026-11-20-m3-clients-reservations-payments-design.md`; plans in `docs/superpowers/plans/` |
-| M4 | Admin + analytics + tariff config | Not started |
+| M4 | Admin + analytics + tariff config | Design approved: `docs/superpowers/specs/2026-11-24-m4-admin-analytics-tariffs-design.md` (M4-1..39; built as 4 vertical slices: Ops → Config → Analytics → Monitoring). Slice 1 (Ops) done on `feat/m4-ops` (2026-11-25, `e7e87e2..2aa9af1`), final review clean, **not merged**. Decisions, rulings, contract changes to approve and slice-4 carry-overs: `docs/spec.md` §10.2 item 45. Demo: `docs/m4-demo-script.md` (written, not yet run). Next: slice 2 (Config) plan |
 | M5 | Hardening + demo | Not started |
 
 Dates and scope per milestone: `docs/spec.md` §8.
