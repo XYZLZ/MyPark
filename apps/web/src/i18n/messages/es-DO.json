@@ -939,6 +939,13 @@
         "consequenceFleet": "El simulador dejará de funcionar con este dispositivo",
         "confirm": "Desactivar"
       }
+    },
+    "reports": {
+      "range": {
+        "order": "La fecha inicial debe ser anterior a la final.",
+        "too_long": "El rango no puede pasar de 366 días.",
+        "future": "El rango no puede terminar después de hoy."
+      }
     }
   },
   "simulator": {
@@ -1219,6 +1226,9 @@
         "pending_payment": "Hay un pago de reserva en proceso.",
         "pending_refund": "Hay un reembolso en camino. Normalmente llega en menos de 2 horas."
       }
+    },
+    "analytics": {
+      "range_invalid": "El rango de fechas no es válido."
     }
   },
   "validation": {

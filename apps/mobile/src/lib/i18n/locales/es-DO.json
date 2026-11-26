@@ -172,6 +172,9 @@
         "pending_payment": "Hay un pago de reserva en proceso.",
         "pending_refund": "Hay un reembolso en camino. Normalmente llega en menos de 2 horas."
       }
+    },
+    "analytics": {
+      "range_invalid": "El rango de fechas no es válido."
     }
   },
   "validation": {
