@@ -14,7 +14,7 @@ import (
 const heatmapCells = `-- name: HeatmapCells :many
 select extract(isodow from captured_at at time zone $1::text)::int as weekday,
        extract(hour from captured_at at time zone $1::text)::int as hour,
-       coalesce(sum(occupied::float8 / nullif(effective_capacity, 0)), 0)::float8 as ratio_sum,
+       coalesce(sum(case when effective_capacity > 0 then least(occupied::float8 / effective_capacity, 1) end), 0)::float8 as ratio_sum,
        count(nullif(effective_capacity, 0))::bigint as ratio_n,
        count(*)::bigint as samples
 from occupancy_snapshots
@@ -78,7 +78,7 @@ select (date_trunc($2::text, captured_at at time zone $1::text) at time zone $1:
        avg(occupied)::float8 as occupied_avg,
        avg(available)::float8 as available_avg,
        avg(effective_capacity)::float8 as effective_capacity_avg,
-       coalesce(sum(occupied::float8 / nullif(effective_capacity, 0)), 0)::float8 as ratio_sum,
+       coalesce(sum(case when effective_capacity > 0 then least(occupied::float8 / effective_capacity, 1) end), 0)::float8 as ratio_sum,
        count(nullif(effective_capacity, 0))::bigint as ratio_n,
        count(*)::bigint as samples
 from occupancy_snapshots
@@ -110,6 +110,8 @@ type OccupancyBucketsRow struct {
 // Admin analytics reads (M4-23, A3-A6). Snapshots are bucketed in the lot time
 // zone. Ratios skip snapshots with effective_capacity = 0 (A4): the division is
 // null for them, so ratio_n counts the usable snapshots and 0 means no ratio.
+// Each ratio is clamped to 1 (least() ignores nulls, so the case guards zero): occupied can exceed the effective capacity when
+// spaces are out of service with cars in them.
 // One row per non-empty bucket, ascending. @unit is minute, hour or day.
 func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsParams) ([]OccupancyBucketsRow, error) {
 	rows, err := q.db.Query(ctx, occupancyBuckets,
@@ -150,6 +152,7 @@ select captured_at
 from occupancy_snapshots
 where lot_id = $1
   and available = 0
+  and effective_capacity > 0
   and captured_at >= $2
   and captured_at < $3
 order by captured_at
@@ -161,7 +164,8 @@ type ZeroAvailableAtParams struct {
 	EndAt   pgtype.Timestamptz
 }
 
-// The instants with no free space, ascending, for the full-run count (A6).
+// The instants with no free space, ascending, for the full-run count (A6). A
+// snapshot with every space out of service is not "full" (effective_capacity 0).
 func (q *Queries) ZeroAvailableAt(ctx context.Context, arg ZeroAvailableAtParams) ([]pgtype.Timestamptz, error) {
 	rows, err := q.db.Query(ctx, zeroAvailableAt, arg.LotID, arg.StartAt, arg.EndAt)
 	if err != nil {

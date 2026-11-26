@@ -328,3 +328,51 @@ func TestAnalytics_DriverForbidden(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalytics_OccupiedAboveCapacityIsClamped(t *testing.T) {
+	f := newSvcFixture(t)
+	// Spaces out of service with cars still inside: occupied 300 over a capacity of 250.
+	f.snapRaw(t, f.lotID, "2026-11-23T14:00:00Z", 300, 0, 250)
+	f.snapRaw(t, f.lotID, "2026-11-23T14:05:00Z", 125, 125, 250)
+	r := f.rng(t, "2026-11-23", "2026-11-23")
+
+	occ, err := f.svc.Occupancy(t.Context(), adminP, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := ptrVal(t, occ.Points[0].OccupancyPct); v != 100 {
+		t.Errorf("5m point 1 pct = %v, want 100", v)
+	}
+	if v := ptrVal(t, occ.Points[1].OccupancyPct); v != 50 {
+		t.Errorf("5m point 2 pct = %v, want 50", v)
+	}
+	hm, err := f.svc.Heatmap(t.Context(), adminP, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := ptrVal(t, hm.Cells[10].OccupancyPct); v != 75 {
+		t.Errorf("heatmap cell (1, 10) = %v, want 75 (mean of 100 and 50)", v)
+	}
+	pk, err := f.svc.Peaks(t.Context(), adminP, r, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pk.Cells) != 1 || pk.Cells[0].OccupancyPct != 75 {
+		t.Errorf("peaks = %+v, want one cell at 75", pk.Cells)
+	}
+}
+
+func TestAnalytics_ZeroCapacitySpellIsNotFull(t *testing.T) {
+	f := newSvcFixture(t)
+	f.snapRaw(t, f.lotID, "2026-11-23T14:00:00Z", 0, 0, 0)
+	f.snapRaw(t, f.lotID, "2026-11-23T14:05:00Z", 0, 0, 0)
+	f.snap(t, f.lotID, "2026-11-23T15:00:00Z", 280, 280)
+
+	pk, err := f.svc.Peaks(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pk.TimesFull != 1 {
+		t.Errorf("times_full = %d, want 1 (the zero-capacity spell does not count)", pk.TimesFull)
+	}
+}
