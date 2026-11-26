@@ -1,7 +1,8 @@
 'use client';
 
-import { deleteMeSchema } from '@mypark/contracts';
+import { deleteMeSchema, deletionBlockedDetailsSchema, type DeletionBlockReason } from '@mypark/contracts';
 import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { inputClass } from '@/components/ui/Field';
@@ -10,17 +11,20 @@ import { apiFetch, handleSessionError, parseNoContentBody } from '@/lib/api/clie
 import { hardNavigate } from '@/lib/browser/navigate';
 import { useApiForm } from '@/lib/forms/use-api-form';
 import { AuthField } from '@/features/auth/AuthField';
+import { DeletionBlocked } from './DeletionBlocked';
 
 /** Danger zone (decision 14): consequences, the password, then back to the home page. */
 export function DeleteAccountForm() {
   const t = useTranslations();
   const locale = useLocale();
   const router = useRouter();
+  const [blocked, setBlocked] = useState<readonly DeletionBlockReason[]>([]);
 
   const { form, bannerRef, serverError, fieldMessage, onSubmit, submitting, lock } = useApiForm({
     schema: deleteMeSchema,
     defaultValues: { password: '' },
     submit: async (values, form) => {
+      setBlocked([]);
       await apiFetch('/api/v1/me', parseNoContentBody, { method: 'DELETE', body: values });
       form.reset();
       hardNavigate(`/${locale}`);
@@ -28,6 +32,13 @@ export function DeleteAccountForm() {
     // A wrong password is a 403 and shows on the field: it must never refresh or end the session.
     onError: (error) => {
       handleSessionError(error, { refresh: () => router.refresh() });
+      if (error.code === 'account.deletion_blocked') {
+        const parsed = deletionBlockedDetailsSchema.safeParse(error.details);
+        if (parsed.success) {
+          setBlocked(parsed.data.reasons);
+          return true;
+        }
+      }
       return false;
     },
   });
@@ -39,6 +50,7 @@ export function DeleteAccountForm() {
         {t('profile.danger.title')}
       </h2>
       <p className="mb-4 text-ink-muted">{t('profile.danger.body')}</p>
+      {blocked.length > 0 ? <DeletionBlocked reasons={blocked} /> : null}
       {serverError ? (
         <Banner tone="error" ref={bannerRef}>
           {serverError}
