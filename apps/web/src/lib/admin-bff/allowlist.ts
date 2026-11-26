@@ -1,4 +1,4 @@
-import { RESERVATION_STATUSES } from '@mypark/contracts';
+import { DEVICE_KINDS, RESERVATION_STATUSES } from '@mypark/contracts';
 
 export type AdminRoute = { upstreamPath: string; query?: Readonly<Record<string, RegExp>> };
 
@@ -14,6 +14,8 @@ const PAGE = {
   // The server encodes cursors as unpadded base64url, decoded at most 128 bytes.
   cursor: /^[A-Za-z0-9_-]{1,172}$/,
 } as const;
+const SEARCH = /^[^\u0000-\u001f]{0,100}$/;
+const ACTIVE_OR_REVOKED = /^(active|revoked)$/;
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Stays filter `accepted_at` by instant: Go parses RFC 3339 (openapi `date-time`).
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
@@ -30,7 +32,7 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
       from: LOCAL_DATE,
       to: LOCAL_DATE,
       plate: /^[A-Za-z0-9 -]{0,15}$/,
-      q: /^[^\u0000-\u001f]{0,100}$/,
+      q: SEARCH,
       ...PAGE,
     },
   },
@@ -59,6 +61,29 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
   { method: 'GET', path: 'spaces' },
   { method: 'POST', path: `spaces/${CODE}/out-of-service` },
   { method: 'POST', path: `spaces/${CODE}/in-service` },
+  // Slice 2 (config): tariffs, policies, devices, employee cards, users, admins.
+  { method: 'GET', path: 'tariffs', query: PAGE },
+  { method: 'POST', path: 'tariffs' },
+  { method: 'GET', path: 'policies', query: PAGE },
+  { method: 'POST', path: 'policies' },
+  { method: 'GET', path: 'devices', query: { kind: new RegExp(`^(${DEVICE_KINDS.join('|')})$`), status: ACTIVE_OR_REVOKED, ...PAGE } },
+  { method: 'POST', path: 'devices' },
+  { method: 'POST', path: `devices/${ID}/rotate-key` },
+  { method: 'POST', path: `devices/${ID}/disable` },
+  { method: 'GET', path: 'employee-cards', query: { status: ACTIVE_OR_REVOKED, q: SEARCH, ...PAGE } },
+  { method: 'POST', path: 'employee-cards' },
+  { method: 'POST', path: `employee-cards/${ID}/revoke` },
+  { method: 'GET', path: `employee-cards/${ID}/stays`, query: PAGE },
+  {
+    method: 'GET',
+    path: 'users',
+    query: { q: SEARCH, status: /^(pending_verification|active|suspended|deleted)$/, role: /^(driver|admin)$/, ...PAGE },
+  },
+  { method: 'GET', path: `users/${ID}` },
+  { method: 'POST', path: `users/${ID}/suspend` },
+  { method: 'POST', path: `users/${ID}/reactivate` },
+  { method: 'GET', path: 'admins', query: PAGE },
+  { method: 'POST', path: 'admins' },
 ];
 
 function partMatches(part: string, segment: string): boolean {

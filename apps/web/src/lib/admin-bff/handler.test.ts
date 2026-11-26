@@ -57,7 +57,9 @@ describe('handleAdminBff', () => {
     ['POST', 'spaces/e001/out-of-service'],
     ['DELETE', 'lot'],
     ['GET', 'stream'],
-    ['GET', 'admins'],
+    ['POST', 'devices/not-a-uuid/rotate-key'],
+    ['POST', `devices/${ID}/delete`],
+    ['DELETE', `users/${ID}`],
   ])('unknown paths, crafted ids and wrong methods are 404 without upstream: %s %s', async (method, path) => {
     const { res, text } = await call(method, path);
     expect([res.status, code(text)]).toEqual([404, 'http.not_found']);
@@ -112,6 +114,24 @@ describe('handleAdminBff', () => {
       expect(JSON.parse(text).error).toMatchObject({ code: 'validation.failed', details: { fields: [{ field, rule }] } });
     }
     expect(goCalls()).toHaveLength(1);
+  });
+
+  test('users query: role=root is 422 on field role (pattern); an unknown param is dropped', async () => {
+    await call('GET', 'users?role=admin&email=a%40b.c');
+    expect(String(goCalls()[0]![0])).toBe('http://api.test/v1/admin/users?role=admin');
+    const { res, text } = await call('GET', 'users?role=root');
+    expect(res.status).toBe(422);
+    expect(JSON.parse(text).error).toMatchObject({ code: 'validation.failed', details: { fields: [{ field: 'role', rule: 'pattern' }] } });
+    expect(goCalls()).toHaveLength(1);
+  });
+
+  test('device create and rotate answers carry no-store even when Go says public', async () => {
+    upstream = () => json(successBody({ secret: 'S3cret' }), 201, { 'cache-control': 'public, max-age=60' });
+    for (const path of ['devices', `devices/${ID}/rotate-key`]) {
+      const { res, text } = await call('POST', path);
+      expect([res.status, res.headers.get('cache-control')]).toEqual([201, 'no-store']);
+      expect(text).toContain('S3cret');
+    }
   });
 
   test('answers carry Cache-Control no-store', async () => {
