@@ -7,6 +7,9 @@ import { renderScreen } from '@/testing/render';
 
 import { DeleteAccountForm } from './DeleteAccountForm';
 
+const mockRouter = { push: jest.fn() };
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+
 // The real HTTP client and session service over a fake network, so "never refreshes" is observed, not assumed.
 jest.mock('@/services/runtime', () => {
   const { createHttpClient } = jest.requireActual('@/services/httpClient');
@@ -37,6 +40,7 @@ const urls = () => fetchImpl.mock.calls.map(([url, init]) => `${init?.method ?? 
 
 beforeEach(() => {
   fetchImpl.mockReset();
+  mockRouter.push.mockReset();
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   useAuthStore.getState().setSession({ accessToken: 'access-0', user: userFixture, legalPending: false });
   useSettingsStore.setState(useSettingsStore.getInitialState(), true);
@@ -109,4 +113,41 @@ test('a double tap sends one request', async () => {
   finish(new Response(null, { status: 204 }));
   await waitFor(() => expect(useAuthStore.getState().status).toBe('signedOut'));
   expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+test('shows each blocking reason in order with a link for the active reservation', async () => {
+  fetchImpl.mockResolvedValue(json(409, errorBody('account.deletion_blocked', { reasons: ['active_reservation', 'pending_payment', 'pending_refund'] })));
+  const onDeleted = jest.fn();
+  await renderScreen(<DeleteAccountForm onDeleted={onDeleted} />);
+
+  await submit();
+
+  expect(await screen.findByText('You cannot delete your account yet.')).toBeTruthy();
+  const reasons = [
+    'You have an active reservation. Cancel it or wait for it to end.',
+    'A reservation payment is being processed.',
+    'A refund is on its way. It usually arrives in under 2 hours.',
+  ];
+  const shown = screen.getAllByTestId('deletion-reason');
+  expect(shown).toHaveLength(3);
+  reasons.forEach((reason, index) => expect(JSON.stringify(shown[index]!.props.children)).toContain(reason));
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('link', { name: 'My reservations' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/(tabs)/reservations');
+  // The password keeps its value and the session is untouched.
+  expect(screen.getByLabelText('Password').props.value).toBe(PASSWORD);
+  expect(urls()).toEqual(['DELETE /v1/me']);
+  expect(useAuthStore.getState().status).toBe('signedIn');
+  expect(onDeleted).not.toHaveBeenCalled();
+});
+
+test('falls back to the generic banner for a malformed details object', async () => {
+  fetchImpl.mockResolvedValue(json(409, errorBody('account.deletion_blocked', { reasons: ['nope'] })));
+  await renderScreen(<DeleteAccountForm onDeleted={jest.fn()} />);
+
+  await submit();
+
+  expect(await screen.findByText('You cannot delete your account yet.')).toBeTruthy();
+  expect(screen.queryAllByTestId('deletion-reason')).toHaveLength(0);
+  expect(screen.queryAllByRole('link')).toHaveLength(0);
 });

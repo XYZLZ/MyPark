@@ -1,4 +1,5 @@
-import { deleteMeSchema } from '@mypark/contracts';
+import { deleteMeSchema, deletionBlockedDetailsSchema, type DeletionBlockReason } from '@mypark/contracts';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -10,6 +11,7 @@ import { useApiForm } from '@/lib/forms/use-api-form';
 import { session } from '@/services/runtime';
 
 import { deleteMe } from './api';
+import { DeletionBlocked } from './DeletionBlocked';
 
 /**
  * The danger zone: what deletion does, the password, then the account is gone and the session ends.
@@ -17,11 +19,13 @@ import { deleteMe } from './api';
  */
 export function DeleteAccountForm({ onDeleted }: { onDeleted(): void }) {
   const { t } = useTranslation();
+  const [blocked, setBlocked] = useState<readonly DeletionBlockReason[]>([]);
 
   const { form, lock, serverError, onSubmit, submitting } = useApiForm({
     schema: deleteMeSchema,
     defaultValues: { password: '' },
     submit: async (values, form) => {
+      setBlocked([]);
       // A wrong password is a 403 `auth.password_incorrect`: it lands on the field and never refreshes or ends the session.
       await deleteMe(values);
       // The password is discarded with the form before anything else happens.
@@ -29,6 +33,14 @@ export function DeleteAccountForm({ onDeleted }: { onDeleted(): void }) {
       // The server session died with the account: clear storage, memory and queries. The language setting stays.
       await session.signOutLocal();
       onDeleted();
+    },
+    // Blocked deletion lists its reasons; malformed details fall through to the generic banner.
+    onError: (error) => {
+      if (error.code !== 'account.deletion_blocked') return false;
+      const parsed = deletionBlockedDetailsSchema.safeParse(error.details);
+      if (!parsed.success) return false;
+      setBlocked(parsed.data.reasons);
+      return true;
     },
   });
 
@@ -38,6 +50,7 @@ export function DeleteAccountForm({ onDeleted }: { onDeleted(): void }) {
         {t('profile.danger.title')}
       </AppText>
       <AppText>{t('profile.danger.body')}</AppText>
+      {blocked.length > 0 ? <DeletionBlocked reasons={blocked} /> : null}
       {serverError ? <Banner tone="error">{serverError}</Banner> : null}
       <FormField
         control={form.control}
