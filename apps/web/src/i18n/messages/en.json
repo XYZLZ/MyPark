@@ -267,6 +267,12 @@
           "pending_verification": "Invitation pending",
           "active": "Active",
           "suspended": "Suspended"
+        },
+        "version": {
+          "current": "In force",
+          "scheduled": "Scheduled",
+          "superseded": "Superseded",
+          "past": "Previous"
         }
       }
     },
@@ -784,6 +790,90 @@
         "error": "Could not load the stays.",
         "retry": "Retry",
         "loading": "Loading stays…"
+      }
+    },
+    "versions": {
+      "effectiveFrom": {
+        "legend": "Effective from",
+        "now": "Now",
+        "schedule": "Schedule",
+        "date": "Date and time (Santo Domingo)",
+        "past": "That time has already passed.",
+        "too_far": "It must be within the next 30 days.",
+        "taken": "Another version already takes effect at that moment.",
+        "invalid": "Choose a complete date and time.",
+        "applyNow": "Applies from now",
+        "applyAt": "Applies from {date}"
+      },
+      "bound": {
+        "min": "Must be at least {value}.",
+        "max": "Must be at most {value}."
+      },
+      "fixed": "Fixed in phase 1",
+      "units": {
+        "minutes": "{n} min",
+        "days": "{n} d",
+        "percent": "{n}%"
+      },
+      "history": {
+        "title": "Version history",
+        "effectiveFrom": "Effective from",
+        "createdBy": "Created by",
+        "system": "System",
+        "initial": "First version",
+        "noChanges": "No changes",
+        "changes": "Changes",
+        "loading": "Loading versions",
+        "error": "We could not load the versions.",
+        "retry": "Retry",
+        "empty": "There are no versions yet."
+      }
+    },
+    "tariffs": {
+      "title": "Tariffs",
+      "form": {
+        "title": "New tariff version",
+        "hint": "Saving creates a new version: earlier ones are never edited.",
+        "save": "Save version",
+        "saveTitle": "Save the tariff",
+        "saveConsequence": "A new version of the tariff will be created.",
+        "saveConfirm": "Save",
+        "saved": "Tariff saved.",
+        "preview": "{apply} · stays in progress keep their tariff"
+      },
+      "fields": {
+        "first_hour_cents": "First hour (RD$)",
+        "additional_hour_cents": "Additional hour (RD$)",
+        "daily_cap_cents": "Daily cap (RD$)",
+        "lost_ticket_cents": "Lost ticket (RD$)",
+        "reservation_fee_cents": "Reservation fee (RD$)",
+        "exit_grace_minutes": "Exit grace (min)",
+        "post_payment_exit_minutes": "Exit after payment (min)"
+      }
+    },
+    "policies": {
+      "title": "Policies",
+      "form": {
+        "title": "New policy version",
+        "hint": "Saving creates a new version: earlier ones are never edited.",
+        "save": "Save version",
+        "saveTitle": "Save the policy",
+        "saveConsequence": "A new version of the reservation policy will be created.",
+        "saveConfirm": "Save",
+        "saved": "Policy saved.",
+        "preview": "{apply} · reservations and stays in progress keep their policy"
+      },
+      "fields": {
+        "max_reservable_pct": "Reservable share (%)",
+        "booking_horizon_days": "Book up to (days ahead)",
+        "arrival_grace_min": "Arrival grace (min)",
+        "early_arrival_min": "Early arrival (min)",
+        "payment_timeout_min": "Time to pay (min)",
+        "max_active_per_user": "Active reservations per driver",
+        "slot_min": "Reservation block (min)",
+        "noshow_block_threshold": "No-shows before a block",
+        "noshow_window_days": "No-show window (days)",
+        "noshow_block_days": "Block length (days)"
       }
     }
   },

@@ -267,6 +267,12 @@
           "pending_verification": "Invitación pendiente",
           "active": "Activo",
           "suspended": "Suspendido"
+        },
+        "version": {
+          "current": "Vigente",
+          "scheduled": "Programada",
+          "superseded": "Reemplazada",
+          "past": "Anterior"
         }
       }
     },
@@ -784,6 +790,90 @@
         "error": "No se pudieron cargar las estadías.",
         "retry": "Reintentar",
         "loading": "Cargando estadías…"
+      }
+    },
+    "versions": {
+      "effectiveFrom": {
+        "legend": "Entrada en vigor",
+        "now": "Ahora",
+        "schedule": "Programar",
+        "date": "Fecha y hora (Santo Domingo)",
+        "past": "Esa fecha ya pasó.",
+        "too_far": "Debe ser dentro de los próximos 30 días.",
+        "taken": "Ya hay una versión que entra en vigor en ese momento.",
+        "invalid": "Elige una fecha y hora completas.",
+        "applyNow": "Aplicará desde ahora",
+        "applyAt": "Aplicará desde {date}"
+      },
+      "bound": {
+        "min": "Debe ser al menos {value}.",
+        "max": "Debe ser como máximo {value}."
+      },
+      "fixed": "Fijo en la fase 1",
+      "units": {
+        "minutes": "{n} min",
+        "days": "{n} d",
+        "percent": "{n} %"
+      },
+      "history": {
+        "title": "Historial de versiones",
+        "effectiveFrom": "Vigente desde",
+        "createdBy": "Creada por",
+        "system": "Sistema",
+        "initial": "Versión inicial",
+        "noChanges": "Sin cambios",
+        "changes": "Cambios",
+        "loading": "Cargando versiones",
+        "error": "No pudimos cargar las versiones.",
+        "retry": "Reintentar",
+        "empty": "Aún no hay versiones."
+      }
+    },
+    "tariffs": {
+      "title": "Tarifas",
+      "form": {
+        "title": "Nueva versión de la tarifa",
+        "hint": "Guarda una versión nueva: las anteriores no se editan.",
+        "save": "Guardar versión",
+        "saveTitle": "Guardar la tarifa",
+        "saveConsequence": "Se crea una versión nueva de la tarifa.",
+        "saveConfirm": "Guardar",
+        "saved": "Tarifa guardada.",
+        "preview": "{apply} · estadías en curso conservan su tarifa"
+      },
+      "fields": {
+        "first_hour_cents": "Primera hora (RD$)",
+        "additional_hour_cents": "Hora adicional (RD$)",
+        "daily_cap_cents": "Tope diario (RD$)",
+        "lost_ticket_cents": "Ticket perdido (RD$)",
+        "reservation_fee_cents": "Cargo de reserva (RD$)",
+        "exit_grace_minutes": "Gracia de salida (min)",
+        "post_payment_exit_minutes": "Salida tras pagar (min)"
+      }
+    },
+    "policies": {
+      "title": "Políticas",
+      "form": {
+        "title": "Nueva versión de la política",
+        "hint": "Guarda una versión nueva: las anteriores no se editan.",
+        "save": "Guardar versión",
+        "saveTitle": "Guardar la política",
+        "saveConsequence": "Se crea una versión nueva de la política de reservas.",
+        "saveConfirm": "Guardar",
+        "saved": "Política guardada.",
+        "preview": "{apply} · reservas y estadías en curso conservan su política"
+      },
+      "fields": {
+        "max_reservable_pct": "Cupo reservable (%)",
+        "booking_horizon_days": "Reservar con hasta (días)",
+        "arrival_grace_min": "Gracia de llegada (min)",
+        "early_arrival_min": "Llegada anticipada (min)",
+        "payment_timeout_min": "Tiempo para pagar (min)",
+        "max_active_per_user": "Reservas activas por conductor",
+        "slot_min": "Bloque de reserva (min)",
+        "noshow_block_threshold": "Ausencias para bloquear",
+        "noshow_window_days": "Ventana de ausencias (días)",
+        "noshow_block_days": "Días de bloqueo"
       }
     }
   },

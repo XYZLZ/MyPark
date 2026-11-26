@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import type { AdminSpace, AdminStay, AdminUserSummary, EmployeeCard, LotClosure, ReservationStatus } from '@mypark/contracts';
+import type { AdminSpace, AdminStay, AdminUserSummary, EmployeeCard, LotClosure, ReservationStatus, TariffVersion } from '@mypark/contracts';
 import { ReservationStatusPill } from '@/features/reservations/components/ReservationStatusPill';
 
 type Props =
@@ -10,6 +10,7 @@ type Props =
   | { kind: 'space'; status: AdminSpace['status'] }
   | { kind: 'user'; status: AdminUserSummary['status'] }
   | { kind: 'card'; status: EmployeeCard['status'] }
+  | { kind: 'version'; status: TariffVersion['state'] }
   | { kind: 'invite'; status: 'pending_verification' | 'active' | 'suspended' };
 
 const OPEN = 'bg-status-open-tint text-status-open';
@@ -79,6 +80,13 @@ const LOOKS = {
   card: {
     active: { tone: OPEN, icon: CHECK },
     revoked: { tone: CLOSED, icon: CROSS },
+  },
+  // A tariff or policy version, as the server computes its state.
+  version: {
+    current: { tone: OPEN, icon: CHECK },
+    scheduled: { tone: STALE, icon: CLOCK },
+    superseded: { tone: CLOSED, icon: CROSS },
+    past: { tone: CLOSED, icon: OFF },
   },
   // An invited admin is pending until they accept the invitation.
   invite: {
