@@ -307,3 +307,84 @@ export const deletionBlockedErrorFixture = {
   },
   meta: { request_id: '01HZX3V8Q2W9K7M4N5P6R7S8T9' },
 } satisfies Schemas['ErrorEnvelope'];
+
+// Analytics (slice 3). The range is 8 weeks, ending on the day before the fixture "now".
+
+const ANALYTICS_RANGE = { from: '2026-09-28', to: '2026-11-22' };
+
+export const occupancyHistoryFixture = {
+  ...ANALYTICS_RANGE,
+  granularity: '1h',
+  // No bucket at 10:00 (a worker outage): the 2nd and 3rd points are not consecutive hours.
+  points: [
+    { bucket_start: '2026-11-22T08:00:00-04:00', occupied_avg: 38.5, available_avg: 61.5, effective_capacity_avg: 100, occupancy_pct: 38.5, samples: 12 },
+    { bucket_start: '2026-11-22T09:00:00-04:00', occupied_avg: 62, available_avg: 38, effective_capacity_avg: 100, occupancy_pct: 62, samples: 12 },
+    { bucket_start: '2026-11-22T11:00:00-04:00', occupied_avg: 91.3, available_avg: 8.7, effective_capacity_avg: 100, occupancy_pct: 91.3, samples: 12 },
+    { bucket_start: '2026-11-22T12:00:00-04:00', occupied_avg: 88.9, available_avg: 11.1, effective_capacity_avg: 100, occupancy_pct: 88.9, samples: 11 },
+  ],
+} satisfies Schemas['OccupancyHistory'];
+
+function heatmapCell(weekday: number, hour: number): Schemas['HeatmapCell'] {
+  if (weekday === 7 && hour === 3) return { weekday, hour, occupancy_pct: null, samples: 0 };
+  const weekend = weekday >= 6;
+  const peak = hour >= 10 && hour <= 14;
+  const pct = weekend ? (peak ? 42 : 36) : peak ? 85 + ((weekday + hour) % 8) : hour >= 7 && hour <= 20 ? 55 : 15;
+  return { weekday, hour, occupancy_pct: pct, samples: 96 };
+}
+
+export const heatmapFixture = {
+  ...ANALYTICS_RANGE,
+  cells: Array.from({ length: 168 }, (_, i) => heatmapCell(Math.floor(i / 24) + 1, i % 24)),
+} satisfies Schemas['Heatmap'];
+
+export const peaksFixture = {
+  ...ANALYTICS_RANGE,
+  n: 5,
+  cells: [
+    { rank: 1, weekday: 3, hour: 11, occupancy_pct: 92, samples: 96 },
+    { rank: 2, weekday: 2, hour: 12, occupancy_pct: 91, samples: 96 },
+    { rank: 3, weekday: 4, hour: 10, occupancy_pct: 90, samples: 96 },
+    { rank: 4, weekday: 1, hour: 13, occupancy_pct: 89, samples: 96 },
+    { rank: 5, weekday: 5, hour: 11, occupancy_pct: 88, samples: 96 },
+  ],
+  times_full: 9,
+} satisfies Schemas['Peaks'];
+
+export const reservationMetricsFixture = {
+  ...ANALYTICS_RANGE,
+  totals: {
+    created: 30,
+    confirmed: 24,
+    cancelled_with_refund: 3,
+    cancelled_without_refund: 1,
+    completed: 18,
+    expired_no_show: 2,
+    fee_revenue_cents: 270000,
+    no_show_rate: 0.1,
+  },
+  days: [
+    { date: '2026-11-21', created: 12, confirmed: 10, cancelled_with_refund: 1, cancelled_without_refund: 0, completed: 8, expired_no_show: 1, fee_revenue_cents: 120000 },
+    { date: '2026-11-22', created: 18, confirmed: 14, cancelled_with_refund: 2, cancelled_without_refund: 1, completed: 10, expired_no_show: 1, fee_revenue_cents: 150000 },
+  ],
+} satisfies Schemas['ReservationMetrics'];
+
+export const revenueSummaryFixture = {
+  ...ANALYTICS_RANGE,
+  lines: [
+    // A refund for a charge made before the range makes the net negative: -15000 cents is RD$-150.00.
+    { kind: 'reservation_fee', credential_kind: null, payments: 0, gross_cents: 0, refunds_cents: 15000, net_cents: -15000 },
+    { kind: 'parking_fee', credential_kind: 'ticket', payments: 40, gross_cents: 200000, refunds_cents: 0, net_cents: 200000 },
+    { kind: 'parking_fee', credential_kind: 'reservation', payments: 12, gross_cents: 60000, refunds_cents: 0, net_cents: 60000 },
+  ],
+  total_net_cents: 245000,
+} satisfies Schemas['RevenueSummary'];
+
+/** The 422 answer of an analytics read whose range is longer than 366 days. */
+export const analyticsRangeInvalidErrorFixture = {
+  error: {
+    code: 'analytics.range_invalid',
+    message: 'analytics range invalid',
+    details: { reason: 'too_long' } satisfies Schemas['AnalyticsRangeInvalidDetails'],
+  },
+  meta: { request_id: '01HZX3V8Q2W9K7M4N5P6R7S8T9' },
+} satisfies Schemas['ErrorEnvelope'];
