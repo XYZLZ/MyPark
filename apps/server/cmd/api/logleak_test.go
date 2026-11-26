@@ -692,3 +692,69 @@ func TestNoSecretsInLogs_AdminLostTicket(t *testing.T) {
 		}
 	}
 }
+
+// TestNoSecretsInLogs_AdminDevices drives create, rotate, disable and a signed
+// event through the real handler with debug logging: the secrets an admin is
+// shown (and the sealed copy) reach neither the logs, nor a later error body,
+// nor the audit log.
+func TestNoSecretsInLogs_AdminDevices(t *testing.T) {
+	var logs testsupport.SyncBuffer
+	e := newAdminDeviceEnv(t, func(d *deps) {
+		d.log = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})
+	dev, created := e.create("sensor_gateway", "sensors-leak")
+	id := dev["id"].(string)
+	if rec := e.signed(id, created); rec.Code != http.StatusOK {
+		t.Fatalf("signed event = %d %s", rec.Code, rec.Body)
+	}
+	code, body, _ := e.call(http.MethodPost, "/v1/admin/devices/"+id+"/rotate-key", e.admin.token, map[string]any{"reason": deviceReason})
+	rotated, _ := body["data"].(map[string]any)["secret"].(string)
+	if code != http.StatusOK || len(rotated) != 43 {
+		t.Fatalf("rotate = %d %v", code, body)
+	}
+	var errBodies []string
+	for _, rec := range []*httptest.ResponseRecorder{
+		e.signed(id, created), // the old secret: 401
+		e.serve(jsonReq("POST", "/v1/admin/devices/"+id+"/rotate-key", map[string]any{}), e.admin.token), // no reason
+		e.serve(jsonReq("POST", "/v1/admin/devices", map[string]any{"kind": "podium", "name": "sensors-leak", "reason": deviceReason}), e.admin.token),
+	} {
+		if rec.Code < http.StatusBadRequest {
+			t.Fatalf("expected an error response, got %d %s", rec.Code, rec.Body)
+		}
+		errBodies = append(errBodies, rec.Body.String())
+	}
+	if code, _, _ := e.call(http.MethodPost, "/v1/admin/devices/"+id+"/disable", e.admin.token, map[string]any{"reason": deviceReason}); code != http.StatusOK {
+		t.Fatalf("disable = %d", code)
+	}
+
+	var sealed, audit string
+	if err := e.db.Super.QueryRow(t.Context(), `select encode(secret_ciphertext, 'hex') from devices where public_id = $1`, id).Scan(&sealed); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Super.QueryRow(t.Context(),
+		"select coalesce(jsonb_agg(to_jsonb(a)), '[]'::jsonb)::text from audit_log a").Scan(&audit); err != nil {
+		t.Fatal(err)
+	}
+	output := logs.String()
+	if !strings.Contains(output, "/v1/admin/devices") || !strings.Contains(audit, "device.key_rotated") {
+		t.Fatalf("the capture looks empty, so the check would prove nothing:\nlogs %.500s\naudit %.500s", output, audit)
+	}
+	secrets := map[string]string{"sealer key (hex)": hex.EncodeToString(testsupport.TestSealerKey.Secret[:]), "stored sealed copy": sealed}
+	for label, shown := range map[string]string{"created secret": created, "rotated secret": rotated} {
+		raw, err := base64.RawURLEncoding.DecodeString(shown)
+		if err != nil {
+			t.Fatal(err)
+		}
+		secrets[label+" (base64url)"] = shown
+		secrets[label+" (base64)"] = base64.StdEncoding.EncodeToString(raw)
+		secrets[label+" (hex)"] = hex.EncodeToString(raw)
+	}
+	for surface, text := range map[string]string{"logs": output, "audit_log": audit, "error bodies": strings.Join(errBodies, "\n")} {
+		lower := strings.ToLower(text)
+		for label, s := range secrets {
+			if strings.Contains(lower, strings.ToLower(s)) {
+				t.Errorf("%s contain the %s", surface, label)
+			}
+		}
+	}
+}

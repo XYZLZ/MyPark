@@ -2136,7 +2136,6 @@ paths:
         `fleet` true. The secret is never returned by a list.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       parameters:
         - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/DeviceKind" } }
         - { name: status, in: query, required: false, schema: { type: string, enum: [active, revoked] } }
@@ -2171,7 +2170,6 @@ paths:
         `device.name_taken`). Audited as `device.created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       requestBody:
         required: true
         content:
@@ -2216,7 +2214,6 @@ paths:
         derived. Audited as `device.key_rotated`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       requestBody:
         required: true
         content:
@@ -2265,7 +2262,6 @@ paths:
         Audited as `device.disabled`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       requestBody:
         required: true
         content:

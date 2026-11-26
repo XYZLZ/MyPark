@@ -301,6 +301,22 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("POST", "/v1/admin/tariffs", tariffBody(nil))
 	}},
+	"GET /v1/admin/devices": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/devices", nil)
+	}},
+	"POST /v1/admin/devices": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/devices", map[string]any{"kind": "podium", "name": "matrix-" + uuid.NewString()[:8], "reason": "Matrix check"})
+	}},
+	"POST /v1/admin/devices/{id}/rotate-key": {build: func(f *fixture) *http.Request {
+		d := testsupport.NewTestDevice(f.env.t, f.env.db, f.env.d.sealer, testsupport.SeedPilotLot(f.env.t, f.env.db), authz.DevicePodium)
+		return jsonReq("POST", "/v1/admin/devices/"+d.PublicID.String()+"/rotate-key", map[string]any{"reason": "Matrix check"})
+	}},
+	"POST /v1/admin/devices/{id}/disable": {build: func(f *fixture) *http.Request {
+		d := testsupport.NewTestDevice(f.env.t, f.env.db, f.env.d.sealer, testsupport.SeedPilotLot(f.env.t, f.env.db), authz.DevicePodium)
+		return jsonReq("POST", "/v1/admin/devices/"+d.PublicID.String()+"/disable", map[string]any{"reason": "Matrix check"})
+	}},
 	"GET /v1/admin/policies": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/policies", nil)
@@ -660,6 +676,10 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/reservations/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/tariffs":                       {access: "admin"},
 	"POST /v1/admin/tariffs":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/devices":                       {access: "admin"},
+	"POST /v1/admin/devices":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/devices/{id}/rotate-key":      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/devices/{id}/disable":         {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/policies":                      {access: "admin"},
 	"POST /v1/admin/policies":                     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/spaces":                        {access: "admin"},
