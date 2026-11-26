@@ -1,4 +1,5 @@
 import { errorBody, userFixture } from '@mypark/contracts/fixtures';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { useAuthStore } from '@/store/auth';
@@ -150,4 +151,20 @@ test('falls back to the generic banner for a malformed details object', async ()
   expect(await screen.findByText('You cannot delete your account yet.')).toBeTruthy();
   expect(screen.queryAllByTestId('deletion-reason')).toHaveLength(0);
   expect(screen.queryAllByRole('link')).toHaveLength(0);
+});
+
+test('announces the blocked deletion on iOS', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+  const original = Platform.OS;
+  try {
+    Platform.OS = 'ios';
+    fetchImpl.mockResolvedValue(json(409, errorBody('account.deletion_blocked', { reasons: ['pending_payment'] })));
+    await renderScreen(<DeleteAccountForm onDeleted={jest.fn()} />);
+    await submit();
+    await screen.findByText('You cannot delete your account yet.');
+    expect(announce).toHaveBeenCalledWith('You cannot delete your account yet. A reservation payment is being processed.');
+  } finally {
+    Platform.OS = original;
+    announce.mockRestore();
+  }
 });
