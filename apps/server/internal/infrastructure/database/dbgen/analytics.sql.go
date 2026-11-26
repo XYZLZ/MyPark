@@ -147,6 +147,198 @@ func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsPara
 	return items, nil
 }
 
+const reservationCohortByDay = `-- name: ReservationCohortByDay :many
+select (r.created_at at time zone $1::text)::date as day,
+       count(*)::bigint as created,
+       count(*) filter (where r.confirmed_at is not null)::bigint as confirmed,
+       count(*) filter (where r.status = 'cancelled' and exists (
+           select 1 from refunds rf join payments p on p.id = rf.payment_id
+           where p.reservation_id = r.id))::bigint as cancelled_with_refund,
+       count(*) filter (where r.status = 'cancelled' and not exists (
+           select 1 from refunds rf join payments p on p.id = rf.payment_id
+           where p.reservation_id = r.id))::bigint as cancelled_without_refund,
+       count(*) filter (where r.status = 'completed')::bigint as completed,
+       count(*) filter (where r.status = 'expired_no_show')::bigint as expired_no_show,
+       coalesce(sum(f.charged - f.refunded), 0)::bigint as fee_revenue_cents
+from reservations r
+cross join lateral (
+    select coalesce(sum(p.amount_cents), 0) as charged,
+           coalesce(sum((select sum(rf.amount_cents) from refunds rf
+                         where rf.payment_id = p.id and rf.status = 'succeeded')), 0) as refunded
+    from payments p
+    where p.reservation_id = r.id
+      and p.status in ('succeeded', 'refunded')
+) f
+where r.lot_id = $2
+  and r.created_at >= $3
+  and r.created_at < $4
+group by 1
+order by 1
+`
+
+type ReservationCohortByDayParams struct {
+	Tz      string
+	LotID   int64
+	StartAt pgtype.Timestamptz
+	EndAt   pgtype.Timestamptz
+}
+
+type ReservationCohortByDayRow struct {
+	Day                    pgtype.Date
+	Created                int64
+	Confirmed              int64
+	CancelledWithRefund    int64
+	CancelledWithoutRefund int64
+	Completed              int64
+	ExpiredNoShow          int64
+	FeeRevenueCents        int64
+}
+
+// The reservations created in the range, one row per local creation day (A7,
+// M4-24). cancelled_with_refund is decided by whether a refund row exists on
+// the fee payment, whatever its status (M4-37). fee_revenue_cents is the
+// cohort's fee payments that were charged (succeeded or since refunded) minus
+// their succeeded refunds, so it can differ from the cash taken in the range.
+func (q *Queries) ReservationCohortByDay(ctx context.Context, arg ReservationCohortByDayParams) ([]ReservationCohortByDayRow, error) {
+	rows, err := q.db.Query(ctx, reservationCohortByDay,
+		arg.Tz,
+		arg.LotID,
+		arg.StartAt,
+		arg.EndAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReservationCohortByDayRow{}
+	for rows.Next() {
+		var i ReservationCohortByDayRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Created,
+			&i.Confirmed,
+			&i.CancelledWithRefund,
+			&i.CancelledWithoutRefund,
+			&i.Completed,
+			&i.ExpiredNoShow,
+			&i.FeeRevenueCents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revenueGross = `-- name: RevenueGross :many
+select p.kind::text as kind,
+       coalesce(s.credential_kind, '')::text as credential_kind,
+       count(*)::bigint as payments,
+       coalesce(sum(p.amount_cents), 0)::bigint as gross_cents
+from payments p
+left join stays s on s.id = p.stay_id
+left join reservations r on r.id = p.reservation_id
+where coalesce(s.lot_id, r.lot_id) = $1
+  and p.status in ('succeeded', 'refunded')
+  and p.amount_cents > 0
+  and p.succeeded_at >= $2
+  and p.succeeded_at < $3
+group by 1, 2
+`
+
+type RevenueGrossParams struct {
+	LotID   int64
+	StartAt pgtype.Timestamptz
+	EndAt   pgtype.Timestamptz
+}
+
+type RevenueGrossRow struct {
+	Kind           string
+	CredentialKind string
+	Payments       int64
+	GrossCents     int64
+}
+
+// Cash taken in the range by payment time (U2, A8): succeeded payments and
+// those that were refunded since. Free exits are 0-cent method none payments
+// and are not a sale (F13). credential_kind is ” for reservation fees. The
+// lot is the stay's or the reservation's (A9).
+func (q *Queries) RevenueGross(ctx context.Context, arg RevenueGrossParams) ([]RevenueGrossRow, error) {
+	rows, err := q.db.Query(ctx, revenueGross, arg.LotID, arg.StartAt, arg.EndAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RevenueGrossRow{}
+	for rows.Next() {
+		var i RevenueGrossRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.CredentialKind,
+			&i.Payments,
+			&i.GrossCents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revenueRefunds = `-- name: RevenueRefunds :many
+select p.kind::text as kind,
+       coalesce(s.credential_kind, '')::text as credential_kind,
+       coalesce(sum(rf.amount_cents), 0)::bigint as refunds_cents
+from refunds rf
+join payments p on p.id = rf.payment_id
+left join stays s on s.id = p.stay_id
+left join reservations r on r.id = p.reservation_id
+where coalesce(s.lot_id, r.lot_id) = $1
+  and rf.status = 'succeeded'
+  and rf.succeeded_at >= $2
+  and rf.succeeded_at < $3
+group by 1, 2
+`
+
+type RevenueRefundsParams struct {
+	LotID   int64
+	StartAt pgtype.Timestamptz
+	EndAt   pgtype.Timestamptz
+}
+
+type RevenueRefundsRow struct {
+	Kind           string
+	CredentialKind string
+	RefundsCents   int64
+}
+
+// Money returned in the range by refund time (U2, A8), grouped like RevenueGross.
+func (q *Queries) RevenueRefunds(ctx context.Context, arg RevenueRefundsParams) ([]RevenueRefundsRow, error) {
+	rows, err := q.db.Query(ctx, revenueRefunds, arg.LotID, arg.StartAt, arg.EndAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RevenueRefundsRow{}
+	for rows.Next() {
+		var i RevenueRefundsRow
+		if err := rows.Scan(&i.Kind, &i.CredentialKind, &i.RefundsCents); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const zeroAvailableAt = `-- name: ZeroAvailableAt :many
 select captured_at
 from occupancy_snapshots

@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -309,17 +310,18 @@ func TestAnalytics_OtherLotIgnored(t *testing.T) {
 	}
 }
 
-// TestAnalytics_DriverForbidden covers the methods that exist so far; the
-// reservation and revenue reads extend it.
+// TestAnalytics_DriverForbidden covers every service method.
 func TestAnalytics_DriverForbidden(t *testing.T) {
 	f := newSvcFixture(t)
 	driver := authz.Principal{UserID: 2, Role: authz.RoleDriver}
 	r := f.rng(t, "2026-11-23", "2026-11-23")
 
 	calls := map[string]func() error{
-		"Occupancy": func() error { _, err := f.svc.Occupancy(t.Context(), driver, r); return err },
-		"Heatmap":   func() error { _, err := f.svc.Heatmap(t.Context(), driver, r); return err },
-		"Peaks":     func() error { _, err := f.svc.Peaks(t.Context(), driver, r, 5); return err },
+		"Occupancy":    func() error { _, err := f.svc.Occupancy(t.Context(), driver, r); return err },
+		"Heatmap":      func() error { _, err := f.svc.Heatmap(t.Context(), driver, r); return err },
+		"Peaks":        func() error { _, err := f.svc.Peaks(t.Context(), driver, r, 5); return err },
+		"Reservations": func() error { _, err := f.svc.Reservations(t.Context(), driver, r); return err },
+		"Revenue":      func() error { _, err := f.svc.Revenue(t.Context(), driver, r); return err },
 	}
 	for name, call := range calls {
 		var ae *apperr.Error
@@ -374,5 +376,319 @@ func TestAnalytics_ZeroCapacitySpellIsNotFull(t *testing.T) {
 	}
 	if pk.TimesFull != 1 {
 		t.Errorf("times_full = %d, want 1 (the zero-capacity spell does not count)", pk.TimesFull)
+	}
+}
+
+// resSpec describes a reservation inserted by insertReservation.
+type resSpec struct {
+	status    string
+	confirmed bool
+	created   string
+}
+
+// insertReservation inserts one reservation of a fresh driver and returns its
+// id and the driver's user id. Its fee is 15000.
+func (f svcFixture) insertReservation(t *testing.T, lotID int64, s resSpec) (resID, userID int64) {
+	t.Helper()
+	d := testsupport.SeedDrivers(t, f.db, 1)[0]
+	created := utc(s.created)
+	arrival := created.Add(2 * time.Hour)
+	at := func(on bool, v time.Time) *time.Time {
+		if !on {
+			return nil
+		}
+		return &v
+	}
+	var qr []byte
+	if s.confirmed {
+		qr = make([]byte, 16)
+	}
+	completed := s.status == "completed"
+	cancelled := s.status == "cancelled"
+	expired := s.status == "expired_no_show" || s.status == "expired_unpaid"
+	var cancelledBy *string
+	if cancelled {
+		by := "driver"
+		cancelledBy = &by
+	}
+	err := f.db.App.QueryRow(t.Context(),
+		`insert into reservations (user_id, vehicle_id, lot_id, arrival_at, hold_window, status, fee_cents,
+		                           tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at,
+		                           confirmed_at, qr_nonce, cancelled_at, cancelled_by, checked_in_at, completed_at, expired_at)
+		 select $1, v.id, $2, $3::timestamptz,
+		        tstzrange($3::timestamptz - interval '30 minutes', $3::timestamptz + interval '30 minutes', '[)'),
+		        $4, 15000,
+		        (select id from tariff_versions where lot_id = $2 order by effective_from desc limit 1),
+		        (select id from policy_versions where lot_id = $2 order by effective_from desc limit 1),
+		        $5::timestamptz + interval '10 minutes', $5, $5,
+		        $6, $7, $8, $9, $10, $11, $12
+		 from vehicles v where v.public_id = $13
+		 returning reservations.id`,
+		d.UserID, lotID, arrival, s.status, created,
+		at(s.confirmed, created.Add(time.Minute)), qr,
+		at(cancelled, created.Add(time.Hour)), cancelledBy,
+		at(completed, arrival), at(completed, arrival.Add(time.Hour)),
+		at(expired, arrival.Add(time.Hour)), d.VehicleID).Scan(&resID)
+	if err != nil {
+		t.Fatalf("insert %s reservation: %v", s.status, err)
+	}
+	return resID, d.UserID
+}
+
+// insertFee inserts the 15000 reservation fee payment in the given status. A
+// refunded fee carries refundedAt.
+func (f svcFixture) insertFee(t *testing.T, resID, userID int64, status, paidAt, refundedAt string) (payID int64) {
+	t.Helper()
+	var ref *time.Time
+	if refundedAt != "" {
+		v := utc(refundedAt)
+		ref = &v
+	}
+	err := f.db.App.QueryRow(t.Context(),
+		`insert into payments (kind, reservation_id, user_id, method, amount_cents, status, idempotency_key, client_key,
+		                       request_fingerprint, card_brand, card_last4, provider_ref, created_at, succeeded_at, refunded_at)
+		 values ('reservation_fee', $1, $2, 'gateway_sim', 15000, $3, 'fee:' || gen_random_uuid(), 'ck-' || gen_random_uuid(),
+		         sha256('x'::bytea), 'visa', '4242', 'prov-' || gen_random_uuid(), $4, $4, $5)
+		 returning id`, resID, userID, status, utc(paidAt), ref).Scan(&payID)
+	if err != nil {
+		t.Fatalf("insert fee payment: %v", err)
+	}
+	return payID
+}
+
+// insertRefund inserts a full 15000 refund of a payment. A succeeded refund is
+// stamped succeeded at the instant; a failed one is stamped failed.
+func (f svcFixture) insertRefund(t *testing.T, payID int64, status, at string) {
+	t.Helper()
+	ts := utc(at)
+	var succeeded, failed *time.Time
+	var providerRef *string
+	switch status {
+	case "succeeded":
+		succeeded = &ts
+		ref := "ref-" + fmt.Sprint(payID)
+		providerRef = &ref
+	case "failed":
+		failed = &ts
+	}
+	_, err := f.db.App.Exec(t.Context(),
+		`insert into refunds (payment_id, amount_cents, reason, status, idempotency_key, next_attempt_at, provider_ref,
+		                      created_at, succeeded_at, failed_at)
+		 values ($1, 15000, 'cancelled_before_arrival', $2, 'refund:' || gen_random_uuid(), $3, $4, $3, $5, $6)`,
+		payID, status, ts, providerRef, succeeded, failed)
+	if err != nil {
+		t.Fatalf("insert %s refund: %v", status, err)
+	}
+}
+
+func (f svcFixture) insertEmployeeCard(t *testing.T, lotID int64) {
+	t.Helper()
+	_, err := f.db.App.Exec(t.Context(),
+		`insert into employee_cards (lot_id, card_uid_hash, holder_name, employee_code)
+		 values ($1, sha256('card'::bytea), 'Holder', 'E1')`, lotID)
+	if err != nil {
+		t.Fatalf("insert employee card: %v", err)
+	}
+}
+
+// insertStay inserts an exited stay of the credential kind and returns its id.
+func (f svcFixture) insertStay(t *testing.T, lotID int64, kind, at string) int64 {
+	t.Helper()
+	var resID *int64
+	if kind == "reservation" {
+		id, _ := f.insertReservation(t, lotID, resSpec{"completed", true, at})
+		resID = &id
+	}
+	var id int64
+	err := f.db.App.QueryRow(t.Context(),
+		`insert into stays (lot_id, credential_kind, ticket_code_hash, employee_card_id, reservation_id, status, tariff_version_id,
+		                    accepted_at, entered_at, exited_at, updated_at)
+		 values ($1, $2::text, case when $2::text = 'ticket' then sha256(gen_random_uuid()::text::bytea) end,
+		         case when $2::text = 'employee_card' then (select id from employee_cards limit 1) end,
+		         $4, 'exited', (select id from tariff_versions where lot_id = $1 order by effective_from desc limit 1),
+		         $3, $3, $3, $3)
+		 returning id`, lotID, kind, utc(at), resID).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert %s stay: %v", kind, err)
+	}
+	return id
+}
+
+// insertParking inserts a succeeded parking fee payment for a stay. Method
+// none needs 0 cents.
+func (f svcFixture) insertParking(t *testing.T, stayID int64, method string, cents int, at string) {
+	t.Helper()
+	_, err := f.db.App.Exec(t.Context(),
+		`insert into payments (kind, stay_id, method, amount_cents, status, idempotency_key, created_at, succeeded_at)
+		 values ('parking_fee', $1, $2, $3, 'succeeded', 'park:' || gen_random_uuid(), $4, $4)`,
+		stayID, method, cents, utc(at))
+	if err != nil {
+		t.Fatalf("insert parking payment: %v", err)
+	}
+}
+
+func TestAnalytics_ReservationMetrics(t *testing.T) {
+	f := newSvcFixture(t)
+	const day = "2026-11-23T15:00:00Z" // 11:00 local on 2026-11-23
+	a, au := f.insertReservation(t, f.lotID, resSpec{"completed", true, day})
+	f.insertFee(t, a, au, "succeeded", "2026-11-23T15:01:00Z", "")
+	b, bu := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, day})
+	bp := f.insertFee(t, b, bu, "refunded", "2026-11-23T15:01:00Z", "2026-11-23T16:30:00Z")
+	f.insertRefund(t, bp, "succeeded", "2026-11-23T16:30:00Z")
+	c, cu := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, day})
+	f.insertFee(t, c, cu, "succeeded", "2026-11-23T15:01:00Z", "")
+	d, du := f.insertReservation(t, f.lotID, resSpec{"expired_no_show", true, day})
+	f.insertFee(t, d, du, "succeeded", "2026-11-23T15:01:00Z", "")
+	f.insertReservation(t, f.lotID, resSpec{"expired_unpaid", false, day})
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.From != "2026-11-23" || got.To != "2026-11-24" {
+		t.Errorf("range = %s..%s", got.From, got.To)
+	}
+	want := ReservationCounters{
+		Created: 5, Confirmed: 4, CancelledWithRefund: 1, CancelledWithoutRefund: 1,
+		Completed: 1, ExpiredNoShow: 1, FeeRevenueCents: 45000,
+	}
+	if got.Totals.ReservationCounters != want {
+		t.Errorf("totals = %+v, want %+v", got.Totals.ReservationCounters, want)
+	}
+	if got.Totals.NoShowRate == nil || *got.Totals.NoShowRate != 0.5 {
+		t.Errorf("no_show_rate = %v, want 0.5", got.Totals.NoShowRate)
+	}
+	if len(got.Days) != 2 {
+		t.Fatalf("days = %d, want 2", len(got.Days))
+	}
+	if got.Days[0].Date != "2026-11-23" || got.Days[0].ReservationCounters != want {
+		t.Errorf("day 0 = %+v, want %+v on 2026-11-23", got.Days[0], want)
+	}
+	if got.Days[1].Date != "2026-11-24" || got.Days[1].ReservationCounters != (ReservationCounters{}) {
+		t.Errorf("day 1 = %+v, want zeros on 2026-11-24", got.Days[1])
+	}
+}
+
+func TestAnalytics_CancelledWithFailedRefundCountsAsRefunded(t *testing.T) {
+	f := newSvcFixture(t)
+	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	p := f.insertFee(t, r, u, "succeeded", "2026-11-23T15:01:00Z", "")
+	f.insertRefund(t, p, "failed", "2026-11-23T16:00:00Z")
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Totals.CancelledWithRefund != 1 || got.Totals.CancelledWithoutRefund != 0 {
+		t.Errorf("totals = %+v, want cancelled_with_refund 1 (a refund row exists)", got.Totals)
+	}
+	if got.Totals.FeeRevenueCents != 15000 {
+		t.Errorf("fee_revenue_cents = %d, want 15000 (a failed refund returns nothing)", got.Totals.FeeRevenueCents)
+	}
+}
+
+func TestAnalytics_NoShowRateNullWithoutOutcomes(t *testing.T) {
+	f := newSvcFixture(t)
+	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-23T15:00:00Z"})
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Totals.NoShowRate != nil {
+		t.Errorf("no_show_rate = %v, want nil", *got.Totals.NoShowRate)
+	}
+	if got.Totals.Created != 1 || got.Totals.CancelledWithoutRefund != 1 {
+		t.Errorf("totals = %+v", got.Totals)
+	}
+}
+
+func TestAnalytics_ReservationCohortIgnoresOtherLotAndDay(t *testing.T) {
+	f := newSvcFixture(t)
+	other := testsupport.SeedSecondLot(t, f.db)
+	f.insertReservation(t, other, resSpec{"cancelled", false, "2026-11-23T15:00:00Z"})
+	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-22T15:00:00Z"})
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Totals.Created != 0 || len(got.Days) != 1 {
+		t.Errorf("got %+v, want nothing from another lot or day", got)
+	}
+}
+
+func TestAnalytics_RevenueCashBasis(t *testing.T) {
+	f := newSvcFixture(t)
+	f.insertEmployeeCard(t, f.lotID)
+	for range 2 {
+		r, u := f.insertReservation(t, f.lotID, resSpec{"confirmed", true, "2026-11-23T15:00:00Z"})
+		f.insertFee(t, r, u, "succeeded", "2026-11-23T15:01:00Z", "")
+	}
+	f.insertParking(t, f.insertStay(t, f.lotID, "ticket", "2026-11-23T17:00:00Z"), "cash", 7500, "2026-11-23T17:30:00Z")
+	// A free exit writes a 0-cent none payment; it is not a sale (F13).
+	f.insertParking(t, f.insertStay(t, f.lotID, "ticket", "2026-11-23T17:00:00Z"), "none", 0, "2026-11-23T17:40:00Z")
+	f.insertParking(t, f.insertStay(t, f.lotID, "reservation", "2026-11-24T17:00:00Z"), "cash", 2500, "2026-11-24T17:30:00Z")
+	f.insertParking(t, f.insertStay(t, f.lotID, "employee_card", "2026-11-24T17:00:00Z"), "none", 0, "2026-11-24T17:40:00Z")
+
+	got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Lines) != 3 {
+		t.Fatalf("lines = %d, want exactly 3: %+v", len(got.Lines), got.Lines)
+	}
+	want := []struct {
+		kind, cred string
+		payments   int64
+		gross      int64
+	}{
+		{"reservation_fee", "", 2, 30000},
+		{"parking_fee", "ticket", 1, 7500},
+		{"parking_fee", "reservation", 1, 2500},
+	}
+	for i, w := range want {
+		g := got.Lines[i]
+		cred := ""
+		if g.CredentialKind != nil {
+			cred = *g.CredentialKind
+		}
+		if g.Kind != w.kind || cred != w.cred || g.Payments != w.payments || g.GrossCents != w.gross ||
+			g.RefundsCents != 0 || g.NetCents != w.gross {
+			t.Errorf("line %d = %+v (credential %q), want %+v", i, g, cred, w)
+		}
+	}
+	if got.Lines[0].CredentialKind != nil {
+		t.Errorf("the reservation_fee credential_kind = %q, want nil", *got.Lines[0].CredentialKind)
+	}
+	if got.TotalNetCents != 40000 {
+		t.Errorf("total_net_cents = %d, want 40000", got.TotalNetCents)
+	}
+}
+
+func TestAnalytics_RevenueRefundNotDoubleCounted(t *testing.T) {
+	f := newSvcFixture(t)
+	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	p := f.insertFee(t, r, u, "refunded", "2026-11-23T15:01:00Z", "2026-11-24T15:00:00Z")
+	f.insertRefund(t, p, "succeeded", "2026-11-24T15:00:00Z")
+
+	cases := []struct {
+		from, to            string
+		gross, refunds, net int64
+	}{
+		{"2026-11-23", "2026-11-23", 15000, 0, 15000},
+		{"2026-11-24", "2026-11-24", 0, 15000, -15000},
+		{"2026-11-23", "2026-11-24", 15000, 15000, 0},
+	}
+	for _, c := range cases {
+		got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, c.from, c.to))
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := got.Lines[0]
+		if l.GrossCents != c.gross || l.RefundsCents != c.refunds || l.NetCents != c.net || got.TotalNetCents != c.net {
+			t.Errorf("%s..%s: line %+v total %d, want gross %d refunds %d net %d",
+				c.from, c.to, l, got.TotalNetCents, c.gross, c.refunds, c.net)
+		}
 	}
 }

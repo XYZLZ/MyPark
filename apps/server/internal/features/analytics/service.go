@@ -84,3 +84,23 @@ func (s *Service) Peaks(ctx context.Context, p authz.Principal, r Range, n int) 
 	})
 	return out, err
 }
+
+// Reservations returns the reservation cohort metrics of the range (A7).
+func (s *Service) Reservations(ctx context.Context, p authz.Principal, r Range) (ReservationMetrics, error) {
+	var out ReservationMetrics
+	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
+		out, err = loadReservations(ctx, q, lot, r)
+		return err
+	})
+	return out, err
+}
+
+// Revenue returns the cash-basis revenue summary of the range (A8, A9, U2).
+func (s *Service) Revenue(ctx context.Context, p authz.Principal, r Range) (RevenueSummary, error) {
+	var out RevenueSummary
+	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
+		out, err = loadRevenue(ctx, q, lot, r)
+		return err
+	})
+	return out, err
+}
