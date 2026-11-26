@@ -248,6 +248,12 @@
           "free": "Libre",
           "occupied": "Ocupado",
           "out_of_service": "Fuera de servicio"
+        },
+        "user": {
+          "pending_verification": "Sin verificar",
+          "active": "Activa",
+          "suspended": "Suspendida",
+          "deleted": "Eliminada"
         }
       }
     },
@@ -598,6 +604,88 @@
           "title": "Volver a servicio: {code}",
           "confirm": "Volver a servicio",
           "consequence": "El espacio quedará libre u ocupado según la última lectura del sensor."
+        }
+      }
+    },
+    "users": {
+      "title": "Conductores",
+      "detailTitle": "Conductor",
+      "loading": "Cargando conductores…",
+      "empty": "No hay conductores con estos filtros.",
+      "error": "No se pudieron cargar los conductores.",
+      "retry": "Reintentar",
+      "back": "Volver a conductores",
+      "detailLoading": "Cargando conductor…",
+      "deletedAccount": "Cuenta eliminada",
+      "filters": {
+        "q": "Correo, nombre o código",
+        "status": "Estado",
+        "role": "Rol"
+      },
+      "role": {
+        "driver": "Conductores",
+        "admin": "Administradores"
+      },
+      "table": {
+        "caption": "Conductores",
+        "name": "Nombre",
+        "email": "Correo",
+        "status": "Estado",
+        "created": "Creada"
+      },
+      "profile": {
+        "title": "Perfil",
+        "name": "Nombre",
+        "email": "Correo",
+        "phone": "Teléfono",
+        "locale": "Idioma",
+        "verified": "Correo verificado",
+        "created": "Creada",
+        "role": "Rol",
+        "notVerified": "Sin verificar"
+      },
+      "locale": {
+        "es-DO": "Español",
+        "en": "Inglés"
+      },
+      "block": {
+        "title": "Bloqueo por no presentarse",
+        "until": "Sin poder reservar hasta {date}",
+        "none": "Sin bloqueo."
+      },
+      "vehicles": {
+        "title": "Vehículos",
+        "none": "Sin vehículos.",
+        "plate": "Placa",
+        "make": "Marca",
+        "model": "Modelo",
+        "color": "Color"
+      },
+      "reservations": {
+        "title": "Reservas",
+        "none": "Sin reservas.",
+        "caption": "Reservas del conductor",
+        "code": "Código",
+        "plate": "Placa",
+        "arrival": "Llegada",
+        "status": "Estado",
+        "fee": "Tarifa"
+      },
+      "retryAfterCharge": "Prueba de nuevo cuando termine el cobro.",
+      "actions": {
+        "suspend": {
+          "open": "Suspender",
+          "title": "Suspender conductor",
+          "confirm": "Suspender",
+          "consequenceConfirmed": "Se cancelará su reserva y se reembolsarán {amount}. Se cerrarán todas sus sesiones.",
+          "consequencePending": "Se cancelará su reserva pendiente sin cobro. Se cerrarán todas sus sesiones.",
+          "consequenceNone": "Se cerrarán todas sus sesiones."
+        },
+        "reactivate": {
+          "open": "Reactivar",
+          "title": "Reactivar conductor",
+          "confirm": "Reactivar",
+          "consequence": "Podrá volver a iniciar sesión y reservar."
         }
       }
     }

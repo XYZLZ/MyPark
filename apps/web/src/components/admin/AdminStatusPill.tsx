@@ -1,13 +1,14 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import type { AdminSpace, AdminStay, LotClosure, ReservationStatus } from '@mypark/contracts';
+import type { AdminSpace, AdminStay, AdminUserSummary, LotClosure, ReservationStatus } from '@mypark/contracts';
 import { ReservationStatusPill } from '@/features/reservations/components/ReservationStatusPill';
 
 type Props =
   | { kind: 'reservation'; status: ReservationStatus }
   | { kind: 'stay'; status: AdminStay['status'] }
   | { kind: 'closure'; status: LotClosure['state'] }
-  | { kind: 'space'; status: AdminSpace['status'] };
+  | { kind: 'space'; status: AdminSpace['status'] }
+  | { kind: 'user'; status: AdminUserSummary['status'] };
 
 const OPEN = 'bg-status-open-tint text-status-open';
 const STALE = 'bg-status-stale-tint text-status-stale';
@@ -66,6 +67,12 @@ const LOOKS = {
     free: { tone: OPEN, icon: CHECK },
     occupied: { tone: NAVY, icon: DOT },
     out_of_service: { tone: CLOSED, icon: OFF },
+  },
+  user: {
+    pending_verification: { tone: STALE, icon: CLOCK },
+    active: { tone: OPEN, icon: CHECK },
+    suspended: { tone: CLOSED, icon: OFF },
+    deleted: { tone: CLOSED, icon: CROSS },
   },
 } satisfies Record<string, Record<string, Look>>;
 

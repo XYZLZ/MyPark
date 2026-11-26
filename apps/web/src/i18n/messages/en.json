@@ -248,6 +248,12 @@
           "free": "Free",
           "occupied": "Occupied",
           "out_of_service": "Out of service"
+        },
+        "user": {
+          "pending_verification": "Unverified",
+          "active": "Active",
+          "suspended": "Suspended",
+          "deleted": "Deleted"
         }
       }
     },
@@ -598,6 +604,88 @@
           "title": "Back in service: {code}",
           "confirm": "Back in service",
           "consequence": "The space will be free or occupied according to the sensor's last reading."
+        }
+      }
+    },
+    "users": {
+      "title": "Drivers",
+      "detailTitle": "Driver",
+      "loading": "Loading drivers…",
+      "empty": "No drivers match these filters.",
+      "error": "Could not load the drivers.",
+      "retry": "Retry",
+      "back": "Back to drivers",
+      "detailLoading": "Loading driver…",
+      "deletedAccount": "Deleted account",
+      "filters": {
+        "q": "Email, name or code",
+        "status": "Status",
+        "role": "Role"
+      },
+      "role": {
+        "driver": "Drivers",
+        "admin": "Administrators"
+      },
+      "table": {
+        "caption": "Drivers",
+        "name": "Name",
+        "email": "Email",
+        "status": "Status",
+        "created": "Created"
+      },
+      "profile": {
+        "title": "Profile",
+        "name": "Name",
+        "email": "Email",
+        "phone": "Phone",
+        "locale": "Language",
+        "verified": "Email verified",
+        "created": "Created",
+        "role": "Role",
+        "notVerified": "Not verified"
+      },
+      "locale": {
+        "es-DO": "Spanish",
+        "en": "English"
+      },
+      "block": {
+        "title": "No-show block",
+        "until": "Cannot reserve until {date}",
+        "none": "No block."
+      },
+      "vehicles": {
+        "title": "Vehicles",
+        "none": "No vehicles.",
+        "plate": "Plate",
+        "make": "Make",
+        "model": "Model",
+        "color": "Color"
+      },
+      "reservations": {
+        "title": "Reservations",
+        "none": "No reservations.",
+        "caption": "Driver reservations",
+        "code": "Code",
+        "plate": "Plate",
+        "arrival": "Arrival",
+        "status": "Status",
+        "fee": "Fee"
+      },
+      "retryAfterCharge": "Try again once the charge has finished.",
+      "actions": {
+        "suspend": {
+          "open": "Suspend",
+          "title": "Suspend driver",
+          "confirm": "Suspend",
+          "consequenceConfirmed": "Their reservation will be cancelled and {amount} refunded. All their sessions will be closed.",
+          "consequencePending": "Their pending reservation will be cancelled with no charge. All their sessions will be closed.",
+          "consequenceNone": "All their sessions will be closed."
+        },
+        "reactivate": {
+          "open": "Reactivate",
+          "title": "Reactivate driver",
+          "confirm": "Reactivate",
+          "consequence": "They will be able to sign in and reserve again."
         }
       }
     }
