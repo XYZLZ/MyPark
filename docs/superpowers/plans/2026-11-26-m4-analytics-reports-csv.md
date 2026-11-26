@@ -60,6 +60,8 @@
 
 ## Decisions for the user
 
+All U1–U7 approved by the user as recommended (2026-11-26). U7 still needs the second developer's approval (recorded as pending in spec §10.2 item 47).
+
 - **U1. Heatmap color scale.**
   - Recommended:
     - five bins (0–20, 20–40, 40–60, 60–80, 80–100%), each a `color-mix(in oklab, var(--color-brand-navy) X%, var(--color-surface))` at X = 12/30/48/66/84;
