@@ -18,6 +18,8 @@ export const adminKeys = {
   spaces: ['admin', 'spaces'] as const,
   tariffs: ['admin', 'tariffs'] as const,
   policies: ['admin', 'policies'] as const,
+  /** Prefix of every devices list, whatever its filters. */
+  devicesAll: ['admin', 'devices'] as const,
   devices: (filters: DeviceFilters) => ['admin', 'devices', filters] as const,
   /** Card lists are keyed by holder search only; a card UID is never a key part. */
   /** Prefix of every cards list, whatever its filters. */

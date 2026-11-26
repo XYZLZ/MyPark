@@ -88,6 +88,24 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
   ),
   settingsLot: <rect x="4" y="4" width="16" height="16" rx="2" />,
   settingsSpaces: <rect x="4" y="4" width="16" height="16" rx="2" />,
+  settingsTariffs: (
+    <>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 8h6M9 12h6" />
+    </>
+  ),
+  settingsPolicies: (
+    <>
+      <path d="M12 3 5 6v5c0 4.5 2.8 8 7 10 4.2-2 7-5.5 7-10V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  settingsDevices: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
   logout: (
     <>
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />

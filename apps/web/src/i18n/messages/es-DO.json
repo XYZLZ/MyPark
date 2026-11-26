@@ -29,7 +29,10 @@
       "users": "Usuarios",
       "drivers": "Conductores",
       "admins": "Administradores",
-      "cards": "Tarjetas"
+      "cards": "Tarjetas",
+      "settingsTariffs": "Tarifas",
+      "settingsPolicies": "Políticas",
+      "settingsDevices": "Dispositivos"
     }
   },
   "home": {
@@ -273,6 +276,10 @@
           "scheduled": "Programada",
           "superseded": "Reemplazada",
           "past": "Anterior"
+        },
+        "device": {
+          "active": "Activo",
+          "revoked": "Revocado"
         }
       }
     },
@@ -874,6 +881,63 @@
         "noshow_block_threshold": "Ausencias para bloquear",
         "noshow_window_days": "Ventana de ausencias (días)",
         "noshow_block_days": "Días de bloqueo"
+      }
+    },
+    "devices": {
+      "title": "Dispositivos",
+      "loading": "Cargando dispositivos…",
+      "empty": "No hay dispositivos con estos filtros.",
+      "error": "No se pudieron cargar los dispositivos.",
+      "retry": "Reintentar",
+      "never": "Nunca",
+      "fleet": "Simulador",
+      "kind": {
+        "podium": "Podio",
+        "dispenser": "Dispensador",
+        "entry_barrier": "Barrera de entrada",
+        "exit_barrier": "Barrera de salida",
+        "pay_station": "Estación de pago",
+        "sensor_gateway": "Pasarela de sensores"
+      },
+      "filters": {
+        "kind": "Tipo",
+        "status": "Estado"
+      },
+      "table": {
+        "caption": "Dispositivos",
+        "name": "Nombre",
+        "kind": "Tipo",
+        "status": "Estado",
+        "lastSeen": "Última actividad",
+        "actions": "Acciones"
+      },
+      "create": {
+        "title": "Registrar dispositivo",
+        "hint": "Recibirás una clave secreta que se muestra una sola vez.",
+        "kind": "Tipo de dispositivo",
+        "name": "Nombre",
+        "submit": "Registrar dispositivo",
+        "dialogTitle": "Registrar dispositivo",
+        "consequence": "Se creará el dispositivo y verás su clave una sola vez.",
+        "confirm": "Registrar",
+        "secretTitle": "Clave de {name}",
+        "kindPlaceholder": "Elige un tipo"
+      },
+      "rotate": {
+        "open": "Nueva clave",
+        "openLabel": "Nueva clave de {name}",
+        "title": "Nueva clave",
+        "consequence": "La clave anterior dejará de funcionar de inmediato. La nueva se muestra una sola vez.",
+        "confirm": "Generar clave",
+        "secretTitle": "Nueva clave de {name}"
+      },
+      "disable": {
+        "open": "Desactivar",
+        "openLabel": "Desactivar {name}",
+        "title": "Desactivar dispositivo",
+        "consequence": "Sus eventos se rechazarán de inmediato",
+        "consequenceFleet": "El simulador dejará de funcionar con este dispositivo",
+        "confirm": "Desactivar"
       }
     }
   },

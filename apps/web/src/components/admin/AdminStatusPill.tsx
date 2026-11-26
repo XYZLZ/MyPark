@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import type { AdminSpace, AdminStay, AdminUserSummary, EmployeeCard, LotClosure, ReservationStatus, TariffVersion } from '@mypark/contracts';
+import type { AdminDevice, AdminSpace, AdminStay, AdminUserSummary, EmployeeCard, LotClosure, ReservationStatus, TariffVersion } from '@mypark/contracts';
 import { ReservationStatusPill } from '@/features/reservations/components/ReservationStatusPill';
 
 type Props =
@@ -9,6 +9,7 @@ type Props =
   | { kind: 'closure'; status: LotClosure['state'] }
   | { kind: 'space'; status: AdminSpace['status'] }
   | { kind: 'user'; status: AdminUserSummary['status'] }
+  | { kind: 'device'; status: AdminDevice['status'] }
   | { kind: 'card'; status: EmployeeCard['status'] }
   | { kind: 'version'; status: TariffVersion['state'] }
   | { kind: 'invite'; status: 'pending_verification' | 'active' | 'suspended' };
@@ -78,6 +79,10 @@ const LOOKS = {
     deleted: { tone: CLOSED, icon: CROSS },
   },
   card: {
+    active: { tone: OPEN, icon: CHECK },
+    revoked: { tone: CLOSED, icon: CROSS },
+  },
+  device: {
     active: { tone: OPEN, icon: CHECK },
     revoked: { tone: CLOSED, icon: CROSS },
   },

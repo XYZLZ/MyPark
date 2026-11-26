@@ -54,9 +54,25 @@ describe('admin nav', () => {
       'settings',
       'settingsLot',
       'settingsSpaces',
+      'settingsTariffs',
+      'settingsPolicies',
+      'settingsDevices',
     ]);
     const users = admin.find((i) => i.key === 'users');
     expect(users?.children?.map((c) => c.href)).toEqual(['/admin/users', '/admin/admins', '/admin/cards']);
+  });
+
+  test('nav lists Tarifas, Políticas and Dispositivos under Configuración', () => {
+    const settings = admin.find((i) => i.key === 'settings');
+    expect(settings?.children?.map((c) => c.href)).toEqual([
+      '/admin/settings/lot',
+      '/admin/settings/spaces',
+      '/admin/settings/tariffs',
+      '/admin/settings/policies',
+      '/admin/settings/devices',
+    ]);
+    expect(currentHref('/admin/settings/devices', admin)).toBe('/admin/settings/devices');
+    expect(currentKey('/admin/settings/tariffs', admin)).toBe('settings');
   });
 
   test('currentHref marks Monitoreo for /admin/stays/123 and Estadías as the active child', () => {

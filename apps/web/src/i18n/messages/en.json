@@ -29,7 +29,10 @@
       "users": "Users",
       "drivers": "Drivers",
       "admins": "Administrators",
-      "cards": "Cards"
+      "cards": "Cards",
+      "settingsTariffs": "Rates",
+      "settingsPolicies": "Policies",
+      "settingsDevices": "Devices"
     }
   },
   "home": {
@@ -273,6 +276,10 @@
           "scheduled": "Scheduled",
           "superseded": "Superseded",
           "past": "Previous"
+        },
+        "device": {
+          "active": "Active",
+          "revoked": "Revoked"
         }
       }
     },
@@ -874,6 +881,63 @@
         "noshow_block_threshold": "No-shows before a block",
         "noshow_window_days": "No-show window (days)",
         "noshow_block_days": "Block length (days)"
+      }
+    },
+    "devices": {
+      "title": "Devices",
+      "loading": "Loading devices…",
+      "empty": "There are no devices with these filters.",
+      "error": "Could not load the devices.",
+      "retry": "Retry",
+      "never": "Never",
+      "fleet": "Simulator",
+      "kind": {
+        "podium": "Podium",
+        "dispenser": "Ticket dispenser",
+        "entry_barrier": "Entry barrier",
+        "exit_barrier": "Exit barrier",
+        "pay_station": "Pay station",
+        "sensor_gateway": "Sensor gateway"
+      },
+      "filters": {
+        "kind": "Type",
+        "status": "Status"
+      },
+      "table": {
+        "caption": "Devices",
+        "name": "Name",
+        "kind": "Type",
+        "status": "Status",
+        "lastSeen": "Last seen",
+        "actions": "Actions"
+      },
+      "create": {
+        "title": "Register a device",
+        "hint": "You will get a secret key that is shown only once.",
+        "kind": "Device type",
+        "name": "Name",
+        "submit": "Register device",
+        "dialogTitle": "Register device",
+        "consequence": "The device will be created and you will see its key only once.",
+        "confirm": "Register",
+        "secretTitle": "Key for {name}",
+        "kindPlaceholder": "Choose a type"
+      },
+      "rotate": {
+        "open": "New key",
+        "openLabel": "New key for {name}",
+        "title": "New key",
+        "consequence": "The old key stops working immediately. The new one is shown only once.",
+        "confirm": "Generate key",
+        "secretTitle": "New key for {name}"
+      },
+      "disable": {
+        "open": "Disable",
+        "openLabel": "Disable {name}",
+        "title": "Disable device",
+        "consequence": "Its events will be rejected immediately",
+        "consequenceFleet": "The simulator will stop working with this device",
+        "confirm": "Disable"
       }
     }
   },
