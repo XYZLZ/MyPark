@@ -44,11 +44,12 @@ set refund_reason = 'facility_closed', updated_at = @now
 where id = @id and status = 'cancelled' and cancelled_by = 'system' and refund_reason is null;
 
 -- name: GetPolicyVersionAt :one
--- The policy in force at @at: the latest one already effective.
+-- The policy in force at @at (plan C2, U1): the most recently saved version
+-- (highest id) already effective, the rule of GetTariffVersionAt.
 select *
 from policy_versions
 where lot_id = @lot_id and effective_from <= @at
-order by effective_from desc
+order by id desc
 limit 1;
 
 -- name: GetVehicleForShare :one

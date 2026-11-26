@@ -317,7 +317,7 @@ const getPolicyVersionAt = `-- name: GetPolicyVersionAt :one
 select id, lot_id, effective_from, max_reservable_pct, booking_horizon_days, arrival_grace_min, early_arrival_min, payment_timeout_min, max_active_per_user, slot_min, noshow_block_threshold, noshow_window_days, noshow_block_days, created_by, created_at
 from policy_versions
 where lot_id = $1 and effective_from <= $2
-order by effective_from desc
+order by id desc
 limit 1
 `
 
@@ -326,7 +326,8 @@ type GetPolicyVersionAtParams struct {
 	At    pgtype.Timestamptz
 }
 
-// The policy in force at @at: the latest one already effective.
+// The policy in force at @at (plan C2, U1): the most recently saved version
+// (highest id) already effective, the rule of GetTariffVersionAt.
 func (q *Queries) GetPolicyVersionAt(ctx context.Context, arg GetPolicyVersionAtParams) (PolicyVersion, error) {
 	row := q.db.QueryRow(ctx, getPolicyVersionAt, arg.LotID, arg.At)
 	var i PolicyVersion
