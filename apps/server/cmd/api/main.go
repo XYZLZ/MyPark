@@ -320,6 +320,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	}
 	lotsAdmin := lots.NewAdmin(tx, d.pool, auditRec, d.clock)
 	lots.NewAdminHandler(lotsAdmin, validation.New(), d.log).Register(r)
+	tariffs.NewAdminHandler(tariffs.NewAdmin(tx, d.pool, auditRec, d.clock), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
 	gateSvc := gate.NewService(gate.Deps{
 		Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,

@@ -1997,7 +1997,6 @@ paths:
         the body and is never used in a URL.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       parameters:
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
@@ -2036,7 +2035,6 @@ paths:
         `tariff.version_created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       requestBody:
         required: true
         content:
@@ -2072,7 +2070,6 @@ paths:
         appears only in the body and is never used in a URL.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       parameters:
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
@@ -2106,7 +2103,6 @@ paths:
         as `policy.version_created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       requestBody:
         required: true
         content:

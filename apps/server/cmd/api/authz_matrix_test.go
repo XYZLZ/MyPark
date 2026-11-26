@@ -293,6 +293,22 @@ var matrix = map[string]matrixEntry{
 		return jsonReq("POST", "/v1/admin/reservations/"+f.reservationID.String()+"/cancel",
 			map[string]any{"reason": "Cliente lo pidió", "refund": "none"})
 	}},
+	"GET /v1/admin/tariffs": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/tariffs", nil)
+	}},
+	"POST /v1/admin/tariffs": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/tariffs", tariffBody(nil))
+	}},
+	"GET /v1/admin/policies": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/policies", nil)
+	}},
+	"POST /v1/admin/policies": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/policies", policyBody(nil))
+	}},
 	"GET /v1/admin/spaces": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/spaces", nil)
@@ -642,6 +658,10 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/reservations":                  {access: "admin"},
 	"GET /v1/admin/reservations/{id}":             {access: "admin"},
 	"POST /v1/admin/reservations/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/tariffs":                       {access: "admin"},
+	"POST /v1/admin/tariffs":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/policies":                      {access: "admin"},
+	"POST /v1/admin/policies":                     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
