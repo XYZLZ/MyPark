@@ -563,6 +563,9 @@ func (r AdminRead) ListStays(ctx context.Context, lotID int64, f gate.StayFilter
 	if f.To != nil {
 		p.ToAt = ts(*f.To)
 	}
+	if f.CardID != 0 {
+		p.CardID = pgtype.Int8{Int64: f.CardID, Valid: true}
+	}
 	if f.After != nil {
 		p.AfterAt = ts(f.After.AcceptedAt)
 		p.AfterID = pgtype.UUID{Bytes: f.After.PublicID, Valid: true}

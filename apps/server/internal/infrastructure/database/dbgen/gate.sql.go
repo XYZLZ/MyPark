@@ -200,6 +200,49 @@ func (q *Queries) GetCardByHash(ctx context.Context, arg GetCardByHashParams) (G
 	return i, err
 }
 
+const getCardForUpdate = `-- name: GetCardForUpdate :one
+select c.id, c.public_id, c.holder_name, c.employee_code, c.status, c.created_at, c.revoked_at,
+       (select s.public_id from stays s
+        where s.employee_card_id = c.id and s.status in ('entry_pending', 'active', 'paid')
+        order by s.accepted_at desc limit 1) as open_stay_id
+from employee_cards c
+where c.lot_id = $1 and c.public_id = $2
+for update of c
+`
+
+type GetCardForUpdateParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type GetCardForUpdateRow struct {
+	ID           int64
+	PublicID     uuid.UUID
+	HolderName   string
+	EmployeeCode string
+	Status       string
+	CreatedAt    pgtype.Timestamptz
+	RevokedAt    pgtype.Timestamptz
+	OpenStayID   uuid.UUID
+}
+
+// Locks the card so a revoke and a repeat serialize. The hash is not read.
+func (q *Queries) GetCardForUpdate(ctx context.Context, arg GetCardForUpdateParams) (GetCardForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getCardForUpdate, arg.LotID, arg.PublicID)
+	var i GetCardForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.HolderName,
+		&i.EmployeeCode,
+		&i.Status,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.OpenStayID,
+	)
+	return i, err
+}
+
 const getOpenStayByCardForUpdate = `-- name: GetOpenStayByCardForUpdate :one
 select id, public_id, lot_id, credential_kind, ticket_code_hash, employee_card_id, status, tariff_version_id, accepted_at, entered_at, paid_at, exit_deadline_at, exit_authorized_at, exited_at, voided_at, lost_ticket, updated_at, reservation_id, closed_by_admin from stays
 where lot_id = $1 and employee_card_id = $2
@@ -451,6 +494,43 @@ func (q *Queries) GetStayForUpdateByID(ctx context.Context, arg GetStayForUpdate
 		&i.ReservationID,
 		&i.ClosedByAdmin,
 	)
+	return i, err
+}
+
+const insertAdminEmployeeCard = `-- name: InsertAdminEmployeeCard :one
+insert into employee_cards (lot_id, card_uid_hash, holder_name, employee_code, created_by, created_at)
+values ($1, $2, $3, $4, $5, $6)
+returning public_id, created_at
+`
+
+type InsertAdminEmployeeCardParams struct {
+	LotID        int64
+	CardUidHash  []byte
+	HolderName   string
+	EmployeeCode string
+	CreatedBy    pgtype.Int8
+	Now          pgtype.Timestamptz
+}
+
+type InsertAdminEmployeeCardRow struct {
+	PublicID  uuid.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+// A card registered by an admin. No on conflict: the unique card_uid_hash
+// (across lots, revoked cards included) must surface as 23505. created_at is
+// the application clock.
+func (q *Queries) InsertAdminEmployeeCard(ctx context.Context, arg InsertAdminEmployeeCardParams) (InsertAdminEmployeeCardRow, error) {
+	row := q.db.QueryRow(ctx, insertAdminEmployeeCard,
+		arg.LotID,
+		arg.CardUidHash,
+		arg.HolderName,
+		arg.EmployeeCode,
+		arg.CreatedBy,
+		arg.Now,
+	)
+	var i InsertAdminEmployeeCardRow
+	err := row.Scan(&i.PublicID, &i.CreatedAt)
 	return i, err
 }
 
@@ -781,6 +861,25 @@ func (q *Queries) ReservationStaysToVoid(ctx context.Context, now pgtype.Timesta
 		return nil, err
 	}
 	return items, nil
+}
+
+const revokeEmployeeCard = `-- name: RevokeEmployeeCard :execrows
+update employee_cards
+set status = 'revoked', revoked_at = $1::timestamptz
+where id = $2 and status = 'active'
+`
+
+type RevokeEmployeeCardParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+func (q *Queries) RevokeEmployeeCard(ctx context.Context, arg RevokeEmployeeCardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeEmployeeCard, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setStayExited = `-- name: SetStayExited :execrows

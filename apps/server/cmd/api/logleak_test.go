@@ -758,3 +758,103 @@ func TestNoSecretsInLogs_AdminDevices(t *testing.T) {
 		}
 	}
 }
+
+// TestCards_NoUIDAnywhere drives register (also a duplicate and a bad UID),
+// revoke, a search and a card entry through the real handler with debug
+// logging. The UID, in every spelling an admin or a reader may use, and the
+// hex of its keyed hash reach neither an answer, nor an error body, nor the
+// audit log, nor the logs. The stored row holds the hash and nothing of the UID.
+func TestCards_NoUIDAnywhere(t *testing.T) {
+	var logs testsupport.SyncBuffer
+	e := newAdminCardEnv(t, func(d *deps) {
+		d.log = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})
+	const uid = "7E1D5A90C3B2F4"
+	typed := colonHex(strings.ToLower(uid))
+	var surfaces []string
+	note := func(rec *httptest.ResponseRecorder) { surfaces = append(surfaces, rec.Body.String()) }
+
+	for _, tc := range []struct {
+		method, path string
+		body         any
+		want         int
+	}{
+		{"POST", "/v1/admin/employee-cards", cardBody(typed, "Luis Mota", "EMP-LEAK"), http.StatusCreated},
+		{"POST", "/v1/admin/employee-cards", cardBody(uid, "Dup", "EMP-DUP"), http.StatusConflict},
+		{"POST", "/v1/admin/employee-cards", cardBody("not hex "+uid+"Z", "Bad", "EMP-BAD"), http.StatusUnprocessableEntity},
+		{"GET", "/v1/admin/employee-cards?q=luis", nil, http.StatusOK},
+	} {
+		rec := e.serve(jsonReq(tc.method, tc.path, tc.body), e.admin.token)
+		if rec.Code != tc.want {
+			t.Fatalf("%s %s = %d %s, want %d", tc.method, tc.path, rec.Code, rec.Body, tc.want)
+		}
+		note(rec)
+	}
+	stay := e.openStay(e.entryBarrier, typed)
+	if p := e.pass(e.entryBarrier, stay); p.Result != "ack" {
+		t.Fatalf("entry pass = %+v", p)
+	}
+	var id string
+	if err := e.db.Super.QueryRow(t.Context(), `select public_id::text from employee_cards where employee_code = 'EMP-LEAK'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ method, path string }{
+		{"POST", "/v1/admin/employee-cards/" + id + "/revoke"},
+		{"GET", "/v1/admin/employee-cards/" + id + "/stays"},
+		{"GET", "/v1/admin/employee-cards?status=revoked"},
+	} {
+		var body any
+		if tc.method == "POST" {
+			body = map[string]any{"reason": "Badge lost"}
+		}
+		rec := e.serve(jsonReq(tc.method, tc.path, body), e.admin.token)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s = %d %s", tc.method, tc.path, rec.Code, rec.Body)
+		}
+		note(rec)
+	}
+
+	var hash, audit, row string
+	if err := e.db.Super.QueryRow(t.Context(), `select encode(card_uid_hash, 'hex') from employee_cards where employee_code = 'EMP-LEAK'`).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Super.QueryRow(t.Context(),
+		"select coalesce(jsonb_agg(to_jsonb(a)), '[]'::jsonb)::text from audit_log a").Scan(&audit); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Super.QueryRow(t.Context(),
+		`select holder_name || ' ' || employee_code from employee_cards where employee_code = 'EMP-LEAK'`).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	output := logs.String()
+	if !strings.Contains(output, "/v1/admin/employee-cards") || !strings.Contains(audit, "card.registered") || !strings.Contains(audit, "card.revoked") ||
+		!strings.Contains(audit, "gate.employee_entry") || len(hash) != 64 {
+		t.Fatalf("the capture looks empty, so the check would prove nothing:\nlogs %.500s\naudit %.500s", output, audit)
+	}
+	raw, err := hex.DecodeString(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets := map[string]string{
+		"UID": uid, "UID (colons)": colonHex(uid), "UID (dashes)": strings.ReplaceAll(colonHex(uid), ":", "-"),
+		"keyed hash (hex)": hash, "keyed hash (base64)": base64.StdEncoding.EncodeToString(raw),
+		"keyed hash (base64url)": base64.RawURLEncoding.EncodeToString(raw),
+		"CARD_UID_PEPPER":        config.DevCardUIDPepper,
+	}
+	// The stored text columns hold the typed name and code only.
+	for label, s := range secrets {
+		if strings.Contains(strings.ToLower(row), strings.ToLower(s)) {
+			t.Errorf("the card row holds the %s", label)
+		}
+	}
+	for surface, text := range map[string]string{
+		"logs": output, "audit_log": audit, "answers and error bodies": strings.Join(surfaces, "\n"),
+	} {
+		lower := strings.ToLower(text)
+		for label, s := range secrets {
+			if strings.Contains(lower, strings.ToLower(s)) {
+				t.Errorf("%s contain the %s", surface, label)
+			}
+		}
+	}
+}

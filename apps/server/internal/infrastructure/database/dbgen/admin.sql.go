@@ -12,6 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getAdminCardID = `-- name: GetAdminCardID :one
+select id from employee_cards where lot_id = $1 and public_id = $2
+`
+
+type GetAdminCardIDParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+// The card's internal id in the lot, for the stays filter. Not locked.
+func (q *Queries) GetAdminCardID(ctx context.Context, arg GetAdminCardIDParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getAdminCardID, arg.LotID, arg.PublicID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getAdminReservation = `-- name: GetAdminReservation :one
 select r.id, r.public_id, r.status, r.arrival_at,
        lower(r.hold_window)::timestamptz as window_start,
@@ -428,10 +445,11 @@ where s.lot_id = $1
   and ($3::text is null or s.credential_kind = $3::text)
   and ($4::timestamptz is null or s.accepted_at >= $4::timestamptz)
   and ($5::timestamptz is null or s.accepted_at <= $5::timestamptz)
-  and ($6::timestamptz is null
-       or (s.accepted_at, s.public_id) < ($6::timestamptz, $7::uuid))
+  and ($6::bigint is null or s.employee_card_id = $6::bigint)
+  and ($7::timestamptz is null
+       or (s.accepted_at, s.public_id) < ($7::timestamptz, $8::uuid))
 order by s.accepted_at desc, s.public_id desc
-limit $8
+limit $9
 `
 
 type ListAdminStaysParams struct {
@@ -440,6 +458,7 @@ type ListAdminStaysParams struct {
 	Credential pgtype.Text
 	FromAt     pgtype.Timestamptz
 	ToAt       pgtype.Timestamptz
+	CardID     pgtype.Int8
 	AfterAt    pgtype.Timestamptz
 	AfterID    pgtype.UUID
 	PageSize   int32
@@ -461,6 +480,7 @@ func (q *Queries) ListAdminStays(ctx context.Context, arg ListAdminStaysParams) 
 		arg.Credential,
 		arg.FromAt,
 		arg.ToAt,
+		arg.CardID,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.PageSize,
@@ -495,6 +515,81 @@ func (q *Queries) ListAdminStays(ctx context.Context, arg ListAdminStaysParams) 
 			&i.ReservationPublicID,
 			&i.PlateDisplay,
 			&i.CardPublicID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeCards = `-- name: ListEmployeeCards :many
+select c.public_id, c.holder_name, c.employee_code, c.status, c.created_at, c.revoked_at,
+       (select s.public_id from stays s
+        where s.employee_card_id = c.id and s.status in ('entry_pending', 'active', 'paid')
+        order by s.accepted_at desc limit 1) as open_stay_id
+from employee_cards c
+where c.lot_id = $1
+  and ($2::text is null or c.status = $2::text)
+  and ($3::text is null
+       or starts_with(lower(c.holder_name), lower($3::text))
+       or starts_with(lower(c.employee_code), lower($3::text)))
+  and ($4::timestamptz is null
+       or (c.created_at, c.public_id) < ($4::timestamptz, $5::uuid))
+order by c.created_at desc, c.public_id desc
+limit $6
+`
+
+type ListEmployeeCardsParams struct {
+	LotID    int64
+	Status   pgtype.Text
+	Q        pgtype.Text
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.UUID
+	PageSize int32
+}
+
+type ListEmployeeCardsRow struct {
+	PublicID     uuid.UUID
+	HolderName   string
+	EmployeeCode string
+	Status       string
+	CreatedAt    pgtype.Timestamptz
+	RevokedAt    pgtype.Timestamptz
+	OpenStayID   uuid.UUID
+}
+
+// One page of the lot's employee cards, newest first (M4-29). q is a
+// case-insensitive prefix of the holder name or the employee code; starts_with
+// takes it literally, so % and _ match nothing special. The UID hash is not
+// selected.
+func (q *Queries) ListEmployeeCards(ctx context.Context, arg ListEmployeeCardsParams) ([]ListEmployeeCardsRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeCards,
+		arg.LotID,
+		arg.Status,
+		arg.Q,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEmployeeCardsRow{}
+	for rows.Next() {
+		var i ListEmployeeCardsRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.HolderName,
+			&i.EmployeeCode,
+			&i.Status,
+			&i.CreatedAt,
+			&i.RevokedAt,
+			&i.OpenStayID,
 		); err != nil {
 			return nil, err
 		}

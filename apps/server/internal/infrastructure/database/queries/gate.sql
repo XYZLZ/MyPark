@@ -242,3 +242,26 @@ update stays
 set status = 'exited', exited_at = sqlc.arg(now)::timestamptz, closed_by_admin = true,
     exit_authorized_at = null, updated_at = sqlc.arg(now)::timestamptz
 where lot_id = @lot_id and id = @id and status in ('active', 'paid');
+
+-- name: InsertAdminEmployeeCard :one
+-- A card registered by an admin. No on conflict: the unique card_uid_hash
+-- (across lots, revoked cards included) must surface as 23505. created_at is
+-- the application clock.
+insert into employee_cards (lot_id, card_uid_hash, holder_name, employee_code, created_by, created_at)
+values (@lot_id, @card_uid_hash, @holder_name, @employee_code, @created_by, @now)
+returning public_id, created_at;
+
+-- name: GetCardForUpdate :one
+-- Locks the card so a revoke and a repeat serialize. The hash is not read.
+select c.id, c.public_id, c.holder_name, c.employee_code, c.status, c.created_at, c.revoked_at,
+       (select s.public_id from stays s
+        where s.employee_card_id = c.id and s.status in ('entry_pending', 'active', 'paid')
+        order by s.accepted_at desc limit 1) as open_stay_id
+from employee_cards c
+where c.lot_id = @lot_id and c.public_id = @public_id
+for update of c;
+
+-- name: RevokeEmployeeCard :execrows
+update employee_cards
+set status = 'revoked', revoked_at = sqlc.arg(now)::timestamptz
+where id = @id and status = 'active';
