@@ -733,6 +733,23 @@ func (r *Repo) AdminList(ctx context.Context, lotID int64, q reservations.AdminQ
 	return out, nil
 }
 
+// AdminListForUser implements reservations.Repo.
+func (r *Repo) AdminListForUser(ctx context.Context, lotID, userID int64, limit int) ([]reservations.AdminReservation, error) {
+	rows, err := r.q(ctx).ListReservationsOfUser(ctx, dbgen.ListReservationsOfUserParams{
+		LotID: lotID, UserID: userID, PageSize: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reservations: admin list for user: %w", err)
+	}
+	out := make([]reservations.AdminReservation, len(rows))
+	for i, x := range rows {
+		out[i] = adminRow(x.PublicID, x.Status, x.ArrivalAt, x.WindowStart, x.WindowEnd, x.FeeCents, x.CreatedAt,
+			x.PlateDisplay, x.CancelledBy, x.RefundReason, x.CheckedInAt,
+			x.DriverID, x.DriverEmail, x.DriverFirstName, x.DriverLastName, x.DriverDeleted, x.StayID)
+	}
+	return out, nil
+}
+
 // AdminDetail implements reservations.Repo.
 func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (reservations.AdminReservationDetailRow, error) {
 	q := r.q(ctx)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/reservations"
 )
 
 // ErrNotFound means the user does not exist or is already deleted.
@@ -61,4 +62,12 @@ type AdminRepo interface {
 	// ListAdmins returns up to limit non-deleted admins, newest first
 	// (created_at desc, id desc), strictly after after when it is not nil.
 	ListAdmins(ctx context.Context, limit int, after *AdminCursor) ([]AdminUser, error)
+}
+
+// Reservations is the reservations feature as the admin user detail reads it.
+// *reservations.Service implements it.
+type Reservations interface {
+	// AdminListForUser returns at most limit of the user's reservations in
+	// the lot, newest first. It does not audit.
+	AdminListForUser(ctx context.Context, lotID, userID int64, limit int) ([]reservations.AdminReservation, error)
 }

@@ -2442,7 +2442,6 @@ paths:
         with `q` is audited as `admin.searched`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       parameters:
         - { name: q, in: query, required: false, schema: { type: string, pattern: '^[^\u0000-\u001f]{0,100}$' } }
         - { name: status, in: query, required: false, schema: { type: string, enum: [pending_verification, active, suspended, deleted] } }
@@ -2475,7 +2474,6 @@ paths:
       description: Audited as `user.viewed`. Never returns password data.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       responses:
         "200":
           description: The user detail.

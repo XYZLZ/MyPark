@@ -270,6 +270,9 @@ type ReminderRow struct {
 type AdminRepo interface {
 	// AdminList returns at most q.Limit reservations of the lot, newest first.
 	AdminList(ctx context.Context, lotID int64, q AdminQuery) ([]AdminReservation, error)
+	// AdminListForUser returns at most limit reservations of the lot owned by
+	// the user, newest first.
+	AdminListForUser(ctx context.Context, lotID, userID int64, limit int) ([]AdminReservation, error)
 	// AdminDetail reads one reservation of the lot with its payments, refunds
 	// and stay times; ErrNotFound when the lot has no such reservation.
 	AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (AdminReservationDetailRow, error)

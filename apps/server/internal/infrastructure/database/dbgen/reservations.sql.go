@@ -1022,6 +1022,89 @@ func (q *Queries) ListReservationsForUser(ctx context.Context, arg ListReservati
 	return items, nil
 }
 
+const listReservationsOfUser = `-- name: ListReservationsOfUser :many
+select r.public_id, r.status, r.arrival_at,
+       lower(r.hold_window)::timestamptz as window_start,
+       upper(r.hold_window)::timestamptz as window_end,
+       r.fee_cents, r.created_at, v.plate_display, r.cancelled_by, r.refund_reason, r.checked_in_at,
+       u.public_id as driver_id, u.email as driver_email, u.first_name as driver_first_name,
+       u.last_name as driver_last_name, (u.status = 'deleted')::bool as driver_deleted,
+       s.public_id as stay_id
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+left join stays s on s.reservation_id = r.id
+where r.lot_id = $1 and r.user_id = $2
+order by r.created_at desc, r.public_id desc
+limit $3
+`
+
+type ListReservationsOfUserParams struct {
+	LotID    int64
+	UserID   int64
+	PageSize int32
+}
+
+type ListReservationsOfUserRow struct {
+	PublicID        uuid.UUID
+	Status          string
+	ArrivalAt       pgtype.Timestamptz
+	WindowStart     pgtype.Timestamptz
+	WindowEnd       pgtype.Timestamptz
+	FeeCents        int64
+	CreatedAt       pgtype.Timestamptz
+	PlateDisplay    string
+	CancelledBy     pgtype.Text
+	RefundReason    pgtype.Text
+	CheckedInAt     pgtype.Timestamptz
+	DriverID        uuid.UUID
+	DriverEmail     string
+	DriverFirstName string
+	DriverLastName  string
+	DriverDeleted   bool
+	StayID          pgtype.UUID
+}
+
+// The newest reservations of one user in the lot, for the admin user detail
+// (C19). Same columns as ListAdminReservations.
+func (q *Queries) ListReservationsOfUser(ctx context.Context, arg ListReservationsOfUserParams) ([]ListReservationsOfUserRow, error) {
+	rows, err := q.db.Query(ctx, listReservationsOfUser, arg.LotID, arg.UserID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReservationsOfUserRow{}
+	for rows.Next() {
+		var i ListReservationsOfUserRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Status,
+			&i.ArrivalAt,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.FeeCents,
+			&i.CreatedAt,
+			&i.PlateDisplay,
+			&i.CancelledBy,
+			&i.RefundReason,
+			&i.CheckedInAt,
+			&i.DriverID,
+			&i.DriverEmail,
+			&i.DriverFirstName,
+			&i.DriverLastName,
+			&i.DriverDeleted,
+			&i.StayID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDueNoShow = `-- name: LockDueNoShow :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status, r.policy_version_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,

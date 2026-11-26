@@ -332,6 +332,11 @@ var matrix = map[string]matrixEntry{
 	"GET /v1/admin/employee-cards/{id}/stays": {build: func(f *fixture) *http.Request {
 		return jsonReq("GET", "/v1/admin/employee-cards/"+seedMatrixCard(f)+"/stays", nil)
 	}},
+	"GET /v1/admin/users": {build: func(*fixture) *http.Request { return jsonReq("GET", "/v1/admin/users", nil) }},
+	"GET /v1/admin/users/{id}": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/users/"+f.owner.public.String(), nil)
+	}},
 	"GET /v1/admin/policies": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/policies", nil)
@@ -679,7 +684,7 @@ var specPolicy = map[string]struct {
 	"GET /v1/payments":                            {access: "driver"},
 	"GET /v1/payments/{id}":                       {access: "driver"},
 	"GET /v1/admin/admins":                        {access: "admin"},
-	"POST /v1/admin/admins":                       {access: "admin"},
+	"POST /v1/admin/admins":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/lot":                           {access: "admin"},
 	"PATCH /v1/admin/lot":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/lot/closures":                  {access: "admin"},
@@ -699,6 +704,8 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/employee-cards":               {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/employee-cards/{id}/revoke":   {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/employee-cards/{id}/stays":     {access: "admin"},
+	"GET /v1/admin/users":                         {access: "admin"},
+	"GET /v1/admin/users/{id}":                    {access: "admin"},
 	"GET /v1/admin/policies":                      {access: "admin"},
 	"POST /v1/admin/policies":                     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/spaces":                        {access: "admin"},

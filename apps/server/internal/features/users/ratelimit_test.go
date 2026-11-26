@@ -34,3 +34,25 @@ func TestDeleteMe_PolicyHasFailClosedUserLimit(t *testing.T) {
 	}
 	t.Fatal("DELETE /v1/me not registered")
 }
+
+// Inviting an admin is an admin mutation: it takes the shared per-admin write
+// limit (design 13).
+func TestInviteAdmin_PolicyHasAdminWriteLimit(t *testing.T) {
+	pass := func(next http.Handler) http.Handler { return next }
+	r := router.New(http.NewServeMux(), router.Middlewares{
+		ClientIP: middleware.ClientIP(nil), RateLimit: router.PassthroughRateLimit,
+		Authn: pass, Legal: pass,
+		Roles: func([]authz.Role) func(http.Handler) http.Handler { return pass },
+	})
+	users.NewHandler(users.NewService(users.Deps{}), validation.New(), nil).Register(r)
+	for _, rt := range r.Routes() {
+		if rt.Pattern != "POST /v1/admin/admins" {
+			continue
+		}
+		if l := rt.Policy.Limit; l == nil || l.Name != ratelimit.AdminWriteUser.Name || l.Key != ratelimit.KeyUser {
+			t.Fatalf("POST /v1/admin/admins limit = %+v, want the admin write rule", l)
+		}
+		return
+	}
+	t.Fatal("POST /v1/admin/admins not registered")
+}

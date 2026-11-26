@@ -381,6 +381,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 		Vehicles: vehicleSvc, Notify: notifier, Legal: legalSvc, Audit: auditRec, Clock: d.clock,
 	})
 	users.NewHandler(usersSvc, validation.New(), d.log).Register(r)
+	users.NewDirectoryHandler(users.NewDirectory(tx, d.pool, reservationSvc, auth.NewAccounts(authSvc), auditRec, d.clock), pilot, d.log).Register(r)
 
 	return httpserver.NewHandler(d.log, mux, d.cfg.CORSAllowedOrigins()), r.Routes()
 }

@@ -362,3 +362,21 @@ limit @row_limit::int;
 select email, locale, (deleted_at is not null)::boolean as deleted
 from users
 where id = @id;
+
+-- name: ListReservationsOfUser :many
+-- The newest reservations of one user in the lot, for the admin user detail
+-- (C19). Same columns as ListAdminReservations.
+select r.public_id, r.status, r.arrival_at,
+       lower(r.hold_window)::timestamptz as window_start,
+       upper(r.hold_window)::timestamptz as window_end,
+       r.fee_cents, r.created_at, v.plate_display, r.cancelled_by, r.refund_reason, r.checked_in_at,
+       u.public_id as driver_id, u.email as driver_email, u.first_name as driver_first_name,
+       u.last_name as driver_last_name, (u.status = 'deleted')::bool as driver_deleted,
+       s.public_id as stay_id
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+left join stays s on s.reservation_id = r.id
+where r.lot_id = @lot_id and r.user_id = @user_id
+order by r.created_at desc, r.public_id desc
+limit @page_size;
