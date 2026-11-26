@@ -25,6 +25,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/config"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/admin"
 	alertspg "github.com/XYZLZ/MyPark/apps/server/internal/features/alerts/postgres"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/analytics"
 	auditpg "github.com/XYZLZ/MyPark/apps/server/internal/features/audit/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
 	authpg "github.com/XYZLZ/MyPark/apps/server/internal/features/auth/postgres"
@@ -362,6 +363,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 
 	reservations.NewHandler(reservationSvc, validation.New(), d.log).Register(r)
 	reservations.NewAdminHandler(reservationSvc, pilot, d.log).Register(r)
+	analytics.NewHandler(analytics.New(analytics.Deps{Tx: tx, Pool: d.pool, Audit: auditRec, Clock: d.clock}), pilot, d.clock, d.log).Register(r)
 	opsSvc := ops.New(ops.Deps{Pool: d.pool, Clock: d.clock, Avail: availSvc, Lots: lotsAdmin, Reservations: reservationSvc})
 	ops.NewHandler(opsSvc, d.log).Register(r)
 	adminHub := d.adminHub

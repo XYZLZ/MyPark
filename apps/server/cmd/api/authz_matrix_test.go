@@ -372,6 +372,46 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/dashboard", nil)
 	}},
+	"GET /v1/admin/analytics/occupancy": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/occupancy", nil)
+	}},
+	"GET /v1/admin/analytics/occupancy.csv": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/occupancy.csv", nil)
+	}},
+	"GET /v1/admin/analytics/heatmap": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/heatmap", nil)
+	}},
+	"GET /v1/admin/analytics/heatmap.csv": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/heatmap.csv", nil)
+	}},
+	"GET /v1/admin/analytics/peaks": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/peaks", nil)
+	}},
+	"GET /v1/admin/analytics/peaks.csv": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/peaks.csv", nil)
+	}},
+	"GET /v1/admin/analytics/reservations": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/reservations", nil)
+	}},
+	"GET /v1/admin/analytics/reservations.csv": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/reservations.csv", nil)
+	}},
+	"GET /v1/admin/analytics/revenue": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/revenue", nil)
+	}},
+	"GET /v1/admin/analytics/revenue.csv": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/analytics/revenue.csv", nil)
+	}},
 	"GET /v1/admin/stream": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return streamReq("/v1/admin/stream")
@@ -496,7 +536,7 @@ func TestAuthzMatrix(t *testing.T) {
 				}
 				rec := e.serve(entry.build(f), r.token(f))
 				var body map[string]any // an open event stream has no JSON body
-				if rec.Header().Get("Content-Type") != "text/event-stream" {
+				if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" && !strings.HasPrefix(ct, "text/csv") {
 					body = decodeBody(t, rec)
 				}
 				if want.status != 0 {
@@ -726,6 +766,16 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/dashboard":                     {access: "admin"},
 	"GET /v1/admin/stream":                        {access: "admin", limit: &ratelimit.AdminStreamUser},
+	"GET /v1/admin/analytics/occupancy":           {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/occupancy.csv":       {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/heatmap":             {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/heatmap.csv":         {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/peaks":               {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/peaks.csv":           {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/reservations":        {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/reservations.csv":    {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/revenue":             {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/revenue.csv":         {access: "admin", limit: &ratelimit.AnalyticsReadUser},
 	"GET /v1/admin/stays":                         {access: "admin"},
 	"GET /v1/admin/stays/{id}":                    {access: "admin"},
 	"POST /v1/admin/stays/{id}/lost-ticket":       {access: "admin", limit: &ratelimit.AdminWriteUser},

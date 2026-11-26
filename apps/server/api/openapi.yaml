@@ -2452,7 +2452,6 @@ paths:
         with `details.reason` `order`, more than 366 days is `too_long`, and a
         `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2493,7 +2492,6 @@ paths:
         `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
         more than 366 days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2537,7 +2535,6 @@ paths:
         `analytics.range_invalid` with `details.reason` `order`, more than 366
         days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2578,7 +2575,6 @@ paths:
         `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
         more than 366 days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2621,7 +2617,6 @@ paths:
         `analytics.range_invalid` with `details.reason` `order`, more than 366
         days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2663,7 +2658,6 @@ paths:
         `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
         more than 366 days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2709,7 +2703,6 @@ paths:
         `analytics.range_invalid` with `details.reason` `order`, more than 366
         days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2750,7 +2743,6 @@ paths:
         `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
         more than 366 days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2794,7 +2786,6 @@ paths:
         `details.reason` `order`, more than 366 days is `too_long`, and a `to`
         after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"
@@ -2835,7 +2826,6 @@ paths:
         `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
         more than 366 days is `too_long`, and a `to` after today is `future`.
       tags: [admin]
-      x-mypark-pending: m4-analytics
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/AnalyticsFrom"

@@ -45,3 +45,9 @@ var AdminWriteUser = Rule{Name: "admin_write_user", Limit: 60, Window: time.Minu
 // AdminStreamUser throttles admin stream connects per admin, not per IP:
 // every admin reaches the API through the BFF, so they share one IP (P19).
 var AdminStreamUser = Rule{Name: "admin_stream_user", Limit: 10, Window: time.Minute, Key: KeyUser, Prefix: "adm_sse:", Scope: ScopeLocal}
+
+// AnalyticsReadUser throttles the five analytics views and their CSV twins per
+// admin, as one shared budget (design 13, A13, U4). Keyed by user because every
+// admin reaches the API through the BFF IP (P19). It fails open: the audit row
+// of a CSV, not the limiter, is the control.
+var AnalyticsReadUser = Rule{Name: "analytics_read_user", Limit: 30, Window: time.Minute, Key: KeyUser, Prefix: "anl:", FailOpen: true}
