@@ -171,3 +171,7 @@ test('key sets match the zod output', () => {
   expectTypeOf<keyof AdminUserDetail>().toEqualTypeOf<keyof Schemas['AdminUserDetail']>();
   expectTypeOf<keyof DeviceSecretResult>().toEqualTypeOf<keyof Schemas['DeviceSecretResult']>();
 });
+
+test('ERROR_CODES includes the M4 analytics code', () => {
+  expect(ERROR_CODES).toContain('analytics.range_invalid');
+});
