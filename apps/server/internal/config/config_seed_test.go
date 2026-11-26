@@ -129,3 +129,32 @@ func TestLoadSeedDrivers_RefusedInProductionWhateverTheSecret(t *testing.T) {
 		t.Errorf("error echoes the secret: %v", err)
 	}
 }
+
+func TestLoadSeedHistory(t *testing.T) {
+	for _, v := range []string{"", "0", " 0 "} {
+		h, err := config.LoadSeedHistory(seedEnv(map[string]string{"SEED_HISTORY_WEEKS": v}))
+		if err != nil || h.Enabled() || h.Weeks() != 0 {
+			t.Errorf("%q: enabled=%v weeks=%d err=%v, want off", v, h.Enabled(), h.Weeks(), err)
+		}
+	}
+	for v, want := range map[string]int{"8": 8, "1": 1, "12": 12} {
+		h, err := config.LoadSeedHistory(seedEnv(map[string]string{"SEED_HISTORY_WEEKS": v}))
+		if err != nil || !h.Enabled() || h.Weeks() != want {
+			t.Errorf("%q: enabled=%v weeks=%d err=%v, want %d", v, h.Enabled(), h.Weeks(), err, want)
+		}
+	}
+	for _, v := range []string{"13", "-1", "x", "1.5"} {
+		_, err := config.LoadSeedHistory(seedEnv(map[string]string{"SEED_HISTORY_WEEKS": v}))
+		if err == nil || !strings.Contains(err.Error(), "SEED_HISTORY_WEEKS") || strings.Contains(err.Error(), v+" ") {
+			t.Errorf("%q: err = %v, want one naming SEED_HISTORY_WEEKS", v, err)
+		}
+	}
+	_, err := config.LoadSeedHistory(seedEnv(map[string]string{"SEED_HISTORY_WEEKS": "8", "APP_ENV": "production"}))
+	if err == nil || !strings.Contains(err.Error(), "SEED_HISTORY_WEEKS") {
+		t.Errorf("production with 8: err = %v, want a refusal", err)
+	}
+	h, err := config.LoadSeedHistory(seedEnv(map[string]string{"SEED_HISTORY_WEEKS": "0", "APP_ENV": "production"}))
+	if err != nil || h.Enabled() {
+		t.Errorf("production with 0: enabled=%v err=%v, want off", h.Enabled(), err)
+	}
+}
