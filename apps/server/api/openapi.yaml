@@ -2430,6 +2430,434 @@ paths:
         "404": { $ref: "#/components/responses/EmployeeCardNotFound" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/occupancy:
+    get:
+      operationId: getAnalyticsOccupancy
+      summary: Occupancy history
+      description: >-
+        Occupancy of the lot over the range, from the recorded availability
+        snapshots. Resolution follows the inclusive day count: up to 2 days `5m`
+        (the raw points), 3 to 31 days `1h`, 32 to 366 days `1d`; hourly and
+        daily buckets are cut in the lot time zone. Occupancy is `100 x
+        avg(occupied / effective_capacity)` over the snapshots of the bucket,
+        rounded to one decimal; snapshots whose effective capacity is 0 are left
+        out of the average but still counted in `samples`, and a bucket with
+        only such snapshots has `occupancy_pct` null. Buckets with no snapshot
+        are absent, so a client draws a break instead of a line across an
+        outage. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both
+        optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in
+        the lot time zone. Defaults: `to` is today in the lot and `from` is `to`
+        minus 55 days (8 weeks). A malformed date is 422 `validation.failed`
+        (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid`
+        with `details.reason` `order`, more than 366 days is `too_long`, and a
+        `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: Occupancy history.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/OccupancyHistory" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/occupancy.csv:
+    get:
+      operationId: getAnalyticsOccupancyCsv
+      summary: Occupancy history (CSV)
+      description: >-
+        The same table as `getAnalyticsOccupancy`, as a CSV download. The file
+        starts with the UTF-8 BOM, uses CRLF line ends and is quoted by
+        `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR
+        get a leading `'`; numeric cells are never prefixed. Money has an
+        integer centavos column and a formatted `RD$` column, times are ISO 8601
+        with the lot offset and null is empty. `Content-Disposition` names the
+        file `mypark-<table>-<from>-<to>.csv`. Every download is audited as
+        `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
+        are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
+        instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
+        `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A
+        malformed date is 422 `validation.failed` (rule `pattern`). `from` after
+        `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
+        more than 366 days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: The CSV file.
+          headers:
+            Content-Disposition:
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              schema: { type: string }
+            Cache-Control:
+              description: Always `no-store`.
+              schema: { type: string, enum: [no-store] }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/heatmap:
+    get:
+      operationId: getAnalyticsHeatmap
+      summary: Occupancy heatmap by weekday and hour
+      description: >-
+        Average occupancy for each weekday and hour of the range, always 168
+        cells ordered by ISO weekday 1 (Monday) to 7, then hour 0 to 23.
+        Occupancy is `100 x avg(occupied / effective_capacity)` over the
+        snapshots of the bucket, rounded to one decimal; snapshots whose
+        effective capacity is 0 are left out of the average but still counted in
+        `samples`, and a bucket with only such snapshots has `occupancy_pct`
+        null. Buckets with no snapshot are absent, so a client draws a break
+        instead of a line across an outage. An empty cell has `occupancy_pct`
+        null and `samples` 0. Range: `from` and `to` are lot-local dates
+        (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from
+        00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the
+        lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422
+        `validation.failed` (rule `pattern`). `from` after `to` is 422
+        `analytics.range_invalid` with `details.reason` `order`, more than 366
+        days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: Occupancy heatmap by weekday and hour.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Heatmap" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/heatmap.csv:
+    get:
+      operationId: getAnalyticsHeatmapCsv
+      summary: Occupancy heatmap by weekday and hour (CSV)
+      description: >-
+        The same table as `getAnalyticsHeatmap`, as a CSV download. The file
+        starts with the UTF-8 BOM, uses CRLF line ends and is quoted by
+        `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR
+        get a leading `'`; numeric cells are never prefixed. Money has an
+        integer centavos column and a formatted `RD$` column, times are ISO 8601
+        with the lot offset and null is empty. `Content-Disposition` names the
+        file `mypark-<table>-<from>-<to>.csv`. Every download is audited as
+        `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
+        are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
+        instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
+        `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A
+        malformed date is 422 `validation.failed` (rule `pattern`). `from` after
+        `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
+        more than 366 days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: The CSV file.
+          headers:
+            Content-Disposition:
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              schema: { type: string }
+            Cache-Control:
+              description: Always `no-store`.
+              schema: { type: string, enum: [no-store] }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/peaks:
+    get:
+      operationId: getAnalyticsPeaks
+      summary: Peak hours
+      description: >-
+        The busiest weekday and hour cells of the range, derived from the same
+        cells as the heatmap: the cells with a value, sorted by `occupancy_pct`
+        descending, then weekday and hour ascending, keep the top `n` (1 to 20,
+        default 5; out of range is 422 `validation.failed` with rule `min` or
+        `max`). `times_full` counts the runs of snapshots with no available
+        space in which each snapshot is exactly 5 minutes after the previous
+        one; a missing snapshot ends a run, so a worker outage during a full
+        spell may count it twice. Range: `from` and `to` are lot-local dates
+        (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from
+        00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the
+        lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422
+        `validation.failed` (rule `pattern`). `from` after `to` is 422
+        `analytics.range_invalid` with `details.reason` `order`, more than 366
+        days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+        - $ref: "#/components/parameters/PeaksN"
+      responses:
+        "200":
+          description: Peak hours.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Peaks" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/peaks.csv:
+    get:
+      operationId: getAnalyticsPeaksCsv
+      summary: Peak hours (CSV)
+      description: >-
+        The same table as `getAnalyticsPeaks`, as a CSV download. The file
+        starts with the UTF-8 BOM, uses CRLF line ends and is quoted by
+        `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR
+        get a leading `'`; numeric cells are never prefixed. Money has an
+        integer centavos column and a formatted `RD$` column, times are ISO 8601
+        with the lot offset and null is empty. `Content-Disposition` names the
+        file `mypark-<table>-<from>-<to>.csv`. Every download is audited as
+        `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
+        are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
+        instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
+        `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A
+        malformed date is 422 `validation.failed` (rule `pattern`). `from` after
+        `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
+        more than 366 days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+        - $ref: "#/components/parameters/PeaksN"
+      responses:
+        "200":
+          description: The CSV file.
+          headers:
+            Content-Disposition:
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              schema: { type: string }
+            Cache-Control:
+              description: Always `no-store`.
+              schema: { type: string, enum: [no-store] }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/reservations:
+    get:
+      operationId: getAnalyticsReservations
+      summary: Reservation metrics
+      description: >-
+        Reservations created in the range (a cohort by `created_at`), as totals
+        plus one row per lot-local day; days with no reservations appear with
+        zeros. `confirmed` counts reservations that were ever confirmed.
+        `cancelled_with_refund` is a cancelled reservation with any refund row
+        on its fee payment, `cancelled_without_refund` the other cancelled ones.
+        `no_show_rate` is `expired_no_show / (completed + expired_no_show)` from
+        0 to 1 rounded to 4 decimals, null when the denominator is 0.
+        `fee_revenue_cents` is the cohort's fee payments (succeeded or refunded)
+        minus their succeeded refunds, so it is the fee revenue of the
+        reservations created in the period. Range: `from` and `to` are lot-local
+        dates (`YYYY-MM-DD`), both optional and inclusive; the instants are
+        `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today
+        in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date
+        is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422
+        `analytics.range_invalid` with `details.reason` `order`, more than 366
+        days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: Reservation metrics.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/ReservationMetrics" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/reservations.csv:
+    get:
+      operationId: getAnalyticsReservationsCsv
+      summary: Reservation metrics (CSV)
+      description: >-
+        The same table as `getAnalyticsReservations`, as a CSV download. The
+        file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by
+        `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR
+        get a leading `'`; numeric cells are never prefixed. Money has an
+        integer centavos column and a formatted `RD$` column, times are ISO 8601
+        with the lot offset and null is empty. `Content-Disposition` names the
+        file `mypark-<table>-<from>-<to>.csv`. Every download is audited as
+        `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
+        are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
+        instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
+        `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A
+        malformed date is 422 `validation.failed` (rule `pattern`). `from` after
+        `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
+        more than 366 days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: The CSV file.
+          headers:
+            Content-Disposition:
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              schema: { type: string }
+            Cache-Control:
+              description: Always `no-store`.
+              schema: { type: string, enum: [no-store] }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/revenue:
+    get:
+      operationId: getAnalyticsRevenue
+      summary: Revenue summary
+      description: >-
+        Cash-basis revenue: money in counts payments with status `succeeded` or
+        `refunded` by `payments.succeeded_at`, and money out counts succeeded
+        refunds by `refunds.succeeded_at`, both inside the range. A range can
+        therefore show a negative net, for example a refund of a charge made
+        before it. There are always three lines in this order: `reservation_fee`
+        (`credential_kind` null), `parking_fee` / `ticket` and `parking_fee` /
+        `reservation`; employee-card stays are free and have no line. The lot
+        comes from the stay, or from the reservation when there is no stay.
+        Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional
+        and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot
+        time zone. Defaults: `to` is today in the lot and `from` is `to` minus
+        55 days (8 weeks). A malformed date is 422 `validation.failed` (rule
+        `pattern`). `from` after `to` is 422 `analytics.range_invalid` with
+        `details.reason` `order`, more than 366 days is `too_long`, and a `to`
+        after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: Revenue summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/RevenueSummary" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/analytics/revenue.csv:
+    get:
+      operationId: getAnalyticsRevenueCsv
+      summary: Revenue summary (CSV)
+      description: >-
+        The same table as `getAnalyticsRevenue`, as a CSV download. The file
+        starts with the UTF-8 BOM, uses CRLF line ends and is quoted by
+        `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR
+        get a leading `'`; numeric cells are never prefixed. Money has an
+        integer centavos column and a formatted `RD$` column, times are ISO 8601
+        with the lot offset and null is empty. `Content-Disposition` names the
+        file `mypark-<table>-<from>-<to>.csv`. Every download is audited as
+        `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
+        are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
+        instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
+        `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A
+        malformed date is 422 `validation.failed` (rule `pattern`). `from` after
+        `to` is 422 `analytics.range_invalid` with `details.reason` `order`,
+        more than 366 days is `too_long`, and a `to` after today is `future`.
+      tags: [admin]
+      x-mypark-pending: m4-analytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/AnalyticsFrom"
+        - $ref: "#/components/parameters/AnalyticsTo"
+      responses:
+        "200":
+          description: The CSV file.
+          headers:
+            Content-Disposition:
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              schema: { type: string }
+            Cache-Control:
+              description: Always `no-store`.
+              schema: { type: string, enum: [no-store] }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/AnalyticsValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/admin/users:
     get:
       operationId: listAdminUsers
@@ -4563,6 +4991,133 @@ components:
       required: [reasons]
       properties:
         reasons: { type: array, minItems: 1, uniqueItems: true, items: { type: string, enum: [active_reservation, pending_payment, pending_refund] }, description: "In the fixed order active_reservation, pending_payment, pending_refund." }
+    AnalyticsRange:
+      type: object
+      additionalProperties: false
+      description: The resolved range, lot-local dates, both inclusive.
+      required: [from, to]
+      properties:
+        from: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        to: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+    OccupancyBucket:
+      type: object
+      additionalProperties: false
+      required: [bucket_start, occupied_avg, available_avg, effective_capacity_avg, occupancy_pct, samples]
+      properties:
+        bucket_start: { type: string, format: date-time }
+        occupied_avg: { type: number }
+        available_avg: { type: number }
+        effective_capacity_avg: { type: number }
+        occupancy_pct: { type: [number, "null"], minimum: 0, maximum: 100, description: Null when every snapshot of the bucket has an effective capacity of 0. }
+        samples: { type: integer, minimum: 1 }
+    OccupancyHistory:
+      type: object
+      additionalProperties: false
+      required: [from, to, granularity, points]
+      properties:
+        from: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        to: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        granularity: { type: string, enum: [5m, 1h, 1d] }
+        points: { type: array, items: { $ref: "#/components/schemas/OccupancyBucket" }, description: Ascending by `bucket_start`. A bucket with no snapshot is absent. }
+    HeatmapCell:
+      type: object
+      additionalProperties: false
+      required: [weekday, hour, occupancy_pct, samples]
+      properties:
+        weekday: { type: integer, minimum: 1, maximum: 7, description: ISO weekday, Monday is 1. }
+        hour: { type: integer, minimum: 0, maximum: 23 }
+        occupancy_pct: { type: [number, "null"], minimum: 0, maximum: 100 }
+        samples: { type: integer, minimum: 0 }
+    Heatmap:
+      type: object
+      additionalProperties: false
+      required: [from, to, cells]
+      properties:
+        from: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        to: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        cells: { type: array, minItems: 168, maxItems: 168, items: { $ref: "#/components/schemas/HeatmapCell" }, description: Always 168 cells, weekday 1..7 then hour 0..23. }
+    PeakCell:
+      type: object
+      additionalProperties: false
+      required: [rank, weekday, hour, occupancy_pct, samples]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        weekday: { type: integer, minimum: 1, maximum: 7 }
+        hour: { type: integer, minimum: 0, maximum: 23 }
+        occupancy_pct: { type: number, minimum: 0, maximum: 100 }
+        samples: { type: integer, minimum: 1 }
+    Peaks:
+      type: object
+      additionalProperties: false
+      required: [from, to, n, cells, times_full]
+      properties:
+        from: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        to: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        n: { type: integer, minimum: 1, maximum: 20 }
+        cells: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/PeakCell" } }
+        times_full: { type: integer, minimum: 0 }
+    ReservationMetricsDay:
+      type: object
+      additionalProperties: false
+      required: [date, created, confirmed, cancelled_with_refund, cancelled_without_refund, completed, expired_no_show, fee_revenue_cents]
+      properties:
+        date: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        created: { type: integer, minimum: 0 }
+        confirmed: { type: integer, minimum: 0 }
+        cancelled_with_refund: { type: integer, minimum: 0 }
+        cancelled_without_refund: { type: integer, minimum: 0 }
+        completed: { type: integer, minimum: 0 }
+        expired_no_show: { type: integer, minimum: 0 }
+        fee_revenue_cents: { type: integer, format: int64 }
+    ReservationTotals:
+      type: object
+      additionalProperties: false
+      required: [created, confirmed, cancelled_with_refund, cancelled_without_refund, completed, expired_no_show, fee_revenue_cents, no_show_rate]
+      properties:
+        created: { type: integer, minimum: 0 }
+        confirmed: { type: integer, minimum: 0 }
+        cancelled_with_refund: { type: integer, minimum: 0 }
+        cancelled_without_refund: { type: integer, minimum: 0 }
+        completed: { type: integer, minimum: 0 }
+        expired_no_show: { type: integer, minimum: 0 }
+        fee_revenue_cents: { type: integer, format: int64 }
+        no_show_rate: { type: [number, "null"], minimum: 0, maximum: 1, description: "`expired_no_show / (completed + expired_no_show)`, null when the denominator is 0." }
+    ReservationMetrics:
+      type: object
+      additionalProperties: false
+      required: [from, to, totals, days]
+      properties:
+        from: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        to: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        totals: { $ref: "#/components/schemas/ReservationTotals" }
+        days: { type: array, items: { $ref: "#/components/schemas/ReservationMetricsDay" }, description: One row per lot-local day of the range, ascending. }
+    RevenueLine:
+      type: object
+      additionalProperties: false
+      required: [kind, credential_kind, payments, gross_cents, refunds_cents, net_cents]
+      properties:
+        kind: { type: string, enum: [reservation_fee, parking_fee] }
+        credential_kind: { type: [string, "null"], enum: [ticket, reservation, null], description: Null only on the `reservation_fee` line. }
+        payments: { type: integer, minimum: 0 }
+        gross_cents: { type: integer, format: int64 }
+        refunds_cents: { type: integer, format: int64 }
+        net_cents: { type: integer, format: int64, description: Gross minus refunds. It can be negative. }
+    RevenueSummary:
+      type: object
+      additionalProperties: false
+      required: [from, to, lines, total_net_cents]
+      properties:
+        from: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        to: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        lines: { type: array, minItems: 3, maxItems: 3, items: { $ref: "#/components/schemas/RevenueLine" }, description: "Always three, in the order reservation_fee, parking_fee/ticket, parking_fee/reservation." }
+        total_net_cents: { type: integer, format: int64 }
+    AnalyticsRangeInvalidDetails:
+      type: object
+      additionalProperties: false
+      description: The `details` of a 422 `analytics.range_invalid`.
+      required: [reason]
+      properties:
+        reason: { type: string, enum: [order, too_long, future] }
   parameters:
     CarId:
       name: car_id
@@ -4642,6 +5197,24 @@ components:
       required: true
       description: User public id. A malformed or unknown id is answered 404 user.not_found.
       schema: { type: string, format: uuid }
+    AnalyticsFrom:
+      name: from
+      in: query
+      required: false
+      description: Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days.
+      schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+    AnalyticsTo:
+      name: to
+      in: query
+      required: false
+      description: Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`).
+      schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+    PeaksN:
+      name: n
+      in: query
+      required: false
+      description: How many peak cells to return.
+      schema: { type: integer, minimum: 1, maximum: 20, default: 5 }
   headers:
     IdempotentReplayed:
       description: Present, with the value `true`, only when this is the stored answer of an earlier call.
@@ -4976,6 +5549,19 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
           example: { error: { code: user.not_found, message: user not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    AnalyticsValidationFailed:
+      description: >-
+        Input validation failed (`validation.failed`, for example a malformed
+        date or `n` out of range), or the range is refused
+        (`analytics.range_invalid`, `details {reason: order | too_long | future}`).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            validationFailed:
+              value: { error: { code: validation.failed, message: validation failed, details: { fields: [{ field: from, rule: pattern, param: YYYY-MM-DD }] } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+            rangeInvalid:
+              value: { error: { code: analytics.range_invalid, message: analytics range invalid, details: { reason: too_long } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
     ConfigValidationFailed:
       description: >-
         Input validation failed (`validation.failed`, including the rules

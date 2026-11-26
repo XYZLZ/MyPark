@@ -1195,6 +1195,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/analytics/occupancy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Occupancy history
+         * @description Occupancy of the lot over the range, from the recorded availability snapshots. Resolution follows the inclusive day count: up to 2 days `5m` (the raw points), 3 to 31 days `1h`, 32 to 366 days `1d`; hourly and daily buckets are cut in the lot time zone. Occupancy is `100 x avg(occupied / effective_capacity)` over the snapshots of the bucket, rounded to one decimal; snapshots whose effective capacity is 0 are left out of the average but still counted in `samples`, and a bucket with only such snapshots has `occupancy_pct` null. Buckets with no snapshot are absent, so a client draws a break instead of a line across an outage. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsOccupancy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/occupancy.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Occupancy history (CSV)
+         * @description The same table as `getAnalyticsOccupancy`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsOccupancyCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Occupancy heatmap by weekday and hour
+         * @description Average occupancy for each weekday and hour of the range, always 168 cells ordered by ISO weekday 1 (Monday) to 7, then hour 0 to 23. Occupancy is `100 x avg(occupied / effective_capacity)` over the snapshots of the bucket, rounded to one decimal; snapshots whose effective capacity is 0 are left out of the average but still counted in `samples`, and a bucket with only such snapshots has `occupancy_pct` null. Buckets with no snapshot are absent, so a client draws a break instead of a line across an outage. An empty cell has `occupancy_pct` null and `samples` 0. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsHeatmap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/heatmap.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Occupancy heatmap by weekday and hour (CSV)
+         * @description The same table as `getAnalyticsHeatmap`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsHeatmapCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/peaks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Peak hours
+         * @description The busiest weekday and hour cells of the range, derived from the same cells as the heatmap: the cells with a value, sorted by `occupancy_pct` descending, then weekday and hour ascending, keep the top `n` (1 to 20, default 5; out of range is 422 `validation.failed` with rule `min` or `max`). `times_full` counts the runs of snapshots with no available space in which each snapshot is exactly 5 minutes after the previous one; a missing snapshot ends a run, so a worker outage during a full spell may count it twice. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsPeaks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/peaks.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Peak hours (CSV)
+         * @description The same table as `getAnalyticsPeaks`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsPeaksCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reservation metrics
+         * @description Reservations created in the range (a cohort by `created_at`), as totals plus one row per lot-local day; days with no reservations appear with zeros. `confirmed` counts reservations that were ever confirmed. `cancelled_with_refund` is a cancelled reservation with any refund row on its fee payment, `cancelled_without_refund` the other cancelled ones. `no_show_rate` is `expired_no_show / (completed + expired_no_show)` from 0 to 1 rounded to 4 decimals, null when the denominator is 0. `fee_revenue_cents` is the cohort's fee payments (succeeded or refunded) minus their succeeded refunds, so it is the fee revenue of the reservations created in the period. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsReservations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/reservations.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reservation metrics (CSV)
+         * @description The same table as `getAnalyticsReservations`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsReservationsCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/revenue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Revenue summary
+         * @description Cash-basis revenue: money in counts payments with status `succeeded` or `refunded` by `payments.succeeded_at`, and money out counts succeeded refunds by `refunds.succeeded_at`, both inside the range. A range can therefore show a negative net, for example a refund of a charge made before it. There are always three lines in this order: `reservation_fee` (`credential_kind` null), `parking_fee` / `ticket` and `parking_fee` / `reservation`; employee-card stays are free and have no line. The lot comes from the stay, or from the reservation when there is no stay. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsRevenue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/analytics/revenue.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Revenue summary (CSV)
+         * @description The same table as `getAnalyticsRevenue`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         */
+        get: operations["getAnalyticsRevenueCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users": {
         parameters: {
             query?: never;
@@ -2815,6 +3015,131 @@ export interface components {
             /** @description In the fixed order active_reservation, pending_payment, pending_refund. */
             reasons: ("active_reservation" | "pending_payment" | "pending_refund")[];
         };
+        /** @description The resolved range, lot-local dates, both inclusive. */
+        AnalyticsRange: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        OccupancyBucket: {
+            /** Format: date-time */
+            bucket_start: string;
+            occupied_avg: number;
+            available_avg: number;
+            effective_capacity_avg: number;
+            /** @description Null when every snapshot of the bucket has an effective capacity of 0. */
+            occupancy_pct: number | null;
+            samples: number;
+        };
+        OccupancyHistory: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @enum {string} */
+            granularity: "5m" | "1h" | "1d";
+            /** @description Ascending by `bucket_start`. A bucket with no snapshot is absent. */
+            points: components["schemas"]["OccupancyBucket"][];
+        };
+        HeatmapCell: {
+            /** @description ISO weekday */
+            weekday: number;
+            hour: number;
+            occupancy_pct: number | null;
+            samples: number;
+        };
+        Heatmap: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Always 168 cells */
+            cells: components["schemas"]["HeatmapCell"][];
+        };
+        PeakCell: {
+            rank: number;
+            weekday: number;
+            hour: number;
+            occupancy_pct: number;
+            samples: number;
+        };
+        Peaks: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            n: number;
+            cells: components["schemas"]["PeakCell"][];
+            times_full: number;
+        };
+        ReservationMetricsDay: {
+            /** Format: date */
+            date: string;
+            created: number;
+            confirmed: number;
+            cancelled_with_refund: number;
+            cancelled_without_refund: number;
+            completed: number;
+            expired_no_show: number;
+            /** Format: int64 */
+            fee_revenue_cents: number;
+        };
+        ReservationTotals: {
+            created: number;
+            confirmed: number;
+            cancelled_with_refund: number;
+            cancelled_without_refund: number;
+            completed: number;
+            expired_no_show: number;
+            /** Format: int64 */
+            fee_revenue_cents: number;
+            /** @description `expired_no_show / (completed + expired_no_show)`, null when the denominator is 0. */
+            no_show_rate: number | null;
+        };
+        ReservationMetrics: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            totals: components["schemas"]["ReservationTotals"];
+            /** @description One row per lot-local day of the range */
+            days: components["schemas"]["ReservationMetricsDay"][];
+        };
+        RevenueLine: {
+            /** @enum {string} */
+            kind: "reservation_fee" | "parking_fee";
+            /**
+             * @description Null only on the `reservation_fee` line.
+             * @enum {string|null}
+             */
+            credential_kind: "ticket" | "reservation" | null;
+            payments: number;
+            /** Format: int64 */
+            gross_cents: number;
+            /** Format: int64 */
+            refunds_cents: number;
+            /**
+             * Format: int64
+             * @description Gross minus refunds. It can be negative.
+             */
+            net_cents: number;
+        };
+        RevenueSummary: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Always three, in the order reservation_fee, parking_fee/ticket, parking_fee/reservation. */
+            lines: components["schemas"]["RevenueLine"][];
+            /** Format: int64 */
+            total_net_cents: number;
+        };
+        /** @description The `details` of a 422 `analytics.range_invalid`. */
+        AnalyticsRangeInvalidDetails: {
+            /** @enum {string} */
+            reason: "order" | "too_long" | "future";
+        };
     };
     responses: {
         /** @description The `X-Simulator-Token` header is missing or wrong. */
@@ -3302,6 +3627,15 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description Input validation failed (`validation.failed`, for example a malformed date or `n` out of range), or the range is refused (`analytics.range_invalid`, `details {reason: order | too_long | future}`). */
+        AnalyticsValidationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description Input validation failed (`validation.failed`, including the rules `multiple_of` and `gte_field`), the reason is missing (`admin.reason_required`), or `effective_from` is refused (`tariff.effective_from_invalid`, `details {field, reason}`). */
         ConfigValidationFailed: {
             headers: {
@@ -3339,6 +3673,12 @@ export interface components {
         EmployeeCardId: string;
         /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
         AdminUserId: string;
+        /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+        AnalyticsFrom: string;
+        /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+        AnalyticsTo: string;
+        /** @description How many peak cells to return. */
+        PeaksN: number;
     };
     requestBodies: never;
     headers: {
@@ -6064,6 +6404,345 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["EmployeeCardNotFound"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsOccupancy: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Occupancy history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OccupancyHistory"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsOccupancyCsv: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    "Content-Disposition"?: string;
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsHeatmap: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Occupancy heatmap by weekday and hour. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Heatmap"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsHeatmapCsv: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    "Content-Disposition"?: string;
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsPeaks: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+                /** @description How many peak cells to return. */
+                n?: components["parameters"]["PeaksN"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Peak hours. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Peaks"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsPeaksCsv: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+                /** @description How many peak cells to return. */
+                n?: components["parameters"]["PeaksN"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    "Content-Disposition"?: string;
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsReservations: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reservation metrics. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReservationMetrics"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsReservationsCsv: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    "Content-Disposition"?: string;
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsRevenue: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revenue summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RevenueSummary"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAnalyticsRevenueCsv: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
+                from?: components["parameters"]["AnalyticsFrom"];
+                /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
+                to?: components["parameters"]["AnalyticsTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    "Content-Disposition"?: string;
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AnalyticsValidationFailed"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
