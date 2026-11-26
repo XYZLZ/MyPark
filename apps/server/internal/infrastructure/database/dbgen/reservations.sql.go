@@ -283,6 +283,41 @@ func (q *Queries) ExpireReservationNoShow(ctx context.Context, arg ExpireReserva
 	return result.RowsAffected(), nil
 }
 
+const getLiveReservationOfUser = `-- name: GetLiveReservationOfUser :one
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+from reservations r
+where r.user_id = $1 and r.status in ('pending_payment', 'confirmed')
+`
+
+type GetLiveReservationOfUserRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	UserID      int64
+	LotID       int64
+	Status      string
+	WindowStart pgtype.Timestamptz
+	WindowEnd   pgtype.Timestamptz
+}
+
+// Unlocked: the user's pending_payment or confirmed reservation, at most one
+// (reservations_user_active_key). The suspension decides the lot lock from
+// its window before it locks the reservation (design 8.1).
+func (q *Queries) GetLiveReservationOfUser(ctx context.Context, userID int64) (GetLiveReservationOfUserRow, error) {
+	row := q.db.QueryRow(ctx, getLiveReservationOfUser, userID)
+	var i GetLiveReservationOfUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.UserID,
+		&i.LotID,
+		&i.Status,
+		&i.WindowStart,
+		&i.WindowEnd,
+	)
+	return i, err
+}
+
 const getLotForReservation = `-- name: GetLotForReservation :one
 select l.id, l.public_id, l.status, l.capacity,
        (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
@@ -317,7 +352,7 @@ const getPolicyVersionAt = `-- name: GetPolicyVersionAt :one
 select id, lot_id, effective_from, max_reservable_pct, booking_horizon_days, arrival_grace_min, early_arrival_min, payment_timeout_min, max_active_per_user, slot_min, noshow_block_threshold, noshow_window_days, noshow_block_days, created_by, created_at
 from policy_versions
 where lot_id = $1 and effective_from <= $2
-order by effective_from desc
+order by id desc
 limit 1
 `
 
@@ -326,7 +361,8 @@ type GetPolicyVersionAtParams struct {
 	At    pgtype.Timestamptz
 }
 
-// The policy in force at @at: the latest one already effective.
+// The policy in force at @at (plan C2, U1): the most recently saved version
+// (highest id) already effective, the rule of GetTariffVersionAt.
 func (q *Queries) GetPolicyVersionAt(ctx context.Context, arg GetPolicyVersionAtParams) (PolicyVersion, error) {
 	row := q.db.QueryRow(ctx, getPolicyVersionAt, arg.LotID, arg.At)
 	var i PolicyVersion
@@ -1021,6 +1057,89 @@ func (q *Queries) ListReservationsForUser(ctx context.Context, arg ListReservati
 	return items, nil
 }
 
+const listReservationsOfUser = `-- name: ListReservationsOfUser :many
+select r.public_id, r.status, r.arrival_at,
+       lower(r.hold_window)::timestamptz as window_start,
+       upper(r.hold_window)::timestamptz as window_end,
+       r.fee_cents, r.created_at, v.plate_display, r.cancelled_by, r.refund_reason, r.checked_in_at,
+       u.public_id as driver_id, u.email as driver_email, u.first_name as driver_first_name,
+       u.last_name as driver_last_name, (u.status = 'deleted')::bool as driver_deleted,
+       s.public_id as stay_id
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+left join stays s on s.reservation_id = r.id
+where r.lot_id = $1 and r.user_id = $2
+order by r.created_at desc, r.public_id desc
+limit $3
+`
+
+type ListReservationsOfUserParams struct {
+	LotID    int64
+	UserID   int64
+	PageSize int32
+}
+
+type ListReservationsOfUserRow struct {
+	PublicID        uuid.UUID
+	Status          string
+	ArrivalAt       pgtype.Timestamptz
+	WindowStart     pgtype.Timestamptz
+	WindowEnd       pgtype.Timestamptz
+	FeeCents        int64
+	CreatedAt       pgtype.Timestamptz
+	PlateDisplay    string
+	CancelledBy     pgtype.Text
+	RefundReason    pgtype.Text
+	CheckedInAt     pgtype.Timestamptz
+	DriverID        uuid.UUID
+	DriverEmail     string
+	DriverFirstName string
+	DriverLastName  string
+	DriverDeleted   bool
+	StayID          pgtype.UUID
+}
+
+// The newest reservations of one user in the lot, for the admin user detail
+// (C19). Same columns as ListAdminReservations.
+func (q *Queries) ListReservationsOfUser(ctx context.Context, arg ListReservationsOfUserParams) ([]ListReservationsOfUserRow, error) {
+	rows, err := q.db.Query(ctx, listReservationsOfUser, arg.LotID, arg.UserID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReservationsOfUserRow{}
+	for rows.Next() {
+		var i ListReservationsOfUserRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Status,
+			&i.ArrivalAt,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.FeeCents,
+			&i.CreatedAt,
+			&i.PlateDisplay,
+			&i.CancelledBy,
+			&i.RefundReason,
+			&i.CheckedInAt,
+			&i.DriverID,
+			&i.DriverEmail,
+			&i.DriverFirstName,
+			&i.DriverLastName,
+			&i.DriverDeleted,
+			&i.StayID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDueNoShow = `-- name: LockDueNoShow :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status, r.policy_version_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
@@ -1395,6 +1514,26 @@ func (q *Queries) LockSlotLoads(ctx context.Context, arg LockSlotLoadsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockUserForBooking = `-- name: LockUserForBooking :one
+select status, deleted_at from users where id = $1 for share
+`
+
+type LockUserForBookingRow struct {
+	Status    string
+	DeletedAt pgtype.Timestamptz
+}
+
+// The create's own user row FOR SHARE (plan C14, C15): after the lot lock and
+// before the vehicle, the order every vehicle flow uses. A suspension or an
+// account deletion holds the row FOR UPDATE, so the booking either commits
+// first or reads the new status here.
+func (q *Queries) LockUserForBooking(ctx context.Context, id int64) (LockUserForBookingRow, error) {
+	row := q.db.QueryRow(ctx, lockUserForBooking, id)
+	var i LockUserForBookingRow
+	err := row.Scan(&i.Status, &i.DeletedAt)
+	return i, err
 }
 
 const readSlotLoads = `-- name: ReadSlotLoads :many

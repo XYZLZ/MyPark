@@ -320,6 +320,8 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	}
 	lotsAdmin := lots.NewAdmin(tx, d.pool, auditRec, d.clock)
 	lots.NewAdminHandler(lotsAdmin, validation.New(), d.log).Register(r)
+	tariffs.NewAdminHandler(tariffs.NewAdmin(tx, d.pool, auditRec, d.clock), d.log).Register(r)
+	devices.NewAdminHandler(devices.NewAdmin(tx, d.pool, d.sealer, auditRec, d.clock, rand.Reader), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
 	gateSvc := gate.NewService(gate.Deps{
 		Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,
@@ -327,7 +329,9 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 		Holds: reservations.NewHolds(d.pool), CardPepper: d.cfg.CardUIDPepper(), Rand: rand.Reader,
 		Reservations: reservations.NewGateAccess(reservationSvc),
 	})
-	gate.NewAdminHandler(gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, d.clock), pilot, d.log).Register(r)
+	gateAdmin := gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, d.clock)
+	gate.NewAdminHandler(gateAdmin, pilot, d.log).Register(r)
+	gate.NewCardsHandler(gate.NewCards(tx, d.pool, gateAdmin, d.cfg.CardUIDPepper(), auditRec, d.clock), d.log).Register(r)
 	devices.NewHandler(devices.HandlerDeps{
 		Tx:         tx,
 		Store:      deviceRepo,
@@ -377,6 +381,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 		Vehicles: vehicleSvc, Notify: notifier, Legal: legalSvc, Audit: auditRec, Clock: d.clock,
 	})
 	users.NewHandler(usersSvc, validation.New(), d.log).Register(r)
+	users.NewDirectoryHandler(users.NewDirectory(tx, d.pool, reservationSvc, auth.NewAccounts(authSvc), auditRec, d.clock), pilot, d.log).Register(r)
 
 	return httpserver.NewHandler(d.log, mux, d.cfg.CORSAllowedOrigins()), r.Routes()
 }

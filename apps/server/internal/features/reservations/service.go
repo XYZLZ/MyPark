@@ -145,12 +145,51 @@ func (c checked) capacity() int {
 // the create's FOR SHARE lock (preflight F9).
 type lotLoader func(ctx context.Context, lotPublicID uuid.UUID) (Lot, error)
 
+// userLocker re-checks the caller's own account under a lock: the create's
+// lockBookingUser, or the quote's noUserLock.
+type userLocker func(ctx context.Context, userID int64) error
+
+// noUserLock is the quote's userLocker: it writes nothing, so it takes no lock.
+func noUserLock(context.Context, int64) error { return nil }
+
+// lockBookingUser takes the driver's own row FOR SHARE (C14). A suspension
+// or deletion that committed after the request was authenticated is refused
+// here, as the authenticator would have: suspended is 403
+// auth.account_suspended, anything else that is not active is 401.
+func (s *Service) lockBookingUser(ctx context.Context, userID int64) error {
+	u, err := s.repo.LockUserForBooking(ctx, userID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return apperr.Unauthenticated(errcodes.AuthUnauthenticated)
+	case err != nil:
+		return err
+	case u.Deleted || u.Status == userStatusDeleted:
+		return apperr.Unauthenticated(errcodes.AuthUnauthenticated)
+	case u.Status == userStatusSuspended:
+		return apperr.Forbidden(errcodes.AuthAccountSuspended)
+	case u.Status != userStatusActive:
+		return apperr.Unauthenticated(errcodes.AuthUnauthenticated)
+	}
+	return nil
+}
+
+// The users.status values the booking lock reads.
+const (
+	userStatusActive    = "active"
+	userStatusSuspended = "suspended"
+	userStatusDeleted   = "deleted"
+)
+
 // check runs design 7.3 checks 1 to 8 in order. A nil vehicle skips check 2
 // (a quote without vehicle_id). The policy is read before check 5 because the
 // booking horizon comes from it; its own failures surface at check 6. A live
 // closure overlapping the hold window refuses right after the window is
 // known (M4-38): the lot-closed check covers a closure in force now.
-func (s *Service) check(ctx context.Context, loadLot lotLoader, userID int64, lotID uuid.UUID, vehicleID *uuid.UUID, rawArrival, now time.Time) (checked, error) {
+//
+// lockUser runs right after the lot lock and before the vehicle share lock
+// (C15): account deletion locks users then vehicles, so the reverse order
+// would deadlock a create against a delete of the same driver.
+func (s *Service) check(ctx context.Context, loadLot lotLoader, lockUser userLocker, userID int64, lotID uuid.UUID, vehicleID *uuid.UUID, rawArrival, now time.Time) (checked, error) {
 	var c checked
 	lot, err := loadLot(ctx, lotID)
 	if errors.Is(err, ErrNotFound) {
@@ -160,6 +199,9 @@ func (s *Service) check(ctx context.Context, loadLot lotLoader, userID int64, lo
 		return c, err
 	}
 	c.lot = lot
+	if err := lockUser(ctx, userID); err != nil {
+		return c, err
+	}
 
 	if vehicleID != nil {
 		v, err := s.repo.VehicleForShare(ctx, userID, *vehicleID)
@@ -212,8 +254,8 @@ func (s *Service) check(ctx context.Context, loadLot lotLoader, userID int64, lo
 	if err != nil {
 		return c, fmt.Errorf("reservations: tariff of lot %d: %w", lot.ID, err)
 	}
-	if tv.Tariff.ReservationFee <= 0 {
-		err := fmt.Errorf("reservations: tariff version %d has reservation fee %d, want > 0 (M3B-49)", tv.ID, tv.Tariff.ReservationFee)
+	if fields := tariffs.CheckTariff(tv.Tariff); len(fields) > 0 {
+		err := fmt.Errorf("reservations: tariff version %d is unusable: %v (M3B-49)", tv.ID, fields)
 		s.log.ErrorContext(ctx, "reservations: tariff unusable", "lot_id", lot.ID, "err", err)
 		return c, err
 	}
@@ -249,7 +291,7 @@ func (s *Service) Quote(ctx context.Context, userID int64, in QuoteInput) (Quote
 		if err := s.repo.SetTxLimits(ctx); err != nil {
 			return err
 		}
-		c, err := s.check(ctx, s.repo.LotForReservation, userID, in.LotID, in.VehicleID, in.ArrivalAt, s.clock.Now())
+		c, err := s.check(ctx, s.repo.LotForReservation, noUserLock, userID, in.LotID, in.VehicleID, in.ArrivalAt, s.clock.Now())
 		if err != nil {
 			return err
 		}

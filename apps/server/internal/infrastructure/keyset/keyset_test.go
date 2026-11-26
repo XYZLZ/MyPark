@@ -60,3 +60,34 @@ func isInvalid(err error) bool {
 	ae, ok := errors.AsType[*apperr.Error](err)
 	return ok && ae.Kind == apperr.KindInvalid
 }
+
+// The integer-id cursor of the tables without a public id (tariff and policy
+// versions, preflight F2).
+func TestIDCursor_RoundTrip(t *testing.T) {
+	at := time.Date(2026, 11, 25, 10, 5, 0, 123456000, time.UTC)
+	gotAt, gotID, err := keyset.DecodeIDField(keyset.EncodeID(at, 42))
+	if err != nil || !gotAt.Equal(at) || gotID != 42 {
+		t.Fatalf("round trip = %v %d %v, want %v 42", gotAt, gotID, err, at)
+	}
+}
+
+func TestIDCursor_Tampered(t *testing.T) {
+	enc := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	now := time.Now().Format(time.RFC3339Nano)
+	good := keyset.EncodeID(time.Now(), 7)
+	for name, in := range map[string]string{
+		"not base64":   "!!!",
+		"no separator": enc("nope"),
+		"bad time":     enc("yesterday|7"),
+		"bad id":       enc(now + "|abc"),
+		"zero id":      enc(now + "|0"),
+		"negative id":  enc(now + "|-3"),
+		"uuid id":      keyset.Encode(time.Now(), uuid.New()),
+		"truncated":    good[:len(good)-5],
+		"oversized":    strings.Repeat("A", 4096),
+	} {
+		if _, _, err := keyset.DecodeIDField(in); err == nil || !isInvalid(err) {
+			t.Errorf("%s: DecodeIDField = %v, want a 422", name, err)
+		}
+	}
+}

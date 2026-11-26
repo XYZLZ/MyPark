@@ -293,6 +293,69 @@ var matrix = map[string]matrixEntry{
 		return jsonReq("POST", "/v1/admin/reservations/"+f.reservationID.String()+"/cancel",
 			map[string]any{"reason": "Cliente lo pidió", "refund": "none"})
 	}},
+	"GET /v1/admin/tariffs": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/tariffs", nil)
+	}},
+	"POST /v1/admin/tariffs": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/tariffs", tariffBody(nil))
+	}},
+	"GET /v1/admin/devices": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/devices", nil)
+	}},
+	"POST /v1/admin/devices": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/devices", map[string]any{"kind": "podium", "name": "matrix-" + uuid.NewString()[:8], "reason": "Matrix check"})
+	}},
+	"POST /v1/admin/devices/{id}/rotate-key": {build: func(f *fixture) *http.Request {
+		d := testsupport.NewTestDevice(f.env.t, f.env.db, f.env.d.sealer, testsupport.SeedPilotLot(f.env.t, f.env.db), authz.DevicePodium)
+		return jsonReq("POST", "/v1/admin/devices/"+d.PublicID.String()+"/rotate-key", map[string]any{"reason": "Matrix check"})
+	}},
+	"POST /v1/admin/devices/{id}/disable": {build: func(f *fixture) *http.Request {
+		d := testsupport.NewTestDevice(f.env.t, f.env.db, f.env.d.sealer, testsupport.SeedPilotLot(f.env.t, f.env.db), authz.DevicePodium)
+		return jsonReq("POST", "/v1/admin/devices/"+d.PublicID.String()+"/disable", map[string]any{"reason": "Matrix check"})
+	}},
+	"GET /v1/admin/employee-cards": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/employee-cards", nil)
+	}},
+	"POST /v1/admin/employee-cards": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/employee-cards", map[string]any{
+			"card_uid": strings.ReplaceAll(uuid.NewString(), "-", "")[:16], "holder_name": "Matrix", "employee_code": "MX-1", "reason": "Matrix check"})
+	}},
+	"POST /v1/admin/employee-cards/{id}/revoke": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/employee-cards/"+seedMatrixCard(f)+"/revoke", map[string]any{"reason": "Matrix check"})
+	}},
+	"GET /v1/admin/employee-cards/{id}/stays": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/admin/employee-cards/"+seedMatrixCard(f)+"/stays", nil)
+	}},
+	"GET /v1/admin/users": {build: func(*fixture) *http.Request { return jsonReq("GET", "/v1/admin/users", nil) }},
+	"GET /v1/admin/users/{id}": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/users/"+f.owner.public.String(), nil)
+	}},
+	"POST /v1/admin/users/{id}/suspend": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		// A target of its own: the suspension revokes its sessions.
+		target := f.env.mint(userSpec{role: authz.RoleDriver, status: "active", legalOK: true})
+		return jsonReq("POST", "/v1/admin/users/"+target.public.String()+"/suspend", map[string]any{"reason": "Matrix check"})
+	}},
+	"POST /v1/admin/users/{id}/reactivate": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		target := f.env.mint(userSpec{role: authz.RoleDriver, status: "suspended", legalOK: true})
+		return jsonReq("POST", "/v1/admin/users/"+target.public.String()+"/reactivate", map[string]any{"reason": "Matrix check"})
+	}},
+	"GET /v1/admin/policies": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/policies", nil)
+	}},
+	"POST /v1/admin/policies": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/policies", policyBody(nil))
+	}},
 	"GET /v1/admin/spaces": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/spaces", nil)
@@ -632,7 +695,7 @@ var specPolicy = map[string]struct {
 	"GET /v1/payments":                            {access: "driver"},
 	"GET /v1/payments/{id}":                       {access: "driver"},
 	"GET /v1/admin/admins":                        {access: "admin"},
-	"POST /v1/admin/admins":                       {access: "admin"},
+	"POST /v1/admin/admins":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/lot":                           {access: "admin"},
 	"PATCH /v1/admin/lot":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/lot/closures":                  {access: "admin"},
@@ -642,6 +705,22 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/reservations":                  {access: "admin"},
 	"GET /v1/admin/reservations/{id}":             {access: "admin"},
 	"POST /v1/admin/reservations/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/tariffs":                       {access: "admin"},
+	"POST /v1/admin/tariffs":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/devices":                       {access: "admin"},
+	"POST /v1/admin/devices":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/devices/{id}/rotate-key":      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/devices/{id}/disable":         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/employee-cards":                {access: "admin"},
+	"POST /v1/admin/employee-cards":               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/employee-cards/{id}/revoke":   {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/employee-cards/{id}/stays":     {access: "admin"},
+	"GET /v1/admin/users":                         {access: "admin"},
+	"GET /v1/admin/users/{id}":                    {access: "admin"},
+	"POST /v1/admin/users/{id}/suspend":           {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/users/{id}/reactivate":        {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/policies":                      {access: "admin"},
+	"POST /v1/admin/policies":                     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
@@ -816,6 +895,20 @@ func matrixStay(f *fixture, key string) string {
 			`update lot_occupancy set occupied = occupied + 1, version = version + 1 where lot_id = $1`, lot); err != nil {
 			f.env.t.Fatalf("matrix stay occupancy: %v", err)
 		}
+	}
+	return id
+}
+
+// seedMatrixCard inserts an active card in the pilot lot and returns its
+// public id. Its hash is random: the matrix never presents the card.
+func seedMatrixCard(f *fixture) string {
+	t := f.env.t
+	lot := testsupport.SeedPilotLot(t, f.env.db)
+	var id string
+	if err := f.env.db.Super.QueryRow(t.Context(),
+		`insert into employee_cards (lot_id, card_uid_hash, holder_name, employee_code)
+		 values ($1, sha256($2::bytea), 'Matrix', 'MX-2') returning public_id::text`, lot, []byte(uuid.NewString())).Scan(&id); err != nil {
+		t.Fatalf("seed matrix card: %v", err)
 	}
 	return id
 }

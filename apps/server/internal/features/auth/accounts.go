@@ -25,6 +25,10 @@ type Accounts interface {
 	// hash, status, deleted_at), revokes its sessions with account_deleted
 	// and consumes its live codes. It must run inside a transaction.
 	Erase(ctx context.Context, userID int64) error
+	// RevokeForSuspension revokes every live session of the user with
+	// account_suspended (M4-30). It must run inside the suspension's
+	// transaction, after the users row is locked.
+	RevokeForSuspension(ctx context.Context, userID int64) error
 	// CreateInvitedAdmin invites in.Email as an admin on behalf of actor, in
 	// one transaction (OC-19, OC-39): a new invitee, a re-issued invitation
 	// to a pending invitee, or a takeover of a never-verified driver. An
@@ -64,6 +68,14 @@ func (a accounts) VerifyPassword(ctx context.Context, userID int64, pw secret.St
 
 func (a accounts) RevokeAllSessions(ctx context.Context, userID int64, reason string) (int, error) {
 	return a.s.RevokeAllSessions(ctx, userID, reason)
+}
+
+func (a accounts) RevokeForSuspension(ctx context.Context, userID int64) error {
+	if _, err := database.MustTx(ctx); err != nil {
+		return err
+	}
+	_, err := a.s.RevokeAllSessions(ctx, userID, ReasonAccountSuspended)
+	return err
 }
 
 func (a accounts) Erase(ctx context.Context, userID int64) error {

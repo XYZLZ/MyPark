@@ -49,3 +49,75 @@ where role = 'admin' and deleted_at is null
        or (created_at, id) < (sqlc.narg('cursor_at')::timestamptz, sqlc.narg('cursor_id')::bigint))
 order by created_at desc, id desc
 limit @page_size;
+
+-- name: ListAdminUsers :many
+-- One page of the admin driver directory, newest first (M4-31, C18). status
+-- null lists every status except deleted. q is a lower-case prefix of the
+-- first name, last name or email; id_prefix (lower case, only when q looks
+-- like a uuid prefix) matches the public id. starts_with keeps a typed "%" or
+-- "_" literal. A deleted account never matches by email, which is a
+-- placeholder after erasing.
+select public_id, email, first_name, last_name, role, status, created_at
+from users
+where role = @role
+  and ((sqlc.narg('status')::text is null and status <> 'deleted') or status = sqlc.narg('status')::text)
+  and (sqlc.narg('q')::text is null
+       or starts_with(lower(first_name), sqlc.narg('q')::text)
+       or starts_with(lower(last_name), sqlc.narg('q')::text)
+       or (status <> 'deleted' and starts_with(lower(email::text), sqlc.narg('q')::text))
+       or (sqlc.narg('id_prefix')::text is not null and starts_with(public_id::text, sqlc.narg('id_prefix')::text)))
+  and (sqlc.narg('after_at')::timestamptz is null
+       or (created_at, public_id) < (sqlc.narg('after_at')::timestamptz, sqlc.narg('after_id')::uuid))
+order by created_at desc, public_id desc
+limit @page_size;
+
+-- name: GetAdminUser :one
+-- One user by public id, in any status. No password data.
+select id, public_id, email, first_name, last_name, phone, role, status, locale,
+       email_verified_at, reservation_blocked_until, created_at
+from users
+where public_id = @public_id;
+
+-- name: ListLiveVehiclesOfUser :many
+select public_id, plate_display, make, model, color
+from vehicles
+where user_id = @user_id and deleted_at is null
+order by created_at, id;
+
+-- name: LockUserForAdmin :one
+-- The suspend and reactivate lock (plan C13): the user row FOR UPDATE, last
+-- in the global lock order, after the reservation side.
+select id, role, status from users where id = @id for update;
+
+-- name: SetUserStatus :execrows
+-- Fenced on the status the caller read under LockUserForAdmin.
+update users
+set status = @status, updated_at = @now
+where id = @id and status = @from_status;
+
+-- name: LockUserForDelete :one
+-- The account deletion lock (plan C15, C16): the live user row FOR UPDATE,
+-- first in the delete's lock order and before the vehicles. A create holds
+-- the row FOR SHARE (LockUserForBooking), so the two serialize on it: the
+-- delete then reads the committed booking, or the create reads "deleted".
+select id from users where id = @id and status <> 'deleted' for update;
+
+-- name: GetDeletionBlockers :one
+-- The three reasons that block an account deletion (M4-39), read after
+-- LockUserForDelete. A failed refund does not block (U6).
+select
+    exists (
+        select 1 from reservations r
+        where r.user_id = @user_id and r.status in ('pending_payment', 'confirmed', 'checked_in')
+    ) as active_reservation,
+    exists (
+        select 1 from payments p
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = @user_id and p.kind = 'reservation_fee' and p.status = 'pending'
+    ) as pending_payment,
+    exists (
+        select 1 from refunds f
+        join payments p on p.id = f.payment_id
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = @user_id and f.status = 'pending'
+    ) as pending_refund;

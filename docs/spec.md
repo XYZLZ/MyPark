@@ -546,12 +546,12 @@ Clients (web, mobile, console): done on `feat/m3-clients`; demo pending (`docs/m
 **Scope:** FR-ADMIN-1…11, FR-ANALYTICS-1…8, versioned tariffs/policies, employee cards, reconciliation alerts, CSV export, the 8-week history seed.
 **Exit criteria**
 - [ ] The dashboard matches the mockup layout with live data (cameras = placeholder).
-- [ ] Changing the tariff creates a new version. Running stays keep their old version (test).
+- [x] Changing the tariff creates a new version. Running stays keep their old version (test: `TestScenario_TariffChangeKeepsRunningStays`, `apps/server/cmd/api/tariff_version_scenario_test.go:21`).
 - [ ] The heatmap and peak periods render from seeded history.
 - [ ] The `sensor_drift` scenario raises a reconciliation alert.
 **Demo:** a staff walkthrough of "today" (live ops) and "tomorrow" (analytics, pricing levers).
 
-Slice 1 (Ops) built on `feat/m4-ops`, not merged: the live dashboard, reservations, stays, lot settings with closures, and space service controls. Every box above stays unticked: the dashboard box is ticked only after the demo in `docs/m4-demo-script.md` runs (written, not yet run). Decisions: §10.2 item 45. Slices 2 to 4 (users, tariffs and policies, analytics, monitoring) are not started.
+Slices 1 (Ops) and 2 (Config) built, not merged: slice 1 on `feat/m4-ops` (the live dashboard, reservations, stays, lot settings with closures, space service controls) and slice 2 on `feat/m4-config` (versioned tariffs and policies, devices, employee cards, drivers and admins, and the account deletion block). Only the tariff box above is ticked. The dashboard box is ticked only after the demo in `docs/m4-demo-script.md` runs (written, not yet run). Decisions: §10.2 items 45 and 46. Slices 3 and 4 (analytics, monitoring and the alerts page) are not started.
 
 ### M5 — Hardening + demo
 
@@ -716,6 +716,60 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - A `stay_overrun` alert reopens while the stay is still over, so staff must force-close the stay first.
         - Alert `details` is a string map.
     24. Known limits (the per-task review notes list the small ones): a reservation event can be lost while the database listener reconnects, so the web refetches the dashboard on every stream connect; the Espacios map shows a skeleton until the stream sends `spaces`; the web stays filter hardcodes the `-04:00` offset; the admin cancel and closure email templates are checked at the outbox payload, not rendered; `TestReconcile_RaceWithPayTx2` is an intermittent timing flake that predates this slice.
+46. M4 slice 2 (Config). Decisions M4-6 to M4-39 stay as accepted in item 45. Slice 2 builds tariff and policy versions, devices, employee cards, driver and admin management, and the account deletion block (M4-39). Plan: `docs/superpowers/plans/2026-11-25-m4-config-tariffs-devices-users.md`. How to read this item: sub-items 1 and 2 hold the decisions, 3 the contract additions, 4 the open points, 5 the known limits, 6 the carry-overs.
+    1. Plan decisions in effect (C1 to C22):
+        - C1: pending operations carry `x-mypark-pending: m4-config`, and the temporary skip in `TestOpenAPI_NoPendingOperations` is removed at the end of the slice.
+        - C2: the version in force is the most recently **saved** one (`id desc`) whose `effective_from <= @at`, so a later save supersedes a scheduled one. The list reports `state`: `current`, `scheduled`, `superseded` or `past`. The past never changes.
+        - C3: `effective_from` is optional. Omitted means exactly now, and a value is cut to the minute. A value up to 60 s old becomes now. Older is `422 tariff.effective_from_invalid` (`past`), more than 30 days ahead is `too_far`, and a clash is `taken`. Tariffs and policies share this one code.
+        - C4: field errors are `validation.failed` with two new rules, `multiple_of` and `gte_field`. The design's `policy.invalid` is not added.
+        - C5: `tariffs.CheckPolicy` and `tariffs.CheckTariff` are the single validator, and the reservation service wraps them (M4-18).
+        - C6: form bounds are constants in `tariffs/validate.go`, for example money 0 to RD$100 000, a reservation fee of at least RD$1, and a booking horizon of 1 to 30 days.
+        - C7: migration 00013 swaps the `auth_sessions.revoked_reason` check to add `account_suspended`. No table is added.
+        - C8: a fleet device (the simulator's) cannot be rotated (`409 device.fleet_managed`) because its key is derived (ADR-15). It can be disabled.
+        - C9: a device secret is 32 random bytes from `crypto/rand`, sealed at rest and shown once as 43 unpadded base64url characters. It never reaches a log, an audit row or the query cache.
+        - C10 and C11: new device and card codes. A card UID hash is unique across lots and forever, so `card.uid_taken` also answers for a revoked card. Disabling a device or revoking a card twice is a 200 with no audit row. A UID is 8 to 20 hex characters once `: -` and spaces are dropped.
+        - C12: suspend accepts only an active driver and reactivate only a suspended one. Anything else is `409 user.not_suspendable`, so reactivating can never skip email verification.
+        - C13: suspending cancels the driver's live reservation. A confirmed one gets `cancelled_by admin`, `admin_override` and a full refund with the cancel email. A pending one is cancelled with no charge. A `checked_in` one is left alone because the car is inside. Every session is revoked as `account_suspended`.
+        - C14: suspend re-reads the live reservation after locking the user and retries once if a create slipped in. `Create` locks the driver's row `FOR SHARE`, so a racing create answers `403 auth.account_suspended` (or `401` when deleted).
+        - C15: the lock order gains the driver's `users` row in `Create` (architecture §7).
+        - C16: `DELETE /v1/me` locks the user, runs one blocker query and answers `409 account.deletion_blocked` with `details.reasons` in the fixed order `active_reservation`, `pending_payment`, `pending_refund`. A `failed` refund does not block. This closes the M3 product decision on account deletion.
+        - C17: `GET` and `POST /v1/admin/admins` keep their M1 contract (no `reason`), and the invite gets an admin write rate limit.
+        - C18 and C19: the drivers list searches by email, names and public id prefix. `role` defaults to `driver`, `deleted` is listed only on request, and a search audits `admin.searched`. The detail audits `user.viewed` and shows the profile, the vehicles and the 20 newest reservations.
+        - C20: a card's stays reuse the stays list with a `card_id` filter and are not audited.
+        - C21: navigation adds Usuarios (Conductores, Administradores, Tarjetas) and, under Configuración, Tarifas, Políticas and Dispositivos.
+        - C22: audit actions are `tariff.version_created`, `policy.version_created`, `device.created`, `device.key_rotated`, `device.disabled`, `card.registered`, `card.revoked`, `user.suspended`, `user.reactivated` and `user.viewed`. They never hold a secret, a UID or its hash, a holder name, an email or a plate.
+    2. Rulings made while building, in effect:
+        - Searches over users and cards audit `entity_type` `user` or `employee_card` with `after {query_hash, filter: "q"}`, the shape slice 1 uses (F15).
+        - Suspend and reactivate share one internal detail read, so a mutation writes exactly one audit row (F17).
+        - `GetActiveCardByHash` takes `FOR SHARE`. Results are unchanged (M2C-21), and an entry now waits for a concurrent revoke instead of racing it.
+        - Re-seeding does not bring back a disabled fleet device, because `SeedFleet` never resets `status`. Only a recreated database does (F19).
+        - The client search guard keeps a pasted card UID (8 to 20 hex characters) out of the URL, the query key and the request.
+        - The device secret stays in the mutation cache only until the dialog closes (`gcTime 0` and a reset, F13).
+        - Task 4 (about 1 320 lines, half of them tests) was accepted as a size exception.
+        - Test scope: each task ran only its own tests and those of the code it changed. The full suites ran once after the backend tasks and once after the client tasks.
+    3. Contract additions beyond design §6.4, for approval: the codes `device.name_taken`, `device.revoked`, `device.fleet_managed`, `card.not_found`, `user.not_found` and `account.deletion_blocked`; the validation rules `multiple_of` and `gte_field`; the single `tariff.effective_from_invalid`; and the dropped `policy.invalid`. Each new code has `errors.*` keys in both locales (`check:i18n`).
+    4. Open points and approvals:
+        - The user approved these additions (U2) on 2026-11-26. **The second developer's approval is pending.** It does not block the next slice.
+        - U1: C2 changes which version applies (newest saved, not latest `effective_from`). It is the only way "superseded" works under the unique index. History is unchanged.
+        - U3 to U9 are accepted as written in the plan: the C6 bounds; a disabled device stays disabled until the database is recreated; a revoked card's UID cannot be registered again; a `failed` refund does not block deletion; the invite has no reason; a suspend with a charge in flight answers `409 payment.in_progress`; and migration 00013 despite the design's "no migrations" (deploy order stays worker before API).
+        - **Open for the user:** the card search guard also blocks searching an employee code made only of digits, 8 to 20 characters long (for example an 11-digit national id), because it looks like a UID. Decide whether to relax the guard, search codes on a separate field, or accept it.
+    5. Known limits:
+        - U6a (accepted 2026-11-26): a late charge can queue a `pending` refund on an already-deleted account. A fee times out (`failed/not_submitted`) and the reservation becomes `expired_unpaid`, so no blocker remains and the driver deletes the account. An in-flight charge then lands, and `lateCharge` (`reservations/apply.go`) marks the payment `succeeded` and queues the refund. The `duplicate_charge`, `orphan_charge` and `gateway_inconsistent` alerts do the same. The refund still goes to the card, M3 already skips the emails of a deleted owner, and staff settle the alerts in slice 4. There is no fourth deletion reason, so the contract enum stays at three.
+        - `TestReconcile_RaceWithPayTx2` (`apps/server/cmd/api/pay_pending_test.go:161`) failed once in the backend run and passed on rerun. It is an M3 test that predates this slice, and slice 2 never touched the files it covers. The likely cause is that it asserts one reconcile run while `Apply` can commit before the batch reads the pending payment. Follow-up for slice 4 or M5.
+        - `TestCardAndPayRequest_NeverEncodePANOrCVC` (`apps/server/internal/features/payments/card_test.go:267`) is a pre-existing M3 flake: the slog JSON timestamp nanoseconds can contain the CVC literal "987". The Task 19 full run found it. Not fixed.
+        - The invariant "a new row never qualifies before its own `created_at`" is enforced only in Go (`tariffs.NormalizeEffectiveFrom`). The seed inserts take any `effective_from`. Follow-up: a DB guard.
+        - The `card.registered` audit `after` holds `employee_code`, which may be a national id. Open for the user.
+        - A direct API card search with a UID-shaped `q` writes an unkeyed 48-bit query hash to the audit log. Follow-up for M5: refuse a UID-shaped `q` server-side.
+        - The user search `q` (often an email) is kept in the URL and the query key, as in slice 1's reservations. Follow-up for M5.
+        - A disabled device cannot be re-enabled, and a revoked card cannot be re-issued (U4, U5).
+        - Suspension leaves a `checked_in` reservation alone, and a charge in flight blocks it for up to `payment_timeout_min`.
+        - The shared validator is stricter than before: a stored tariff that passed the old create check but breaks the new bounds would be a logged 500 on create. The seeded defaults are valid.
+    6. Slice-2 carry-overs (small, not blocking; the per-task review notes hold the detail):
+        - Forms: no in-flight guard on the device create and rotate confirms (a double click can issue two secrets, a fix-wave candidate); the tariff form rounds more than two decimals silently; the prefill falls back to the first (scheduled) row past 50 versions; `effective_from` goes out with a `-04:00` offset.
+        - Dialogs: `OnceSecretDialog` closes on Escape without a confirm and its `aria-describedby` misses the secret (both pre-existing); the card form keeps pasted text in the box and moves no focus on `email_taken`; the card registration lacks the 429 lock that `useApiForm` has.
+        - Mobile delete screen: no focus move after the 409 (web parity), no re-announce on a language change, the Android live region is unverified on a device, and the `TextLink` contrast on the danger tint needs a check.
+        - Backend: `admin.searched` is written per page, not per search (users and cards, as in slice 1); `holder_name` and `employee_code` accept control characters; a failed insert drops the pg code and constraint from the error; the other-lot card stays 404 case and disabling a fleet device have no test; the `DeviceFilter` cursor is a string, not a typed cursor.
+        - OpenAPI and tests: the bound blocks are copied three times in the YAML, and the bounds-parity test should cover each copy; `multiple_of` re-parses its tag on every call; some tests decode a body with `t.Fatal` inside a goroutine.
 
 ### 10.3 Open questions
 

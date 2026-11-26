@@ -1007,6 +1007,283 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/tariffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tariff versions
+         * @description Newest saved first, keyset-paginated by `(created_at, id)` with an opaque cursor. `state` is computed: `current` is the version in force now (the most recently saved version whose `effective_from` is at or before now), `scheduled` has an `effective_from` in the future and will take over, `superseded` was replaced before it took effect (a later save has an `effective_from` at or before it), and `past` was in force once and has been replaced. The integer `id` appears only in the body and is never used in a URL.
+         */
+        get: operations["listTariffVersions"];
+        put?: never;
+        /**
+         * Save a new tariff version
+         * @description Saves a new version of the pilot lot tariff; versions are never edited. `effective_from` is optional: omitted means exactly now. A given value is truncated to the minute, and a value within the last 60 seconds becomes now. An older value, one more than 30 days ahead, or one already used by another version is 422 `tariff.effective_from_invalid` with `details {field: effective_from, reason: past | too_far | taken}`. `daily_cap_cents` must be at least `first_hour_cents` (rule `gte_field`). Saving never changes the past: a stay or reservation keeps the version it was priced with. A version scheduled for later is superseded by a newer save whose `effective_from` is at or before it. Audited as `tariff.version_created`.
+         */
+        post: operations["createTariffVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List reservation policy versions
+         * @description Newest saved first, keyset-paginated by `(created_at, id)` with an opaque cursor. `state` is computed like the tariff versions (`current`, `scheduled`, `superseded`, `past`). The integer `id` appears only in the body and is never used in a URL.
+         */
+        get: operations["listPolicyVersions"];
+        put?: never;
+        /**
+         * Save a new reservation policy version
+         * @description Saves a new version of the pilot lot reservation policy; versions are never edited. `effective_from` follows the tariff rule (omitted is now, truncated to the minute, 30 days ahead at most, 422 `tariff.effective_from_invalid` otherwise). Phase 1 fixes `max_active_per_user` at 1 and `slot_min` at 5 (rule `oneof`), and the two arrival windows are multiples of 5 (rule `multiple_of`). Audited as `policy.version_created`.
+         */
+        post: operations["createPolicyVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the devices of the pilot lot
+         * @description Newest first, keyset-paginated. The six simulator fleet devices have `fleet` true. The secret is never returned by a list.
+         */
+        get: operations["listDevices"];
+        put?: never;
+        /**
+         * Register a device
+         * @description Creates a device with a new random secret. The secret is 32 bytes from a CSPRNG, shown once in this response as unpadded base64url (43 characters). The device decodes it and uses the 32 raw bytes as its HMAC key. Only a sealed copy is stored, and the secret never reaches a log, an audit row or a cache. The name is unique per lot (409 `device.name_taken`). Audited as `device.created`.
+         */
+        post: operations["createDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/devices/{id}/rotate-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device public id. A malformed or unknown id is answered 404 device.not_found. */
+                id: components["parameters"]["AdminDeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the secret of a device
+         * @description Issues a new secret, shown once like on creation (32 random bytes as unpadded base64url, 43 characters). The old secret stops working at once. A revoked device answers 409 `device.revoked`, and a simulator fleet device answers 409 `device.fleet_managed` because its key is derived. Audited as `device.key_rotated`.
+         */
+        post: operations["rotateDeviceKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/devices/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device public id. A malformed or unknown id is answered 404 device.not_found. */
+                id: components["parameters"]["AdminDeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable a device
+         * @description Revokes the device: its next event is refused with 401. A disabled device cannot be enabled again; register a new one instead. Repeating the call on a revoked device is a `200` with no new audit row. Audited as `device.disabled`.
+         */
+        post: operations["disableDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/employee-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List employee cards
+         * @description Newest first, keyset-paginated. `q` matches the start of the holder name or the employee code (case-insensitive, trimmed). A call with `q` is audited as `admin.searched`. The card UID and its hash are never returned.
+         */
+        get: operations["listEmployeeCards"];
+        put?: never;
+        /**
+         * Register an employee card
+         * @description `card_uid` is normalized like the gate does (separators `:`, `-` and spaces dropped, case folded) and must then be 8 to 20 hex characters (422 `pattern` otherwise). Only a keyed hash is stored. A UID that is already registered, revoked or not, in any lot, is 409 `card.uid_taken`. The UID is never returned or logged. Audited as `card.registered`.
+         */
+        post: operations["registerEmployeeCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/employee-cards/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Employee card public id. A malformed or unknown id is answered 404 card.not_found. */
+                id: components["parameters"]["EmployeeCardId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an employee card
+         * @description A revoked card is refused at the gate. A stay already open keeps going. A revoked card cannot be registered again. Repeating the call on a revoked card is a `200` with no new audit row. Audited as `card.revoked`.
+         */
+        post: operations["revokeEmployeeCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/employee-cards/{id}/stays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Employee card public id. A malformed or unknown id is answered 404 card.not_found. */
+                id: components["parameters"]["EmployeeCardId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the stays of an employee card
+         * @description Newest first, keyset-paginated. A plain list, not audited.
+         */
+        get: operations["listEmployeeCardStays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List users
+         * @description Newest first, keyset-paginated. `role` defaults to `driver`. `status` defaults to every status except `deleted`, which only an explicit `status=deleted` lists. `q` is trimmed and matches, case-insensitively, the start of the email, first name, last name or public id. A call with `q` is audited as `admin.searched`.
+         */
+        get: operations["listAdminUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
+                id: components["parameters"]["AdminUserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a user with vehicles and reservations
+         * @description Audited as `user.viewed`. Never returns password data.
+         */
+        get: operations["getAdminUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
+                id: components["parameters"]["AdminUserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a driver
+         * @description Only an `active` driver can be suspended (409 `user.not_suspendable` with `details {role, status}` otherwise). In one transaction the driver's live reservation is cancelled (`confirmed`: cancelled by `admin`, `admin_override`, a full refund and the cancel email; `pending_payment`: cancelled with no charge; `checked_in`: untouched), the account is set to `suspended` and every session is revoked. A `pending_payment` reservation with a fee charge in flight answers 409 `payment.in_progress` and nothing changes. Repeating the call on a suspended driver is a `200` with no new audit row. Audited as `user.suspended`.
+         */
+        post: operations["suspendUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
+                id: components["parameters"]["AdminUserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate a suspended driver
+         * @description Only a `suspended` user can be reactivated (409 `user.not_suspendable` with `details {role, status}` for a pending, deleted or admin account). Reservations cancelled by the suspension stay cancelled. Repeating the call on an active driver is a `200` with no new audit row. Audited as `user.reactivated`.
+         */
+        post: operations["reactivateUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/events": {
         parameters: {
             query?: never;
@@ -2268,6 +2545,276 @@ export interface components {
             /** @enum {string} */
             status: "pending_payment" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show";
         };
+        /** @description The editable tariff fields, in centavos and minutes. The names match the public `Tariff`. */
+        TariffValues: {
+            /** Format: int64 */
+            first_hour_cents: number;
+            /** Format: int64 */
+            additional_hour_cents: number;
+            /**
+             * Format: int64
+             * @description At least `first_hour_cents` (rule `gte_field`)
+             */
+            daily_cap_cents: number;
+            /** Format: int64 */
+            lost_ticket_cents: number;
+            /** Format: int64 */
+            reservation_fee_cents: number;
+            exit_grace_minutes: number;
+            post_payment_exit_minutes: number;
+        };
+        /** @description A TariffValues plus its version metadata. */
+        TariffVersion: {
+            /**
+             * Format: int64
+             * @description Version number. Appears only in bodies and is never used in a URL.
+             */
+            id: number;
+            /** Format: int64 */
+            first_hour_cents: number;
+            /** Format: int64 */
+            additional_hour_cents: number;
+            /**
+             * Format: int64
+             * @description At least `first_hour_cents` (rule `gte_field`)
+             */
+            daily_cap_cents: number;
+            /** Format: int64 */
+            lost_ticket_cents: number;
+            /** Format: int64 */
+            reservation_fee_cents: number;
+            exit_grace_minutes: number;
+            post_payment_exit_minutes: number;
+            /** Format: date-time */
+            effective_from: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The admin who saved it. Null for a seeded version or a deleted account. */
+            created_by: components["schemas"]["AdminDriver"] | null;
+            /**
+             * @description Computed. `current` is in force now; `scheduled` takes over later; `superseded` was replaced before it took effect; `past` was replaced after being in force.
+             * @enum {string}
+             */
+            state: "current" | "scheduled" | "superseded" | "past";
+        };
+        /** @description A TariffValues plus an optional start time and a reason. */
+        CreateTariffRequest: {
+            /** Format: int64 */
+            first_hour_cents: number;
+            /** Format: int64 */
+            additional_hour_cents: number;
+            /**
+             * Format: int64
+             * @description At least `first_hour_cents` (rule `gte_field`)
+             */
+            daily_cap_cents: number;
+            /** Format: int64 */
+            lost_ticket_cents: number;
+            /** Format: int64 */
+            reservation_fee_cents: number;
+            exit_grace_minutes: number;
+            post_payment_exit_minutes: number;
+            /**
+             * Format: date-time
+             * @description Optional. Omitted means now. See the operation for the rules.
+             */
+            effective_from?: string;
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            reason: string;
+        };
+        /** @description The editable reservation policy fields. */
+        PolicyValues: {
+            max_reservable_pct: number;
+            booking_horizon_days: number;
+            arrival_grace_min: number;
+            early_arrival_min: number;
+            payment_timeout_min: number;
+            /** @description Fixed at 1 in Phase 1 (rule `oneof`). */
+            max_active_per_user: number;
+            /** @description Fixed at 5 in Phase 1 (rule `oneof`). */
+            slot_min: number;
+            noshow_block_threshold: number;
+            noshow_window_days: number;
+            noshow_block_days: number;
+        };
+        /** @description A PolicyValues plus its version metadata. */
+        PolicyVersion: {
+            /**
+             * Format: int64
+             * @description Version number. Appears only in bodies and is never used in a URL.
+             */
+            id: number;
+            max_reservable_pct: number;
+            booking_horizon_days: number;
+            arrival_grace_min: number;
+            early_arrival_min: number;
+            payment_timeout_min: number;
+            /** @description Fixed at 1 in Phase 1 (rule `oneof`). */
+            max_active_per_user: number;
+            /** @description Fixed at 5 in Phase 1 (rule `oneof`). */
+            slot_min: number;
+            noshow_block_threshold: number;
+            noshow_window_days: number;
+            noshow_block_days: number;
+            /** Format: date-time */
+            effective_from: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The admin who saved it. Null for a seeded version or a deleted account. */
+            created_by: components["schemas"]["AdminDriver"] | null;
+            /**
+             * @description Computed. `current` is in force now; `scheduled` takes over later; `superseded` was replaced before it took effect; `past` was replaced after being in force.
+             * @enum {string}
+             */
+            state: "current" | "scheduled" | "superseded" | "past";
+        };
+        /** @description A PolicyValues plus an optional start time and a reason. */
+        CreatePolicyRequest: {
+            max_reservable_pct: number;
+            booking_horizon_days: number;
+            arrival_grace_min: number;
+            early_arrival_min: number;
+            payment_timeout_min: number;
+            /** @description Fixed at 1 in Phase 1 (rule `oneof`). */
+            max_active_per_user: number;
+            /** @description Fixed at 5 in Phase 1 (rule `oneof`). */
+            slot_min: number;
+            noshow_block_threshold: number;
+            noshow_window_days: number;
+            noshow_block_days: number;
+            /**
+             * Format: date-time
+             * @description Optional. Omitted means now. See the operation for the rules.
+             */
+            effective_from?: string;
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            reason: string;
+        };
+        /** @enum {string} */
+        DeviceKind: "podium" | "dispenser" | "entry_barrier" | "exit_barrier" | "pay_station" | "sensor_gateway";
+        AdminDevice: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DeviceKind"];
+            name: string;
+            /** @enum {string} */
+            status: "active" | "revoked";
+            /** @description True for the six simulator fleet devices. Their key is derived and cannot be rotated. */
+            fleet: boolean;
+            /** Format: date-time */
+            last_seen_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        CreateDeviceRequest: {
+            kind: components["schemas"]["DeviceKind"];
+            name: string;
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            reason: string;
+        };
+        DeviceSecretResult: {
+            device: components["schemas"]["AdminDevice"];
+            /** @description Shown once. 32 random bytes as unpadded base64url; the device uses the decoded 32 bytes as its HMAC key. Never stored in the clear, logged or cached. */
+            secret: string;
+        };
+        EmployeeCard: {
+            /** Format: uuid */
+            id: string;
+            holder_name: string;
+            employee_code: string;
+            /** @enum {string} */
+            status: "active" | "revoked";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            /**
+             * Format: uuid
+             * @description The stay currently open for this card
+             */
+            open_stay_id: string | null;
+        };
+        RegisterCardRequest: {
+            /** @description Normalized like the gate does; 8 to 20 hex characters must remain (rule `pattern`). Never returned. */
+            card_uid: string;
+            holder_name: string;
+            employee_code: string;
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            reason: string;
+        };
+        AdminUserSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @description Null for a deleted account. */
+            email: string | null;
+            first_name: string;
+            last_name: string;
+            /** @enum {string} */
+            role: "driver" | "admin";
+            /** @enum {string} */
+            status: "pending_verification" | "active" | "suspended" | "deleted";
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description An AdminUserSummary plus the profile, vehicles and reservations. No password data. */
+        AdminUserDetail: {
+            /** Format: uuid */
+            id: string;
+            /** @description Null for a deleted account. */
+            email: string | null;
+            first_name: string;
+            last_name: string;
+            /** @enum {string} */
+            role: "driver" | "admin";
+            /** @enum {string} */
+            status: "pending_verification" | "active" | "suspended" | "deleted";
+            /** Format: date-time */
+            created_at: string;
+            /** @description E.164. */
+            phone: string | null;
+            /** @enum {string} */
+            locale: "es-DO" | "en";
+            /** Format: date-time */
+            email_verified_at: string | null;
+            /**
+             * Format: date-time
+             * @description The end of a no-show block
+             */
+            reservation_blocked_until: string | null;
+            vehicles: components["schemas"]["AdminVehicle"][];
+            /** @description The 20 newest reservations of the pilot lot. */
+            reservations: components["schemas"]["AdminReservation"][];
+            /** Format: uuid */
+            active_reservation_id: string | null;
+        };
+        AdminVehicle: {
+            /** Format: uuid */
+            id: string;
+            plate_display: string;
+            make: string | null;
+            model: string | null;
+            color: string | null;
+        };
+        SuspendResult: {
+            user: components["schemas"]["AdminUserDetail"];
+            /**
+             * Format: uuid
+             * @description The reservation cancelled by the suspension
+             */
+            cancelled_reservation_id: string | null;
+            /**
+             * Format: uuid
+             * @description The refund queued for it
+             */
+            refund_id: string | null;
+        };
+        /** @description The `details` of a 409 `account.deletion_blocked`. */
+        DeletionBlockedDetails: {
+            /** @description In the fixed order active_reservation, pending_payment, pending_refund. */
+            reasons: ("active_reservation" | "pending_payment" | "pending_refund")[];
+        };
     };
     responses: {
         /** @description The `X-Simulator-Token` header is missing or wrong. */
@@ -2692,6 +3239,78 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description The device does not exist, or the id is malformed. */
+        DeviceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "device.not_found",
+                 *         "message": "device not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The card does not exist, or the id is malformed. */
+        EmployeeCardNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "card.not_found",
+                 *         "message": "card not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The user does not exist, or the id is malformed. */
+        AdminUserNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "user.not_found",
+                 *         "message": "user not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Input validation failed (`validation.failed`, including the rules `multiple_of` and `gte_field`), the reason is missing (`admin.reason_required`), or `effective_from` is refused (`tariff.effective_from_invalid`, `details {field, reason}`). */
+        ConfigValidationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
     parameters: {
         /** @description Simulator car id, for example `car-000001`. */
@@ -2714,6 +3333,12 @@ export interface components {
         ClosureId: string;
         /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
         SpaceCode: string;
+        /** @description Device public id. A malformed or unknown id is answered 404 device.not_found. */
+        AdminDeviceId: string;
+        /** @description Employee card public id. A malformed or unknown id is answered 404 card.not_found. */
+        EmployeeCardId: string;
+        /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
+        AdminUserId: string;
     };
     requestBodies: never;
     headers: {
@@ -3208,6 +3833,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The account has a live reservation, a payment in flight or a refund in flight (`account.deletion_blocked`, `details.reasons` in the fixed order `active_reservation`, `pending_payment`, `pending_refund`). Nothing is deleted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "account.deletion_blocked",
+                     *         "message": "account deletion blocked",
+                     *         "details": {
+                     *           "reasons": [
+                     *             "active_reservation",
+                     *             "pending_refund"
+                     *           ]
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
@@ -4938,6 +5589,652 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["SpaceNotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listTariffVersions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tariff versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TariffVersion"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createTariffVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTariffRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TariffVersion"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ConfigValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listPolicyVersions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of policy versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PolicyVersion"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createPolicyVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PolicyVersion"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ConfigValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listDevices: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["DeviceKind"];
+                status?: "active" | "revoked";
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of devices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminDevice"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description The device and its secret, shown once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeviceSecretResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Another device of the lot has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "device.name_taken",
+                     *         "message": "device name taken",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    rotateDeviceKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device public id. A malformed or unknown id is answered 404 device.not_found. */
+                id: components["parameters"]["AdminDeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The device and its new secret, shown once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeviceSecretResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["DeviceNotFound"];
+            /** @description The device is revoked, or it is a fleet device whose key is derived. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    disableDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device public id. A malformed or unknown id is answered 404 device.not_found. */
+                id: components["parameters"]["AdminDeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The device. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminDevice"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["DeviceNotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEmployeeCards: {
+        parameters: {
+            query?: {
+                status?: "active" | "revoked";
+                q?: string;
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of employee cards. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["EmployeeCard"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    registerEmployeeCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCardRequest"];
+            };
+        };
+        responses: {
+            /** @description The registered card. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["EmployeeCard"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The UID is already registered. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "card.uid_taken",
+                     *         "message": "card uid taken",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    revokeEmployeeCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Employee card public id. A malformed or unknown id is answered 404 card.not_found. */
+                id: components["parameters"]["EmployeeCardId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The card. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["EmployeeCard"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["EmployeeCardNotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listEmployeeCardStays: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Employee card public id. A malformed or unknown id is answered 404 card.not_found. */
+                id: components["parameters"]["EmployeeCardId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of stays. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStay"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["EmployeeCardNotFound"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAdminUsers: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: "pending_verification" | "active" | "suspended" | "deleted";
+                role?: "driver" | "admin";
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of users. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminUserSummary"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
+                id: components["parameters"]["AdminUserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminUserDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AdminUserNotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    suspendUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
+                id: components["parameters"]["AdminUserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The suspended user and the consequences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuspendResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AdminUserNotFound"];
+            /** @description The user cannot be suspended (`user.not_suspendable`), or a payment attempt is in flight (`payment.in_progress`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reactivateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
+                id: components["parameters"]["AdminUserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminUserDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AdminUserNotFound"];
+            /** @description The user is not suspended and cannot be reactivated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "user.not_suspendable",
+                     *         "message": "user not suspendable",
+                     *         "details": {
+                     *           "role": "driver",
+                     *           "status": "pending_verification"
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["AdminValidationFailed"];

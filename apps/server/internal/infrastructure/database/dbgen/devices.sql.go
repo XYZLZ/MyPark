@@ -64,6 +64,47 @@ func (q *Queries) GetDeviceEvent(ctx context.Context, arg GetDeviceEventParams) 
 	return i, err
 }
 
+const getDeviceForUpdate = `-- name: GetDeviceForUpdate :one
+select id, public_id, kind, name, status, last_seen_at, created_at, revoked_at
+from devices
+where lot_id = $1 and public_id = $2
+for update
+`
+
+type GetDeviceForUpdateParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type GetDeviceForUpdateRow struct {
+	ID         int64
+	PublicID   uuid.UUID
+	Kind       string
+	Name       string
+	Status     string
+	LastSeenAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+// Locks the row so a rotate and a disable of one device serialize. The secret
+// columns are not read.
+func (q *Queries) GetDeviceForUpdate(ctx context.Context, arg GetDeviceForUpdateParams) (GetDeviceForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getDeviceForUpdate, arg.LotID, arg.PublicID)
+	var i GetDeviceForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Kind,
+		&i.Name,
+		&i.Status,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const getFleetDevice = `-- name: GetFleetDevice :one
 select id, secret_ciphertext, secret_key_id
 from devices
@@ -81,6 +122,36 @@ func (q *Queries) GetFleetDevice(ctx context.Context, publicID uuid.UUID) (GetFl
 	var i GetFleetDeviceRow
 	err := row.Scan(&i.ID, &i.SecretCiphertext, &i.SecretKeyID)
 	return i, err
+}
+
+const insertDevice = `-- name: InsertDevice :one
+insert into devices (lot_id, kind, name, secret_ciphertext, secret_key_id, created_at)
+values ($1, $2, $3, $4, $5, $6)
+returning public_id
+`
+
+type InsertDeviceParams struct {
+	LotID            int64
+	Kind             string
+	Name             string
+	SecretCiphertext []byte
+	SecretKeyID      string
+	Now              pgtype.Timestamptz
+}
+
+// A device registered by an admin. created_at is the application clock.
+func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertDevice,
+		arg.LotID,
+		arg.Kind,
+		arg.Name,
+		arg.SecretCiphertext,
+		arg.SecretKeyID,
+		arg.Now,
+	)
+	var public_id uuid.UUID
+	err := row.Scan(&public_id)
+	return public_id, err
 }
 
 const insertDeviceEvent = `-- name: InsertDeviceEvent :exec
@@ -145,6 +216,74 @@ func (q *Queries) InsertFleetDevice(ctx context.Context, arg InsertFleetDevicePa
 	return result.RowsAffected(), nil
 }
 
+const listAdminDevices = `-- name: ListAdminDevices :many
+select public_id, kind, name, status, last_seen_at, created_at, revoked_at
+from devices
+where lot_id = $1
+  and ($2::text is null or kind = $2::text)
+  and ($3::text is null or status = $3::text)
+  and ($4::timestamptz is null
+       or (created_at, public_id) < ($4::timestamptz, $5::uuid))
+order by created_at desc, public_id desc
+limit $6
+`
+
+type ListAdminDevicesParams struct {
+	LotID    int64
+	Kind     pgtype.Text
+	Status   pgtype.Text
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.UUID
+	PageSize int32
+}
+
+type ListAdminDevicesRow struct {
+	PublicID   uuid.UUID
+	Kind       string
+	Name       string
+	Status     string
+	LastSeenAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+// The admin list never reads the secret columns. Newest first on
+// (created_at, public_id); the cursor is the last row of the page.
+func (q *Queries) ListAdminDevices(ctx context.Context, arg ListAdminDevicesParams) ([]ListAdminDevicesRow, error) {
+	rows, err := q.db.Query(ctx, listAdminDevices,
+		arg.LotID,
+		arg.Kind,
+		arg.Status,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdminDevicesRow{}
+	for rows.Next() {
+		var i ListAdminDevicesRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Kind,
+			&i.Name,
+			&i.Status,
+			&i.LastSeenAt,
+			&i.CreatedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeDeviceEvents = `-- name: PurgeDeviceEvents :one
 select purge_device_events($1)::bigint
 `
@@ -154,6 +293,45 @@ func (q *Queries) PurgeDeviceEvents(ctx context.Context, batch int32) (int64, er
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const revokeDevice = `-- name: RevokeDevice :execrows
+update devices
+set status = 'revoked', revoked_at = $1
+where id = $2 and status = 'active'
+`
+
+type RevokeDeviceParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+func (q *Queries) RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeDevice, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const rotateDeviceSecret = `-- name: RotateDeviceSecret :execrows
+update devices
+set secret_ciphertext = $1, secret_key_id = $2
+where id = $3 and status = 'active'
+`
+
+type RotateDeviceSecretParams struct {
+	SecretCiphertext []byte
+	SecretKeyID      string
+	ID               int64
+}
+
+func (q *Queries) RotateDeviceSecret(ctx context.Context, arg RotateDeviceSecretParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rotateDeviceSecret, arg.SecretCiphertext, arg.SecretKeyID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchDeviceLastSeen = `-- name: TouchDeviceLastSeen :exec

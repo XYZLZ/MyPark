@@ -61,3 +61,32 @@ func TestAccounts_EraseGoneUser(t *testing.T) {
 		t.Errorf("second erase err = %v, want ErrUserGone", err)
 	}
 }
+
+// RevokeForSuspension revokes every live session with account_suspended,
+// keeps an already revoked one's reason, and needs a transaction.
+func TestAccounts_RevokeForSuspension(t *testing.T) {
+	e := newEnv(t)
+	u := e.activeDriver("ana@example.com")
+	e.loginAccess("ana@example.com")
+	e.loginAccess("ana@example.com")
+	e.exec(`update auth_sessions set revoked_at = now(), revoked_reason = 'logout'
+	        where id = (select min(id) from auth_sessions where user_id = $1)`, u.ID)
+	acc := auth.NewAccounts(e.svc)
+
+	if err := acc.RevokeForSuspension(t.Context(), u.ID); !errors.Is(err, database.ErrNoTx) {
+		t.Fatalf("outside a transaction: err = %v, want ErrNoTx", err)
+	}
+	tx := database.NewTxRunner(e.db.App)
+	if err := tx.InTx(t.Context(), func(ctx context.Context) error { return acc.RevokeForSuspension(ctx, u.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(`select count(*) from auth_sessions where user_id = $1 and revoked_at is null`, u.ID); n != 0 {
+		t.Errorf("live sessions = %d, want none", n)
+	}
+	if n := e.count(`select count(*) from auth_sessions where user_id = $1 and revoked_reason = 'account_suspended'`, u.ID); n != 1 {
+		t.Errorf("account_suspended sessions = %d, want 1", n)
+	}
+	if n := e.count(`select count(*) from auth_sessions where user_id = $1 and revoked_reason = 'logout'`, u.ID); n != 1 {
+		t.Errorf("logout sessions = %d, want the earlier one kept", n)
+	}
+}

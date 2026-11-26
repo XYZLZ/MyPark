@@ -7,7 +7,8 @@
 #   internal/features/auth/{email,password,code,refresh,session}.go
 #   internal/features/vehicles/{plate,limit}.go
 #   internal/infrastructure/hashing/*.go   (test files excluded)
-#   internal/features/tariffs/calc.go
+#   internal/features/tariffs/{calc,validate,versions}.go
+#   internal/features/devices/secret.go
 #   internal/features/availability/{domain,coalescer}.go
 #   internal/features/gate/{state,codes}.go
 #   internal/features/reservations/{domain,state,qr,qrdecide}.go
@@ -32,7 +33,8 @@ function domain(f) {
 	return f ~ /\/internal\/features\/auth\/(email|password|code|refresh|session)\.go$/ ||
 	       f ~ /\/internal\/features\/vehicles\/(plate|limit)\.go$/ ||
 	       f ~ /\/internal\/infrastructure\/hashing\/[^\/]+\.go$/ ||
-	       f ~ /\/internal\/features\/tariffs\/calc\.go$/ ||
+	       f ~ /\/internal\/features\/tariffs\/(calc|validate|versions)\.go$/ ||
+	       f ~ /\/internal\/features\/devices\/secret\.go$/ ||
 	       f ~ /\/internal\/features\/availability\/(domain|coalescer)\.go$/ ||
 	       f ~ /\/internal\/features\/gate\/(state|codes)\.go$/ ||
 	       f ~ /\/internal\/features\/reservations\/(domain|state|qr|qrdecide)\.go$/ ||

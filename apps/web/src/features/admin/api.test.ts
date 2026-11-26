@@ -1,13 +1,35 @@
 import {
   adminReservationDetailFixture,
   adminReservationFixture,
+  adminDevicesFixture,
   adminStayDetailFixture,
+  adminUserDetailFixture,
+  adminUsersFixture,
+  deviceSecretResultFixture,
+  employeeCardsFixture,
   listBody,
   successBody,
 } from '@mypark/contracts/fixtures';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { jsonResponse, sentBody, stubFetch } from '@/testing/fetch';
-import { cancelReservation, listReservations, markStayLost, setSpaceService } from './api';
+import {
+  cancelReservation,
+  createDevice,
+  getUser,
+  inviteAdmin,
+  listAdmins,
+  listCards,
+  listCardStays,
+  listDevices,
+  listReservations,
+  listUsers,
+  markStayLost,
+  registerCard,
+  rotateDeviceKey,
+  setSpaceService,
+  suspendUser,
+} from './api';
+import { adminKeys } from './keys';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -62,5 +84,93 @@ describe('admin api', () => {
     const result = await markStayLost('4f0a3f0e-8b1c-4e6e-9d2a-1c2b3d4e5f60', 'Driver lost it');
 
     expect(result.ticket_code).toBe('TK-123');
+  });
+});
+
+describe('admin api, config slice', () => {
+  const ID = '4f0a3f0e-8b1c-4e6e-9d2a-1c2b3d4e5f60';
+
+  test('createDevice returns the secret and sends X-CSRF-Token', async () => {
+    document.cookie = 'mp_csrf=tok123';
+    const fetchMock = stubFetch(jsonResponse(201, successBody(deviceSecretResultFixture)));
+
+    const result = await createDevice({ kind: 'podium', name: 'Podium 2', reason: 'New unit' });
+
+    const [url, init = {}] = fetchMock.mock.calls[0]!;
+    expect([url, init.method]).toEqual(['/api/admin/v1/devices', 'POST']);
+    expect(new Headers(init.headers).get('X-CSRF-Token')).toBe('tok123');
+    expect(result.secret).toBe(deviceSecretResultFixture.secret);
+  });
+
+  test('rotateDeviceKey posts only the reason to the device path', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, successBody(deviceSecretResultFixture)));
+
+    await rotateDeviceKey(ID, 'Leaked');
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/admin/v1/devices/${ID}/rotate-key`);
+    expect(sentBody(fetchMock)).toEqual({ reason: 'Leaked' });
+  });
+
+  test('list calls build their query strings and drop empty values', async () => {
+    const fetchMock = stubFetch(
+      jsonResponse(200, listBody(adminDevicesFixture, 50)),
+      jsonResponse(200, listBody(employeeCardsFixture, 50)),
+      jsonResponse(200, listBody(adminUsersFixture, 50)),
+    );
+
+    await listDevices({ kind: 'podium', status: 'active', cursor: 'abc' });
+    await listCards({ status: 'revoked', q: '' });
+    await listUsers({ q: 'ana', role: 'admin', status: undefined });
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/admin/v1/devices?kind=podium&status=active&cursor=abc',
+      '/api/admin/v1/employee-cards?status=revoked',
+      '/api/admin/v1/users?q=ana&role=admin',
+    ]);
+  });
+
+  test('user, admin and card calls hit their routes', async () => {
+    const fetchMock = stubFetch(
+      jsonResponse(200, successBody(adminUserDetailFixture)),
+      jsonResponse(200, successBody({ user: adminUserDetailFixture, cancelled_reservation_id: null, refund_id: null })),
+      jsonResponse(200, listBody([], 50)),
+      jsonResponse(200, listBody([], 50)),
+      jsonResponse(201, successBody(employeeCardsFixture[0])),
+      jsonResponse(
+        201,
+        successBody({ id: ID, email: 'a@b.co', first_name: 'A', last_name: 'B', status: 'pending_verification', locale: 'en', created_at: '2026-11-01T00:00:00Z' }),
+      ),
+    );
+
+    await getUser(ID);
+    await suspendUser(ID, 'Abuse');
+    await listAdmins('c1');
+    await listCardStays(ID, 'c2');
+    await registerCard({ card_uid: '04A1B2C3D4', holder_name: 'Ana', employee_code: 'E1', reason: 'Hired' });
+    await inviteAdmin({ email: 'a@b.co', first_name: 'A', last_name: 'B' });
+
+    expect(fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`)).toEqual([
+      `GET /api/admin/v1/users/${ID}`,
+      `POST /api/admin/v1/users/${ID}/suspend`,
+      'GET /api/admin/v1/admins?cursor=c1',
+      `GET /api/admin/v1/employee-cards/${ID}/stays?cursor=c2`,
+      'POST /api/admin/v1/employee-cards',
+      'POST /api/admin/v1/admins',
+    ]);
+  });
+
+  test('no query key holds a secret, a card UID or a reason', () => {
+    const keys = JSON.stringify([
+      adminKeys.tariffs,
+      adminKeys.policies,
+      adminKeys.devices({ kind: 'podium' }),
+      adminKeys.cards({ status: 'active', q: 'Ana' }),
+      adminKeys.cardStays(ID),
+      adminKeys.users({ role: 'driver' }),
+      adminKeys.user(ID),
+      adminKeys.admins,
+    ]);
+    expect(keys).not.toContain(deviceSecretResultFixture.secret);
+    expect(keys).not.toContain('04A1B2C3D4');
   });
 });

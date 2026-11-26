@@ -37,6 +37,83 @@ func (q *Queries) AnonymizeUserProfile(ctx context.Context, arg AnonymizeUserPro
 	return result.RowsAffected(), nil
 }
 
+const getAdminUser = `-- name: GetAdminUser :one
+select id, public_id, email, first_name, last_name, phone, role, status, locale,
+       email_verified_at, reservation_blocked_until, created_at
+from users
+where public_id = $1
+`
+
+type GetAdminUserRow struct {
+	ID                      int64
+	PublicID                uuid.UUID
+	Email                   string
+	FirstName               string
+	LastName                string
+	Phone                   pgtype.Text
+	Role                    string
+	Status                  string
+	Locale                  string
+	EmailVerifiedAt         pgtype.Timestamptz
+	ReservationBlockedUntil pgtype.Timestamptz
+	CreatedAt               pgtype.Timestamptz
+}
+
+// One user by public id, in any status. No password data.
+func (q *Queries) GetAdminUser(ctx context.Context, publicID uuid.UUID) (GetAdminUserRow, error) {
+	row := q.db.QueryRow(ctx, getAdminUser, publicID)
+	var i GetAdminUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Email,
+		&i.FirstName,
+		&i.LastName,
+		&i.Phone,
+		&i.Role,
+		&i.Status,
+		&i.Locale,
+		&i.EmailVerifiedAt,
+		&i.ReservationBlockedUntil,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getDeletionBlockers = `-- name: GetDeletionBlockers :one
+select
+    exists (
+        select 1 from reservations r
+        where r.user_id = $1 and r.status in ('pending_payment', 'confirmed', 'checked_in')
+    ) as active_reservation,
+    exists (
+        select 1 from payments p
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = $1 and p.kind = 'reservation_fee' and p.status = 'pending'
+    ) as pending_payment,
+    exists (
+        select 1 from refunds f
+        join payments p on p.id = f.payment_id
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = $1 and f.status = 'pending'
+    ) as pending_refund
+`
+
+type GetDeletionBlockersRow struct {
+	ActiveReservation bool
+	PendingPayment    bool
+	PendingRefund     bool
+}
+
+// The three reasons that block an account deletion (M4-39), read after
+// LockUserForDelete. A failed refund does not block (U6).
+func (q *Queries) GetDeletionBlockers(ctx context.Context, userID int64) (GetDeletionBlockersRow, error) {
+	row := q.db.QueryRow(ctx, getDeletionBlockers, userID)
+	var i GetDeletionBlockersRow
+	err := row.Scan(&i.ActiveReservation, &i.PendingPayment, &i.PendingRefund)
+	return i, err
+}
+
 const getUserProfileByID = `-- name: GetUserProfileByID :one
 select id, public_id, email, first_name, last_name, phone, role, status, locale,
        email_verified_at, terms_version, terms_accepted_at, privacy_version,
@@ -84,6 +161,84 @@ func (q *Queries) GetUserProfileByID(ctx context.Context, id int64) (GetUserProf
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listAdminUsers = `-- name: ListAdminUsers :many
+select public_id, email, first_name, last_name, role, status, created_at
+from users
+where role = $1
+  and (($2::text is null and status <> 'deleted') or status = $2::text)
+  and ($3::text is null
+       or starts_with(lower(first_name), $3::text)
+       or starts_with(lower(last_name), $3::text)
+       or (status <> 'deleted' and starts_with(lower(email::text), $3::text))
+       or ($4::text is not null and starts_with(public_id::text, $4::text)))
+  and ($5::timestamptz is null
+       or (created_at, public_id) < ($5::timestamptz, $6::uuid))
+order by created_at desc, public_id desc
+limit $7
+`
+
+type ListAdminUsersParams struct {
+	Role     string
+	Status   pgtype.Text
+	Q        pgtype.Text
+	IDPrefix pgtype.Text
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.UUID
+	PageSize int32
+}
+
+type ListAdminUsersRow struct {
+	PublicID  uuid.UUID
+	Email     string
+	FirstName string
+	LastName  string
+	Role      string
+	Status    string
+	CreatedAt pgtype.Timestamptz
+}
+
+// One page of the admin driver directory, newest first (M4-31, C18). status
+// null lists every status except deleted. q is a lower-case prefix of the
+// first name, last name or email; id_prefix (lower case, only when q looks
+// like a uuid prefix) matches the public id. starts_with keeps a typed "%" or
+// "_" literal. A deleted account never matches by email, which is a
+// placeholder after erasing.
+func (q *Queries) ListAdminUsers(ctx context.Context, arg ListAdminUsersParams) ([]ListAdminUsersRow, error) {
+	rows, err := q.db.Query(ctx, listAdminUsers,
+		arg.Role,
+		arg.Status,
+		arg.Q,
+		arg.IDPrefix,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdminUsersRow{}
+	for rows.Next() {
+		var i ListAdminUsersRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Email,
+			&i.FirstName,
+			&i.LastName,
+			&i.Role,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAdmins = `-- name: ListAdmins :many
@@ -142,6 +297,108 @@ func (q *Queries) ListAdmins(ctx context.Context, arg ListAdminsParams) ([]ListA
 		return nil, err
 	}
 	return items, nil
+}
+
+const listLiveVehiclesOfUser = `-- name: ListLiveVehiclesOfUser :many
+select public_id, plate_display, make, model, color
+from vehicles
+where user_id = $1 and deleted_at is null
+order by created_at, id
+`
+
+type ListLiveVehiclesOfUserRow struct {
+	PublicID     uuid.UUID
+	PlateDisplay string
+	Make         string
+	Model        string
+	Color        string
+}
+
+func (q *Queries) ListLiveVehiclesOfUser(ctx context.Context, userID int64) ([]ListLiveVehiclesOfUserRow, error) {
+	rows, err := q.db.Query(ctx, listLiveVehiclesOfUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveVehiclesOfUserRow{}
+	for rows.Next() {
+		var i ListLiveVehiclesOfUserRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.PlateDisplay,
+			&i.Make,
+			&i.Model,
+			&i.Color,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUserForAdmin = `-- name: LockUserForAdmin :one
+select id, role, status from users where id = $1 for update
+`
+
+type LockUserForAdminRow struct {
+	ID     int64
+	Role   string
+	Status string
+}
+
+// The suspend and reactivate lock (plan C13): the user row FOR UPDATE, last
+// in the global lock order, after the reservation side.
+func (q *Queries) LockUserForAdmin(ctx context.Context, id int64) (LockUserForAdminRow, error) {
+	row := q.db.QueryRow(ctx, lockUserForAdmin, id)
+	var i LockUserForAdminRow
+	err := row.Scan(&i.ID, &i.Role, &i.Status)
+	return i, err
+}
+
+const lockUserForDelete = `-- name: LockUserForDelete :one
+select id from users where id = $1 and status <> 'deleted' for update
+`
+
+// The account deletion lock (plan C15, C16): the live user row FOR UPDATE,
+// first in the delete's lock order and before the vehicles. A create holds
+// the row FOR SHARE (LockUserForBooking), so the two serialize on it: the
+// delete then reads the committed booking, or the create reads "deleted".
+func (q *Queries) LockUserForDelete(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockUserForDelete, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const setUserStatus = `-- name: SetUserStatus :execrows
+update users
+set status = $1, updated_at = $2
+where id = $3 and status = $4
+`
+
+type SetUserStatusParams struct {
+	Status     string
+	Now        pgtype.Timestamptz
+	ID         int64
+	FromStatus string
+}
+
+// Fenced on the status the caller read under LockUserForAdmin.
+func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setUserStatus,
+		arg.Status,
+		arg.Now,
+		arg.ID,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateUserLegalAcceptance = `-- name: UpdateUserLegalAcceptance :exec

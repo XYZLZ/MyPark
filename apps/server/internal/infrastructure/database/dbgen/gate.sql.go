@@ -155,6 +155,7 @@ func (q *Queries) ForceCloseStay(ctx context.Context, arg ForceCloseStayParams) 
 const getActiveCardByHash = `-- name: GetActiveCardByHash :one
 select id, public_id from employee_cards
 where lot_id = $1 and card_uid_hash = $2 and status = 'active'
+for share
 `
 
 type GetActiveCardByHashParams struct {
@@ -167,7 +168,10 @@ type GetActiveCardByHashRow struct {
 	PublicID uuid.UUID
 }
 
-// Lot-scoped (M2C-21): a card of another lot is unknown here.
+// Lot-scoped (M2C-21): a card of another lot is unknown here. Locked for
+// share until commit, so an admin revoke (for update) waits for an entry or a
+// pay scan that read the card, and one that waits for a revoke re-checks the
+// status and finds the card gone.
 func (q *Queries) GetActiveCardByHash(ctx context.Context, arg GetActiveCardByHashParams) (GetActiveCardByHashRow, error) {
 	row := q.db.QueryRow(ctx, getActiveCardByHash, arg.LotID, arg.Hash)
 	var i GetActiveCardByHashRow
@@ -198,6 +202,62 @@ func (q *Queries) GetCardByHash(ctx context.Context, arg GetCardByHashParams) (G
 	var i GetCardByHashRow
 	err := row.Scan(&i.ID, &i.PublicID, &i.Status)
 	return i, err
+}
+
+const getCardForUpdate = `-- name: GetCardForUpdate :one
+select id, public_id, holder_name, employee_code, status, created_at, revoked_at
+from employee_cards
+where lot_id = $1 and public_id = $2
+for update
+`
+
+type GetCardForUpdateParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type GetCardForUpdateRow struct {
+	ID           int64
+	PublicID     uuid.UUID
+	HolderName   string
+	EmployeeCode string
+	Status       string
+	CreatedAt    pgtype.Timestamptz
+	RevokedAt    pgtype.Timestamptz
+}
+
+// Locks the card so a revoke and a repeat serialize, and waits for an entry
+// holding it for share. The hash is not read. The open stay is read by
+// GetCardOpenStay in a later statement: a subquery here would use this
+// statement's snapshot and miss a stay committed while it waited for the lock.
+func (q *Queries) GetCardForUpdate(ctx context.Context, arg GetCardForUpdateParams) (GetCardForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getCardForUpdate, arg.LotID, arg.PublicID)
+	var i GetCardForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.HolderName,
+		&i.EmployeeCode,
+		&i.Status,
+		&i.CreatedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getCardOpenStay = `-- name: GetCardOpenStay :one
+select public_id from stays
+where employee_card_id = $1 and status in ('entry_pending', 'active', 'paid')
+order by accepted_at desc limit 1
+`
+
+// The card's open stay, newest first. A new statement, so under READ COMMITTED
+// it sees every stay committed before the card lock was granted.
+func (q *Queries) GetCardOpenStay(ctx context.Context, cardID pgtype.Int8) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getCardOpenStay, cardID)
+	var public_id uuid.UUID
+	err := row.Scan(&public_id)
+	return public_id, err
 }
 
 const getOpenStayByCardForUpdate = `-- name: GetOpenStayByCardForUpdate :one
@@ -451,6 +511,43 @@ func (q *Queries) GetStayForUpdateByID(ctx context.Context, arg GetStayForUpdate
 		&i.ReservationID,
 		&i.ClosedByAdmin,
 	)
+	return i, err
+}
+
+const insertAdminEmployeeCard = `-- name: InsertAdminEmployeeCard :one
+insert into employee_cards (lot_id, card_uid_hash, holder_name, employee_code, created_by, created_at)
+values ($1, $2, $3, $4, $5, $6)
+returning public_id, created_at
+`
+
+type InsertAdminEmployeeCardParams struct {
+	LotID        int64
+	CardUidHash  []byte
+	HolderName   string
+	EmployeeCode string
+	CreatedBy    pgtype.Int8
+	Now          pgtype.Timestamptz
+}
+
+type InsertAdminEmployeeCardRow struct {
+	PublicID  uuid.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+// A card registered by an admin. No on conflict: the unique card_uid_hash
+// (across lots, revoked cards included) must surface as 23505. created_at is
+// the application clock.
+func (q *Queries) InsertAdminEmployeeCard(ctx context.Context, arg InsertAdminEmployeeCardParams) (InsertAdminEmployeeCardRow, error) {
+	row := q.db.QueryRow(ctx, insertAdminEmployeeCard,
+		arg.LotID,
+		arg.CardUidHash,
+		arg.HolderName,
+		arg.EmployeeCode,
+		arg.CreatedBy,
+		arg.Now,
+	)
+	var i InsertAdminEmployeeCardRow
+	err := row.Scan(&i.PublicID, &i.CreatedAt)
 	return i, err
 }
 
@@ -781,6 +878,25 @@ func (q *Queries) ReservationStaysToVoid(ctx context.Context, now pgtype.Timesta
 		return nil, err
 	}
 	return items, nil
+}
+
+const revokeEmployeeCard = `-- name: RevokeEmployeeCard :execrows
+update employee_cards
+set status = 'revoked', revoked_at = $1::timestamptz
+where id = $2 and status = 'active'
+`
+
+type RevokeEmployeeCardParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+func (q *Queries) RevokeEmployeeCard(ctx context.Context, arg RevokeEmployeeCardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeEmployeeCard, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setStayExited = `-- name: SetStayExited :execrows

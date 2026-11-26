@@ -158,3 +158,152 @@ export const adminDashboardFixture = {
   },
   open_alerts: 1,
 } satisfies Schemas['AdminDashboard'];
+
+// M4 config slice: tariff and policy versions, devices, employee cards and users.
+
+const adminDriver = driver;
+const ADMIN_ID = '0191a2b3-0000-7000-8000-0000000000a1';
+const admin = { ...adminDriver, id: ADMIN_ID, email: 'admin@mypark.test', first_name: 'Rosa', last_name: 'Castillo' } satisfies Schemas['AdminDriver'];
+
+const tariffValues = {
+  first_hour_cents: 5000,
+  additional_hour_cents: 2500,
+  daily_cap_cents: 40000,
+  lost_ticket_cents: 50000,
+  reservation_fee_cents: 15000,
+  exit_grace_minutes: 10,
+  post_payment_exit_minutes: 15,
+} satisfies Schemas['TariffValues'];
+
+/** Newest saved first: the current version, one scheduled for later, and the one it replaced. */
+export const tariffVersionsFixture = [
+  { ...tariffValues, id: 3, effective_from: '2026-11-20T14:00:00Z', created_at: '2026-11-20T13:58:00Z', created_by: admin, state: 'current' },
+  { ...tariffValues, id: 4, first_hour_cents: 6000, daily_cap_cents: 45000, effective_from: '2026-12-01T04:00:00Z', created_at: '2026-11-24T16:30:00Z', created_by: admin, state: 'scheduled' },
+  { ...tariffValues, id: 1, first_hour_cents: 4500, effective_from: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', created_by: null, state: 'past' },
+] satisfies Schemas['TariffVersion'][];
+
+const policyValues = {
+  max_reservable_pct: 30,
+  booking_horizon_days: 7,
+  arrival_grace_min: 20,
+  early_arrival_min: 15,
+  payment_timeout_min: 10,
+  max_active_per_user: 1,
+  slot_min: 5,
+  noshow_block_threshold: 3,
+  noshow_window_days: 30,
+  noshow_block_days: 7,
+} satisfies Schemas['PolicyValues'];
+
+export const policyVersionsFixture = [
+  { ...policyValues, id: 2, max_reservable_pct: 40, effective_from: '2026-11-22T14:00:00Z', created_at: '2026-11-22T13:55:00Z', created_by: admin, state: 'current' },
+  { ...policyValues, id: 3, max_reservable_pct: 50, effective_from: '2026-12-10T04:00:00Z', created_at: '2026-11-24T16:40:00Z', created_by: admin, state: 'scheduled' },
+  { ...policyValues, id: 1, effective_from: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', created_by: null, state: 'past' },
+] satisfies Schemas['PolicyVersion'][];
+
+const fleetDevice = (n: number, kind: Schemas['DeviceKind'], name: string) =>
+  ({
+    id: `019a6d00-0000-7000-8000-00000000000${n}`,
+    kind,
+    name,
+    status: 'active',
+    fleet: true,
+    last_seen_at: '2026-11-25T14:46:50Z',
+    created_at: '2026-11-15T12:00:00Z',
+    revoked_at: null,
+  }) satisfies Schemas['AdminDevice'];
+
+const realDevice = {
+  id: '0191a2b3-1111-7000-8000-0000000000d7',
+  kind: 'pay_station',
+  name: 'paystation-lobby',
+  status: 'active',
+  fleet: false,
+  last_seen_at: null,
+  created_at: '2026-11-24T15:00:00Z',
+  revoked_at: null,
+} satisfies Schemas['AdminDevice'];
+
+/** The six simulator fleet devices plus one real device registered by an admin. */
+export const adminDevicesFixture = [
+  fleetDevice(1, 'podium', 'podium-entry-1'),
+  fleetDevice(2, 'dispenser', 'dispenser-entry-1'),
+  fleetDevice(3, 'entry_barrier', 'barrier-entry-1'),
+  fleetDevice(4, 'exit_barrier', 'barrier-exit-1'),
+  fleetDevice(5, 'pay_station', 'paystation-1'),
+  fleetDevice(6, 'sensor_gateway', 'sensors-1'),
+  realDevice,
+] satisfies Schemas['AdminDevice'][];
+
+/** A fake value: 43 base64url characters, like a real secret and nothing else. */
+export const deviceSecretResultFixture = {
+  device: realDevice,
+  secret: 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCde',
+} satisfies Schemas['DeviceSecretResult'];
+
+export const employeeCardsFixture = [
+  {
+    id: '0191a2b3-2222-7000-8000-0000000000c1',
+    holder_name: 'Juan Pérez',
+    employee_code: 'E-104',
+    status: 'active',
+    created_at: '2026-11-10T12:00:00Z',
+    revoked_at: null,
+    open_stay_id: STAY_ID,
+  },
+  {
+    id: '0191a2b3-2222-7000-8000-0000000000c2',
+    holder_name: 'Carmen Díaz',
+    employee_code: 'E-117',
+    status: 'active',
+    created_at: '2026-11-10T12:05:00Z',
+    revoked_at: null,
+    open_stay_id: null,
+  },
+  {
+    id: '0191a2b3-2222-7000-8000-0000000000c3',
+    holder_name: 'Luis Mejía',
+    employee_code: 'E-090',
+    status: 'revoked',
+    created_at: '2026-10-01T12:00:00Z',
+    revoked_at: '2026-11-18T09:30:00Z',
+    open_stay_id: null,
+  },
+] satisfies Schemas['EmployeeCard'][];
+
+const activeDriver = {
+  id: driver.id,
+  email: driver.email,
+  first_name: driver.first_name,
+  last_name: driver.last_name,
+  role: 'driver',
+  status: 'active',
+  created_at: '2026-10-05T12:00:00Z',
+} satisfies Schemas['AdminUserSummary'];
+
+export const adminUsersFixture = [
+  activeDriver,
+  { id: '0191a2b3-0000-7000-8000-0000000000d2', email: 'pedro.lora@example.com', first_name: 'Pedro', last_name: 'Lora', role: 'driver', status: 'suspended', created_at: '2026-10-07T12:00:00Z' },
+  { id: '0191a2b3-0000-7000-8000-0000000000d3', email: null, first_name: 'Deleted', last_name: 'User', role: 'driver', status: 'deleted', created_at: '2026-10-09T12:00:00Z' },
+] satisfies Schemas['AdminUserSummary'][];
+
+export const adminUserDetailFixture = {
+  ...activeDriver,
+  phone: '+18095551234',
+  locale: 'es-DO',
+  email_verified_at: '2026-10-05T12:05:00Z',
+  reservation_blocked_until: null,
+  vehicles: [{ id: '0191a2b3-3333-7000-8000-0000000000e1', plate_display: 'A123456', make: 'Toyota', model: 'Corolla', color: 'Blanco' }],
+  reservations: [adminReservationFixture],
+  active_reservation_id: adminReservationFixture.id,
+} satisfies Schemas['AdminUserDetail'];
+
+/** The 409 answer of `DELETE /v1/me` while a booking and a refund are in flight. */
+export const deletionBlockedErrorFixture = {
+  error: {
+    code: 'account.deletion_blocked',
+    message: 'account deletion blocked',
+    details: { reasons: ['active_reservation', 'pending_refund'] } satisfies Schemas['DeletionBlockedDetails'],
+  },
+  meta: { request_id: '01HZX3V8Q2W9K7M4N5P6R7S8T9' },
+} satisfies Schemas['ErrorEnvelope'];

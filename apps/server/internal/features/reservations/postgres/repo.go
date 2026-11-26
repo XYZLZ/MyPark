@@ -184,6 +184,30 @@ func (r *Repo) HasActive(ctx context.Context, userID int64) (bool, error) {
 	return ok, nil
 }
 
+// LockUserForBooking implements reservations.Repo.
+func (r *Repo) LockUserForBooking(ctx context.Context, userID int64) (reservations.BookingUser, error) {
+	row, err := r.q(ctx).LockUserForBooking(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.BookingUser{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.BookingUser{}, fmt.Errorf("reservations: lock user: %w", err)
+	}
+	return reservations.BookingUser{Status: row.Status, Deleted: row.DeletedAt.Valid}, nil
+}
+
+// LiveOfUser implements reservations.Repo.
+func (r *Repo) LiveOfUser(ctx context.Context, userID int64) (reservations.ApplyRow, error) {
+	row, err := r.q(ctx).GetLiveReservationOfUser(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.ApplyRow{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.ApplyRow{}, fmt.Errorf("reservations: read live reservation of user: %w", err)
+	}
+	return applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd), nil
+}
+
 // Insert implements reservations.Repo.
 func (r *Repo) Insert(ctx context.Context, n reservations.NewReservation) (reservations.Row, error) {
 	row, err := r.q(ctx).InsertReservation(ctx, dbgen.InsertReservationParams{
@@ -723,6 +747,23 @@ func (r *Repo) AdminList(ctx context.Context, lotID int64, q reservations.AdminQ
 	rows, err := r.q(ctx).ListAdminReservations(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("reservations: admin list: %w", err)
+	}
+	out := make([]reservations.AdminReservation, len(rows))
+	for i, x := range rows {
+		out[i] = adminRow(x.PublicID, x.Status, x.ArrivalAt, x.WindowStart, x.WindowEnd, x.FeeCents, x.CreatedAt,
+			x.PlateDisplay, x.CancelledBy, x.RefundReason, x.CheckedInAt,
+			x.DriverID, x.DriverEmail, x.DriverFirstName, x.DriverLastName, x.DriverDeleted, x.StayID)
+	}
+	return out, nil
+}
+
+// AdminListForUser implements reservations.Repo.
+func (r *Repo) AdminListForUser(ctx context.Context, lotID, userID int64, limit int) ([]reservations.AdminReservation, error) {
+	rows, err := r.q(ctx).ListReservationsOfUser(ctx, dbgen.ListReservationsOfUserParams{
+		LotID: lotID, UserID: userID, PageSize: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reservations: admin list for user: %w", err)
 	}
 	out := make([]reservations.AdminReservation, len(rows))
 	for i, x := range rows {

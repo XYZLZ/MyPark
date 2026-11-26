@@ -151,24 +151,26 @@ func TestCapReached(t *testing.T) {
 	}
 }
 
-func TestCheckPhase1(t *testing.T) {
+// TestCheckPhase1_UsesSharedValidator: CheckPhase1 wraps tariffs.CheckPolicy,
+// so every M3 case still fails and the error names the JSON field.
+func TestCheckPhase1_UsesSharedValidator(t *testing.T) {
 	if err := CheckPhase1(defaultPolicy()); err != nil {
 		t.Fatalf("seeded policy: %v", err)
 	}
-	for name, mut := range map[string]func(*Policy){
-		"MaxActivePerUser": func(p *Policy) { p.MaxActivePerUser = 2 },
-		"SlotMin":          func(p *Policy) { p.SlotMin = 10 },
-		"EarlyArrivalMin":  func(p *Policy) { p.EarlyArrivalMin = 12 },
-		"ArrivalGraceMin":  func(p *Policy) { p.ArrivalGraceMin = 22 },
+	for field, mut := range map[string]func(*Policy){
+		"max_active_per_user": func(p *Policy) { p.MaxActivePerUser = 2 },
+		"slot_min":            func(p *Policy) { p.SlotMin = 10 },
+		"early_arrival_min":   func(p *Policy) { p.EarlyArrivalMin = 12 },
+		"arrival_grace_min":   func(p *Policy) { p.ArrivalGraceMin = 22 },
 	} {
 		p := defaultPolicy()
 		mut(&p)
 		err := CheckPhase1(p)
 		if !errors.Is(err, ErrPolicyUnsupported) {
-			t.Fatalf("%s: err = %v", name, err)
+			t.Fatalf("%s: err = %v", field, err)
 		}
-		if got := err.Error(); !strings.Contains(got, name) {
-			t.Errorf("%s: error %q does not name the field", name, got)
+		if got := err.Error(); !strings.Contains(got, field) {
+			t.Errorf("%s: error %q does not name the field", field, got)
 		}
 	}
 }

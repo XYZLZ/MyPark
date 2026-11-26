@@ -2,6 +2,7 @@
 // Source: apps/server/internal/domain/errcodes/errcodes.go
 
 export const ERROR_CODES = [
+  "account.deletion_blocked",
   "admin.reason_required",
   "auth.account_suspended",
   "auth.code_invalid",
@@ -12,8 +13,14 @@ export const ERROR_CODES = [
   "auth.refresh_invalid",
   "auth.session_revoked",
   "auth.unauthenticated",
+  "card.not_found",
+  "card.uid_taken",
   "device.event_conflict",
   "device.event_not_allowed",
+  "device.fleet_managed",
+  "device.name_taken",
+  "device.not_found",
+  "device.revoked",
   "device.timestamp_out_of_window",
   "device.unauthenticated",
   "gate.amount_mismatch",
@@ -73,7 +80,10 @@ export const ERROR_CODES = [
   "stay.not_closable",
   "stay.not_found",
   "stay.not_ticket",
+  "tariff.effective_from_invalid",
   "user.email_taken",
+  "user.not_found",
+  "user.not_suspendable",
   "validation.failed",
   "vehicle.in_use",
   "vehicle.limit_reached",

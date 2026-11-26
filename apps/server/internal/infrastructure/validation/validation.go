@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -112,6 +113,24 @@ var shared = sync.OnceValue(func() *validator.Validate {
 		}
 		return false
 	})
+	// multiple_of passes an integer that divides evenly by the parameter:
+	// `multiple_of=5`.
+	_ = v.RegisterValidation("multiple_of", func(fl validator.FieldLevel) bool {
+		n, err := strconv.ParseInt(fl.Param(), 10, 64)
+		if err != nil || n == 0 || !fl.Field().CanInt() {
+			return false
+		}
+		return fl.Field().Int()%n == 0
+	})
+	// gte_field goes on the larger field and names the smaller one as its
+	// parameter: `gte_field=First`. Equal passes. It compares integers.
+	_ = v.RegisterValidation("gte_field", func(fl validator.FieldLevel) bool {
+		other := fl.Parent().FieldByName(fl.Param())
+		if !other.IsValid() || !other.CanInt() || !fl.Field().CanInt() {
+			return false
+		}
+		return fl.Field().Int() >= other.Int()
+	})
 	return v
 })
 
@@ -140,9 +159,54 @@ func (v *Validator) StructCtx(ctx context.Context, s any) error {
 	}
 	out := &Error{Fields: make([]FieldError, len(verrs))}
 	for i, fe := range verrs {
-		out.Fields[i] = FieldError{Field: fieldPath(fe), Rule: fe.Tag(), Param: fe.Param()}
+		out.Fields[i] = FieldError{Field: fieldPath(fe), Rule: fe.Tag(), Param: fieldParam(s, fe)}
 	}
 	return out
+}
+
+// fieldParam returns the rule parameter. For the rules whose parameter names a
+// sibling struct field (gte_field, after, card_expiry), the Go field name is
+// replaced by its JSON name, so clients can map the error onto a form input.
+func fieldParam(root any, fe validator.FieldError) string {
+	switch fe.Tag() {
+	case "gte_field", "after", "card_expiry":
+	default:
+		return fe.Param()
+	}
+	t := reflect.TypeOf(root)
+	_, path, _ := strings.Cut(fe.StructNamespace(), ".")
+	parts := strings.Split(path, ".")
+	for _, part := range parts[:max(len(parts)-1, 0)] {
+		part, _, _ = strings.Cut(part, "[")
+		sf, ok := structOf(t).FieldByName(part)
+		if !ok {
+			return fe.Param()
+		}
+		t = sf.Type
+	}
+	if sf, ok := structOf(t).FieldByName(fe.Param()); ok {
+		if name := jsonName(sf); name != "" {
+			return name
+		}
+	}
+	return fe.Param()
+}
+
+// structOf unwraps pointers, slices, arrays and maps down to a struct type.
+// A type that is not struct-shaped maps to an empty struct, because
+// FieldByName on it would panic.
+func structOf(t reflect.Type) reflect.Type {
+	for t != nil {
+		switch t.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+			t = t.Elem()
+		case reflect.Struct:
+			return t
+		default:
+			return reflect.TypeFor[struct{}]()
+		}
+	}
+	return reflect.TypeFor[struct{}]()
 }
 
 // fieldPath drops the root struct name from the namespace, which the tag name

@@ -89,8 +89,10 @@ type StayFilter struct {
 	Status     Status
 	Credential string
 	From, To   *time.Time
-	After      *Cursor
-	Limit      int
+	// CardID limits the list to one employee card (its internal id); 0 is no filter.
+	CardID int64
+	After  *Cursor
+	Limit  int
 }
 
 // Admin is the stay use cases for staff (design 10 rule 2): reads, force-close

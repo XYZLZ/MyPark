@@ -24,9 +24,13 @@ select exists (select 1 from spaces where lot_id = @lot_id and code = @code);
 select pg_notify('space_changed', sqlc.arg(payload)::text);
 
 -- name: GetActiveCardByHash :one
--- Lot-scoped (M2C-21): a card of another lot is unknown here.
+-- Lot-scoped (M2C-21): a card of another lot is unknown here. Locked for
+-- share until commit, so an admin revoke (for update) waits for an entry or a
+-- pay scan that read the card, and one that waits for a revoke re-checks the
+-- status and finds the card gone.
 select id, public_id from employee_cards
-where lot_id = @lot_id and card_uid_hash = @hash and status = 'active';
+where lot_id = @lot_id and card_uid_hash = @hash and status = 'active'
+for share;
 
 -- name: InsertEmployeeCard :execrows
 -- Idempotent seed: the hash is unique across lots, and an existing card is
@@ -242,3 +246,33 @@ update stays
 set status = 'exited', exited_at = sqlc.arg(now)::timestamptz, closed_by_admin = true,
     exit_authorized_at = null, updated_at = sqlc.arg(now)::timestamptz
 where lot_id = @lot_id and id = @id and status in ('active', 'paid');
+
+-- name: InsertAdminEmployeeCard :one
+-- A card registered by an admin. No on conflict: the unique card_uid_hash
+-- (across lots, revoked cards included) must surface as 23505. created_at is
+-- the application clock.
+insert into employee_cards (lot_id, card_uid_hash, holder_name, employee_code, created_by, created_at)
+values (@lot_id, @card_uid_hash, @holder_name, @employee_code, @created_by, @now)
+returning public_id, created_at;
+
+-- name: GetCardForUpdate :one
+-- Locks the card so a revoke and a repeat serialize, and waits for an entry
+-- holding it for share. The hash is not read. The open stay is read by
+-- GetCardOpenStay in a later statement: a subquery here would use this
+-- statement's snapshot and miss a stay committed while it waited for the lock.
+select id, public_id, holder_name, employee_code, status, created_at, revoked_at
+from employee_cards
+where lot_id = @lot_id and public_id = @public_id
+for update;
+
+-- name: GetCardOpenStay :one
+-- The card's open stay, newest first. A new statement, so under READ COMMITTED
+-- it sees every stay committed before the card lock was granted.
+select public_id from stays
+where employee_card_id = @card_id and status in ('entry_pending', 'active', 'paid')
+order by accepted_at desc limit 1;
+
+-- name: RevokeEmployeeCard :execrows
+update employee_cards
+set status = 'revoked', revoked_at = sqlc.arg(now)::timestamptz
+where id = @id and status = 'active';

@@ -122,3 +122,36 @@ func DecodeField(s string) (time.Time, uuid.UUID, error) {
 	}
 	return t, id, nil
 }
+
+// EncodeID is the opaque cursor of a table without a public id: base64url of
+// "<time>|<integer id>". The tariff and policy versions page with it
+// (preflight F2); the id is the version number their bodies already show.
+func EncodeID(t time.Time, id int64) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(t.UTC().Format(time.RFC3339Nano) + "|" + strconv.FormatInt(id, 10)))
+}
+
+// DecodeIDField reverses EncodeID. Any malformed or oversized input, or an id
+// below 1, is the 422 a list answers for a bad cursor.
+func DecodeIDField(s string) (time.Time, int64, error) {
+	bad := FieldError("cursor", "cursor", "")
+	if base64.RawURLEncoding.DecodedLen(len(s)) > maxCursorLen {
+		return time.Time{}, 0, bad
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return time.Time{}, 0, bad
+	}
+	at, rawID, ok := strings.Cut(string(raw), "|")
+	if !ok {
+		return time.Time{}, 0, bad
+	}
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return time.Time{}, 0, bad
+	}
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id < 1 {
+		return time.Time{}, 0, bad
+	}
+	return t, id, nil
+}

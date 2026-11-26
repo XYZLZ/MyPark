@@ -25,7 +25,14 @@
       "settingsLot": "Lot",
       "settingsSpaces": "Spaces",
       "logout": "Log out",
-      "menu": "Menu"
+      "menu": "Menu",
+      "users": "Users",
+      "drivers": "Drivers",
+      "admins": "Administrators",
+      "cards": "Cards",
+      "settingsTariffs": "Rates",
+      "settingsPolicies": "Policies",
+      "settingsDevices": "Devices"
     }
   },
   "home": {
@@ -248,6 +255,31 @@
           "free": "Free",
           "occupied": "Occupied",
           "out_of_service": "Out of service"
+        },
+        "user": {
+          "pending_verification": "Unverified",
+          "active": "Active",
+          "suspended": "Suspended",
+          "deleted": "Deleted"
+        },
+        "card": {
+          "active": "Active",
+          "revoked": "Revoked"
+        },
+        "invite": {
+          "pending_verification": "Invitation pending",
+          "active": "Active",
+          "suspended": "Suspended"
+        },
+        "version": {
+          "current": "In force",
+          "scheduled": "Scheduled",
+          "superseded": "Superseded",
+          "past": "Previous"
+        },
+        "device": {
+          "active": "Active",
+          "revoked": "Revoked"
         }
       }
     },
@@ -600,6 +632,313 @@
           "consequence": "The space will be free or occupied according to the sensor's last reading."
         }
       }
+    },
+    "users": {
+      "title": "Drivers",
+      "detailTitle": "Driver",
+      "loading": "Loading drivers…",
+      "empty": "No drivers match these filters.",
+      "error": "Could not load the drivers.",
+      "retry": "Retry",
+      "back": "Back to drivers",
+      "detailLoading": "Loading driver…",
+      "deletedAccount": "Deleted account",
+      "filters": {
+        "q": "Email, name or code",
+        "status": "Status",
+        "role": "Role"
+      },
+      "role": {
+        "driver": "Drivers",
+        "admin": "Administrators"
+      },
+      "table": {
+        "caption": "Drivers",
+        "name": "Name",
+        "email": "Email",
+        "status": "Status",
+        "created": "Created"
+      },
+      "profile": {
+        "title": "Profile",
+        "name": "Name",
+        "email": "Email",
+        "phone": "Phone",
+        "locale": "Language",
+        "verified": "Email verified",
+        "created": "Created",
+        "role": "Role",
+        "notVerified": "Not verified"
+      },
+      "locale": {
+        "es-DO": "Spanish",
+        "en": "English"
+      },
+      "block": {
+        "title": "No-show block",
+        "until": "Cannot reserve until {date}",
+        "none": "No block."
+      },
+      "vehicles": {
+        "title": "Vehicles",
+        "none": "No vehicles.",
+        "plate": "Plate",
+        "make": "Make",
+        "model": "Model",
+        "color": "Color"
+      },
+      "reservations": {
+        "title": "Reservations",
+        "none": "No reservations.",
+        "caption": "Driver reservations",
+        "code": "Code",
+        "plate": "Plate",
+        "arrival": "Arrival",
+        "status": "Status",
+        "fee": "Fee"
+      },
+      "retryAfterCharge": "Try again once the charge has finished.",
+      "actions": {
+        "suspend": {
+          "open": "Suspend",
+          "title": "Suspend driver",
+          "confirm": "Suspend",
+          "consequenceConfirmed": "Their reservation will be cancelled and {amount} refunded. All their sessions will be closed.",
+          "consequencePending": "Their pending reservation will be cancelled with no charge. All their sessions will be closed.",
+          "consequenceNone": "All their sessions will be closed."
+        },
+        "reactivate": {
+          "open": "Reactivate",
+          "title": "Reactivate driver",
+          "confirm": "Reactivate",
+          "consequence": "They will be able to sign in and reserve again."
+        }
+      }
+    },
+    "admins": {
+      "title": "Administrators",
+      "loading": "Loading administrators…",
+      "empty": "There are no administrators yet.",
+      "error": "Could not load the administrators.",
+      "retry": "Retry",
+      "table": {
+        "caption": "Administrators",
+        "name": "Name",
+        "email": "Email",
+        "status": "Status",
+        "created": "Created"
+      },
+      "invite": {
+        "title": "Invite an administrator",
+        "hint": "They get an email with a code to activate their account. If they already have a pending invitation, it is sent again.",
+        "email": "Email",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "locale": "Language",
+        "submit": "Send invitation",
+        "submitting": "Sending…",
+        "sent": "Invitation sent",
+        "resent": "Invitation sent again",
+        "emailTaken": "That email already has an account.",
+        "locales": {
+          "es-DO": "Spanish",
+          "en": "English"
+        }
+      }
+    },
+    "cards": {
+      "title": "Employee cards",
+      "loading": "Loading cards…",
+      "empty": "No cards match these filters.",
+      "error": "Could not load the cards.",
+      "retry": "Retry",
+      "filters": {
+        "q": "Holder or code",
+        "status": "Status"
+      },
+      "uidLike": "That looks like a card UID. Search by holder or employee code: UIDs are never sent in a search.",
+      "insideLot": "Inside the lot",
+      "table": {
+        "caption": "Employee cards",
+        "holder": "Holder",
+        "code": "Code",
+        "status": "Status",
+        "created": "Registered",
+        "actions": "Actions"
+      },
+      "register": {
+        "title": "Register a card",
+        "hint": "Type the UID once. Only an encrypted fingerprint is stored and it is never shown again.",
+        "uid": "Card UID",
+        "holder": "Holder",
+        "code": "Employee code",
+        "submit": "Register card",
+        "dialogTitle": "Register employee card",
+        "consequence": "The card will be able to open the entry and exit gates.",
+        "confirm": "Register",
+        "registered": "Card registered"
+      },
+      "revoke": {
+        "open": "Revoke",
+        "openLabel": "Revoke card of {name}",
+        "title": "Revoke card",
+        "confirm": "Revoke",
+        "consequence": "The card will stop opening the entry gate. If it is inside, it can still exit.",
+        "consequenceInside": "This card has an open stay and will stop opening the entry gate. If it is inside, it can still exit.",
+        "revoked": "Card revoked"
+      },
+      "stays": {
+        "show": "View stays",
+        "showLabel": "View stays of {name}",
+        "hideLabel": "Hide stays of {name}",
+        "title": "Stays of {name}",
+        "caption": "Card stays",
+        "empty": "This card has no stays.",
+        "error": "Could not load the stays.",
+        "retry": "Retry",
+        "loading": "Loading stays…"
+      }
+    },
+    "versions": {
+      "effectiveFrom": {
+        "legend": "Effective from",
+        "now": "Now",
+        "schedule": "Schedule",
+        "date": "Date and time (Santo Domingo)",
+        "past": "That time has already passed.",
+        "too_far": "It must be within the next 30 days.",
+        "taken": "Another version already takes effect at that moment.",
+        "invalid": "Choose a complete date and time.",
+        "applyNow": "Applies from now",
+        "applyAt": "Applies from {date}"
+      },
+      "bound": {
+        "min": "Must be at least {value}.",
+        "max": "Must be at most {value}."
+      },
+      "fixed": "Fixed in phase 1",
+      "units": {
+        "minutes": "{n} min",
+        "days": "{n} d",
+        "percent": "{n}%"
+      },
+      "history": {
+        "title": "Version history",
+        "effectiveFrom": "Effective from",
+        "createdBy": "Created by",
+        "system": "System",
+        "initial": "First version",
+        "noChanges": "No changes",
+        "changes": "Changes",
+        "loading": "Loading versions",
+        "error": "We could not load the versions.",
+        "retry": "Retry",
+        "empty": "There are no versions yet."
+      }
+    },
+    "tariffs": {
+      "title": "Tariffs",
+      "form": {
+        "title": "New tariff version",
+        "hint": "Saving creates a new version: earlier ones are never edited.",
+        "save": "Save version",
+        "saveTitle": "Save the tariff",
+        "saveConsequence": "A new version of the tariff will be created.",
+        "saveConfirm": "Save",
+        "saved": "Tariff saved.",
+        "preview": "{apply} · stays in progress keep their tariff"
+      },
+      "fields": {
+        "first_hour_cents": "First hour (RD$)",
+        "additional_hour_cents": "Additional hour (RD$)",
+        "daily_cap_cents": "Daily cap (RD$)",
+        "lost_ticket_cents": "Lost ticket (RD$)",
+        "reservation_fee_cents": "Reservation fee (RD$)",
+        "exit_grace_minutes": "Exit grace (min)",
+        "post_payment_exit_minutes": "Exit after payment (min)"
+      }
+    },
+    "policies": {
+      "title": "Policies",
+      "form": {
+        "title": "New policy version",
+        "hint": "Saving creates a new version: earlier ones are never edited.",
+        "save": "Save version",
+        "saveTitle": "Save the policy",
+        "saveConsequence": "A new version of the reservation policy will be created.",
+        "saveConfirm": "Save",
+        "saved": "Policy saved.",
+        "preview": "{apply} · reservations and stays in progress keep their policy"
+      },
+      "fields": {
+        "max_reservable_pct": "Reservable share (%)",
+        "booking_horizon_days": "Book up to (days ahead)",
+        "arrival_grace_min": "Arrival grace (min)",
+        "early_arrival_min": "Early arrival (min)",
+        "payment_timeout_min": "Time to pay (min)",
+        "max_active_per_user": "Active reservations per driver",
+        "slot_min": "Reservation block (min)",
+        "noshow_block_threshold": "No-shows before a block",
+        "noshow_window_days": "No-show window (days)",
+        "noshow_block_days": "Block length (days)"
+      }
+    },
+    "devices": {
+      "title": "Devices",
+      "loading": "Loading devices…",
+      "empty": "There are no devices with these filters.",
+      "error": "Could not load the devices.",
+      "retry": "Retry",
+      "never": "Never",
+      "fleet": "Simulator",
+      "kind": {
+        "podium": "Podium",
+        "dispenser": "Ticket dispenser",
+        "entry_barrier": "Entry barrier",
+        "exit_barrier": "Exit barrier",
+        "pay_station": "Pay station",
+        "sensor_gateway": "Sensor gateway"
+      },
+      "filters": {
+        "kind": "Type",
+        "status": "Status"
+      },
+      "table": {
+        "caption": "Devices",
+        "name": "Name",
+        "kind": "Type",
+        "status": "Status",
+        "lastSeen": "Last seen",
+        "actions": "Actions"
+      },
+      "create": {
+        "title": "Register a device",
+        "hint": "You will get a secret key that is shown only once.",
+        "kind": "Device type",
+        "name": "Name",
+        "submit": "Register device",
+        "dialogTitle": "Register device",
+        "consequence": "The device will be created and you will see its key only once.",
+        "confirm": "Register",
+        "secretTitle": "Key for {name}",
+        "kindPlaceholder": "Choose a type"
+      },
+      "rotate": {
+        "open": "New key",
+        "openLabel": "New key for {name}",
+        "title": "New key",
+        "consequence": "The old key stops working immediately. The new one is shown only once.",
+        "confirm": "Generate key",
+        "secretTitle": "New key for {name}"
+      },
+      "disable": {
+        "open": "Disable",
+        "openLabel": "Disable {name}",
+        "title": "Disable device",
+        "consequence": "Its events will be rejected immediately",
+        "consequenceFleet": "The simulator will stop working with this device",
+        "confirm": "Disable"
+      }
     }
   },
   "simulator": {
@@ -754,7 +1093,11 @@
       "unauthenticated": "Device authentication failed.",
       "timestamp_out_of_window": "Device clock is out of the allowed window.",
       "event_not_allowed": "This device may not send that event.",
-      "event_conflict": "Event id already used with different content."
+      "event_conflict": "Event id already used with different content.",
+      "not_found": "We could not find that device.",
+      "name_taken": "A device with that name already exists.",
+      "revoked": "That device is disabled.",
+      "fleet_managed": "This device belongs to the simulator; its key cannot be changed."
     },
     "gate": {
       "lot_full": "The lot is full.",
@@ -834,7 +1177,9 @@
       "car_not_found": "We could not find that car."
     },
     "user": {
-      "email_taken": "We could not complete the sign-up with that email."
+      "email_taken": "We could not complete the sign-up with that email.",
+      "not_found": "We could not find that user.",
+      "not_suspendable": "This account cannot be suspended or reactivated in its current state."
     },
     "validation": {
       "failed": "Check the highlighted fields."
@@ -859,6 +1204,21 @@
     },
     "space": {
       "not_found": "We could not find that space."
+    },
+    "tariff": {
+      "effective_from_invalid": "The effective date is not valid."
+    },
+    "card": {
+      "not_found": "We could not find that card.",
+      "uid_taken": "That card is already registered."
+    },
+    "account": {
+      "deletion_blocked": "You cannot delete your account yet.",
+      "deletion_blocked_reasons": {
+        "active_reservation": "You have an active reservation. Cancel it or wait for it to end.",
+        "pending_payment": "A reservation payment is being processed.",
+        "pending_refund": "A refund is on its way. It usually arrives in under 2 hours."
+      }
     }
   },
   "validation": {
@@ -883,6 +1243,8 @@
     "numeric": "Enter a number.",
     "idempotency_key": "The request key is not valid.",
     "after": "The closing time must be after the opening time.",
+    "multiple_of": "Must be a multiple of {param}.",
+    "gte_field": "It cannot be less than the other value.",
     "unknown": "Check this field."
   },
   "lot": {

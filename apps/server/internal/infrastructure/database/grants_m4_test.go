@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
@@ -45,5 +46,34 @@ func TestGrants_M4Tables(t *testing.T) {
 	}
 	if got := execCode(t, db.App, "update audit_log set action = 'x'"); got != sqlStateInsufficientPrivilege {
 		t.Errorf("update audit_log: SQLSTATE %q, want %s", got, sqlStateInsufficientPrivilege)
+	}
+}
+
+// TestGrants_SessionsSuspendedReason pins the auth_sessions revoked_reason
+// check (migration 00013): suspension revokes sessions with its own reason,
+// and an unknown reason is still refused.
+func TestGrants_SessionsSuspendedReason(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+
+	var def string
+	if err := db.Super.QueryRow(t.Context(),
+		`select pg_get_constraintdef(oid) from pg_constraint
+		  where conrelid = 'auth_sessions'::regclass and conname = 'auth_sessions_revoked_reason_check'`).Scan(&def); err != nil {
+		t.Fatalf("constraint auth_sessions_revoked_reason_check: %v", err)
+	}
+	if !strings.Contains(def, "account_suspended") {
+		t.Errorf("constraint = %s, want account_suspended", def)
+	}
+
+	uid := newUserID(t, db.App, "suspended@x.do")
+	const ins = `insert into auth_sessions (user_id, client_kind, absolute_expires_at) values ($1, 'web', now() + interval '1 day')`
+	if _, err := db.App.Exec(t.Context(), ins, uid); err != nil {
+		t.Fatal(err)
+	}
+	if got := execCode(t, db.App, `update auth_sessions set revoked_at = now(), revoked_reason = 'bogus' where user_id = $1`, uid); got != sqlStateCheckViolation {
+		t.Errorf("bogus reason: SQLSTATE %q, want %s", got, sqlStateCheckViolation)
+	}
+	if got := execCode(t, db.App, `update auth_sessions set revoked_at = now(), revoked_reason = 'account_suspended' where user_id = $1`, uid); got != "" {
+		t.Errorf("account_suspended: SQLSTATE %q, want success", got)
 	}
 }

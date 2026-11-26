@@ -126,6 +126,37 @@ func (r *Repo) AnonymizeProfile(ctx context.Context, id int64, now time.Time) er
 	return nil
 }
 
+// LockForDelete implements users.Repo.
+func (r *Repo) LockForDelete(ctx context.Context, id int64) error {
+	_, err := r.q(ctx).LockUserForDelete(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return users.ErrNotFound
+	}
+	return safeError("users: lock for delete", err)
+}
+
+// DeletionBlockers implements users.Repo.
+func (r *Repo) DeletionBlockers(ctx context.Context, id int64) ([]string, error) {
+	b, err := r.q(ctx).GetDeletionBlockers(ctx, id)
+	if err != nil {
+		return nil, safeError("users: deletion blockers", err)
+	}
+	var reasons []string
+	for _, c := range []struct {
+		blocked bool
+		reason  string
+	}{
+		{b.ActiveReservation, users.BlockActiveReservation},
+		{b.PendingPayment, users.BlockPendingPayment},
+		{b.PendingRefund, users.BlockPendingRefund},
+	} {
+		if c.blocked {
+			reasons = append(reasons, c.reason)
+		}
+	}
+	return reasons, nil
+}
+
 // SetLegalAcceptance implements users.Repo.
 func (r *Repo) SetLegalAcceptance(ctx context.Context, id int64, terms, privacy string, now time.Time) error {
 	err := r.q(ctx).UpdateUserLegalAcceptance(ctx, dbgen.UpdateUserLegalAcceptanceParams{

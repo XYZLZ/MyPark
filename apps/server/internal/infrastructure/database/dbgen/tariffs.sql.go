@@ -15,7 +15,7 @@ const getTariffVersionAt = `-- name: GetTariffVersionAt :one
 select id, lot_id, effective_from, first_hour_cents, additional_hour_cents, exit_grace_min, post_payment_exit_min, daily_cap_cents, lost_ticket_cents, reservation_fee_cents, created_by, created_at
 from tariff_versions
 where lot_id = $1 and effective_from <= $2
-order by effective_from desc
+order by id desc
 limit 1
 `
 
@@ -24,8 +24,12 @@ type GetTariffVersionAtParams struct {
 	At    pgtype.Timestamptz
 }
 
-// The version in force at @at: the latest one already effective. Served by
-// the unique (lot_id, effective_from) index.
+// The version in force at @at (plan C2, U1): the most recently saved version
+// (highest id) already effective. A version scheduled for later is
+// superseded by any later save effective at or before it. The past never
+// changes, because a saved version is never effective before its save
+// (tariffs.NormalizeEffectiveFrom). The unique (lot_id, effective_from)
+// index narrows the scan to the lot's versions, a handful of rows.
 func (q *Queries) GetTariffVersionAt(ctx context.Context, arg GetTariffVersionAtParams) (TariffVersion, error) {
 	row := q.db.QueryRow(ctx, getTariffVersionAt, arg.LotID, arg.At)
 	var i TariffVersion
@@ -118,6 +122,60 @@ func (q *Queries) InsertPolicyVersion(ctx context.Context, arg InsertPolicyVersi
 	return err
 }
 
+const insertPolicyVersionBy = `-- name: InsertPolicyVersionBy :one
+insert into policy_versions (
+    lot_id, effective_from, max_reservable_pct, booking_horizon_days, arrival_grace_min,
+    early_arrival_min, payment_timeout_min, max_active_per_user, slot_min,
+    noshow_block_threshold, noshow_window_days, noshow_block_days, created_by, created_at
+)
+values (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9,
+    $10, $11, $12, $13, $14
+)
+returning id
+`
+
+type InsertPolicyVersionByParams struct {
+	LotID                int64
+	EffectiveFrom        pgtype.Timestamptz
+	MaxReservablePct     int32
+	BookingHorizonDays   int32
+	ArrivalGraceMin      int32
+	EarlyArrivalMin      int32
+	PaymentTimeoutMin    int32
+	MaxActivePerUser     int32
+	SlotMin              int32
+	NoshowBlockThreshold int32
+	NoshowWindowDays     int32
+	NoshowBlockDays      int32
+	CreatedBy            pgtype.Int8
+	Now                  pgtype.Timestamptz
+}
+
+// An admin save (M4-17), as InsertTariffVersionBy.
+func (q *Queries) InsertPolicyVersionBy(ctx context.Context, arg InsertPolicyVersionByParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertPolicyVersionBy,
+		arg.LotID,
+		arg.EffectiveFrom,
+		arg.MaxReservablePct,
+		arg.BookingHorizonDays,
+		arg.ArrivalGraceMin,
+		arg.EarlyArrivalMin,
+		arg.PaymentTimeoutMin,
+		arg.MaxActivePerUser,
+		arg.SlotMin,
+		arg.NoshowBlockThreshold,
+		arg.NoshowWindowDays,
+		arg.NoshowBlockDays,
+		arg.CreatedBy,
+		arg.Now,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertTariffVersion = `-- name: InsertTariffVersion :exec
 insert into tariff_versions (
     lot_id, effective_from, first_hour_cents, additional_hour_cents, exit_grace_min,
@@ -155,4 +213,270 @@ func (q *Queries) InsertTariffVersion(ctx context.Context, arg InsertTariffVersi
 		arg.ReservationFeeCents,
 	)
 	return err
+}
+
+const insertTariffVersionBy = `-- name: InsertTariffVersionBy :one
+insert into tariff_versions (
+    lot_id, effective_from, first_hour_cents, additional_hour_cents, exit_grace_min,
+    post_payment_exit_min, daily_cap_cents, lost_ticket_cents, reservation_fee_cents,
+    created_by, created_at
+)
+values (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9,
+    $10, $11
+)
+returning id
+`
+
+type InsertTariffVersionByParams struct {
+	LotID               int64
+	EffectiveFrom       pgtype.Timestamptz
+	FirstHourCents      int64
+	AdditionalHourCents int64
+	ExitGraceMin        int32
+	PostPaymentExitMin  int32
+	DailyCapCents       int64
+	LostTicketCents     int64
+	ReservationFeeCents int64
+	CreatedBy           pgtype.Int8
+	Now                 pgtype.Timestamptz
+}
+
+// An admin save (M4-17). No on conflict: a clash on (lot_id, effective_from)
+// is a 23505 the service answers as effective_from taken. created_at is the
+// business clock's now.
+func (q *Queries) InsertTariffVersionBy(ctx context.Context, arg InsertTariffVersionByParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertTariffVersionBy,
+		arg.LotID,
+		arg.EffectiveFrom,
+		arg.FirstHourCents,
+		arg.AdditionalHourCents,
+		arg.ExitGraceMin,
+		arg.PostPaymentExitMin,
+		arg.DailyCapCents,
+		arg.LostTicketCents,
+		arg.ReservationFeeCents,
+		arg.CreatedBy,
+		arg.Now,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const listPolicyVersionRefs = `-- name: ListPolicyVersionRefs :many
+select id, effective_from from policy_versions where lot_id = $1 order by id
+`
+
+type ListPolicyVersionRefsRow struct {
+	ID            int64
+	EffectiveFrom pgtype.Timestamptz
+}
+
+func (q *Queries) ListPolicyVersionRefs(ctx context.Context, lotID int64) ([]ListPolicyVersionRefsRow, error) {
+	rows, err := q.db.Query(ctx, listPolicyVersionRefs, lotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPolicyVersionRefsRow{}
+	for rows.Next() {
+		var i ListPolicyVersionRefsRow
+		if err := rows.Scan(&i.ID, &i.EffectiveFrom); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPolicyVersions = `-- name: ListPolicyVersions :many
+select pv.id, pv.lot_id, pv.effective_from, pv.max_reservable_pct, pv.booking_horizon_days, pv.arrival_grace_min, pv.early_arrival_min, pv.payment_timeout_min, pv.max_active_per_user, pv.slot_min, pv.noshow_block_threshold, pv.noshow_window_days, pv.noshow_block_days, pv.created_by, pv.created_at, u.public_id as author_id, coalesce(u.email::text, '')::text as author_email,
+       coalesce(u.first_name, '')::text as author_first_name, coalesce(u.last_name, '')::text as author_last_name,
+       (u.id is not null and u.status <> 'deleted')::bool as author_present
+from policy_versions pv
+left join users u on u.id = pv.created_by
+where pv.lot_id = $1
+  and ($2::bigint is null or pv.id = $2::bigint)
+  and ($3::timestamptz is null
+       or (pv.created_at, pv.id) < ($3::timestamptz, $4::bigint))
+order by pv.created_at desc, pv.id desc
+limit $5
+`
+
+type ListPolicyVersionsParams struct {
+	LotID    int64
+	OnlyID   pgtype.Int8
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.Int8
+	PageSize int32
+}
+
+type ListPolicyVersionsRow struct {
+	PolicyVersion   PolicyVersion
+	AuthorID        pgtype.UUID
+	AuthorEmail     string
+	AuthorFirstName string
+	AuthorLastName  string
+	AuthorPresent   bool
+}
+
+// One page of the lot's policy versions, as ListTariffVersions.
+func (q *Queries) ListPolicyVersions(ctx context.Context, arg ListPolicyVersionsParams) ([]ListPolicyVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listPolicyVersions,
+		arg.LotID,
+		arg.OnlyID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPolicyVersionsRow{}
+	for rows.Next() {
+		var i ListPolicyVersionsRow
+		if err := rows.Scan(
+			&i.PolicyVersion.ID,
+			&i.PolicyVersion.LotID,
+			&i.PolicyVersion.EffectiveFrom,
+			&i.PolicyVersion.MaxReservablePct,
+			&i.PolicyVersion.BookingHorizonDays,
+			&i.PolicyVersion.ArrivalGraceMin,
+			&i.PolicyVersion.EarlyArrivalMin,
+			&i.PolicyVersion.PaymentTimeoutMin,
+			&i.PolicyVersion.MaxActivePerUser,
+			&i.PolicyVersion.SlotMin,
+			&i.PolicyVersion.NoshowBlockThreshold,
+			&i.PolicyVersion.NoshowWindowDays,
+			&i.PolicyVersion.NoshowBlockDays,
+			&i.PolicyVersion.CreatedBy,
+			&i.PolicyVersion.CreatedAt,
+			&i.AuthorID,
+			&i.AuthorEmail,
+			&i.AuthorFirstName,
+			&i.AuthorLastName,
+			&i.AuthorPresent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTariffVersionRefs = `-- name: ListTariffVersionRefs :many
+select id, effective_from from tariff_versions where lot_id = $1 order by id
+`
+
+type ListTariffVersionRefsRow struct {
+	ID            int64
+	EffectiveFrom pgtype.Timestamptz
+}
+
+// Every version id and start of the lot: the input of the computed state.
+func (q *Queries) ListTariffVersionRefs(ctx context.Context, lotID int64) ([]ListTariffVersionRefsRow, error) {
+	rows, err := q.db.Query(ctx, listTariffVersionRefs, lotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTariffVersionRefsRow{}
+	for rows.Next() {
+		var i ListTariffVersionRefsRow
+		if err := rows.Scan(&i.ID, &i.EffectiveFrom); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTariffVersions = `-- name: ListTariffVersions :many
+select tv.id, tv.lot_id, tv.effective_from, tv.first_hour_cents, tv.additional_hour_cents, tv.exit_grace_min, tv.post_payment_exit_min, tv.daily_cap_cents, tv.lost_ticket_cents, tv.reservation_fee_cents, tv.created_by, tv.created_at, u.public_id as author_id, coalesce(u.email::text, '')::text as author_email,
+       coalesce(u.first_name, '')::text as author_first_name, coalesce(u.last_name, '')::text as author_last_name,
+       (u.id is not null and u.status <> 'deleted')::bool as author_present
+from tariff_versions tv
+left join users u on u.id = tv.created_by
+where tv.lot_id = $1
+  and ($2::bigint is null or tv.id = $2::bigint)
+  and ($3::timestamptz is null
+       or (tv.created_at, tv.id) < ($3::timestamptz, $4::bigint))
+order by tv.created_at desc, tv.id desc
+limit $5
+`
+
+type ListTariffVersionsParams struct {
+	LotID    int64
+	OnlyID   pgtype.Int8
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.Int8
+	PageSize int32
+}
+
+type ListTariffVersionsRow struct {
+	TariffVersion   TariffVersion
+	AuthorID        pgtype.UUID
+	AuthorEmail     string
+	AuthorFirstName string
+	AuthorLastName  string
+	AuthorPresent   bool
+}
+
+// One page of the lot's tariff versions, newest saved first, with the admin
+// who saved each one. author_present is false for a seeded version or a
+// deleted account.
+func (q *Queries) ListTariffVersions(ctx context.Context, arg ListTariffVersionsParams) ([]ListTariffVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listTariffVersions,
+		arg.LotID,
+		arg.OnlyID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTariffVersionsRow{}
+	for rows.Next() {
+		var i ListTariffVersionsRow
+		if err := rows.Scan(
+			&i.TariffVersion.ID,
+			&i.TariffVersion.LotID,
+			&i.TariffVersion.EffectiveFrom,
+			&i.TariffVersion.FirstHourCents,
+			&i.TariffVersion.AdditionalHourCents,
+			&i.TariffVersion.ExitGraceMin,
+			&i.TariffVersion.PostPaymentExitMin,
+			&i.TariffVersion.DailyCapCents,
+			&i.TariffVersion.LostTicketCents,
+			&i.TariffVersion.ReservationFeeCents,
+			&i.TariffVersion.CreatedBy,
+			&i.TariffVersion.CreatedAt,
+			&i.AuthorID,
+			&i.AuthorEmail,
+			&i.AuthorFirstName,
+			&i.AuthorLastName,
+			&i.AuthorPresent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -1,6 +1,15 @@
 import {
   adminDashboardSchema,
+  adminDeviceSchema,
   adminLotSchema,
+  adminUserDetailSchema,
+  adminUserSchema,
+  adminUserSummarySchema,
+  deviceSecretResultSchema,
+  employeeCardSchema,
+  policyVersionSchema,
+  suspendResultSchema,
+  tariffVersionSchema,
   adminReservationDetailSchema,
   adminReservationSchema,
   adminSpaceSchema,
@@ -13,7 +22,21 @@ import {
   scheduleClosureResultSchema,
   type AdminCancelRequest,
   type AdminDashboard,
+  type AdminDevice,
   type AdminLot,
+  type AdminUserDetail,
+  type AdminUserSummary,
+  type CreateDeviceRequest,
+  type CreatePolicyRequest,
+  type CreateTariffRequest,
+  type DeviceKind,
+  type DeviceSecretResult,
+  type EmployeeCard,
+  type InviteAdminRequest,
+  type PolicyVersion,
+  type RegisterCardRequest,
+  type SuspendResult,
+  type TariffVersion,
   type AdminReservation,
   type AdminReservationDetail,
   type AdminSpace,
@@ -32,6 +55,8 @@ import { apiFetch } from '@/lib/api/client';
 
 export type ClosureState = 'upcoming' | 'active' | 'past';
 export type StayStatus = AdminStay['status'];
+export type AdminUser = z.output<typeof adminUserSchema>;
+export type InviteResult = { admin: AdminUser; resent: boolean };
 
 export type ReservationFilters = {
   status?: ReservationStatus;
@@ -50,6 +75,14 @@ export type StayFilters = {
   to?: string;
 };
 
+export type DeviceFilters = { kind?: DeviceKind; status?: 'active' | 'revoked' };
+export type CardFilters = { status?: 'active' | 'revoked'; q?: string };
+export type UserFilters = {
+  q?: string;
+  status?: AdminUserSummary['status'];
+  role?: AdminUserSummary['role'];
+};
+
 type Paged<T> = { items: T[]; page: Page };
 type Cursor = { cursor?: string | null; signal?: AbortSignal };
 
@@ -66,7 +99,24 @@ const parseScheduled = parseEnvelope(scheduleClosureResultSchema);
 const parseSpaces = parseEnvelope(z.array(adminSpaceSchema));
 const parseSpace = parseEnvelope(adminSpaceSchema);
 
-const BASE = '/api/admin/v1';
+const parseTariffs = parseListEnvelope(tariffVersionSchema);
+const parseTariff = parseEnvelope(tariffVersionSchema);
+const parsePolicies = parseListEnvelope(policyVersionSchema);
+const parsePolicy = parseEnvelope(policyVersionSchema);
+const parseDevices = parseListEnvelope(adminDeviceSchema);
+const parseDevice = parseEnvelope(adminDeviceSchema);
+const parseDeviceSecret = parseEnvelope(deviceSecretResultSchema);
+const parseCards = parseListEnvelope(employeeCardSchema);
+const parseCard = parseEnvelope(employeeCardSchema);
+const parseUsers = parseListEnvelope(adminUserSummarySchema);
+const parseUser = parseEnvelope(adminUserDetailSchema);
+const parseSuspend = parseEnvelope(suspendResultSchema);
+const parseAdmins = parseListEnvelope(adminUserSchema);
+const parseAdmin = parseEnvelope(adminUserSchema);
+/** 201 is a new invitation, 200 the same pending invitation sent again (M1 contract). */
+const parseInvite = (body: unknown, status?: number): InviteResult => ({ admin: parseAdmin(body, status), resent: status === 200 });
+
+const BASE ='/api/admin/v1';
 const idPath = (resource: string, id: string) => `${BASE}/${resource}/${encodeURIComponent(id)}`;
 
 /** `?a=b&c=d` from the non-empty values, or an empty string. Empty values mean "no filter". */
@@ -145,4 +195,82 @@ export function listSpaces(signal?: AbortSignal): Promise<AdminSpace[]> {
 export function setSpaceService(code: string, inService: boolean, reason: string): Promise<AdminSpace> {
   const action = inService ? 'in-service' : 'out-of-service';
   return apiFetch(`${idPath('spaces', code)}/${action}`, parseSpace, { method: 'POST', body: { reason } });
+}
+
+export function listTariffs(cursor?: string | null, signal?: AbortSignal): Promise<Paged<TariffVersion>> {
+  return apiFetch(`${BASE}/tariffs${queryString({ cursor })}`, parseTariffs, { signal });
+}
+
+export function createTariff(body: CreateTariffRequest): Promise<TariffVersion> {
+  return apiFetch(`${BASE}/tariffs`, parseTariff, { method: 'POST', body });
+}
+
+export function listPolicies(cursor?: string | null, signal?: AbortSignal): Promise<Paged<PolicyVersion>> {
+  return apiFetch(`${BASE}/policies${queryString({ cursor })}`, parsePolicies, { signal });
+}
+
+export function createPolicy(body: CreatePolicyRequest): Promise<PolicyVersion> {
+  return apiFetch(`${BASE}/policies`, parsePolicy, { method: 'POST', body });
+}
+
+export function listDevices(params: DeviceFilters & Cursor = {}): Promise<Paged<AdminDevice>> {
+  const { signal, ...query } = params;
+  return apiFetch(`${BASE}/devices${queryString(query)}`, parseDevices, { signal });
+}
+
+/** The result holds the device secret, shown once: never put it in a query cache, a key, a URL or a log. */
+export function createDevice(body: CreateDeviceRequest): Promise<DeviceSecretResult> {
+  return apiFetch(`${BASE}/devices`, parseDeviceSecret, { method: 'POST', body });
+}
+
+/** Same rule as `createDevice`: the new secret is shown once and kept out of every cache. */
+export function rotateDeviceKey(id: string, reason: string): Promise<DeviceSecretResult> {
+  return apiFetch(`${idPath('devices', id)}/rotate-key`, parseDeviceSecret, { method: 'POST', body: { reason } });
+}
+
+export function disableDevice(id: string, reason: string): Promise<AdminDevice> {
+  return apiFetch(`${idPath('devices', id)}/disable`, parseDevice, { method: 'POST', body: { reason } });
+}
+
+export function listCards(params: CardFilters & Cursor = {}): Promise<Paged<EmployeeCard>> {
+  const { signal, ...query } = params;
+  return apiFetch(`${BASE}/employee-cards${queryString(query)}`, parseCards, { signal });
+}
+
+/** The body holds the raw card UID: send it, never put it in a key, a cache or a log. */
+export function registerCard(body: RegisterCardRequest): Promise<EmployeeCard> {
+  return apiFetch(`${BASE}/employee-cards`, parseCard, { method: 'POST', body });
+}
+
+export function revokeCard(id: string, reason: string): Promise<EmployeeCard> {
+  return apiFetch(`${idPath('employee-cards', id)}/revoke`, parseCard, { method: 'POST', body: { reason } });
+}
+
+export function listCardStays(id: string, cursor?: string | null, signal?: AbortSignal): Promise<Paged<AdminStay>> {
+  return apiFetch(`${idPath('employee-cards', id)}/stays${queryString({ cursor })}`, parseStays, { signal });
+}
+
+export function listUsers(params: UserFilters & Cursor = {}): Promise<Paged<AdminUserSummary>> {
+  const { signal, ...query } = params;
+  return apiFetch(`${BASE}/users${queryString(query)}`, parseUsers, { signal });
+}
+
+export function getUser(id: string, signal?: AbortSignal): Promise<AdminUserDetail> {
+  return apiFetch(idPath('users', id), parseUser, { signal });
+}
+
+export function suspendUser(id: string, reason: string): Promise<SuspendResult> {
+  return apiFetch(`${idPath('users', id)}/suspend`, parseSuspend, { method: 'POST', body: { reason } });
+}
+
+export function reactivateUser(id: string, reason: string): Promise<AdminUserDetail> {
+  return apiFetch(`${idPath('users', id)}/reactivate`, parseUser, { method: 'POST', body: { reason } });
+}
+
+export function listAdmins(cursor?: string | null, signal?: AbortSignal): Promise<Paged<AdminUser>> {
+  return apiFetch(`${BASE}/admins${queryString({ cursor })}`, parseAdmins, { signal });
+}
+
+export function inviteAdmin(body: InviteAdminRequest): Promise<InviteResult> {
+  return apiFetch(`${BASE}/admins`, parseInvite, { method: 'POST', body });
 }

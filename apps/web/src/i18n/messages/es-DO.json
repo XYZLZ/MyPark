@@ -25,7 +25,14 @@
       "settingsLot": "Parqueo",
       "settingsSpaces": "Espacios",
       "logout": "Cerrar sesión",
-      "menu": "Menú"
+      "menu": "Menú",
+      "users": "Usuarios",
+      "drivers": "Conductores",
+      "admins": "Administradores",
+      "cards": "Tarjetas",
+      "settingsTariffs": "Tarifas",
+      "settingsPolicies": "Políticas",
+      "settingsDevices": "Dispositivos"
     }
   },
   "home": {
@@ -248,6 +255,31 @@
           "free": "Libre",
           "occupied": "Ocupado",
           "out_of_service": "Fuera de servicio"
+        },
+        "user": {
+          "pending_verification": "Sin verificar",
+          "active": "Activa",
+          "suspended": "Suspendida",
+          "deleted": "Eliminada"
+        },
+        "card": {
+          "active": "Activa",
+          "revoked": "Revocada"
+        },
+        "invite": {
+          "pending_verification": "Invitación pendiente",
+          "active": "Activo",
+          "suspended": "Suspendido"
+        },
+        "version": {
+          "current": "Vigente",
+          "scheduled": "Programada",
+          "superseded": "Reemplazada",
+          "past": "Anterior"
+        },
+        "device": {
+          "active": "Activo",
+          "revoked": "Revocado"
         }
       }
     },
@@ -600,6 +632,313 @@
           "consequence": "El espacio quedará libre u ocupado según la última lectura del sensor."
         }
       }
+    },
+    "users": {
+      "title": "Conductores",
+      "detailTitle": "Conductor",
+      "loading": "Cargando conductores…",
+      "empty": "No hay conductores con estos filtros.",
+      "error": "No se pudieron cargar los conductores.",
+      "retry": "Reintentar",
+      "back": "Volver a conductores",
+      "detailLoading": "Cargando conductor…",
+      "deletedAccount": "Cuenta eliminada",
+      "filters": {
+        "q": "Correo, nombre o código",
+        "status": "Estado",
+        "role": "Rol"
+      },
+      "role": {
+        "driver": "Conductores",
+        "admin": "Administradores"
+      },
+      "table": {
+        "caption": "Conductores",
+        "name": "Nombre",
+        "email": "Correo",
+        "status": "Estado",
+        "created": "Creada"
+      },
+      "profile": {
+        "title": "Perfil",
+        "name": "Nombre",
+        "email": "Correo",
+        "phone": "Teléfono",
+        "locale": "Idioma",
+        "verified": "Correo verificado",
+        "created": "Creada",
+        "role": "Rol",
+        "notVerified": "Sin verificar"
+      },
+      "locale": {
+        "es-DO": "Español",
+        "en": "Inglés"
+      },
+      "block": {
+        "title": "Bloqueo por no presentarse",
+        "until": "Sin poder reservar hasta {date}",
+        "none": "Sin bloqueo."
+      },
+      "vehicles": {
+        "title": "Vehículos",
+        "none": "Sin vehículos.",
+        "plate": "Placa",
+        "make": "Marca",
+        "model": "Modelo",
+        "color": "Color"
+      },
+      "reservations": {
+        "title": "Reservas",
+        "none": "Sin reservas.",
+        "caption": "Reservas del conductor",
+        "code": "Código",
+        "plate": "Placa",
+        "arrival": "Llegada",
+        "status": "Estado",
+        "fee": "Tarifa"
+      },
+      "retryAfterCharge": "Prueba de nuevo cuando termine el cobro.",
+      "actions": {
+        "suspend": {
+          "open": "Suspender",
+          "title": "Suspender conductor",
+          "confirm": "Suspender",
+          "consequenceConfirmed": "Se cancelará su reserva y se reembolsarán {amount}. Se cerrarán todas sus sesiones.",
+          "consequencePending": "Se cancelará su reserva pendiente sin cobro. Se cerrarán todas sus sesiones.",
+          "consequenceNone": "Se cerrarán todas sus sesiones."
+        },
+        "reactivate": {
+          "open": "Reactivar",
+          "title": "Reactivar conductor",
+          "confirm": "Reactivar",
+          "consequence": "Podrá volver a iniciar sesión y reservar."
+        }
+      }
+    },
+    "admins": {
+      "title": "Administradores",
+      "loading": "Cargando administradores…",
+      "empty": "Todavía no hay administradores.",
+      "error": "No se pudieron cargar los administradores.",
+      "retry": "Reintentar",
+      "table": {
+        "caption": "Administradores",
+        "name": "Nombre",
+        "email": "Correo",
+        "status": "Estado",
+        "created": "Creado"
+      },
+      "invite": {
+        "title": "Invitar a un administrador",
+        "hint": "Le llegará un correo con un código para activar su cuenta. Si ya tiene una invitación pendiente, se le reenvía.",
+        "email": "Correo",
+        "firstName": "Nombre",
+        "lastName": "Apellido",
+        "locale": "Idioma",
+        "submit": "Enviar invitación",
+        "submitting": "Enviando…",
+        "sent": "Invitación enviada",
+        "resent": "Invitación reenviada",
+        "emailTaken": "Ese correo ya tiene una cuenta.",
+        "locales": {
+          "es-DO": "Español",
+          "en": "Inglés"
+        }
+      }
+    },
+    "cards": {
+      "title": "Tarjetas de empleado",
+      "loading": "Cargando tarjetas…",
+      "empty": "No hay tarjetas con estos filtros.",
+      "error": "No se pudieron cargar las tarjetas.",
+      "retry": "Reintentar",
+      "filters": {
+        "q": "Titular o código",
+        "status": "Estado"
+      },
+      "uidLike": "Eso parece un UID de tarjeta. Busca por titular o código de empleado: los UID nunca se envían en una búsqueda.",
+      "insideLot": "Dentro del parqueo",
+      "table": {
+        "caption": "Tarjetas de empleado",
+        "holder": "Titular",
+        "code": "Código",
+        "status": "Estado",
+        "created": "Registrada",
+        "actions": "Acciones"
+      },
+      "register": {
+        "title": "Registrar tarjeta",
+        "hint": "Escribe el UID una sola vez. Solo se guarda una huella cifrada y no se vuelve a mostrar.",
+        "uid": "UID de la tarjeta",
+        "holder": "Titular",
+        "code": "Código de empleado",
+        "submit": "Registrar tarjeta",
+        "dialogTitle": "Registrar tarjeta de empleado",
+        "consequence": "La tarjeta podrá abrir la barrera de entrada y de salida.",
+        "confirm": "Registrar",
+        "registered": "Tarjeta registrada"
+      },
+      "revoke": {
+        "open": "Revocar",
+        "openLabel": "Revocar tarjeta de {name}",
+        "title": "Revocar tarjeta",
+        "confirm": "Revocar",
+        "consequence": "La tarjeta dejará de abrir la barrera de entrada. Si está dentro, podrá salir.",
+        "consequenceInside": "Esta tarjeta tiene una estadía abierta y dejará de abrir la entrada. Si está dentro, podrá salir.",
+        "revoked": "Tarjeta revocada"
+      },
+      "stays": {
+        "show": "Ver estadías",
+        "showLabel": "Ver estadías de {name}",
+        "hideLabel": "Ocultar estadías de {name}",
+        "title": "Estadías de {name}",
+        "caption": "Estadías de la tarjeta",
+        "empty": "Esta tarjeta no tiene estadías.",
+        "error": "No se pudieron cargar las estadías.",
+        "retry": "Reintentar",
+        "loading": "Cargando estadías…"
+      }
+    },
+    "versions": {
+      "effectiveFrom": {
+        "legend": "Entrada en vigor",
+        "now": "Ahora",
+        "schedule": "Programar",
+        "date": "Fecha y hora (Santo Domingo)",
+        "past": "Esa fecha ya pasó.",
+        "too_far": "Debe ser dentro de los próximos 30 días.",
+        "taken": "Ya hay una versión que entra en vigor en ese momento.",
+        "invalid": "Elige una fecha y hora completas.",
+        "applyNow": "Aplicará desde ahora",
+        "applyAt": "Aplicará desde {date}"
+      },
+      "bound": {
+        "min": "Debe ser al menos {value}.",
+        "max": "Debe ser como máximo {value}."
+      },
+      "fixed": "Fijo en la fase 1",
+      "units": {
+        "minutes": "{n} min",
+        "days": "{n} d",
+        "percent": "{n} %"
+      },
+      "history": {
+        "title": "Historial de versiones",
+        "effectiveFrom": "Vigente desde",
+        "createdBy": "Creada por",
+        "system": "Sistema",
+        "initial": "Versión inicial",
+        "noChanges": "Sin cambios",
+        "changes": "Cambios",
+        "loading": "Cargando versiones",
+        "error": "No pudimos cargar las versiones.",
+        "retry": "Reintentar",
+        "empty": "Aún no hay versiones."
+      }
+    },
+    "tariffs": {
+      "title": "Tarifas",
+      "form": {
+        "title": "Nueva versión de la tarifa",
+        "hint": "Guarda una versión nueva: las anteriores no se editan.",
+        "save": "Guardar versión",
+        "saveTitle": "Guardar la tarifa",
+        "saveConsequence": "Se crea una versión nueva de la tarifa.",
+        "saveConfirm": "Guardar",
+        "saved": "Tarifa guardada.",
+        "preview": "{apply} · estadías en curso conservan su tarifa"
+      },
+      "fields": {
+        "first_hour_cents": "Primera hora (RD$)",
+        "additional_hour_cents": "Hora adicional (RD$)",
+        "daily_cap_cents": "Tope diario (RD$)",
+        "lost_ticket_cents": "Ticket perdido (RD$)",
+        "reservation_fee_cents": "Cargo de reserva (RD$)",
+        "exit_grace_minutes": "Gracia de salida (min)",
+        "post_payment_exit_minutes": "Salida tras pagar (min)"
+      }
+    },
+    "policies": {
+      "title": "Políticas",
+      "form": {
+        "title": "Nueva versión de la política",
+        "hint": "Guarda una versión nueva: las anteriores no se editan.",
+        "save": "Guardar versión",
+        "saveTitle": "Guardar la política",
+        "saveConsequence": "Se crea una versión nueva de la política de reservas.",
+        "saveConfirm": "Guardar",
+        "saved": "Política guardada.",
+        "preview": "{apply} · reservas y estadías en curso conservan su política"
+      },
+      "fields": {
+        "max_reservable_pct": "Cupo reservable (%)",
+        "booking_horizon_days": "Reservar con hasta (días)",
+        "arrival_grace_min": "Gracia de llegada (min)",
+        "early_arrival_min": "Llegada anticipada (min)",
+        "payment_timeout_min": "Tiempo para pagar (min)",
+        "max_active_per_user": "Reservas activas por conductor",
+        "slot_min": "Bloque de reserva (min)",
+        "noshow_block_threshold": "Ausencias para bloquear",
+        "noshow_window_days": "Ventana de ausencias (días)",
+        "noshow_block_days": "Días de bloqueo"
+      }
+    },
+    "devices": {
+      "title": "Dispositivos",
+      "loading": "Cargando dispositivos…",
+      "empty": "No hay dispositivos con estos filtros.",
+      "error": "No se pudieron cargar los dispositivos.",
+      "retry": "Reintentar",
+      "never": "Nunca",
+      "fleet": "Simulador",
+      "kind": {
+        "podium": "Podio",
+        "dispenser": "Dispensador",
+        "entry_barrier": "Barrera de entrada",
+        "exit_barrier": "Barrera de salida",
+        "pay_station": "Estación de pago",
+        "sensor_gateway": "Pasarela de sensores"
+      },
+      "filters": {
+        "kind": "Tipo",
+        "status": "Estado"
+      },
+      "table": {
+        "caption": "Dispositivos",
+        "name": "Nombre",
+        "kind": "Tipo",
+        "status": "Estado",
+        "lastSeen": "Última actividad",
+        "actions": "Acciones"
+      },
+      "create": {
+        "title": "Registrar dispositivo",
+        "hint": "Recibirás una clave secreta que se muestra una sola vez.",
+        "kind": "Tipo de dispositivo",
+        "name": "Nombre",
+        "submit": "Registrar dispositivo",
+        "dialogTitle": "Registrar dispositivo",
+        "consequence": "Se creará el dispositivo y verás su clave una sola vez.",
+        "confirm": "Registrar",
+        "secretTitle": "Clave de {name}",
+        "kindPlaceholder": "Elige un tipo"
+      },
+      "rotate": {
+        "open": "Nueva clave",
+        "openLabel": "Nueva clave de {name}",
+        "title": "Nueva clave",
+        "consequence": "La clave anterior dejará de funcionar de inmediato. La nueva se muestra una sola vez.",
+        "confirm": "Generar clave",
+        "secretTitle": "Nueva clave de {name}"
+      },
+      "disable": {
+        "open": "Desactivar",
+        "openLabel": "Desactivar {name}",
+        "title": "Desactivar dispositivo",
+        "consequence": "Sus eventos se rechazarán de inmediato",
+        "consequenceFleet": "El simulador dejará de funcionar con este dispositivo",
+        "confirm": "Desactivar"
+      }
     }
   },
   "simulator": {
@@ -754,7 +1093,11 @@
       "unauthenticated": "Falló la autenticación del dispositivo.",
       "timestamp_out_of_window": "El reloj del dispositivo está fuera de la ventana permitida.",
       "event_not_allowed": "Este dispositivo no puede enviar ese evento.",
-      "event_conflict": "El id del evento ya se usó con otro contenido."
+      "event_conflict": "El id del evento ya se usó con otro contenido.",
+      "not_found": "No encontramos ese dispositivo.",
+      "name_taken": "Ya hay un dispositivo con ese nombre.",
+      "revoked": "Ese dispositivo está desactivado.",
+      "fleet_managed": "Este dispositivo es del simulador; su clave no se puede cambiar."
     },
     "gate": {
       "lot_full": "El estacionamiento está lleno.",
@@ -834,7 +1177,9 @@
       "car_not_found": "No pudimos encontrar ese auto."
     },
     "user": {
-      "email_taken": "No pudimos completar el registro con ese correo."
+      "email_taken": "No pudimos completar el registro con ese correo.",
+      "not_found": "No encontramos a ese usuario.",
+      "not_suspendable": "Esta cuenta no se puede suspender ni reactivar en su estado actual."
     },
     "validation": {
       "failed": "Revisa los campos marcados."
@@ -859,6 +1204,21 @@
     },
     "space": {
       "not_found": "No encontramos ese espacio."
+    },
+    "tariff": {
+      "effective_from_invalid": "La fecha de entrada en vigor no es válida."
+    },
+    "card": {
+      "not_found": "No encontramos esa tarjeta.",
+      "uid_taken": "Esa tarjeta ya está registrada."
+    },
+    "account": {
+      "deletion_blocked": "Aún no puedes eliminar tu cuenta.",
+      "deletion_blocked_reasons": {
+        "active_reservation": "Tienes una reserva activa. Cancélala o espera a que termine.",
+        "pending_payment": "Hay un pago de reserva en proceso.",
+        "pending_refund": "Hay un reembolso en camino. Normalmente llega en menos de 2 horas."
+      }
     }
   },
   "validation": {
@@ -883,6 +1243,8 @@
     "numeric": "Escribe un número.",
     "idempotency_key": "La clave de la solicitud no es válida.",
     "after": "La hora de cierre debe ser posterior a la de apertura.",
+    "multiple_of": "Debe ser múltiplo de {param}.",
+    "gte_field": "No puede ser menor que el otro valor.",
     "unknown": "Revisa este campo."
   },
   "lot": {

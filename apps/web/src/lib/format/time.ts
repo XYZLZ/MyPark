@@ -72,3 +72,21 @@ export function weekdayKey(at: string | number): Weekday | null {
   if (Number.isNaN(date.getTime())) return null;
   return WEEKDAY_KEYS[new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'America/Santo_Domingo' }).format(date)] ?? null;
 }
+
+const RELATIVE_UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
+  ['day', 86_400_000],
+  ['hour', 3_600_000],
+  ['minute', 60_000],
+];
+
+/** How long ago `at` was (`hace 2 horas`, `2 hours ago`), in the largest whole unit, down to minutes. Invalid gives `''`. */
+export function formatRelative(at: string | number, locale: Locale, now: number = Date.now()): string {
+  const time = new Date(at).getTime();
+  if (Number.isNaN(time)) return '';
+  const elapsed = now - time;
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  for (const [unit, size] of RELATIVE_UNITS) {
+    if (Math.abs(elapsed) >= size) return format.format(-Math.trunc(elapsed / size), unit);
+  }
+  return format.format(0, 'minute');
+}

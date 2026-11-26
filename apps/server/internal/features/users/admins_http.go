@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/ratelimit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/httpx"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/response"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/router"
@@ -16,7 +17,7 @@ import (
 // refuses any /v1/admin/ route with another policy.
 func (h *Handler) registerAdmin(r *router.Router) {
 	r.Handle("GET /v1/admin/admins", router.Policy{Roles: router.AdminOnly}, h.listAdmins)
-	r.Handle("POST /v1/admin/admins", router.Policy{Roles: router.AdminOnly}, h.createAdmin)
+	r.Handle("POST /v1/admin/admins", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.createAdmin)
 }
 
 // createAdminRequest ignores unknown fields: role and status cannot be set

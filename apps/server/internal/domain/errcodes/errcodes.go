@@ -99,6 +99,18 @@ const (
 	LotClosureNotFound        Code = "lot.closure_not_found"
 	SpaceNotFound             Code = "space.not_found"
 
+	// M4 config: tariffs, devices, employee cards, users and account deletion.
+	TariffEffectiveFromInvalid Code = "tariff.effective_from_invalid"
+	DeviceNotFound             Code = "device.not_found"
+	DeviceNameTaken            Code = "device.name_taken"
+	DeviceRevoked              Code = "device.revoked"
+	DeviceFleetManaged         Code = "device.fleet_managed"
+	CardNotFound               Code = "card.not_found"
+	CardUIDTaken               Code = "card.uid_taken"
+	UserNotFound               Code = "user.not_found"
+	UserNotSuspendable         Code = "user.not_suspendable"
+	AccountDeletionBlocked     Code = "account.deletion_blocked"
+
 	// Returned by the web BFF only.
 	SessionLogoutUnconfirmed Code = "session.logout_unconfirmed"
 )
@@ -181,6 +193,16 @@ var catalog = []Code{
 	LotClosureNotUpcoming,
 	LotClosureNotFound,
 	SpaceNotFound,
+	TariffEffectiveFromInvalid,
+	DeviceNotFound,
+	DeviceNameTaken,
+	DeviceRevoked,
+	DeviceFleetManaged,
+	CardNotFound,
+	CardUIDTaken,
+	UserNotFound,
+	UserNotSuspendable,
+	AccountDeletionBlocked,
 }
 
 // All returns every known code, sorted ascending. The returned slice is a

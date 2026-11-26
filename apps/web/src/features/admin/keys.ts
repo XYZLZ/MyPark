@@ -1,6 +1,6 @@
-import type { ClosureState, ReservationFilters, StayFilters } from './api';
+import type { CardFilters, ClosureState, DeviceFilters, ReservationFilters, StayFilters, UserFilters } from './api';
 
-/** Query keys of the admin screens. No key ever holds a ticket code or a secret (design 9.2). */
+/** Query keys of the admin screens. No key ever holds a ticket code or a secret (design 9.2). The once-only device secret and card UIDs never go in a key. */
 export const adminKeys = {
   dashboard: ['admin', 'dashboard'] as const,
   /** Prefix of every reservations list, whatever its filters. */
@@ -16,4 +16,19 @@ export const adminKeys = {
   closuresAll: ['admin', 'closures'] as const,
   closures: (state: ClosureState) => ['admin', 'closures', state] as const,
   spaces: ['admin', 'spaces'] as const,
+  tariffs: ['admin', 'tariffs'] as const,
+  policies: ['admin', 'policies'] as const,
+  /** Prefix of every devices list, whatever its filters. */
+  devicesAll: ['admin', 'devices'] as const,
+  devices: (filters: DeviceFilters) => ['admin', 'devices', filters] as const,
+  /** Card lists are keyed by holder search only; a card UID is never a key part. */
+  /** Prefix of every cards list, whatever its filters. */
+  cardsAll: ['admin', 'cards'] as const,
+  cards: (filters: CardFilters) => ['admin', 'cards', filters] as const,
+  cardStays: (id: string) => ['admin', 'card-stays', id] as const,
+  /** Prefix of every users list, whatever its filters. */
+  usersAll: ['admin', 'users'] as const,
+  users: (filters: UserFilters) => ['admin', 'users', filters] as const,
+  user: (id: string) => ['admin', 'user', id] as const,
+  admins: ['admin', 'admins'] as const,
 };
