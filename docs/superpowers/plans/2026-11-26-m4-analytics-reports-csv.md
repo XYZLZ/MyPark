@@ -60,7 +60,7 @@
 
 ## Decisions for the user
 
-All U1–U7 approved by the user as recommended (2026-11-26). U7 still needs the second developer's approval (recorded as pending in spec §10.2 item 47).
+All U1–U7 approved by the user as recommended (2026-11-26). The second developer approved the U7 contract additions the same day.
 
 - **U1. Heatmap color scale.**
   - Recommended:
