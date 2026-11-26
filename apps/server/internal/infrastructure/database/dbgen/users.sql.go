@@ -80,6 +80,40 @@ func (q *Queries) GetAdminUser(ctx context.Context, publicID uuid.UUID) (GetAdmi
 	return i, err
 }
 
+const getDeletionBlockers = `-- name: GetDeletionBlockers :one
+select
+    exists (
+        select 1 from reservations r
+        where r.user_id = $1 and r.status in ('pending_payment', 'confirmed', 'checked_in')
+    ) as active_reservation,
+    exists (
+        select 1 from payments p
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = $1 and p.kind = 'reservation_fee' and p.status = 'pending'
+    ) as pending_payment,
+    exists (
+        select 1 from refunds f
+        join payments p on p.id = f.payment_id
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = $1 and f.status = 'pending'
+    ) as pending_refund
+`
+
+type GetDeletionBlockersRow struct {
+	ActiveReservation bool
+	PendingPayment    bool
+	PendingRefund     bool
+}
+
+// The three reasons that block an account deletion (M4-39), read after
+// LockUserForDelete. A failed refund does not block (U6).
+func (q *Queries) GetDeletionBlockers(ctx context.Context, userID int64) (GetDeletionBlockersRow, error) {
+	row := q.db.QueryRow(ctx, getDeletionBlockers, userID)
+	var i GetDeletionBlockersRow
+	err := row.Scan(&i.ActiveReservation, &i.PendingPayment, &i.PendingRefund)
+	return i, err
+}
+
 const getUserProfileByID = `-- name: GetUserProfileByID :one
 select id, public_id, email, first_name, last_name, phone, role, status, locale,
        email_verified_at, terms_version, terms_accepted_at, privacy_version,
@@ -323,6 +357,21 @@ func (q *Queries) LockUserForAdmin(ctx context.Context, id int64) (LockUserForAd
 	var i LockUserForAdminRow
 	err := row.Scan(&i.ID, &i.Role, &i.Status)
 	return i, err
+}
+
+const lockUserForDelete = `-- name: LockUserForDelete :one
+select id from users where id = $1 and status <> 'deleted' for update
+`
+
+// The account deletion lock (plan C15, C16): the live user row FOR UPDATE,
+// first in the delete's lock order and before the vehicles. A create holds
+// the row FOR SHARE (LockUserForBooking), so the two serialize on it: the
+// delete then reads the committed booking, or the create reads "deleted".
+func (q *Queries) LockUserForDelete(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockUserForDelete, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const setUserStatus = `-- name: SetUserStatus :execrows

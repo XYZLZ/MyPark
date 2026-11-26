@@ -98,6 +98,13 @@ func (s *Service) Update(ctx context.Context, p authz.Principal, in PatchInput) 
 // Delete anonymizes the principal's account (spec 7.8). The password is
 // verified first, outside the transaction, so no pooled connection waits on
 // the argon2id semaphore. Everything else commits or rolls back together.
+//
+// The transaction takes the user row FOR UPDATE first (C15), then reads the
+// blockers (M4-39, C16): a live reservation, a payment or a refund in flight
+// is 409 account.deletion_blocked and nothing changes. A create holds the
+// same row FOR SHARE, so it either commits before the read (and blocks the
+// deletion) or waits and finds the user deleted. A failed refund does not
+// block (U6).
 func (s *Service) Delete(ctx context.Context, p authz.Principal, password secret.String) error {
 	if p.Role != authz.RoleDriver {
 		return apperr.Forbidden(errcodes.AuthForbidden)
@@ -106,6 +113,16 @@ func (s *Service) Delete(ctx context.Context, p authz.Principal, password secret
 		return err
 	}
 	return s.d.Tx.InTx(ctx, func(ctx context.Context) error {
+		if err := s.d.Repo.LockForDelete(ctx, p.UserID); err != nil {
+			return mapErr(err)
+		}
+		reasons, err := s.d.Repo.DeletionBlockers(ctx, p.UserID)
+		if err != nil {
+			return err
+		}
+		if len(reasons) > 0 {
+			return apperr.Conflict(errcodes.AccountDeletionBlocked).WithDetails(map[string]any{"reasons": reasons})
+		}
 		// The profile goes first: its update only matches a live user.
 		if err := s.d.Repo.AnonymizeProfile(ctx, p.UserID, s.d.Clock.Now()); err != nil {
 			return mapErr(err)

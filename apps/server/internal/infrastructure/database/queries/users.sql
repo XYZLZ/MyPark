@@ -94,3 +94,30 @@ select id, role, status from users where id = @id for update;
 update users
 set status = @status, updated_at = @now
 where id = @id and status = @from_status;
+
+-- name: LockUserForDelete :one
+-- The account deletion lock (plan C15, C16): the live user row FOR UPDATE,
+-- first in the delete's lock order and before the vehicles. A create holds
+-- the row FOR SHARE (LockUserForBooking), so the two serialize on it: the
+-- delete then reads the committed booking, or the create reads "deleted".
+select id from users where id = @id and status <> 'deleted' for update;
+
+-- name: GetDeletionBlockers :one
+-- The three reasons that block an account deletion (M4-39), read after
+-- LockUserForDelete. A failed refund does not block (U6).
+select
+    exists (
+        select 1 from reservations r
+        where r.user_id = @user_id and r.status in ('pending_payment', 'confirmed', 'checked_in')
+    ) as active_reservation,
+    exists (
+        select 1 from payments p
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = @user_id and p.kind = 'reservation_fee' and p.status = 'pending'
+    ) as pending_payment,
+    exists (
+        select 1 from refunds f
+        join payments p on p.id = f.payment_id
+        join reservations r on r.id = p.reservation_id
+        where r.user_id = @user_id and f.status = 'pending'
+    ) as pending_refund;

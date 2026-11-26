@@ -14,6 +14,14 @@ import (
 // ErrNotFound means the user does not exist or is already deleted.
 var ErrNotFound = errors.New("users: not found")
 
+// The reasons of account.deletion_blocked, in the order they are reported
+// (contract DELETION_BLOCK_REASONS).
+const (
+	BlockActiveReservation = "active_reservation"
+	BlockPendingPayment    = "pending_payment"
+	BlockPendingRefund     = "pending_refund"
+)
+
 // ProfileUpdate is a partial profile change. A nil pointer leaves the column
 // as it is. Phone is written only when SetPhone is true, and a nil Phone then
 // clears it.
@@ -35,6 +43,14 @@ type Repo interface {
 	// AnonymizeProfile replaces the name with "deleted" and clears the phone
 	// of a live user. It returns ErrNotFound when there is none.
 	AnonymizeProfile(ctx context.Context, id int64, now time.Time) error
+	// LockForDelete takes the live user's row FOR UPDATE (C15, C16), before
+	// anything else of the account. It returns ErrNotFound when there is none.
+	LockForDelete(ctx context.Context, id int64) error
+	// DeletionBlockers returns the reasons the account cannot be deleted, in
+	// the fixed order active_reservation, pending_payment, pending_refund;
+	// nil when there is none. It reads after LockForDelete in the same
+	// transaction.
+	DeletionBlockers(ctx context.Context, id int64) ([]string, error)
 	// SetLegalAcceptance stores the accepted versions, stamped now.
 	SetLegalAcceptance(ctx context.Context, id int64, terms, privacy string, now time.Time) error
 }
