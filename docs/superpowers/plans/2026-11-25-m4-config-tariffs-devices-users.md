@@ -53,6 +53,12 @@
 - **U4.** A disabled device, fleet or real, cannot be re-enabled in slice 2. A real device can be replaced by creating a new one. A disabled fleet device stops the simulator until the database is re-seeded (C8).
 - **U5.** A revoked card's UID can never be registered again (`card.uid_taken`), because the hash is unique (C11). Re-issuing a found card would need a reactivate action.
 - **U6.** A refund that has permanently `failed` does not block account deletion (the design lists only `pending`). Staff can still settle it in slice 4.
+  - **U6a (accepted 2026-11-26, known limit).** A late charge can still land after deletion. The path:
+    1. A fee times out (`failed/not_submitted`) and the reservation becomes `expired_unpaid`.
+    2. No blocker remains, so the driver can delete the account.
+    3. An in-flight charge then lands. `lateCharge` (`reservations/apply.go`) marks the payment `succeeded` and queues a `pending` refund on the already-deleted account.
+
+    The same applies to the `duplicate_charge`, `orphan_charge` and `gateway_inconsistent` alerts. In each case the refund still goes to the card. M3 already skips the emails of a deleted owner. Staff settle the alerts in slice 4. No fourth deletion reason is added, so the contract enum stays at three.
 - **U7.** The admin invite keeps its M1 contract, with no reason field (C17).
 - **U8.** Suspending a driver whose fee charge is still in flight answers `409 payment.in_progress`, and the admin retries (C13).
 - **U9.** Migration 00013 alters a constraint even though the design says slice 2 needs no migration (C7). Deploy order stays worker before API.
