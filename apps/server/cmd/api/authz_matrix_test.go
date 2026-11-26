@@ -337,6 +337,17 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/users/"+f.owner.public.String(), nil)
 	}},
+	"POST /v1/admin/users/{id}/suspend": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		// A target of its own: the suspension revokes its sessions.
+		target := f.env.mint(userSpec{role: authz.RoleDriver, status: "active", legalOK: true})
+		return jsonReq("POST", "/v1/admin/users/"+target.public.String()+"/suspend", map[string]any{"reason": "Matrix check"})
+	}},
+	"POST /v1/admin/users/{id}/reactivate": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		target := f.env.mint(userSpec{role: authz.RoleDriver, status: "suspended", legalOK: true})
+		return jsonReq("POST", "/v1/admin/users/"+target.public.String()+"/reactivate", map[string]any{"reason": "Matrix check"})
+	}},
 	"GET /v1/admin/policies": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/policies", nil)
@@ -706,6 +717,8 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/employee-cards/{id}/stays":     {access: "admin"},
 	"GET /v1/admin/users":                         {access: "admin"},
 	"GET /v1/admin/users/{id}":                    {access: "admin"},
+	"POST /v1/admin/users/{id}/suspend":           {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/users/{id}/reactivate":        {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/policies":                      {access: "admin"},
 	"POST /v1/admin/policies":                     {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/spaces":                        {access: "admin"},

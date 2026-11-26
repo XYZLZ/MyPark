@@ -64,10 +64,17 @@ type AdminRepo interface {
 	ListAdmins(ctx context.Context, limit int, after *AdminCursor) ([]AdminUser, error)
 }
 
-// Reservations is the reservations feature as the admin user detail reads it.
-// *reservations.Service implements it.
+// Reservations is the reservations feature as the admin user directory uses
+// it. *reservations.Service implements it.
 type Reservations interface {
 	// AdminListForUser returns at most limit of the user's reservations in
 	// the lot, newest first. It does not audit.
 	AdminListForUser(ctx context.Context, lotID, userID int64, limit int) ([]reservations.AdminReservation, error)
+	// CancelForSuspension cancels the user's pending_payment or confirmed
+	// reservation in the caller's transaction (C13); the zero value when
+	// there is none.
+	CancelForSuspension(ctx context.Context, userID int64, now time.Time) (reservations.SuspensionCancel, error)
+	// HasLiveReservation reports a pending_payment or confirmed reservation
+	// of the user (the C14 re-check).
+	HasLiveReservation(ctx context.Context, userID int64) (bool, error)
 }

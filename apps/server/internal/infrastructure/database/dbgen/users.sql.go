@@ -306,6 +306,52 @@ func (q *Queries) ListLiveVehiclesOfUser(ctx context.Context, userID int64) ([]L
 	return items, nil
 }
 
+const lockUserForAdmin = `-- name: LockUserForAdmin :one
+select id, role, status from users where id = $1 for update
+`
+
+type LockUserForAdminRow struct {
+	ID     int64
+	Role   string
+	Status string
+}
+
+// The suspend and reactivate lock (plan C13): the user row FOR UPDATE, last
+// in the global lock order, after the reservation side.
+func (q *Queries) LockUserForAdmin(ctx context.Context, id int64) (LockUserForAdminRow, error) {
+	row := q.db.QueryRow(ctx, lockUserForAdmin, id)
+	var i LockUserForAdminRow
+	err := row.Scan(&i.ID, &i.Role, &i.Status)
+	return i, err
+}
+
+const setUserStatus = `-- name: SetUserStatus :execrows
+update users
+set status = $1, updated_at = $2
+where id = $3 and status = $4
+`
+
+type SetUserStatusParams struct {
+	Status     string
+	Now        pgtype.Timestamptz
+	ID         int64
+	FromStatus string
+}
+
+// Fenced on the status the caller read under LockUserForAdmin.
+func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setUserStatus,
+		arg.Status,
+		arg.Now,
+		arg.ID,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateUserLegalAcceptance = `-- name: UpdateUserLegalAcceptance :exec
 update users
 set terms_version = $1,

@@ -100,9 +100,11 @@ func (s *Service) rotate(ctx context.Context, hash []byte) (refreshed, error) {
 			return refreshed{}, err
 		}
 	case RefreshUserInactive:
-		// Only a deleted account has a revocation reason. A suspended or
-		// pending one is refused without a write, and a later reactivation
-		// keeps the session.
+		// Only a deleted account is revoked here. A suspension revokes every
+		// session in its own transaction (account_suspended), so any session
+		// still live on a suspended or pending account is refused without a
+		// write. Reactivation never restores a session: the driver signs in
+		// again.
 		if row.Snapshot.UserStatus == StatusDeleted {
 			if _, err := s.d.Repo.RevokeSession(ctx, row.SessionID, ReasonAccountDeleted, now); err != nil {
 				return refreshed{}, err

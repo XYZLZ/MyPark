@@ -283,6 +283,41 @@ func (q *Queries) ExpireReservationNoShow(ctx context.Context, arg ExpireReserva
 	return result.RowsAffected(), nil
 }
 
+const getLiveReservationOfUser = `-- name: GetLiveReservationOfUser :one
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+from reservations r
+where r.user_id = $1 and r.status in ('pending_payment', 'confirmed')
+`
+
+type GetLiveReservationOfUserRow struct {
+	ID          int64
+	PublicID    uuid.UUID
+	UserID      int64
+	LotID       int64
+	Status      string
+	WindowStart pgtype.Timestamptz
+	WindowEnd   pgtype.Timestamptz
+}
+
+// Unlocked: the user's pending_payment or confirmed reservation, at most one
+// (reservations_user_active_key). The suspension decides the lot lock from
+// its window before it locks the reservation (design 8.1).
+func (q *Queries) GetLiveReservationOfUser(ctx context.Context, userID int64) (GetLiveReservationOfUserRow, error) {
+	row := q.db.QueryRow(ctx, getLiveReservationOfUser, userID)
+	var i GetLiveReservationOfUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.UserID,
+		&i.LotID,
+		&i.Status,
+		&i.WindowStart,
+		&i.WindowEnd,
+	)
+	return i, err
+}
+
 const getLotForReservation = `-- name: GetLotForReservation :one
 select l.id, l.public_id, l.status, l.capacity,
        (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
@@ -1479,6 +1514,26 @@ func (q *Queries) LockSlotLoads(ctx context.Context, arg LockSlotLoadsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockUserForBooking = `-- name: LockUserForBooking :one
+select status, deleted_at from users where id = $1 for share
+`
+
+type LockUserForBookingRow struct {
+	Status    string
+	DeletedAt pgtype.Timestamptz
+}
+
+// The create's own user row FOR SHARE (plan C14, C15): after the lot lock and
+// before the vehicle, the order every vehicle flow uses. A suspension or an
+// account deletion holds the row FOR UPDATE, so the booking either commits
+// first or reads the new status here.
+func (q *Queries) LockUserForBooking(ctx context.Context, id int64) (LockUserForBookingRow, error) {
+	row := q.db.QueryRow(ctx, lockUserForBooking, id)
+	var i LockUserForBookingRow
+	err := row.Scan(&i.Status, &i.DeletedAt)
+	return i, err
 }
 
 const readSlotLoads = `-- name: ReadSlotLoads :many

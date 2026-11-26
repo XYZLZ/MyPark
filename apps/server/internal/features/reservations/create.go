@@ -23,7 +23,7 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (Vie
 			return err
 		}
 		now := s.clock.Now()
-		c, err := s.check(ctx, s.repo.LockLotForBooking, userID, in.LotID, &in.VehicleID, in.ArrivalAt, now)
+		c, err := s.check(ctx, s.repo.LockLotForBooking, s.lockBookingUser, userID, in.LotID, &in.VehicleID, in.ArrivalAt, now)
 		if err != nil {
 			return err
 		}

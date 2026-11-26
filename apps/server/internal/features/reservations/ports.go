@@ -39,6 +39,12 @@ type VehicleRef struct {
 	Color        string
 }
 
+// BookingUser is the create's own user row, read under its share lock.
+type BookingUser struct {
+	Status  string
+	Deleted bool
+}
+
 // NewReservation is a reservation to insert as pending_payment.
 type NewReservation struct {
 	UserID, VehicleID, LotID         int64
@@ -92,6 +98,12 @@ type Repo interface {
 	BlockedUntil(ctx context.Context, userID int64) (time.Time, error)
 	// HasActive reports a pending_payment or confirmed reservation.
 	HasActive(ctx context.Context, userID int64) (bool, error)
+	// LockUserForBooking takes the user row FOR SHARE (C14, C15); ErrNotFound
+	// when there is none.
+	LockUserForBooking(ctx context.Context, userID int64) (BookingUser, error)
+	// LiveOfUser is an unlocked read of the user's pending_payment or
+	// confirmed reservation (ForApply's fields); ErrNotFound when none.
+	LiveOfUser(ctx context.Context, userID int64) (ApplyRow, error)
 	// Insert maps the one-active-per-user index to ErrActiveExists.
 	Insert(ctx context.Context, n NewReservation) (Row, error)
 	// EnsureAndLockSlots creates the missing slot rows of the window and

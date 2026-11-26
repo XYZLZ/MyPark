@@ -184,6 +184,30 @@ func (r *Repo) HasActive(ctx context.Context, userID int64) (bool, error) {
 	return ok, nil
 }
 
+// LockUserForBooking implements reservations.Repo.
+func (r *Repo) LockUserForBooking(ctx context.Context, userID int64) (reservations.BookingUser, error) {
+	row, err := r.q(ctx).LockUserForBooking(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.BookingUser{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.BookingUser{}, fmt.Errorf("reservations: lock user: %w", err)
+	}
+	return reservations.BookingUser{Status: row.Status, Deleted: row.DeletedAt.Valid}, nil
+}
+
+// LiveOfUser implements reservations.Repo.
+func (r *Repo) LiveOfUser(ctx context.Context, userID int64) (reservations.ApplyRow, error) {
+	row, err := r.q(ctx).GetLiveReservationOfUser(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.ApplyRow{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.ApplyRow{}, fmt.Errorf("reservations: read live reservation of user: %w", err)
+	}
+	return applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd), nil
+}
+
 // Insert implements reservations.Repo.
 func (r *Repo) Insert(ctx context.Context, n reservations.NewReservation) (reservations.Row, error) {
 	row, err := r.q(ctx).InsertReservation(ctx, dbgen.InsertReservationParams{

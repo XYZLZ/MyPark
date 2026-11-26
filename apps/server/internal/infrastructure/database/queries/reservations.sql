@@ -380,3 +380,19 @@ left join stays s on s.reservation_id = r.id
 where r.lot_id = @lot_id and r.user_id = @user_id
 order by r.created_at desc, r.public_id desc
 limit @page_size;
+
+-- name: LockUserForBooking :one
+-- The create's own user row FOR SHARE (plan C14, C15): after the lot lock and
+-- before the vehicle, the order every vehicle flow uses. A suspension or an
+-- account deletion holds the row FOR UPDATE, so the booking either commits
+-- first or reads the new status here.
+select status, deleted_at from users where id = @id for share;
+
+-- name: GetLiveReservationOfUser :one
+-- Unlocked: the user's pending_payment or confirmed reservation, at most one
+-- (reservations_user_active_key). The suspension decides the lot lock from
+-- its window before it locks the reservation (design 8.1).
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+from reservations r
+where r.user_id = @user_id and r.status in ('pending_payment', 'confirmed');

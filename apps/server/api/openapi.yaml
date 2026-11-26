@@ -2508,7 +2508,6 @@ paths:
         `user.suspended`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       requestBody:
         required: true
         content:
@@ -2558,7 +2557,6 @@ paths:
         row. Audited as `user.reactivated`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: m4-config
       requestBody:
         required: true
         content:

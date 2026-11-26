@@ -83,3 +83,14 @@ select public_id, plate_display, make, model, color
 from vehicles
 where user_id = @user_id and deleted_at is null
 order by created_at, id;
+
+-- name: LockUserForAdmin :one
+-- The suspend and reactivate lock (plan C13): the user row FOR UPDATE, last
+-- in the global lock order, after the reservation side.
+select id, role, status from users where id = @id for update;
+
+-- name: SetUserStatus :execrows
+-- Fenced on the status the caller read under LockUserForAdmin.
+update users
+set status = @status, updated_at = @now
+where id = @id and status = @from_status;
