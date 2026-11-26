@@ -12,10 +12,14 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/config"
 	"github.com/XYZLZ/MyPark/apps/server/internal/devicefleet"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/secret"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/analytics/seedhistory"
 	auditpg "github.com/XYZLZ/MyPark/apps/server/internal/features/audit/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/devices"
@@ -46,7 +50,8 @@ func main() {
 
 // run seeds the pilot lot, the legal documents, the tariff, the simulator
 // fleet (SEED_SIMULATOR_FLEET), the simulated drivers (SEED_SIMULATOR_DRIVERS) and the first admin in one
-// transaction and logs the lot id. The admin variables are validated before
+// transaction and logs the lot id. With SEED_HISTORY_WEEKS it then writes the analytics history in a second
+// transaction. The admin variables are validated before
 // anything is written, and the password is never logged.
 func run(ctx context.Context, getenv func(string) string, stdout io.Writer) error {
 	url, err := config.DatabaseURLFrom(getenv, config.EnvDatabaseURL)
@@ -62,6 +67,11 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 		return err
 	}
 	drivers, err := config.LoadSeedDrivers(getenv)
+	if err != nil {
+		return err
+	}
+	// Validated here, before any write: production with weeks above 0 stops the run.
+	history, err := config.LoadSeedHistory(getenv)
 	if err != nil {
 		return err
 	}
@@ -141,6 +151,11 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	if drivers.Enabled() {
 		log.Info("simulated drivers seeded", "created", driversSeeded)
 	}
+	if history.Enabled() {
+		if err := seedAnalyticsHistory(ctx, log, pool, lotID, history.Weeks()); err != nil {
+			return err
+		}
+	}
 	switch {
 	case !withAdmin:
 	case adminCreated:
@@ -148,6 +163,32 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	default:
 		log.Info("admin seed skipped: an admin already exists")
 	}
+	return nil
+}
+
+// seedAnalyticsHistory writes the analytics history (SEED_HISTORY_WEEKS, A21)
+// in its own transaction, after the base seed has committed: a failure here
+// never rolls back the lot or the admin.
+func seedAnalyticsHistory(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, lotID int64, weeks int) error {
+	lot, err := dbgen.New(pool).GetAdminLot(ctx, lotID)
+	if err != nil {
+		return fmt.Errorf("seed: read the lot for the history: %w", err)
+	}
+	loc, err := time.LoadLocation(lot.Timezone)
+	if err != nil {
+		return fmt.Errorf("seed: lot time zone %q: %w", lot.Timezone, err)
+	}
+	res, err := seedhistory.Seed(ctx, database.NewTxRunner(pool), lotID, weeks, clock.System{}.Now(), loc)
+	if err != nil {
+		return err
+	}
+	if res.Skipped {
+		log.Info("history seed skipped: the history drivers already exist")
+		return nil
+	}
+	log.Info("history seeded", "weeks", weeks, "start", res.Start, "end", res.End,
+		"snapshots", res.Snapshots, "stays", res.Stays, "reservations", res.Reservations,
+		"payments", res.Payments, "refunds", res.Refunds)
 	return nil
 }
 

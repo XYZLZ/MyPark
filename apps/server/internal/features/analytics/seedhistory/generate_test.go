@@ -30,7 +30,15 @@ func testInput() seedhistory.Input {
 }
 
 // plan is generated once: Generate is pure, so every test reads the same plan.
-var plan = seedhistory.Generate(testInput())
+var plan = mustGenerate(testInput())
+
+func mustGenerate(in seedhistory.Input) seedhistory.Plan {
+	p, err := seedhistory.Generate(in)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
 
 func isWeekend(t time.Time) bool {
 	d := t.In(loc).Weekday()
@@ -38,13 +46,13 @@ func isWeekend(t time.Time) bool {
 }
 
 func TestGenerate_Deterministic(t *testing.T) {
-	again := seedhistory.Generate(testInput())
+	again := mustGenerate(testInput())
 	if !reflect.DeepEqual(plan, again) {
 		t.Fatal("two runs with the same input differ")
 	}
 	in := testInput()
 	in.Seed++
-	if reflect.DeepEqual(plan, seedhistory.Generate(in)) {
+	if reflect.DeepEqual(plan, mustGenerate(in)) {
 		t.Fatal("a different seed produced the same plan")
 	}
 }
@@ -321,10 +329,12 @@ func TestGenerate_FeesFromTariff(t *testing.T) {
 func TestGenerate_UniqueHashesAndOrder(t *testing.T) {
 	seen := map[[32]byte]bool{}
 	for i, st := range plan.Stays {
-		if seen[st.TicketHash] || st.TicketHash == [32]byte{} {
-			t.Fatalf("stay %d has a zero or repeated ticket hash", i)
+		if st.Kind == "ticket" {
+			if seen[st.TicketHash] || st.TicketHash == [32]byte{} {
+				t.Fatalf("stay %d has a zero or repeated ticket hash", i)
+			}
+			seen[st.TicketHash] = true
 		}
-		seen[st.TicketHash] = true
 		if i > 0 && st.EnteredAt.Before(plan.Stays[i-1].EnteredAt) {
 			t.Fatalf("stays not sorted by EnteredAt at %d", i)
 		}
@@ -336,17 +346,58 @@ func TestGenerate_UniqueHashesAndOrder(t *testing.T) {
 	}
 }
 
-func TestGenerate_ZeroValuesFallBackToDefaults(t *testing.T) {
+func TestGenerate_OnlyTicketStaysCarryAHash(t *testing.T) {
+	var tickets, reserved int
+	for i, st := range plan.Stays {
+		switch st.Kind {
+		case "ticket":
+			tickets++
+		case "reservation":
+			reserved++
+			if st.TicketHash != [32]byte{} {
+				t.Fatalf("reservation stay %d carries a ticket hash (stays_ticket_hash_check)", i)
+			}
+		}
+	}
+	if tickets == 0 || reserved == 0 {
+		t.Fatalf("tickets = %d, reservation stays = %d, want both", tickets, reserved)
+	}
+}
+
+func TestGenerate_ExitsInsidePostPaymentWindow(t *testing.T) {
+	in := testInput()
+	in.Tariff.PostPaymentExit = 2 * time.Minute
+	p := mustGenerate(in)
+	for i, st := range p.Stays {
+		if lag := st.ExitedAt.Sub(st.PaidAt); lag <= 0 || lag > 2*time.Minute {
+			t.Fatalf("stay %d exits %v after payment, want within 2m", i, lag)
+		}
+	}
+}
+
+func TestGenerate_DefaultDriversAndRejectedInput(t *testing.T) {
 	in := testInput()
 	in.End = in.Start.Add(48 * time.Hour)
-	in.Drivers, in.EarlyArrival, in.ArrivalGrace, in.PaymentTimeout = 0, 0, 0, 0
-	p := seedhistory.Generate(in)
+	in.Drivers = 0
+	p := mustGenerate(in)
 	if len(p.Snapshots) != 2*288 || len(p.Reservations) != 30 {
 		t.Fatalf("snapshots=%d reservations=%d", len(p.Snapshots), len(p.Reservations))
 	}
-	r := p.Reservations[0]
-	if !r.WindowStart.Equal(r.ArrivalAt.Add(-15*time.Minute)) || !r.WindowEnd.Equal(r.ArrivalAt.Add(20*time.Minute)) || !r.PaymentDueAt.Equal(r.CreatedAt.Add(10*time.Minute)) {
-		t.Errorf("defaults not applied: %+v", r)
+	for name, mutate := range map[string]func(*seedhistory.Input){
+		"zero early arrival":   func(in *seedhistory.Input) { in.EarlyArrival = 0 },
+		"zero arrival grace":   func(in *seedhistory.Input) { in.ArrivalGrace = 0 },
+		"negative timeout":     func(in *seedhistory.Input) { in.PaymentTimeout = -time.Minute },
+		"start not a midnight": func(in *seedhistory.Input) { in.Start = in.Start.Add(time.Hour) },
+		"end not a midnight":   func(in *seedhistory.Input) { in.End = in.End.Add(5 * time.Minute) },
+		"end before start":     func(in *seedhistory.Input) { in.End = in.Start },
+		"nil location":         func(in *seedhistory.Input) { in.Loc = nil },
+		"zero capacity":        func(in *seedhistory.Input) { in.Capacity = 0 },
+	} {
+		bad := testInput()
+		mutate(&bad)
+		if _, err := seedhistory.Generate(bad); err == nil {
+			t.Errorf("%s: Generate returned no error", name)
+		}
 	}
 }
 

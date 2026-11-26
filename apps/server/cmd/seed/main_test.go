@@ -310,3 +310,65 @@ func TestSeed_SimDriverEmailHeldByAnAdminGetsNoVehicle(t *testing.T) {
 		t.Errorf("want a warning without the email, got %s", out.String())
 	}
 }
+
+func TestSeedRun_HistoryFlag(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	env := map[string]string{"DATABASE_URL": db.AppURL}
+	seedRun := func(env map[string]string) (string, error) {
+		var out bytes.Buffer
+		err := run(t.Context(), func(k string) string { return env[k] }, &out)
+		return out.String(), err
+	}
+	count := func(sql string) int {
+		var n int
+		if err := db.App.QueryRow(t.Context(), sql).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return n
+	}
+
+	// Unset: no history, no history log.
+	out, err := seedRun(env)
+	if err != nil {
+		t.Fatalf("run without history: %v", err)
+	}
+	if strings.Contains(out, "history") || count("select count(*) from occupancy_snapshots") != 0 {
+		t.Errorf("history ran while SEED_HISTORY_WEEKS was unset: %s", out)
+	}
+
+	env["SEED_HISTORY_WEEKS"] = "1"
+	out, err = seedRun(env)
+	if err != nil {
+		t.Fatalf("run with history: %v", err)
+	}
+	if !strings.Contains(out, `"msg":"history seeded"`) || !strings.Contains(out, `"snapshots":2016`) {
+		t.Errorf("want a history seeded log with 2016 snapshots, got %s", out)
+	}
+	if n := count("select count(*) from occupancy_snapshots"); n != 2016 {
+		t.Errorf("snapshots = %d, want 2016", n)
+	}
+
+	out, err = seedRun(env)
+	if err != nil {
+		t.Fatalf("second run with history: %v", err)
+	}
+	if !strings.Contains(out, "history seed skipped") || strings.Contains(out, "history seeded") {
+		t.Errorf("want history seed skipped, got %s", out)
+	}
+	if n := count("select count(*) from occupancy_snapshots"); n != 2016 {
+		t.Errorf("snapshots after the second run = %d, want 2016", n)
+	}
+}
+
+func TestSeedRun_HistoryRefusedInProduction(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	env := map[string]string{"DATABASE_URL": db.AppURL, "APP_ENV": "production", "SEED_HISTORY_WEEKS": "1"}
+	err := run(t.Context(), func(k string) string { return env[k] }, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "SEED_HISTORY_WEEKS") {
+		t.Fatalf("run error = %v, want one naming SEED_HISTORY_WEEKS", err)
+	}
+	var lots int
+	if err := db.App.QueryRow(t.Context(), "select count(*) from lots").Scan(&lots); err != nil || lots != 0 {
+		t.Errorf("lots = %d, %v: the run wrote before it refused", lots, err)
+	}
+}

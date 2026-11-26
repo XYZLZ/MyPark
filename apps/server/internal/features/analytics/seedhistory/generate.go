@@ -1,6 +1,7 @@
 package seedhistory
 
 import (
+	"errors"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -16,13 +17,9 @@ const DefaultSeed uint64 = 20261126
 // step is the gap between two occupancy snapshots.
 const step = 5 * time.Minute
 
-// Defaults used when an Input leaves a field at zero.
-const (
-	defaultDrivers        = 40
-	defaultEarlyArrival   = 15 * time.Minute
-	defaultArrivalGrace   = 20 * time.Minute
-	defaultPaymentTimeout = 10 * time.Minute
-)
+// defaultDrivers is the number of synthetic accounts (A19) used when an Input
+// leaves Drivers at zero.
+const defaultDrivers = 40
 
 // Per-day reservation counts and the outcome mix, in percent (A20). The
 // unpaid share is the remainder.
@@ -48,9 +45,10 @@ const (
 )
 
 // Input drives Generate. Start and End are lot-local midnights, five-minute
-// aligned; the plan covers [Start, End). The policy windows come from the
-// policy version in force (A18). A zero Drivers, EarlyArrival, ArrivalGrace or
-// PaymentTimeout falls back to 40, 15, 20 and 10 minutes. The reservation fee
+// aligned; the plan covers [Start, End), and Generate rejects anything else.
+// The policy windows (EarlyArrival, ArrivalGrace, PaymentTimeout) come from the
+// policy version in force (A18) and must be positive: a zero is a caller
+// error, never a silent default. A zero Drivers means 40. The reservation fee
 // is Tariff.ReservationFee: the generator only decides when, not how much.
 type Input struct {
 	Start, End     time.Time
@@ -64,20 +62,26 @@ type Input struct {
 	PaymentTimeout time.Duration
 }
 
-func (in Input) withDefaults() Input {
-	if in.Drivers <= 0 {
-		in.Drivers = defaultDrivers
+// validate rejects an Input the generator would turn into silently wrong rows.
+func (in Input) validate() error {
+	switch {
+	case in.Loc == nil:
+		return errors.New("seedhistory: Loc is required")
+	case in.Capacity <= 0:
+		return errors.New("seedhistory: Capacity must be positive")
+	case in.EarlyArrival <= 0 || in.ArrivalGrace <= 0 || in.PaymentTimeout <= 0:
+		return errors.New("seedhistory: the policy windows must be positive")
+	case !localMidnight(in.Start, in.Loc) || !localMidnight(in.End, in.Loc):
+		return errors.New("seedhistory: Start and End must be lot-local midnights")
+	case !in.End.After(in.Start) || in.End.Sub(in.Start)%step != 0:
+		return errors.New("seedhistory: End must be after Start by whole five-minute steps")
 	}
-	if in.EarlyArrival <= 0 {
-		in.EarlyArrival = defaultEarlyArrival
-	}
-	if in.ArrivalGrace <= 0 {
-		in.ArrivalGrace = defaultArrivalGrace
-	}
-	if in.PaymentTimeout <= 0 {
-		in.PaymentTimeout = defaultPaymentTimeout
-	}
-	return in
+	return nil
+}
+
+func localMidnight(t time.Time, loc *time.Location) bool {
+	h, m, s := t.In(loc).Clock()
+	return h == 0 && m == 0 && s == 0 && t.Nanosecond() == 0
 }
 
 // Plan is the generated history: rows ready to write, all terminal.
@@ -100,7 +104,8 @@ type Snapshot struct {
 
 // Stay is one exited stay and its parking payment. Kind is "ticket" or
 // "reservation"; ReservationIdx indexes Plan.Reservations, or is -1 for a
-// ticket. A zero AmountCents means no payment row is written (A20).
+// ticket. A zero AmountCents means no payment row is written (A20). TicketHash
+// is set only for a ticket (stays_ticket_hash_check) and is zero otherwise.
 type Stay struct {
 	Kind                                    string
 	ReservationIdx                          int
@@ -132,8 +137,13 @@ type gen struct {
 // always yields the same Plan. Reservations come first, then the ticket stays
 // that bring each bucket's occupancy to the noisy target (reservation stays
 // count as occupied), then the snapshots are computed from the stays.
-func Generate(in Input) Plan {
-	in = in.withDefaults()
+func Generate(in Input) (Plan, error) {
+	if err := in.validate(); err != nil {
+		return Plan{}, err
+	}
+	if in.Drivers <= 0 {
+		in.Drivers = defaultDrivers
+	}
 	g := &gen{
 		in:  in,
 		rng: rand.New(rand.NewPCG(in.Seed, in.Seed)),
@@ -145,7 +155,7 @@ func Generate(in Input) Plan {
 
 	stays := slices.Concat(resStays, tickets)
 	slices.SortStableFunc(stays, func(a, b Stay) int { return a.EnteredAt.Compare(b.EnteredAt) })
-	return Plan{Snapshots: g.snapshots(stays, reservations), Stays: stays, Reservations: reservations}
+	return Plan{Snapshots: g.snapshots(stays, reservations), Stays: stays, Reservations: reservations}, nil
 }
 
 // secs returns a whole-second duration in [0, d).
@@ -280,13 +290,19 @@ func (g *gen) reservationStays(res []Reservation) []Stay {
 
 // finish sets the payment time, the amount from the tariff and the hash of a
 // stay whose enter and exit times are known. The driver pays 1 to 8 minutes
-// before leaving, inside the post-payment exit window.
+// before leaving, and never earlier than the tariff's post-payment exit window
+// allows, so exit_deadline_at (PaidAt + window) is never before ExitedAt.
 func (g *gen) finish(st Stay) Stay {
 	lead := min(time.Minute+g.secs(7*time.Minute), st.ExitedAt.Sub(st.EnteredAt)/2)
+	if w := g.in.Tariff.PostPaymentExit; w > 0 {
+		lead = min(lead, w)
+	}
 	st.PaidAt = st.ExitedAt.Add(-lead)
 	st.AmountCents, _ = tariffs.AmountDue(g.in.Tariff,
 		tariffs.Stay{Kind: tariffs.StayKind(st.Kind), EnteredAt: st.EnteredAt}, st.PaidAt)
-	g.fill(st.TicketHash[:])
+	if st.Kind == string(tariffs.KindTicket) {
+		g.fill(st.TicketHash[:])
+	}
 	return st
 }
 
