@@ -328,8 +328,8 @@ type payment struct {
 	refundedAt                     *time.Time
 }
 
-func (w *writer) insertPayments(ctx context.Context, rows []payment) ([]int64, error) {
-	var out []int64
+func (w *writer) insertPayments(ctx context.Context, rows []payment) (map[string]int64, error) {
+	out := make(map[string]int64, len(rows))
 	err := each(len(rows), func(lo, hi int) error {
 		var p dbgen.InsertHistoryPaymentsParams
 		for _, r := range rows[lo:hi] {
@@ -357,7 +357,9 @@ func (w *writer) insertPayments(ctx context.Context, rows []payment) ([]int64, e
 		if len(ids) != hi-lo {
 			return fmt.Errorf("seedhistory: inserted %d payments, want %d", len(ids), hi-lo)
 		}
-		out = append(out, ids...)
+		for _, r := range ids {
+			out[r.IdempotencyKey] = r.ID
+		}
 		return nil
 	})
 	return out, err
@@ -369,7 +371,6 @@ func (w *writer) insertPayments(ctx context.Context, rows []payment) ([]int64, e
 // sim_gateway_charges rows exist.
 func (w *writer) payments(ctx context.Context) error {
 	var fees []payment
-	var feeOf []int // reservation index of each fee row
 	for i, r := range w.plan.Reservations {
 		if r.FeePaidAt == nil {
 			continue
@@ -386,15 +387,17 @@ func (w *writer) payments(ctx context.Context) error {
 			fee.status, fee.refundedAt = "refunded", r.RefundedAt
 		}
 		fees = append(fees, fee)
-		feeOf = append(feeOf, i)
 	}
 	ids, err := w.insertPayments(ctx, fees)
 	if err != nil {
 		return err
 	}
+	// Mapped back by idempotency key, not by the order RETURNING gives.
 	w.feePayIDs = make(map[int]int64, len(ids))
-	for k, id := range ids {
-		w.feePayIDs[feeOf[k]] = id
+	for i := range w.plan.Reservations {
+		if id, ok := ids[fmt.Sprintf("hist:fee:%d", i+1)]; ok {
+			w.feePayIDs[i] = id
+		}
 	}
 
 	var parking []payment

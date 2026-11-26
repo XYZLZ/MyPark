@@ -222,3 +222,21 @@ func TestSeedHistory_RejectsBadInput(t *testing.T) {
 		t.Errorf("a rejected Seed wrote %d drivers", n)
 	}
 }
+
+func TestSeedHistory_StaysSkippedAfterADriverErasure(t *testing.T) {
+	f := newFixture(t)
+	f.seed(t, 1)
+	before := f.counts(t)
+	// Erasure rewrites the email (EraseAuthUser), so the address is no marker.
+	if _, err := f.db.App.Exec(t.Context(), `update users
+		set email = 'deleted+' || public_id::text || '@deleted.invalid', status = 'deleted', deleted_at = now()
+		where email = 'history+001@example.invalid'`); err != nil {
+		t.Fatalf("erase history+001: %v", err)
+	}
+	if res := f.seed(t, 1); !res.Skipped {
+		t.Fatalf("Seed after an erasure = %+v, want Skipped", res)
+	}
+	if after := f.counts(t); after != before {
+		t.Errorf("counts changed after the skipped Seed: %+v then %+v", before, after)
+	}
+}

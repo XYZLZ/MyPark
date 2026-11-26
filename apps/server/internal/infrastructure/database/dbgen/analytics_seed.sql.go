@@ -28,7 +28,8 @@ func (q *Queries) EarliestSnapshotAt(ctx context.Context, lotID int64) (pgtype.T
 
 const historyMarkerExists = `-- name: HistoryMarkerExists :one
 
-select exists (select 1 from users where email = 'history+001@example.invalid') as present
+select (exists (select 1 from payments where idempotency_key like 'hist:%')
+        or exists (select 1 from users where email = 'history+001@example.invalid'))::bool as present
 `
 
 // The analytics history seed (M4-26, A17-A21). Every insert sets its
@@ -36,8 +37,9 @@ select exists (select 1 from users where email = 'history+001@example.invalid') 
 // Multi-row inserts read parallel arrays through unnest ... with ordinality and
 // return the ids in input order (the ids come from a sequence, assigned in the
 // order of the select).
-// The marker of a finished history seed: the first synthetic driver, deleted or
-// not (a deleted account still holds the history it owned).
+// The marker of a finished history seed: a history payment key. Account
+// erasure rewrites a driver's email, so the address is no marker, but the app
+// role cannot delete payments. A stale pre-erasure address also counts.
 func (q *Queries) HistoryMarkerExists(ctx context.Context) (bool, error) {
 	row := q.db.QueryRow(ctx, historyMarkerExists)
 	var present bool
@@ -102,7 +104,7 @@ join unnest($14::timestamptz[]) with ordinality as c_created_at(v, ord) using (o
 join unnest($15::timestamptz[]) with ordinality as c_succeeded_at(v, ord) using (ord)
 join unnest($16::timestamptz[]) with ordinality as c_refunded_at(v, ord) using (ord)
 order by ord
-returning id
+returning id, idempotency_key
 `
 
 type InsertHistoryPaymentsParams struct {
@@ -124,10 +126,15 @@ type InsertHistoryPaymentsParams struct {
 	RefundedAts         []pgtype.Timestamptz
 }
 
+type InsertHistoryPaymentsRow struct {
+	ID             int64
+	IdempotencyKey string
+}
+
 // Succeeded or refunded payments, fee or parking. A zero id, an empty string
 // or a null element is null; the kind checks of the table decide which are
 // required.
-func (q *Queries) InsertHistoryPayments(ctx context.Context, arg InsertHistoryPaymentsParams) ([]int64, error) {
+func (q *Queries) InsertHistoryPayments(ctx context.Context, arg InsertHistoryPaymentsParams) ([]InsertHistoryPaymentsRow, error) {
 	rows, err := q.db.Query(ctx, insertHistoryPayments,
 		arg.Kinds,
 		arg.ReservationIds,
@@ -150,13 +157,13 @@ func (q *Queries) InsertHistoryPayments(ctx context.Context, arg InsertHistoryPa
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int64{}
+	items := []InsertHistoryPaymentsRow{}
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var i InsertHistoryPaymentsRow
+		if err := rows.Scan(&i.ID, &i.IdempotencyKey); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

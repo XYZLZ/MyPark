@@ -5,9 +5,11 @@
 -- order of the select).
 
 -- name: HistoryMarkerExists :one
--- The marker of a finished history seed: the first synthetic driver, deleted or
--- not (a deleted account still holds the history it owned).
-select exists (select 1 from users where email = 'history+001@example.invalid') as present;
+-- The marker of a finished history seed: a history payment key. Account
+-- erasure rewrites a driver's email, so the address is no marker, but the app
+-- role cannot delete payments. A stale pre-erasure address also counts.
+select (exists (select 1 from payments where idempotency_key like 'hist:%')
+        or exists (select 1 from users where email = 'history+001@example.invalid'))::bool as present;
 
 -- name: EarliestSnapshotAt :one
 -- The first live snapshot of the lot; null when there is none. The history
@@ -112,7 +114,7 @@ join unnest(@created_ats::timestamptz[]) with ordinality as c_created_at(v, ord)
 join unnest(@succeeded_ats::timestamptz[]) with ordinality as c_succeeded_at(v, ord) using (ord)
 join unnest(@refunded_ats::timestamptz[]) with ordinality as c_refunded_at(v, ord) using (ord)
 order by ord
-returning id;
+returning id, idempotency_key;
 
 -- name: InsertHistoryRefunds :many
 -- Succeeded refunds of cancelled reservations: created and due at the cancel
