@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -369,4 +370,65 @@ func TestCards_StaysAndSearch(t *testing.T) {
 	if status, _ := e.call(http.MethodGet, "/v1/admin/employee-cards", e.driver.token, nil); status != http.StatusForbidden {
 		t.Errorf("driver list = %d, want 403", status)
 	}
+}
+
+// waitBlocked polls until n backends of the test database wait on a lock.
+func (e *adminCardEnv) waitBlocked(n int64) {
+	e.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if e.count(`select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) >= n {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.t.Fatalf("timed out waiting for %d blocked backends", n)
+}
+
+// A revoke that arrives while an entry of the same card is between its card
+// read and its lot lock must wait for the entry, then see its stay (review
+// fix): the entry is admitted, and the revoke reports the open stay.
+func TestCards_RevokeWaitsForRacingEntry(t *testing.T) {
+	e := newAdminCardEnv(t)
+	id := e.mustRegister("7e:1d:5a:90:c3:b2:f4", "Luis Mota", "EMP-200")
+	uid := "7e1d5a90c3b2f4"
+
+	// Hold the lot lock: the entry reads the card, then stops at the lot.
+	hold, err := e.db.Super.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(t.Context()) }()
+	if _, err := hold.Exec(t.Context(), `select 1 from lot_occupancy where lot_id = $1 for update`, e.lotID); err != nil {
+		t.Fatal(err)
+	}
+	entryRec := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		entryRec <- e.send(e.entryBarrier, e.eventBody(uuid.New(), "entry.credential_presented",
+			map[string]any{"kind": gate.KindEmployeeCard, "value": uid}))
+	}()
+	e.waitBlocked(1)
+	revokeRes := make(chan map[string]any, 1)
+	go func() {
+		rec := e.serve(jsonReq(http.MethodPost, "/v1/admin/employee-cards/"+id+"/revoke", map[string]any{"reason": "Badge lost"}), e.admin.token)
+		revokeRes <- decodeBody(t, rec)
+	}()
+	e.waitBlocked(2) // the revoke waits for the card the entry holds
+	if err := hold.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got := entryOf(t, <-entryRec)
+	if got.Result != "open" || got.StayID == nil {
+		t.Fatalf("entry = %+v, want open", got)
+	}
+	body := <-revokeRes
+	data, _ := body["data"].(map[string]any)
+	if data["status"] != "revoked" || data["open_stay_id"] != got.StayID.String() {
+		t.Fatalf("revoke = %v, want revoked with open stay %s", body, got.StayID)
+	}
+	row := testsupport.AssertAudited(t, e.db.Super, "card.revoked", id)
+	if row.After["open_stay"] != true {
+		t.Errorf("audit = %+v, want open_stay true", row)
+	}
+	wantDeny(t, e.entry(e.entryBarrier, gate.KindEmployeeCard, uid), "gate.credential_invalid")
 }

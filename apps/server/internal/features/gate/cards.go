@@ -243,7 +243,16 @@ func (c *Cards) Revoke(ctx context.Context, p authz.Principal, id uuid.UUID, raw
 		if err != nil {
 			return fmt.Errorf("gate: lock employee card: %w", err)
 		}
-		out = cardView(row.PublicID, row.HolderName, row.EmployeeCode, row.Status, row.CreatedAt, row.RevokedAt, row.OpenStayID)
+		// A separate statement after the lock: it sees every stay an entry
+		// committed while this revoke waited for the card.
+		open := uuid.Nil
+		switch pub, err := q.GetCardOpenStay(ctx, pgtype.Int8{Int64: row.ID, Valid: true}); {
+		case err == nil:
+			open = pub
+		case !errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("gate: read open stay of employee card: %w", err)
+		}
+		out = cardView(row.PublicID, row.HolderName, row.EmployeeCode, row.Status, row.CreatedAt, row.RevokedAt, open)
 		if row.Status != cardActive {
 			return nil
 		}
@@ -260,7 +269,7 @@ func (c *Cards) Revoke(ctx context.Context, p authz.Principal, id uuid.UUID, raw
 			Action: audit.CardRevoked, Actor: audit.ActorAdmin, ActorUserID: &p.UserID,
 			EntityType: "employee_card", EntityID: id.String(), Reason: reason,
 			Before: map[string]any{"status": cardActive},
-			After:  map[string]any{"status": cardRevoked, "open_stay": row.OpenStayID != uuid.Nil},
+			After:  map[string]any{"status": cardRevoked, "open_stay": open != uuid.Nil},
 		})
 	})
 	if err != nil {

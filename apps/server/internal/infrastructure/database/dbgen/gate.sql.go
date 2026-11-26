@@ -155,6 +155,7 @@ func (q *Queries) ForceCloseStay(ctx context.Context, arg ForceCloseStayParams) 
 const getActiveCardByHash = `-- name: GetActiveCardByHash :one
 select id, public_id from employee_cards
 where lot_id = $1 and card_uid_hash = $2 and status = 'active'
+for share
 `
 
 type GetActiveCardByHashParams struct {
@@ -167,7 +168,10 @@ type GetActiveCardByHashRow struct {
 	PublicID uuid.UUID
 }
 
-// Lot-scoped (M2C-21): a card of another lot is unknown here.
+// Lot-scoped (M2C-21): a card of another lot is unknown here. Locked for
+// share until commit, so an admin revoke (for update) waits for an entry or a
+// pay scan that read the card, and one that waits for a revoke re-checks the
+// status and finds the card gone.
 func (q *Queries) GetActiveCardByHash(ctx context.Context, arg GetActiveCardByHashParams) (GetActiveCardByHashRow, error) {
 	row := q.db.QueryRow(ctx, getActiveCardByHash, arg.LotID, arg.Hash)
 	var i GetActiveCardByHashRow
@@ -201,13 +205,10 @@ func (q *Queries) GetCardByHash(ctx context.Context, arg GetCardByHashParams) (G
 }
 
 const getCardForUpdate = `-- name: GetCardForUpdate :one
-select c.id, c.public_id, c.holder_name, c.employee_code, c.status, c.created_at, c.revoked_at,
-       (select s.public_id from stays s
-        where s.employee_card_id = c.id and s.status in ('entry_pending', 'active', 'paid')
-        order by s.accepted_at desc limit 1) as open_stay_id
-from employee_cards c
-where c.lot_id = $1 and c.public_id = $2
-for update of c
+select id, public_id, holder_name, employee_code, status, created_at, revoked_at
+from employee_cards
+where lot_id = $1 and public_id = $2
+for update
 `
 
 type GetCardForUpdateParams struct {
@@ -223,10 +224,12 @@ type GetCardForUpdateRow struct {
 	Status       string
 	CreatedAt    pgtype.Timestamptz
 	RevokedAt    pgtype.Timestamptz
-	OpenStayID   uuid.UUID
 }
 
-// Locks the card so a revoke and a repeat serialize. The hash is not read.
+// Locks the card so a revoke and a repeat serialize, and waits for an entry
+// holding it for share. The hash is not read. The open stay is read by
+// GetCardOpenStay in a later statement: a subquery here would use this
+// statement's snapshot and miss a stay committed while it waited for the lock.
 func (q *Queries) GetCardForUpdate(ctx context.Context, arg GetCardForUpdateParams) (GetCardForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, getCardForUpdate, arg.LotID, arg.PublicID)
 	var i GetCardForUpdateRow
@@ -238,9 +241,23 @@ func (q *Queries) GetCardForUpdate(ctx context.Context, arg GetCardForUpdatePara
 		&i.Status,
 		&i.CreatedAt,
 		&i.RevokedAt,
-		&i.OpenStayID,
 	)
 	return i, err
+}
+
+const getCardOpenStay = `-- name: GetCardOpenStay :one
+select public_id from stays
+where employee_card_id = $1 and status in ('entry_pending', 'active', 'paid')
+order by accepted_at desc limit 1
+`
+
+// The card's open stay, newest first. A new statement, so under READ COMMITTED
+// it sees every stay committed before the card lock was granted.
+func (q *Queries) GetCardOpenStay(ctx context.Context, cardID pgtype.Int8) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getCardOpenStay, cardID)
+	var public_id uuid.UUID
+	err := row.Scan(&public_id)
+	return public_id, err
 }
 
 const getOpenStayByCardForUpdate = `-- name: GetOpenStayByCardForUpdate :one
