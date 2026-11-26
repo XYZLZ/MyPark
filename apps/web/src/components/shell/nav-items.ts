@@ -10,6 +10,10 @@ export type NavKey =
   | 'adminReservations'
   | 'monitoring'
   | 'stays'
+  | 'users'
+  | 'drivers'
+  | 'admins'
+  | 'cards'
   | 'settings'
   | 'settingsLot'
   | 'settingsSpaces';
@@ -23,6 +27,9 @@ export type NavHref =
   | '/admin/reservations'
   | '/admin/stays'
   | '/admin/simulator'
+  | '/admin/users'
+  | '/admin/admins'
+  | '/admin/cards'
   | '/admin/settings/lot'
   | '/admin/settings/spaces';
 /** A group (`children`, no `href`) is a heading over its links; a leaf is a link. */
@@ -35,7 +42,7 @@ const RECEIPTS = { key: 'receipts', href: '/receipts' } as const;
 const PROFILE = { key: 'profile', href: '/profile' } as const;
 
 // An admin has no Vehicle or Profile items: `requireDriver` sends admins to /admin (PF7).
-// Slice 1 lists only finished sections (U6): no Usuarios or Reportes yet.
+// Only finished sections are listed (U6): no Reportes yet.
 const ADMIN_ITEMS: readonly NavItem[] = [
   { key: 'adminHome', href: '/admin' },
   { key: 'adminReservations', href: '/admin/reservations' },
@@ -44,6 +51,14 @@ const ADMIN_ITEMS: readonly NavItem[] = [
     children: [
       { key: 'stays', href: '/admin/stays' },
       { key: 'simulator', href: '/admin/simulator' },
+    ],
+  },
+  {
+    key: 'users',
+    children: [
+      { key: 'drivers', href: '/admin/users' },
+      { key: 'admins', href: '/admin/admins' },
+      { key: 'cards', href: '/admin/cards' },
     ],
   },
   {

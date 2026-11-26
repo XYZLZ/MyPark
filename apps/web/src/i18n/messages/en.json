@@ -25,7 +25,11 @@
       "settingsLot": "Lot",
       "settingsSpaces": "Spaces",
       "logout": "Log out",
-      "menu": "Menu"
+      "menu": "Menu",
+      "users": "Users",
+      "drivers": "Drivers",
+      "admins": "Administrators",
+      "cards": "Cards"
     }
   },
   "home": {
@@ -254,6 +258,15 @@
           "active": "Active",
           "suspended": "Suspended",
           "deleted": "Deleted"
+        },
+        "card": {
+          "active": "Active",
+          "revoked": "Revoked"
+        },
+        "invite": {
+          "pending_verification": "Invitation pending",
+          "active": "Active",
+          "suspended": "Suspended"
         }
       }
     },
@@ -687,6 +700,90 @@
           "confirm": "Reactivate",
           "consequence": "They will be able to sign in and reserve again."
         }
+      }
+    },
+    "admins": {
+      "title": "Administrators",
+      "loading": "Loading administrators…",
+      "empty": "There are no administrators yet.",
+      "error": "Could not load the administrators.",
+      "retry": "Retry",
+      "table": {
+        "caption": "Administrators",
+        "name": "Name",
+        "email": "Email",
+        "status": "Status",
+        "created": "Created"
+      },
+      "invite": {
+        "title": "Invite an administrator",
+        "hint": "They get an email with a code to activate their account. If they already have a pending invitation, it is sent again.",
+        "email": "Email",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "locale": "Language",
+        "submit": "Send invitation",
+        "submitting": "Sending…",
+        "sent": "Invitation sent",
+        "resent": "Invitation sent again",
+        "emailTaken": "That email already has an account.",
+        "locales": {
+          "es-DO": "Spanish",
+          "en": "English"
+        }
+      }
+    },
+    "cards": {
+      "title": "Employee cards",
+      "loading": "Loading cards…",
+      "empty": "No cards match these filters.",
+      "error": "Could not load the cards.",
+      "retry": "Retry",
+      "filters": {
+        "q": "Holder or code",
+        "status": "Status"
+      },
+      "uidLike": "That looks like a card UID. Search by holder or employee code: UIDs are never sent in a search.",
+      "insideLot": "Inside the lot",
+      "table": {
+        "caption": "Employee cards",
+        "holder": "Holder",
+        "code": "Code",
+        "status": "Status",
+        "created": "Registered",
+        "actions": "Actions"
+      },
+      "register": {
+        "title": "Register a card",
+        "hint": "Type the UID once. Only an encrypted fingerprint is stored and it is never shown again.",
+        "uid": "Card UID",
+        "holder": "Holder",
+        "code": "Employee code",
+        "submit": "Register card",
+        "dialogTitle": "Register employee card",
+        "consequence": "The card will be able to open the entry and exit gates.",
+        "confirm": "Register",
+        "registered": "Card registered"
+      },
+      "revoke": {
+        "open": "Revoke",
+        "openLabel": "Revoke card of {name}",
+        "title": "Revoke card",
+        "confirm": "Revoke",
+        "consequence": "The card will stop opening the entry gate. If it is inside, it can still exit.",
+        "consequenceInside": "This card has an open stay and will stop opening the entry gate. If it is inside, it can still exit.",
+        "revoked": "Card revoked"
+      },
+      "stays": {
+        "show": "View stays",
+        "showLabel": "View stays of {name}",
+        "hideLabel": "Hide stays of {name}",
+        "title": "Stays of {name}",
+        "caption": "Card stays",
+        "empty": "This card has no stays.",
+        "error": "Could not load the stays.",
+        "retry": "Retry",
+        "loading": "Loading stays…"
       }
     }
   },

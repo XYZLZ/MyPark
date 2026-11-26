@@ -56,6 +56,7 @@ import { apiFetch } from '@/lib/api/client';
 export type ClosureState = 'upcoming' | 'active' | 'past';
 export type StayStatus = AdminStay['status'];
 export type AdminUser = z.output<typeof adminUserSchema>;
+export type InviteResult = { admin: AdminUser; resent: boolean };
 
 export type ReservationFilters = {
   status?: ReservationStatus;
@@ -112,6 +113,8 @@ const parseUser = parseEnvelope(adminUserDetailSchema);
 const parseSuspend = parseEnvelope(suspendResultSchema);
 const parseAdmins = parseListEnvelope(adminUserSchema);
 const parseAdmin = parseEnvelope(adminUserSchema);
+/** 201 is a new invitation, 200 the same pending invitation sent again (M1 contract). */
+const parseInvite = (body: unknown, status?: number): InviteResult => ({ admin: parseAdmin(body, status), resent: status === 200 });
 
 const BASE ='/api/admin/v1';
 const idPath = (resource: string, id: string) => `${BASE}/${resource}/${encodeURIComponent(id)}`;
@@ -268,6 +271,6 @@ export function listAdmins(cursor?: string | null, signal?: AbortSignal): Promis
   return apiFetch(`${BASE}/admins${queryString({ cursor })}`, parseAdmins, { signal });
 }
 
-export function inviteAdmin(body: InviteAdminRequest): Promise<AdminUser> {
-  return apiFetch(`${BASE}/admins`, parseAdmin, { method: 'POST', body });
+export function inviteAdmin(body: InviteAdminRequest): Promise<InviteResult> {
+  return apiFetch(`${BASE}/admins`, parseInvite, { method: 'POST', body });
 }

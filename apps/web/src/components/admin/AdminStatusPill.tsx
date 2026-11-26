@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import type { AdminSpace, AdminStay, AdminUserSummary, LotClosure, ReservationStatus } from '@mypark/contracts';
+import type { AdminSpace, AdminStay, AdminUserSummary, EmployeeCard, LotClosure, ReservationStatus } from '@mypark/contracts';
 import { ReservationStatusPill } from '@/features/reservations/components/ReservationStatusPill';
 
 type Props =
@@ -8,7 +8,9 @@ type Props =
   | { kind: 'stay'; status: AdminStay['status'] }
   | { kind: 'closure'; status: LotClosure['state'] }
   | { kind: 'space'; status: AdminSpace['status'] }
-  | { kind: 'user'; status: AdminUserSummary['status'] };
+  | { kind: 'user'; status: AdminUserSummary['status'] }
+  | { kind: 'card'; status: EmployeeCard['status'] }
+  | { kind: 'invite'; status: 'pending_verification' | 'active' | 'suspended' };
 
 const OPEN = 'bg-status-open-tint text-status-open';
 const STALE = 'bg-status-stale-tint text-status-stale';
@@ -73,6 +75,16 @@ const LOOKS = {
     active: { tone: OPEN, icon: CHECK },
     suspended: { tone: CLOSED, icon: OFF },
     deleted: { tone: CLOSED, icon: CROSS },
+  },
+  card: {
+    active: { tone: OPEN, icon: CHECK },
+    revoked: { tone: CLOSED, icon: CROSS },
+  },
+  // An invited admin is pending until they accept the invitation.
+  invite: {
+    pending_verification: { tone: STALE, icon: CLOCK },
+    active: { tone: OPEN, icon: CHECK },
+    suspended: { tone: CLOSED, icon: OFF },
   },
 } satisfies Record<string, Record<string, Look>>;
 

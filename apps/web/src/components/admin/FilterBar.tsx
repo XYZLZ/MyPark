@@ -68,13 +68,15 @@ type Props<F extends Record<string, string | undefined>> = {
   fields: ReadonlyArray<FilterField<Extract<keyof F, string>>>;
   value: F;
   onChange: (next: F) => void;
+  /** Returns true for a typed value that must go nowhere: no URL write and no `onChange`. */
+  reject?: (name: string, raw: string) => boolean;
 };
 
 /**
  * Filters kept in the URL (§9.2): a change writes the new values with `router.replace`, drops `cursor`
  * so the list starts again from its first page, and tells the parent.
  */
-export function FilterBar<F extends Record<string, string | undefined>>({ fields, value, onChange }: Props<F>) {
+export function FilterBar<F extends Record<string, string | undefined>>({ fields, value, onChange, reject }: Props<F>) {
   const t = useTranslations('admin.common');
   const router = useRouter();
   const pathname = usePathname();
@@ -82,6 +84,7 @@ export function FilterBar<F extends Record<string, string | undefined>>({ fields
   const baseId = useId();
 
   function change(name: string, raw: string) {
+    if (reject?.(name, raw)) return;
     const params = new URLSearchParams(searchParams.toString());
     if (raw === '') params.delete(name);
     else params.set(name, raw);

@@ -25,7 +25,11 @@
       "settingsLot": "Parqueo",
       "settingsSpaces": "Espacios",
       "logout": "Cerrar sesión",
-      "menu": "Menú"
+      "menu": "Menú",
+      "users": "Usuarios",
+      "drivers": "Conductores",
+      "admins": "Administradores",
+      "cards": "Tarjetas"
     }
   },
   "home": {
@@ -254,6 +258,15 @@
           "active": "Activa",
           "suspended": "Suspendida",
           "deleted": "Eliminada"
+        },
+        "card": {
+          "active": "Activa",
+          "revoked": "Revocada"
+        },
+        "invite": {
+          "pending_verification": "Invitación pendiente",
+          "active": "Activo",
+          "suspended": "Suspendido"
         }
       }
     },
@@ -687,6 +700,90 @@
           "confirm": "Reactivar",
           "consequence": "Podrá volver a iniciar sesión y reservar."
         }
+      }
+    },
+    "admins": {
+      "title": "Administradores",
+      "loading": "Cargando administradores…",
+      "empty": "Todavía no hay administradores.",
+      "error": "No se pudieron cargar los administradores.",
+      "retry": "Reintentar",
+      "table": {
+        "caption": "Administradores",
+        "name": "Nombre",
+        "email": "Correo",
+        "status": "Estado",
+        "created": "Creado"
+      },
+      "invite": {
+        "title": "Invitar a un administrador",
+        "hint": "Le llegará un correo con un código para activar su cuenta. Si ya tiene una invitación pendiente, se le reenvía.",
+        "email": "Correo",
+        "firstName": "Nombre",
+        "lastName": "Apellido",
+        "locale": "Idioma",
+        "submit": "Enviar invitación",
+        "submitting": "Enviando…",
+        "sent": "Invitación enviada",
+        "resent": "Invitación reenviada",
+        "emailTaken": "Ese correo ya tiene una cuenta.",
+        "locales": {
+          "es-DO": "Español",
+          "en": "Inglés"
+        }
+      }
+    },
+    "cards": {
+      "title": "Tarjetas de empleado",
+      "loading": "Cargando tarjetas…",
+      "empty": "No hay tarjetas con estos filtros.",
+      "error": "No se pudieron cargar las tarjetas.",
+      "retry": "Reintentar",
+      "filters": {
+        "q": "Titular o código",
+        "status": "Estado"
+      },
+      "uidLike": "Eso parece un UID de tarjeta. Busca por titular o código de empleado: los UID nunca se envían en una búsqueda.",
+      "insideLot": "Dentro del parqueo",
+      "table": {
+        "caption": "Tarjetas de empleado",
+        "holder": "Titular",
+        "code": "Código",
+        "status": "Estado",
+        "created": "Registrada",
+        "actions": "Acciones"
+      },
+      "register": {
+        "title": "Registrar tarjeta",
+        "hint": "Escribe el UID una sola vez. Solo se guarda una huella cifrada y no se vuelve a mostrar.",
+        "uid": "UID de la tarjeta",
+        "holder": "Titular",
+        "code": "Código de empleado",
+        "submit": "Registrar tarjeta",
+        "dialogTitle": "Registrar tarjeta de empleado",
+        "consequence": "La tarjeta podrá abrir la barrera de entrada y de salida.",
+        "confirm": "Registrar",
+        "registered": "Tarjeta registrada"
+      },
+      "revoke": {
+        "open": "Revocar",
+        "openLabel": "Revocar tarjeta de {name}",
+        "title": "Revocar tarjeta",
+        "confirm": "Revocar",
+        "consequence": "La tarjeta dejará de abrir la barrera de entrada. Si está dentro, podrá salir.",
+        "consequenceInside": "Esta tarjeta tiene una estadía abierta y dejará de abrir la entrada. Si está dentro, podrá salir.",
+        "revoked": "Tarjeta revocada"
+      },
+      "stays": {
+        "show": "Ver estadías",
+        "showLabel": "Ver estadías de {name}",
+        "hideLabel": "Ocultar estadías de {name}",
+        "title": "Estadías de {name}",
+        "caption": "Estadías de la tarjeta",
+        "empty": "Esta tarjeta no tiene estadías.",
+        "error": "No se pudieron cargar las estadías.",
+        "retry": "Reintentar",
+        "loading": "Cargando estadías…"
       }
     }
   },

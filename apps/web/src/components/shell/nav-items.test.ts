@@ -8,7 +8,7 @@ describe('navItems', () => {
 
   test('navItems per variant', () => {
     expect(navItems('guest').map((i) => i.key)).toEqual(['home']);
-    expect(navItems('admin').map((i) => i.key)).toEqual(['adminHome', 'adminReservations', 'monitoring', 'settings']);
+    expect(navItems('admin').map((i) => i.key)).toEqual(['adminHome', 'adminReservations', 'monitoring', 'users', 'settings']);
   });
 });
 
@@ -39,15 +39,37 @@ describe('currentHref', () => {
 describe('admin nav', () => {
   const admin = navItems('admin');
 
-  test('lists the slice-1 sections in mockup order, with no Usuarios or Reportes', () => {
+  test('admin nav shows Usuarios with Conductores, Administradores, Tarjetas after Monitoreo', () => {
     const keys = admin.flatMap((i) => [i.key, ...(i.children?.map((c) => c.key) ?? [])]);
-    expect(keys).toEqual(['adminHome', 'adminReservations', 'monitoring', 'stays', 'simulator', 'settings', 'settingsLot', 'settingsSpaces']);
+    expect(keys).toEqual([
+      'adminHome',
+      'adminReservations',
+      'monitoring',
+      'stays',
+      'simulator',
+      'users',
+      'drivers',
+      'admins',
+      'cards',
+      'settings',
+      'settingsLot',
+      'settingsSpaces',
+    ]);
+    const users = admin.find((i) => i.key === 'users');
+    expect(users?.children?.map((c) => c.href)).toEqual(['/admin/users', '/admin/admins', '/admin/cards']);
   });
 
   test('currentHref marks Monitoreo for /admin/stays/123 and Estadías as the active child', () => {
     expect(currentKey('/admin/stays/123', admin)).toBe('monitoring');
     expect(currentHref('/admin/stays/123', admin)).toBe('/admin/stays');
     expect(currentKey('/admin/settings/spaces', admin)).toBe('settings');
+  });
+
+  test('currentHref marks Usuarios for /admin/users/<id>', () => {
+    expect(currentKey('/admin/users/abc', admin)).toBe('users');
+    expect(currentHref('/admin/users/abc', admin)).toBe('/admin/users');
+    expect(currentKey('/admin/cards', admin)).toBe('users');
+    expect(currentHref('/admin/admins', admin)).toBe('/admin/admins');
   });
 
   test('/admin matches only the home item and never an ADMIN or SIMULATOR entry for drivers', () => {
