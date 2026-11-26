@@ -281,6 +281,7 @@ sequenceDiagram
 | Suspend | `lot_occupancy` → `reservations` → slots → `payments` → `refunds` → `users` | The normal order. It re-reads the live reservation after locking the user and retries once if a create slipped in |
 | Card entry | card (`FOR SHARE`) → `lots`/`lot_occupancy` | An entry waits for a concurrent revoke instead of racing it. Results are unchanged (M2C-21) |
 | Card revoke | the card row only | It takes no other lock |
+| Pay-station card path | card (`FOR SHARE`, via `ActiveCardByHash`) → stay (`FOR UPDATE`) (`gate/paystation.go:167-171`) | There is no cycle, because revoke holds only the card row |
 
 A create that holds `users` passes `HasActive` only when the driver has no live reservation, so it never waits on a suspend or no-show transaction that holds that driver's slots.
 
