@@ -189,17 +189,11 @@ func TestOpenAPI_PostDeviceEventSecurity(t *testing.T) {
 	}
 }
 
-// inProgressSlice is the slice being built on this branch: its operations are
-// published ahead of the code that serves them, so the check below skips them.
-// The slice's last task deletes this constant.
-const inProgressSlice = "m4-config"
-
-// leftBehind lists the operations whose pending marker names a slice that is
-// not the one in progress, sorted.
+// leftBehind lists the operations that still carry a pending marker, sorted.
 func leftBehind(ops map[string]operation) []string {
 	var out []string
 	for key, op := range ops {
-		if op.pending != "" && op.pending != inProgressSlice {
+		if op.pending != "" {
 			out = append(out, key)
 		}
 	}
@@ -245,23 +239,5 @@ func TestPendingSliceID_AcceptsM4Slices(t *testing.T) {
 		if pendingSliceID.MatchString(bad) {
 			t.Errorf("%q should not match", bad)
 		}
-	}
-}
-
-func TestOpenAPI_InProgressSliceOnly(t *testing.T) {
-	ops := map[string]operation{
-		"GET /a":  {id: "a"},
-		"GET /b":  {id: "b", pending: inProgressSlice},
-		"GET /c":  {id: "c", pending: "m4-analytics"},
-		"POST /d": {id: "d", pending: "m4-ops"},
-		"GET /e":  {id: "e", pending: "S5.1"},
-	}
-	got := leftBehind(ops)
-	want := []string{"GET /c", "GET /e", "POST /d"}
-	if !slices.Equal(got, want) {
-		t.Errorf("leftBehind = %v, want %v", got, want)
-	}
-	if got := leftBehind(map[string]operation{"GET /b": {pending: inProgressSlice}}); len(got) != 0 {
-		t.Errorf("the in-progress slice must be skipped, got %v", got)
 	}
 }

@@ -92,13 +92,13 @@ func TestNormalizeEffectiveFrom(t *testing.T) {
 		raw  *time.Time
 		want time.Time
 	}{
-		"omitted is exactly now":       {nil, now},
-		"30 s ago is now":              {at(-30 * time.Second), now},
-		"60 s ago is now":              {at(-60 * time.Second), now},
-		"later this minute is now":     {at(8 * time.Second), now},
-		"next minute truncates":        {ptr(time.Date(2026, 11, 25, 10, 5, 42, 0, time.UTC)), time.Date(2026, 11, 25, 10, 5, 0, 0, time.UTC)},
-		"30 days ahead":                {at(30 * 24 * time.Hour), now.Add(30 * 24 * time.Hour).Truncate(time.Minute)},
-		"lot time zone input":          {ptr(time.Date(2026, 11, 25, 7, 5, 59, 0, time.FixedZone("AST", -4*3600))), time.Date(2026, 11, 25, 11, 5, 0, 0, time.UTC)},
+		"omitted is exactly now":   {nil, now},
+		"30 s ago is now":          {at(-30 * time.Second), now},
+		"60 s ago is now":          {at(-60 * time.Second), now},
+		"later this minute is now": {at(8 * time.Second), now},
+		"next minute truncates":    {ptr(time.Date(2026, 11, 25, 10, 5, 42, 0, time.UTC)), time.Date(2026, 11, 25, 10, 5, 0, 0, time.UTC)},
+		"30 days ahead":            {at(30 * 24 * time.Hour), now.Add(30 * 24 * time.Hour).Truncate(time.Minute)},
+		"lot time zone input":      {ptr(time.Date(2026, 11, 25, 7, 5, 59, 0, time.FixedZone("AST", -4*3600))), time.Date(2026, 11, 25, 11, 5, 0, 0, time.UTC)},
 	} {
 		got, err := tariffs.NormalizeEffectiveFrom(tc.raw, now)
 		if err != nil || !got.Equal(tc.want) {

@@ -440,7 +440,9 @@ func tariffDiffs(cur dbgen.TariffVersion, t Tariff) []fieldDiff {
 	}
 }
 
-func tariffChanged(cur dbgen.TariffVersion, t Tariff) []string { return names(tariffDiffs(cur, t), false) }
+func tariffChanged(cur dbgen.TariffVersion, t Tariff) []string {
+	return names(tariffDiffs(cur, t), false)
+}
 
 // tariffFields is every tariff field: the changes when no version is in force.
 func tariffFields() []string { return names(tariffDiffs(dbgen.TariffVersion{}, Tariff{}), true) }
