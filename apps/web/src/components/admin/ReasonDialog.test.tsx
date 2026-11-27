@@ -97,3 +97,19 @@ describe('ReasonDialog', () => {
     expect(opener).toHaveFocus();
   });
 });
+
+describe('ReasonDialog label and wait', () => {
+  test('label replaces Motivo and keeps the no-personal-data hint', () => {
+    setup({ label: 'Nota' });
+    expect(screen.getByLabelText('Nota')).toHaveFocus();
+    expect(screen.queryByLabelText('Motivo')).not.toBeInTheDocument();
+    expect(screen.getByText('No incluyas datos personales')).toBeInTheDocument();
+  });
+
+  test('a 429 with only the Retry-After header shows the wait', () => {
+    setup({
+      error: new ApiError({ code: 'rate_limit.exceeded', message: 'x', status: 429, details: { retry_after_header: '45' } }),
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('45 s');
+  });
+});

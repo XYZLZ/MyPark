@@ -481,6 +481,62 @@
         "reservationUnadmitted": "Reserva que no pudo entrar",
         "sensorDrift": "Los sensores no coinciden con el conteo",
         "stayOverrun": "Estadía que excedió el tiempo"
+      },
+      "detailTitle": "Detalle de la alerta",
+      "back": "Volver a alertas",
+      "loadingDetail": "Cargando la alerta…",
+      "errorDetail": "No se pudo cargar la alerta.",
+      "stateOpen": "Abierta",
+      "stateResolved": "Resuelta",
+      "detailsHeading": "Detalles",
+      "fields": {
+        "reservation_id": "Reserva",
+        "stay_id": "Estadía",
+        "payment_id": "Pago",
+        "refund_id": "Reembolso",
+        "occupied": "Ocupados según el conteo",
+        "sensor_occupied": "Ocupados según los sensores",
+        "since": "Desde",
+        "status": "Estado",
+        "live_fee_status": "Estado de la tarifa",
+        "reason": "Causa"
+      },
+      "resolution": {
+        "heading": "Resolución",
+        "note": "Nota",
+        "noNote": "Sin nota",
+        "at": "Resuelta el {at}"
+      },
+      "resolve": {
+        "open": "Resolver",
+        "title": "Resolver alerta",
+        "consequence": "La alerta pasará a resueltas con tu nota.",
+        "confirm": "Resolver",
+        "noteLabel": "Nota",
+        "done": "Alerta resuelta"
+      },
+      "refund": {
+        "open": "Reembolsar {amount}",
+        "title": "Reembolsar pago",
+        "consequence": "Se reembolsarán {amount} a la tarjeta del pago. Las alertas abiertas de este pago se resolverán.",
+        "consequenceMaxAttempts": "La pasarela solo devuelve un cobro una vez: si ya lo devolvió, este reembolso puede fallar otra vez y se abrirá otra alerta.",
+        "confirm": "Reembolsar",
+        "done": "Reembolso en curso",
+        "reasons": {
+          "not_gateway": "Este pago no se hizo con tarjeta por la pasarela (por ejemplo, tarifa de estadía o efectivo): no se puede reembolsar desde aquí.",
+          "history": "Es un pago del historial de datos de ejemplo: no se puede reembolsar.",
+          "pending": "El pago sigue en proceso. Espera a que termine.",
+          "refund_in_progress": "Ya hay un reembolso en curso para este pago.",
+          "already_refunded": "Este pago ya fue reembolsado.",
+          "already_returned": "La pasarela ya devolvió este cobro. Revisa y resuelve la alerta con una nota.",
+          "no_open_alert": "Este pago ya no tiene alertas abiertas: otra persona del equipo la resolvió primero."
+        }
+      },
+      "notes": {
+        "stayOverrun": "Cierra la estadía primero o la alerta volverá a abrirse.",
+        "stayLink": "Ver la estadía",
+        "applyFailed": "Revisa la reserva: si está confirmada, el cobro ya se aplicó.",
+        "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar."
       }
     },
     "stays": {

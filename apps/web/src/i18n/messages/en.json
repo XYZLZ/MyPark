@@ -481,6 +481,62 @@
         "reservationUnadmitted": "Reservation that could not enter",
         "sensorDrift": "Sensors do not match the count",
         "stayOverrun": "Stay that went over time"
+      },
+      "detailTitle": "Alert detail",
+      "back": "Back to alerts",
+      "loadingDetail": "Loading the alert…",
+      "errorDetail": "The alert could not be loaded.",
+      "stateOpen": "Open",
+      "stateResolved": "Resolved",
+      "detailsHeading": "Details",
+      "fields": {
+        "reservation_id": "Reservation",
+        "stay_id": "Stay",
+        "payment_id": "Payment",
+        "refund_id": "Refund",
+        "occupied": "Occupied by the count",
+        "sensor_occupied": "Occupied by the sensors",
+        "since": "Since",
+        "status": "Status",
+        "live_fee_status": "Fee status",
+        "reason": "Cause"
+      },
+      "resolution": {
+        "heading": "Resolution",
+        "note": "Note",
+        "noNote": "No note",
+        "at": "Resolved on {at}"
+      },
+      "resolve": {
+        "open": "Resolve",
+        "title": "Resolve alert",
+        "consequence": "The alert will move to resolved with your note.",
+        "confirm": "Resolve",
+        "noteLabel": "Note",
+        "done": "Alert resolved"
+      },
+      "refund": {
+        "open": "Refund {amount}",
+        "title": "Refund payment",
+        "consequence": "{amount} will be refunded to the card of the payment. The open alerts of this payment will be resolved.",
+        "consequenceMaxAttempts": "The gateway refunds a charge only once: if it already returned it, this refund may fail again and another alert will open.",
+        "confirm": "Refund",
+        "done": "Refund in progress",
+        "reasons": {
+          "not_gateway": "This payment was not made by card through the gateway (for example, a stay fee or cash): it cannot be refunded from here.",
+          "history": "It is a sample-data history payment: it cannot be refunded.",
+          "pending": "The payment is still in progress. Wait for it to finish.",
+          "refund_in_progress": "A refund is already in progress for this payment.",
+          "already_refunded": "This payment was already refunded.",
+          "already_returned": "The gateway already returned this charge. Check it and resolve the alert with a note.",
+          "no_open_alert": "This payment has no open alerts any more: another staff member resolved it first."
+        }
+      },
+      "notes": {
+        "stayOverrun": "Close the stay first or the alert will open again.",
+        "stayLink": "View the stay",
+        "applyFailed": "Check the reservation: if it is confirmed, the charge was already applied.",
+        "maxAttempts": "If the refund fails again, check the gateway before retrying."
       }
     },
     "stays": {
