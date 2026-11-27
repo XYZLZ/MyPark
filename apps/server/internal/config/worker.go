@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/mail"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -20,9 +21,24 @@ const (
 	EnvSMTPUsername     = "SMTP_USERNAME"
 	EnvSMTPPassword     = "SMTP_PASSWORD"
 	EnvSMTPStartTLS     = "SMTP_STARTTLS"
+	EnvEmailTransport   = "EMAIL_TRANSPORT"
+	EnvBrevoAPIKey      = "BREVO_API_KEY"
+	EnvBrevoAPIURL      = "BREVO_API_URL"
 
 	// DefaultWorkerHealthAddr is used when WORKER_HEALTH_ADDR is unset.
 	DefaultWorkerHealthAddr = ":8091"
+	// DefaultBrevoAPIURL is the Brevo transactional email endpoint, used when
+	// BREVO_API_URL is unset or empty.
+	DefaultBrevoAPIURL = "https://api.brevo.com/v3/smtp/email"
+)
+
+// Email transports accepted by EMAIL_TRANSPORT.
+const (
+	// EmailTransportSMTP sends through SMTP_HOST:SMTP_PORT. It is the default.
+	EmailTransportSMTP = "smtp"
+	// EmailTransportBrevo sends through the Brevo HTTPS API, for hosts that
+	// block outbound SMTP.
+	EmailTransportBrevo = "brevo"
 )
 
 // WorkerConfig is the validated configuration of cmd/worker. Build it with
@@ -36,6 +52,10 @@ type WorkerConfig struct {
 	smtpUsername secret.String
 	smtpPassword secret.String
 	smtpStartTLS bool
+
+	emailTransport string
+	brevoAPIKey    secret.String
+	brevoAPIURL    string
 
 	paymentSettings
 }
@@ -64,6 +84,17 @@ func (c WorkerConfig) SMTPPassword() secret.String { return c.smtpPassword }
 // SMTPStartTLS reports whether the connection is upgraded with STARTTLS.
 func (c WorkerConfig) SMTPStartTLS() bool { return c.smtpStartTLS }
 
+// EmailTransport returns EmailTransportSMTP or EmailTransportBrevo.
+func (c WorkerConfig) EmailTransport() string { return c.emailTransport }
+
+// BrevoAPIKey returns the Brevo API key, set only for the brevo transport.
+// It is a credential: never log it.
+func (c WorkerConfig) BrevoAPIKey() secret.String { return c.brevoAPIKey }
+
+// BrevoAPIURL returns the Brevo send endpoint, set only for the brevo
+// transport.
+func (c WorkerConfig) BrevoAPIURL() string { return c.brevoAPIURL }
+
 // String renders the redacted LogValue group, so %v and %s never print
 // credentials.
 func (c WorkerConfig) String() string { return c.LogValue().String() }
@@ -80,15 +111,19 @@ func (c WorkerConfig) LogValue() slog.Value {
 		slog.Int("smtp_port", c.smtpPort),
 		slog.Bool("smtp_auth", c.smtpUsername != ""),
 		slog.Bool("smtp_starttls", c.smtpStartTLS),
+		slog.String("email_transport", c.emailTransport),
+		slog.String("brevo_api_url", c.brevoAPIURL),
 		slog.Group("payments", c.logAttrs()...),
 	)
 }
 
 // LoadWorker builds a WorkerConfig using getenv. APP_ENV only decides the
-// production rules of the payment settings. DATABASE_URL, SMTP_HOST,
-// SMTP_PORT and SMTP_FROM are required (compose supplies mailpit, 1025 and
-// "MyPark <no-reply@mypark.local>"). Every problem is reported at once, naming
-// the variable and never echoing a value.
+// production rules of the payment settings and BREVO_API_URL. DATABASE_URL
+// and SMTP_FROM are always required. EMAIL_TRANSPORT selects smtp (the
+// default), which requires SMTP_HOST and SMTP_PORT (compose supplies mailpit,
+// 1025 and "MyPark <no-reply@mypark.local>"), or brevo, which requires
+// BREVO_API_KEY instead. Every problem is reported at once, naming the
+// variable and never echoing a value.
 func LoadWorker(getenv func(string) string) (WorkerConfig, error) {
 	var errs []error
 	c := WorkerConfig{}
@@ -101,20 +136,16 @@ func LoadWorker(getenv func(string) string) (WorkerConfig, error) {
 	errs = append(errs, err)
 	c.healthAddr = addr
 
-	c.smtpHost = strings.TrimSpace(getenv(EnvSMTPHost))
-	if c.smtpHost == "" || strings.ContainsAny(c.smtpHost, " \t/") {
-		errs = append(errs, fmt.Errorf("%s is required and must be a host name", EnvSMTPHost))
-	}
+	production := strings.TrimSpace(getenv(EnvAppEnv)) == "production"
 
-	switch raw := strings.TrimSpace(getenv(EnvSMTPPort)); raw {
-	case "":
-		errs = append(errs, fmt.Errorf("%s is required", EnvSMTPPort))
+	switch c.emailTransport = strings.TrimSpace(getenv(EnvEmailTransport)); c.emailTransport {
+	case "", EmailTransportSMTP:
+		c.emailTransport = EmailTransportSMTP
+		errs = append(errs, c.loadSMTPServer(getenv)...)
+	case EmailTransportBrevo:
+		errs = append(errs, c.loadBrevo(getenv, production)...)
 	default:
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 65535 {
-			errs = append(errs, fmt.Errorf("%s must be an integer between 1 and 65535", EnvSMTPPort))
-		}
-		c.smtpPort = n
+		errs = append(errs, fmt.Errorf("%s must be %s or %s", EnvEmailTransport, EmailTransportSMTP, EmailTransportBrevo))
 	}
 
 	c.smtpFrom = strings.TrimSpace(getenv(EnvSMTPFrom))
@@ -138,7 +169,7 @@ func LoadWorker(getenv func(string) string) (WorkerConfig, error) {
 		c.smtpStartTLS = b
 	}
 
-	pay, payErrs := loadPaymentSettings(getenv, strings.TrimSpace(getenv(EnvAppEnv)) == "production")
+	pay, payErrs := loadPaymentSettings(getenv, production)
 	errs = append(errs, payErrs...)
 	c.paymentSettings = pay
 
@@ -146,4 +177,49 @@ func LoadWorker(getenv func(string) string) (WorkerConfig, error) {
 		return WorkerConfig{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return c, nil
+}
+
+// loadSMTPServer reads SMTP_HOST and SMTP_PORT, both required by the smtp
+// transport.
+func (c *WorkerConfig) loadSMTPServer(getenv func(string) string) []error {
+	var errs []error
+	c.smtpHost = strings.TrimSpace(getenv(EnvSMTPHost))
+	if c.smtpHost == "" || strings.ContainsAny(c.smtpHost, " \t/") {
+		errs = append(errs, fmt.Errorf("%s is required and must be a host name", EnvSMTPHost))
+	}
+
+	switch raw := strings.TrimSpace(getenv(EnvSMTPPort)); raw {
+	case "":
+		errs = append(errs, fmt.Errorf("%s is required", EnvSMTPPort))
+	default:
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 65535 {
+			errs = append(errs, fmt.Errorf("%s must be an integer between 1 and 65535", EnvSMTPPort))
+		}
+		c.smtpPort = n
+	}
+	return errs
+}
+
+// loadBrevo reads BREVO_API_KEY (required) and BREVO_API_URL (empty means
+// DefaultBrevoAPIURL; https only in production). No error echoes the key.
+func (c *WorkerConfig) loadBrevo(getenv func(string) string, production bool) []error {
+	var errs []error
+	c.brevoAPIKey = secret.String(strings.TrimSpace(getenv(EnvBrevoAPIKey)))
+	if c.brevoAPIKey == "" {
+		errs = append(errs, fmt.Errorf("%s is required when %s is %s", EnvBrevoAPIKey, EnvEmailTransport, EmailTransportBrevo))
+	}
+
+	c.brevoAPIURL = strings.TrimSpace(getenv(EnvBrevoAPIURL))
+	if c.brevoAPIURL == "" {
+		c.brevoAPIURL = DefaultBrevoAPIURL
+	}
+	u, err := url.Parse(c.brevoAPIURL)
+	switch {
+	case err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http"):
+		errs = append(errs, fmt.Errorf("%s must be an http(s) URL without credentials", EnvBrevoAPIURL))
+	case production && u.Scheme != "https":
+		errs = append(errs, fmt.Errorf("%s must use https in production", EnvBrevoAPIURL))
+	}
+	return errs
 }

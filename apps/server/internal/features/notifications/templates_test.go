@@ -262,3 +262,27 @@ func TestTemplates_ReservationReminder(t *testing.T) {
 		t.Errorf("subjects = %v, want one per locale", subjects)
 	}
 }
+
+func TestTemplates_ReservationConfirmedQRAttached(t *testing.T) {
+	data := map[string]string{
+		"arrival_at": "2026-12-01 11:02", "window": "2026-12-01 10:50 - 2026-12-01 11:25",
+		"plate_display": "A123456", "qr_attached": "true",
+	}
+	for locale, app := range map[string]string{"es-DO": "Mis reservas", "en": "My reservations"} {
+		_, text, html, err := notifications.Render(notifications.TplReservationConfirmed, locale, data)
+		if err != nil {
+			t.Fatalf("%s: Render: %v", locale, err)
+		}
+		if strings.Contains(html, "cid:") || strings.Contains(html, "<img") {
+			t.Errorf("%s: html still embeds the cid image: %s", locale, html)
+		}
+		for name, body := range map[string]string{"text": text, "html": html} {
+			if !strings.Contains(body, "qr.png") || !strings.Contains(body, app) || strings.Contains(body, "A123456A") {
+				t.Errorf("%s %s: want the qr.png attachment and %q named: %s", locale, name, app, body)
+			}
+			if strings.Contains(body, "this email, or") || strings.Contains(body, "de este correo, o") {
+				t.Errorf("%s %s: still says the QR is in the email body", locale, name)
+			}
+		}
+	}
+}

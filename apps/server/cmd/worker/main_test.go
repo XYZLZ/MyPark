@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/config"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/email"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/jobs"
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
 )
@@ -479,5 +480,26 @@ func TestWorkerJobs(t *testing.T) {
 				t.Fatalf("%s: %v", tc.name, err)
 			}
 		})
+	}
+}
+
+func TestNewEmailSender_SelectsTransport(t *testing.T) {
+	load := func(env map[string]string) config.WorkerConfig {
+		t.Helper()
+		cfg, err := config.LoadWorker(func(k string) string { return env[k] })
+		if err != nil {
+			t.Fatalf("LoadWorker: %v", err)
+		}
+		return cfg
+	}
+	if s, ok := newEmailSender(load(workerEnv())).(*email.SMTP); !ok || s == nil {
+		t.Errorf("default transport: sender %T, want *email.SMTP", newEmailSender(load(workerEnv())))
+	}
+	brevo := load(map[string]string{
+		"DATABASE_URL": dummyDatabaseURL, "SMTP_FROM": "MyPark <no-reply@mypark.local>",
+		"EMAIL_TRANSPORT": "brevo", "BREVO_API_KEY": "xkeysib-test",
+	})
+	if s, ok := newEmailSender(brevo).(*email.Brevo); !ok || s == nil {
+		t.Errorf("brevo transport: sender %T, want *email.Brevo", newEmailSender(brevo))
 	}
 }

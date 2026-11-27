@@ -72,3 +72,79 @@ func TestLoadWorker_RejectsInvalid(t *testing.T) {
 		t.Errorf("error echoes the password: %v", err)
 	}
 }
+
+func TestLoadWorker_EmailTransportDefaultsToSMTP(t *testing.T) {
+	for _, raw := range []string{"", "smtp", " smtp "} {
+		c, err := config.LoadWorker(workerEnv(map[string]string{"EMAIL_TRANSPORT": raw}))
+		if err != nil {
+			t.Fatalf("EMAIL_TRANSPORT=%q: %v", raw, err)
+		}
+		if c.EmailTransport() != config.EmailTransportSMTP || c.BrevoAPIKey().Reveal() != "" || c.BrevoAPIURL() != "" {
+			t.Errorf("EMAIL_TRANSPORT=%q: transport %q, brevo url %q", raw, c.EmailTransport(), c.BrevoAPIURL())
+		}
+	}
+	_, err := config.LoadWorker(workerEnv(map[string]string{"EMAIL_TRANSPORT": "sendgrid"}))
+	if err == nil || !strings.Contains(err.Error(), "EMAIL_TRANSPORT") {
+		t.Errorf("unknown transport: err = %v, want one naming EMAIL_TRANSPORT", err)
+	}
+}
+
+// brevoEnv is a worker environment for the brevo transport without any SMTP
+// server settings.
+func brevoEnv(extra map[string]string) func(string) string {
+	env := map[string]string{
+		"DATABASE_URL":    "postgres://u:pw@db:5432/mypark",
+		"SMTP_FROM":       "MyPark <no-reply@mypark.example>",
+		"EMAIL_TRANSPORT": "brevo",
+		"BREVO_API_KEY":   "xkeysib-topsecret",
+	}
+	for k, v := range extra {
+		env[k] = v
+	}
+	return func(k string) string { return env[k] }
+}
+
+func TestLoadWorker_Brevo(t *testing.T) {
+	c, err := config.LoadWorker(brevoEnv(nil))
+	if err != nil {
+		t.Fatalf("brevo without SMTP_HOST/SMTP_PORT: %v", err)
+	}
+	if c.EmailTransport() != config.EmailTransportBrevo || c.BrevoAPIKey().Reveal() != "xkeysib-topsecret" ||
+		c.BrevoAPIURL() != config.DefaultBrevoAPIURL || c.SMTPFrom() != "MyPark <no-reply@mypark.example>" {
+		t.Errorf("brevo config wrong: transport %q url %q from %q", c.EmailTransport(), c.BrevoAPIURL(), c.SMTPFrom())
+	}
+	if p := fmt.Sprintf("%v %+v %#v", c, c, c); strings.Contains(p, "topsecret") || !strings.Contains(p, "brevo") {
+		t.Errorf("config printing leaks the key or hides the transport: %s", p)
+	}
+
+	// Compose passes unset optional variables as "", which means the default.
+	c, err = config.LoadWorker(brevoEnv(map[string]string{"BREVO_API_URL": ""}))
+	if err != nil || c.BrevoAPIURL() != config.DefaultBrevoAPIURL {
+		t.Errorf("empty BREVO_API_URL: url %q, err %v", c.BrevoAPIURL(), err)
+	}
+	c, err = config.LoadWorker(brevoEnv(map[string]string{"BREVO_API_URL": "http://127.0.0.1:9999/v3/smtp/email"}))
+	if err != nil || c.BrevoAPIURL() != "http://127.0.0.1:9999/v3/smtp/email" {
+		t.Errorf("BREVO_API_URL override: url %q, err %v", c.BrevoAPIURL(), err)
+	}
+}
+
+func TestLoadWorker_BrevoRejectsInvalid(t *testing.T) {
+	cases := map[string]map[string]string{
+		"BREVO_API_KEY":        {"BREVO_API_KEY": ""},
+		"BREVO_API_URL":        {"BREVO_API_URL": "not a url"},
+		"BREVO_API_URL scheme": {"BREVO_API_URL": "ftp://api.brevo.com/v3/smtp/email"},
+		"BREVO_API_URL https":  {"APP_ENV": "production", "QR_HMAC_KEY": "", "BREVO_API_URL": "http://api.brevo.com/v3/smtp/email"},
+		"SMTP_FROM":            {"SMTP_FROM": ""},
+	}
+	for name, extra := range cases {
+		want := strings.Fields(name)[0]
+		_, err := config.LoadWorker(brevoEnv(extra))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want one naming %s", name, err, want)
+			continue
+		}
+		if strings.Contains(err.Error(), "topsecret") {
+			t.Errorf("%s: error echoes the key: %v", name, err)
+		}
+	}
+}

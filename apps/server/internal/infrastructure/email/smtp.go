@@ -1,4 +1,4 @@
-// Package email sends outbound mail over SMTP.
+// Package email sends outbound mail over SMTP or the Brevo HTTPS API.
 package email
 
 import (
@@ -270,4 +270,11 @@ func writeBase64(w io.Writer, data []byte) error {
 		enc = enc[n:]
 	}
 	return nil
+}
+
+// InlineAsAttachments is implemented by a Sender that delivers Message.Inline
+// images as plain attachments, without cid: parts, so the HTML must not
+// reference them (Brevo).
+type InlineAsAttachments interface {
+	InlineAsAttachments() bool
 }
