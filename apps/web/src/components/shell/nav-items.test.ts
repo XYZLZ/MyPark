@@ -8,7 +8,7 @@ describe('navItems', () => {
 
   test('navItems per variant', () => {
     expect(navItems('guest').map((i) => i.key)).toEqual(['home']);
-    expect(navItems('admin').map((i) => i.key)).toEqual(['adminHome', 'adminReservations', 'monitoring', 'users', 'settings']);
+    expect(navItems('admin').map((i) => i.key)).toEqual(['adminHome', 'adminReservations', 'monitoring', 'users', 'reports', 'settings']);
   });
 });
 
@@ -51,6 +51,7 @@ describe('admin nav', () => {
       'drivers',
       'admins',
       'cards',
+      'reports',
       'settings',
       'settingsLot',
       'settingsSpaces',
@@ -86,6 +87,14 @@ describe('admin nav', () => {
     expect(currentHref('/admin/users/abc', admin)).toBe('/admin/users');
     expect(currentKey('/admin/cards', admin)).toBe('users');
     expect(currentHref('/admin/admins', admin)).toBe('/admin/admins');
+  });
+
+  test('admin nav shows Reportes after Usuarios and before Configuración; currentHref marks it', () => {
+    const keys = admin.map((i) => i.key);
+    expect(keys.indexOf('reports')).toBe(keys.indexOf('users') + 1);
+    expect(keys.indexOf('settings')).toBe(keys.indexOf('reports') + 1);
+    expect(currentHref('/admin/reports', admin)).toBe('/admin/reports');
+    expect(currentKey('/admin/reports', admin)).toBe('reports');
   });
 
   test('/admin matches only the home item and never an ADMIN or SIMULATOR entry for drivers', () => {

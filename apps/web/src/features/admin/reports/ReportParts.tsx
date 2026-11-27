@@ -1,0 +1,42 @@
+'use client';
+
+import { ApiError } from '@mypark/contracts';
+import { useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
+import { Banner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { retryAfterSeconds } from '@/lib/forms/apply-api-error';
+import { translateError, type Translator } from '@/lib/i18n/translate-error';
+
+/** The dashboard's panel look, shared by every report section. */
+export function ReportPanel({ title, action, className = '', children }: { title: string; action?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <section className={`min-w-0 rounded-panel bg-surface p-5 shadow-sm ${className}`}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-brand-navy">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** One section's failure, inline (A24). A 429 shows the wait the server asked for, from the body or the Retry-After header. */
+export function ReportError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const t = useTranslations('admin.reports');
+  const tr: Translator = useTranslations();
+  let message = t('error');
+  if (error instanceof ApiError) {
+    const shown =
+      error.status === 429
+        ? new ApiError({ code: error.code, message: error.message, details: { retry_after_seconds: retryAfterSeconds(error) } })
+        : error;
+    message = translateError(tr, shown);
+  }
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <Banner tone="error">{message}</Banner>
+      <Button onClick={onRetry}>{t('retry')}</Button>
+    </div>
+  );
+}

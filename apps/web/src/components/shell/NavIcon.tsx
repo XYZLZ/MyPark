@@ -106,6 +106,11 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
       <path d="M3 10h18M7 15h4" />
     </>
   ),
+  reports: (
+    <>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </>
+  ),
   logout: (
     <>
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />

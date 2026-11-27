@@ -30,6 +30,7 @@
       "drivers": "Drivers",
       "admins": "Administrators",
       "cards": "Cards",
+      "reports": "Reports",
       "settingsTariffs": "Rates",
       "settingsPolicies": "Policies",
       "settingsDevices": "Devices"
@@ -941,10 +942,33 @@
       }
     },
     "reports": {
+      "title": "Reports",
+      "error": "We could not load this section.",
+      "retry": "Try again",
       "range": {
+        "label": "Date range",
+        "today": "Today",
+        "7d": "7 days",
+        "8w": "8 weeks",
+        "custom": "Custom",
+        "from": "From",
+        "to": "To",
+        "apply": "Apply",
         "order": "The start date must be before the end date.",
         "too_long": "The range cannot exceed 366 days.",
         "future": "The range cannot end after today."
+      },
+      "history": {
+        "title": "Occupancy over the period",
+        "view": "History view",
+        "chart": "Chart",
+        "table": "Table",
+        "time": "Period",
+        "occupied": "Occupied (average)",
+        "capacity": "Effective capacity (average)",
+        "percent": "Occupancy",
+        "empty": "There is no occupancy data in this period.",
+        "loading": "Loading the occupancy history…"
       }
     }
   },

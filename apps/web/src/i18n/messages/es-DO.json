@@ -30,6 +30,7 @@
       "drivers": "Conductores",
       "admins": "Administradores",
       "cards": "Tarjetas",
+      "reports": "Reportes",
       "settingsTariffs": "Tarifas",
       "settingsPolicies": "Políticas",
       "settingsDevices": "Dispositivos"
@@ -941,10 +942,33 @@
       }
     },
     "reports": {
+      "title": "Reportes",
+      "error": "No pudimos cargar esta sección.",
+      "retry": "Reintentar",
       "range": {
+        "label": "Rango de fechas",
+        "today": "Hoy",
+        "7d": "7 días",
+        "8w": "8 semanas",
+        "custom": "Personalizado",
+        "from": "Desde",
+        "to": "Hasta",
+        "apply": "Aplicar",
         "order": "La fecha inicial debe ser anterior a la final.",
         "too_long": "El rango no puede pasar de 366 días.",
         "future": "El rango no puede terminar después de hoy."
+      },
+      "history": {
+        "title": "Ocupación en el período",
+        "view": "Vista del historial",
+        "chart": "Gráfico",
+        "table": "Tabla",
+        "time": "Período",
+        "occupied": "Ocupados (promedio)",
+        "capacity": "Capacidad efectiva (promedio)",
+        "percent": "Ocupación",
+        "empty": "No hay datos de ocupación en este período.",
+        "loading": "Cargando el historial de ocupación…"
       }
     }
   },
