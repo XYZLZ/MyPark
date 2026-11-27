@@ -1516,7 +1516,7 @@ export interface paths {
         };
         /**
          * Get a reconciliation alert
-         * @description The alert with its `details` (the string map as stored), who resolved it and the resolution note. `refund` is null unless the alert names a payment (`details.payment_id`); otherwise it states whether an admin refund of that payment is possible now and, when it is not, why. A malformed id, an unknown id and another lot's alert are the same 404 `alert.not_found`. Not audited.
+         * @description The alert with its `details` (the string map as stored), who resolved it and the resolution note. `refund` is null unless the alert names a payment of this lot (`details.payment_id`); otherwise it states whether an admin refund of that payment is possible now and, when it is not, why. A malformed id, an unknown id and another lot's alert are the same 404 `alert.not_found`. Not audited.
          */
         get: operations["getAlert"];
         put?: never;
@@ -1564,7 +1564,7 @@ export interface paths {
         put?: never;
         /**
          * Refund a payment named by an open refund alert
-         * @description Queues a full `admin_override` refund of a gateway payment that an open `refund_failed` alert names, and resolves every open `refund_failed` alert of that payment in the same transaction. The payment and its alerts are locked before eligibility is decided, so a resolve racing the refund leaves exactly one of them succeeding. A payment that cannot be refunded is 409 `payment.not_refundable` with `details {reason}`: `not_gateway` (a parking fee or a cash payment), `history` (seeded history), `pending`, `refund_in_progress`, `already_refunded`, `already_returned` (the gateway returned the money and only the books failed) or `no_open_alert`. A `succeeded` payment needs an open `max_attempts` alert; a `failed` payment needs an open `duplicate_charge`, `orphan_charge`, `gateway_inconsistent` or `max_attempts` alert (a refund of a late charge that failed for good can be refunded again). `alert_id`, when sent, must be one of the payment's open `refund_failed` alerts: an unknown, another payment's or another kind's alert is 404 `alert.not_found`, and a resolved one is 409 `alert.already_resolved`. The refund is settled later by the refund processor. Audited as `payment.refunded_by_admin`.
+         * @description Queues a full `admin_override` refund of a gateway payment that an open `refund_failed` alert names, and resolves every open `refund_failed` alert of that payment in the same transaction. The payment and its alerts are locked before eligibility is decided, so a resolve racing the refund leaves exactly one of them succeeding. A payment that cannot be refunded is 409 `payment.not_refundable` with `details {reason}`: `not_gateway` (a parking fee or a cash payment), `history` (seeded history), `pending`, `refund_in_progress`, `already_refunded`, `already_returned` (the gateway returned the money and only the books failed) or `no_open_alert`. A `succeeded` payment needs an open `max_attempts` alert; a `failed` payment needs an open `duplicate_charge`, `orphan_charge`, `gateway_inconsistent` or `max_attempts` alert (a refund of a late charge that failed for good can be refunded again). `alert_id`, when sent, must be one of the payment's open `refund_failed` alerts: an unknown, another payment's or another kind's alert is 404 `alert.not_found`. Eligibility is checked first: when the named alert was the payment's only open alert and was resolved first, the answer is 409 `payment.not_refundable` `{reason: no_open_alert}`; a resolved `alert_id` is 409 `alert.already_resolved` only while another open alert keeps the payment eligible. The refund is settled later by the refund processor. Audited as `payment.refunded_by_admin`.
          */
         post: operations["refundPayment"];
         delete?: never;
@@ -7367,7 +7367,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description The payment cannot be refunded (`payment.not_refundable`, `details.reason`), or `alert_id` names a resolved alert (`alert.already_resolved`). */
+            /** @description The payment cannot be refunded (`payment.not_refundable`, `details.reason`), or `alert_id` names a resolved alert while another open alert keeps the payment eligible (`alert.already_resolved`; if it was the only open alert, the code is `payment.not_refundable` with reason `no_open_alert`). */
             409: {
                 headers: {
                     [name: string]: unknown;

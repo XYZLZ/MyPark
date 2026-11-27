@@ -3052,7 +3052,7 @@ paths:
       description: >-
         The alert with its `details` (the string map as stored), who resolved
         it and the resolution note. `refund` is null unless the alert names a
-        payment (`details.payment_id`); otherwise it states whether an admin
+        payment of this lot (`details.payment_id`); otherwise it states whether an admin
         refund of that payment is possible now and, when it is not, why. A
         malformed id, an unknown id and another lot's alert are the same 404
         `alert.not_found`. Not audited.
@@ -3146,8 +3146,12 @@ paths:
         `max_attempts` alert (a refund of a late charge that failed for good
         can be refunded again). `alert_id`, when sent, must be one of the
         payment's open `refund_failed` alerts: an unknown, another payment's
-        or another kind's alert is 404 `alert.not_found`, and a resolved one
-        is 409 `alert.already_resolved`. The refund is settled later by the
+        or another kind's alert is 404 `alert.not_found`. Eligibility is
+        checked first: when the named alert was the payment's only open
+        alert and was resolved first, the answer is 409
+        `payment.not_refundable` `{reason: no_open_alert}`; a resolved
+        `alert_id` is 409 `alert.already_resolved` only while another open
+        alert keeps the payment eligible. The refund is settled later by the
         refund processor. Audited as `payment.refunded_by_admin`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
@@ -3181,7 +3185,7 @@ paths:
                 alertNotFound:
                   value: { error: { code: alert.not_found, message: alert not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "409":
-          description: The payment cannot be refunded (`payment.not_refundable`, `details.reason`), or `alert_id` names a resolved alert (`alert.already_resolved`).
+          description: The payment cannot be refunded (`payment.not_refundable`, `details.reason`), or `alert_id` names a resolved alert while another open alert keeps the payment eligible (`alert.already_resolved`; if it was the only open alert, the code is `payment.not_refundable` with reason `no_open_alert`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
