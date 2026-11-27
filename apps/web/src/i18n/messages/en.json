@@ -1055,8 +1055,7 @@
         "name": "Name",
         "kind": "Type",
         "status": "Status",
-        "lastSeen": "Last seen",
-        "actions": "Actions"
+        "lastSeen": "Last seen"
       },
       "create": {
         "title": "Register a device",

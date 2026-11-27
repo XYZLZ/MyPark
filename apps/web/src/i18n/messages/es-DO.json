@@ -1055,8 +1055,7 @@
         "name": "Nombre",
         "kind": "Tipo",
         "status": "Estado",
-        "lastSeen": "Última actividad",
-        "actions": "Acciones"
+        "lastSeen": "Última actividad"
       },
       "create": {
         "title": "Registrar dispositivo",
