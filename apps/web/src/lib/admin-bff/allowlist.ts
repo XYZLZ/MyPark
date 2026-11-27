@@ -14,6 +14,7 @@ const ID = ':id';
 const CODE = ':code';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SPACE_CODE = /^[A-Z0-9-]{1,10}$/;
+const SPACE_PREFIX = /^[A-Za-z0-9-]{1,10}$/;
 
 const PAGE = {
   limit: /^([1-9]|[1-9][0-9]|100)$/,
@@ -67,7 +68,7 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
   { method: 'POST', path: 'lot/closures' },
   { method: 'POST', path: `lot/closures/${ID}/end` },
   { method: 'POST', path: `lot/closures/${ID}/cancel` },
-  { method: 'GET', path: 'spaces' },
+  { method: 'GET', path: 'spaces', query: { status: /^(free|occupied|out_of_service)$/, q: SPACE_PREFIX, ...PAGE } },
   { method: 'POST', path: `spaces/${CODE}/out-of-service` },
   { method: 'POST', path: `spaces/${CODE}/in-service` },
   // Slice 2 (config): tariffs, policies, devices, employee cards, users, admins.

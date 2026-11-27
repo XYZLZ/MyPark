@@ -1895,12 +1895,19 @@ paths:
     get:
       operationId: listAdminSpaces
       summary: List the spaces of the pilot lot (admin)
-      description: Every space ordered by code, with its status and its last sensor reading. Not paginated.
+      description: >-
+        Every space with its status and its last sensor reading. Ordered by
+        code, keyset-paginated (D1).
       tags: [admin]
       security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [free, occupied, out_of_service] } }
+        - { name: q, in: query, required: false, description: Code prefix, case-insensitive., schema: { type: string, pattern: "^[A-Za-z0-9-]{1,10}$" } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
       responses:
         "200":
-          description: Every space.
+          description: A page of spaces.
           content:
             application/json:
               schema:
@@ -1910,9 +1917,10 @@ paths:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/AdminSpace" }
-                  meta: { $ref: "#/components/schemas/Meta" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
         "500": { $ref: "#/components/responses/InternalError" }
   /v1/admin/spaces/{code}/out-of-service:
     parameters:

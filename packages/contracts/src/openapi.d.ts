@@ -950,7 +950,7 @@ export interface paths {
         };
         /**
          * List the spaces of the pilot lot (admin)
-         * @description Every space ordered by code, with its status and its last sensor reading. Not paginated.
+         * @description Every space with its status and its last sensor reading. Ordered by code, keyset-paginated (D1).
          */
         get: operations["listAdminSpaces"];
         put?: never;
@@ -6115,14 +6115,21 @@ export interface operations {
     };
     listAdminSpaces: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "free" | "occupied" | "out_of_service";
+                /** @description Code prefix */
+                q?: string;
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Every space. */
+            /** @description A page of spaces. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6130,12 +6137,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AdminSpace"][];
-                        meta: components["schemas"]["Meta"];
+                        meta: components["schemas"]["ListMeta"];
                     };
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
             500: components["responses"]["InternalError"];
         };
     };
