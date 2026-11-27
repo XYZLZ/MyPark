@@ -77,7 +77,7 @@ func (r *RefundRepo) Succeed(ctx context.Context, c payments.RefundClaim, provid
 		}
 		return true, nil
 	default:
-		return false, wrap(fmt.Errorf("payment is not succeeded"), "refund payment of", c.ID)
+		return false, wrap(fmt.Errorf("payment is %s, not succeeded or failed", locked.Status), "refund payment of", c.ID)
 	}
 }
 

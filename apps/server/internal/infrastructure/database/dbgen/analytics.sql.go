@@ -153,10 +153,10 @@ select (r.created_at at time zone $1::text)::date as day,
        count(*) filter (where r.confirmed_at is not null)::bigint as confirmed,
        count(*) filter (where r.status = 'cancelled' and exists (
            select 1 from refunds rf join payments p on p.id = rf.payment_id
-           where p.reservation_id = r.id))::bigint as cancelled_with_refund,
+           where p.reservation_id = r.id and p.status <> 'failed'))::bigint as cancelled_with_refund,
        count(*) filter (where r.status = 'cancelled' and not exists (
            select 1 from refunds rf join payments p on p.id = rf.payment_id
-           where p.reservation_id = r.id))::bigint as cancelled_without_refund,
+           where p.reservation_id = r.id and p.status <> 'failed'))::bigint as cancelled_without_refund,
        count(*) filter (where r.status = 'completed')::bigint as completed,
        count(*) filter (where r.status = 'expired_no_show')::bigint as expired_no_show,
        coalesce(sum(f.charged - f.refunded), 0)::bigint as fee_revenue_cents
@@ -196,7 +196,8 @@ type ReservationCohortByDayRow struct {
 
 // The reservations created in the range, one row per local creation day (A7,
 // M4-24). cancelled_with_refund is decided by whether a refund row exists on
-// the fee payment, whatever its status (M4-37). fee_revenue_cents is the
+// the fee payment, whatever the refund status (M4-37), but a refund on a failed
+// attempt (a late charge) does not count (F11, F24). fee_revenue_cents is the
 // cohort's fee payments that were charged (succeeded or since refunded) minus
 // their succeeded refunds, so it can differ from the cash taken in the range.
 func (q *Queries) ReservationCohortByDay(ctx context.Context, arg ReservationCohortByDayParams) ([]ReservationCohortByDayRow, error) {

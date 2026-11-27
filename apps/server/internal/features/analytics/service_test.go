@@ -700,16 +700,7 @@ func TestAnalytics_RevenueIgnoresLateChargeRefund(t *testing.T) {
 	rA, uA := f.insertReservation(t, f.lotID, resSpec{"confirmed", true, "2026-11-23T15:00:00Z"})
 	f.insertFee(t, rA, uA, "succeeded", "2026-11-23T15:01:00Z", "")
 	rB, uB := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
-	var payB int64
-	err := f.db.App.QueryRow(t.Context(),
-		`insert into payments (kind, reservation_id, user_id, method, amount_cents, status, idempotency_key, client_key,
-		                       request_fingerprint, card_brand, card_last4, created_at, failed_at, failure_code)
-		 values ('reservation_fee', $1, $2, 'gateway_sim', 15000, 'failed', 'fee:' || gen_random_uuid(), 'ck-' || gen_random_uuid(),
-		         sha256('x'::bytea), 'visa', '4242', $3, $3, 'not_submitted')
-		 returning id`, rB, uB, utc("2026-11-23T15:01:00Z")).Scan(&payB)
-	if err != nil {
-		t.Fatalf("insert failed fee payment: %v", err)
-	}
+	payB := f.insertFailedFee(t, rB, uB, "2026-11-23T15:01:00Z")
 	f.insertRefund(t, payB, "succeeded", "2026-11-23T16:00:00Z")
 
 	got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
@@ -723,4 +714,36 @@ func TestAnalytics_RevenueIgnoresLateChargeRefund(t *testing.T) {
 	if l.Kind != "reservation_fee" || l.Payments != 1 || l.GrossCents != 15000 || l.RefundsCents != 0 || l.NetCents != 15000 || got.TotalNetCents != 15000 {
 		t.Errorf("line %+v total %d, want gross 15000 refunds 0 net 15000", l, got.TotalNetCents)
 	}
+}
+
+// A refund row on a failed attempt (a late charge) is not a refund of the
+// reservation's fee, so the cancelled reservation counts as without refund (F11a).
+func TestAnalytics_CohortIgnoresLateChargeRefund(t *testing.T) {
+	f := newSvcFixture(t)
+	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	p := f.insertFailedFee(t, r, u, "2026-11-23T15:01:00Z")
+	f.insertRefund(t, p, "succeeded", "2026-11-23T16:00:00Z")
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Totals.CancelledWithRefund != 0 || got.Totals.CancelledWithoutRefund != 1 || got.Totals.FeeRevenueCents != 0 {
+		t.Errorf("totals = %+v, want cancelled_without_refund 1, cancelled_with_refund 0, fee revenue 0", got.Totals)
+	}
+}
+
+// insertFailedFee inserts a failed (not_submitted) 15000 reservation fee attempt.
+func (f svcFixture) insertFailedFee(t *testing.T, resID, userID int64, at string) (payID int64) {
+	t.Helper()
+	err := f.db.App.QueryRow(t.Context(),
+		`insert into payments (kind, reservation_id, user_id, method, amount_cents, status, idempotency_key, client_key,
+		                       request_fingerprint, card_brand, card_last4, created_at, failed_at, failure_code)
+		 values ('reservation_fee', $1, $2, 'gateway_sim', 15000, 'failed', 'fee:' || gen_random_uuid(), 'ck-' || gen_random_uuid(),
+		         sha256('x'::bytea), 'visa', '4242', $3, $3, 'not_submitted')
+		 returning id`, resID, userID, utc(at)).Scan(&payID)
+	if err != nil {
+		t.Fatalf("insert failed fee payment: %v", err)
+	}
+	return payID
 }
