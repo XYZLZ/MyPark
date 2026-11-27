@@ -47,6 +47,8 @@
 
 Recommendations first. Each U-item is pending until the user answers.
 
+U1 and U2 approved by the user as recommended (2026-11-27). U2 still needs the second developer's approval (recorded as pending in the new spec §10.2 item).
+
 - **U1. Alert grouping** (D13). Slice-4 N14 (user-approved) grouped open alerts by kind with a count per group.
   - Recommended: a flat table with a "Tipo" column and the kind filter. The tables would then be the same everywhere, and no count would pretend to be a total.
   - Alternative: `DataTable` gains `groupBy`, with one `tbody` per kind and the heading counting only the rows on the page. That is about 60 more lines and tests.
