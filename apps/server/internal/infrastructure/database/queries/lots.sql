@@ -93,11 +93,17 @@ set name = @name,
 where id = @id;
 
 -- name: ListAdminSpaces :many
--- Every space of the lot with the sensor's last reading (admin view).
+-- One keyset page of the lot's spaces ordered by code, with the sensor's last
+-- reading (admin view). status, prefix and after_code are optional; the prefix
+-- uses starts_with, so no LIKE wildcard needs escaping.
 select code, kind, status, sensor_state, sensor_updated_at
 from spaces
 where lot_id = @lot_id
-order by code;
+  and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
+  and (sqlc.narg('prefix')::text is null or starts_with(code, sqlc.narg('prefix')::text))
+  and (sqlc.narg('after_code')::text is null or code > sqlc.narg('after_code')::text)
+order by code
+limit @page_size;
 
 -- name: GetSpaceForUpdate :one
 -- Locks the space row after the lot occupancy row (plan P2 lock order).

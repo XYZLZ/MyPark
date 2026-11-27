@@ -8,6 +8,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/apperr"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/authz"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/keyset"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/ratelimit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/validation"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/httpx"
@@ -141,12 +142,24 @@ func (h *AdminHandler) listSpaces(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	spaces, err := h.svc.ListSpaces(r.Context(), p)
+	q := r.URL.Query()
+	limit, err := keyset.ParseAdminLimit(q.Get("limit"))
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	response.List(w, r, spaces, response.Page{Limit: len(spaces)})
+	spaces, next, err := h.svc.ListSpaces(r.Context(), p, SpaceFilter{
+		Status: q.Get("status"), Q: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
+	})
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	page := response.Page{Limit: limit}
+	if next != "" {
+		page.NextCursor = &next
+	}
+	response.List(w, r, spaces, page)
 }
 
 func (h *AdminHandler) setService(inService bool) http.HandlerFunc {

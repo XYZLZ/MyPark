@@ -35,6 +35,27 @@ func (e *adminLotEnv) auditCount(action string) int {
 	return n
 }
 
+func (e *adminLotEnv) spacesPage(query string) (int, map[string]any) {
+	e.t.Helper()
+	rec := e.serve(jsonReq("GET", "/v1/admin/spaces"+query, nil), e.admin.token)
+	return rec.Code, decodeBody(e.t, rec)
+}
+
+func pageCodes(body map[string]any) []string {
+	rows, _ := body["data"].([]any)
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i], _ = r.(map[string]any)["code"].(string)
+	}
+	return out
+}
+
+func nextCursor(body map[string]any) any {
+	meta, _ := body["meta"].(map[string]any)
+	page, _ := meta["page"].(map[string]any)
+	return page["next_cursor"]
+}
+
 func TestAdminSpaces_List(t *testing.T) {
 	e := newAdminLotEnv(t)
 	if _, err := e.db.App.Exec(t.Context(),
@@ -42,11 +63,10 @@ func TestAdminSpaces_List(t *testing.T) {
 		e.lotID, e.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	rec := e.serve(jsonReq("GET", "/v1/admin/spaces", nil), e.admin.token)
-	body := decodeBody(t, rec)
+	status, body := e.spacesPage("")
 	rows, _ := body["data"].([]any)
-	if rec.Code != http.StatusOK || len(rows) != 280 {
-		t.Fatalf("status = %d, %d rows, want 200 and 280", rec.Code, len(rows))
+	if status != http.StatusOK || len(rows) != 50 {
+		t.Fatalf("default page: status = %d, %d rows, want 200 and 50", status, len(rows))
 	}
 	first, _ := rows[0].(map[string]any)
 	if first["code"] != "E001" || first["kind"] != "standard" || first["status"] != "free" || first["sensor_state"] != nil {
@@ -56,8 +76,69 @@ func TestAdminSpaces_List(t *testing.T) {
 	if second["code"] != "E002" || second["sensor_state"] != "occupied" || second["sensor_updated_at"] == nil {
 		t.Errorf("second = %v", second)
 	}
+
+	var sizes []int
+	var all []string
+	query := "?limit=100"
+	for range 5 {
+		status, body := e.spacesPage(query)
+		if status != http.StatusOK {
+			t.Fatalf("%s = %d %v", query, status, body)
+		}
+		codes := pageCodes(body)
+		sizes = append(sizes, len(codes))
+		all = append(all, codes...)
+		next, _ := nextCursor(body).(string)
+		if next == "" {
+			if nextCursor(body) != nil {
+				t.Errorf("last page next_cursor = %v, want null", nextCursor(body))
+			}
+			break
+		}
+		query = "?limit=100&cursor=" + next
+	}
+	if !reflect.DeepEqual(sizes, []int{100, 100, 80}) {
+		t.Fatalf("page sizes = %v, want [100 100 80]", sizes)
+	}
+	for i := 1; i < len(all); i++ {
+		if all[i] <= all[i-1] {
+			t.Fatalf("codes not strictly increasing at %d: %s after %s", i, all[i], all[i-1])
+		}
+	}
 	if rec := e.serve(jsonReq("GET", "/v1/admin/spaces", nil), e.driver.token); rec.Code != http.StatusForbidden {
 		t.Errorf("driver status = %d, want 403", rec.Code)
+	}
+}
+
+func TestAdminSpaces_Filters(t *testing.T) {
+	e := newAdminLotEnv(t)
+	e.setService("E010", "out-of-service")
+	if _, body := e.spacesPage("?status=out_of_service"); !reflect.DeepEqual(pageCodes(body), []string{"E010"}) {
+		t.Errorf("status=out_of_service = %v", pageCodes(body))
+	}
+	_, body := e.spacesPage("?q=e01")
+	want := []string{"E010", "E011", "E012", "E013", "E014", "E015", "E016", "E017", "E018", "E019"}
+	if !reflect.DeepEqual(pageCodes(body), want) {
+		t.Errorf("q=e01 = %v, want %v", pageCodes(body), want)
+	}
+	if _, body := e.spacesPage("?q=E01&status=free"); len(pageCodes(body)) != 9 {
+		t.Errorf("q=E01&status=free = %v, want 9 rows", pageCodes(body))
+	}
+}
+
+func TestAdminSpaces_BadQuery(t *testing.T) {
+	e := newAdminLotEnv(t)
+	for _, tt := range []struct{ query, want string }{
+		{"?status=busy", "status:oneof"},
+		{"?q=E_1", "q:pattern"},
+		{"?q=12345678901", "q:pattern"},
+		{"?cursor=!!", "cursor:cursor"},
+		{"?limit=101", "limit:max"},
+	} {
+		status, body := e.spacesPage(tt.query)
+		if status != http.StatusUnprocessableEntity || !hasFieldError(body, tt.want) {
+			t.Errorf("%s = %d %v, want 422 %s", tt.query, status, body, tt.want)
+		}
 	}
 }
 
