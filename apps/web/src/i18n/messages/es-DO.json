@@ -564,7 +564,6 @@
       "loading": "Cargando registros…",
       "empty": "No hay registros con estos filtros",
       "error": "No se pudo cargar el registro de auditoría.",
-      "retry": "Reintentar",
       "filters": {
         "actor": "Actor (correo o id)",
         "action": "Acción",

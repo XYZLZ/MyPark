@@ -564,7 +564,6 @@
       "loading": "Loading entries…",
       "empty": "No entries match these filters",
       "error": "The audit log could not be loaded.",
-      "retry": "Retry",
       "filters": {
         "actor": "Actor (email or id)",
         "action": "Action",

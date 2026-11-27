@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { jsonResponse, stubFetch } from '@/testing/fetch';
 import { router, usePathname } from '@/testing/navigation';
+import { mockViewport } from '@/testing/media';
 import { renderWithProviders } from '@/testing/render';
 import { AuditList } from './AuditList';
 
@@ -175,18 +176,45 @@ describe('AuditList', () => {
     expect(screen.queryByRole('link', { name: 'dev-1' })).not.toBeInTheDocument();
   });
 
-  test('rows stack as cards below 640 px; the table shows at 1280 px', async () => {
+  test('below md the rows are cards with visible labels; at 1280 px a table', async () => {
+    mockViewport(360);
+    stubFetch(page(auditPageFixture));
+    const cards = renderWithProviders(<AuditList />);
+    await screen.findByText('admin@mypark.example');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    const card = screen.getByText('admin@mypark.example').closest('li')!;
+    for (const label of ['Actor', 'Acción', 'Entidad', 'Motivo']) {
+      expect(within(card).getByText(label, { selector: 'dt' })).toBeVisible();
+    }
+    expect(document.querySelectorAll('dt[aria-hidden], [aria-hidden="true"] dt')).toHaveLength(0);
+    expect(card.querySelector('[aria-hidden="true"]')).toBeNull();
+    cards.unmount();
+    vi.unstubAllGlobals();
+
+    mockViewport(1280);
     stubFetch(page(auditPageFixture));
     renderWithProviders(<AuditList />);
     await screen.findByText('admin@mypark.example');
-    const table = screen.getByRole('table');
-    expect(table.className).toMatch(/\bblock\b/);
-    expect(table.className).toMatch(/sm:table\b/);
-    const row = screen.getAllByRole('row')[1]!;
-    expect(row.className).toMatch(/\bblock\b/);
-    expect(row.className).toMatch(/sm:table-row\b/);
-    expect(table.querySelector('thead')!.className).toMatch(/sr-only/);
-    expect(table.querySelector('thead')!.className).toMatch(/sm:table-header-group/);
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Fecha', 'Actor', 'Acción', 'Entidad', 'Motivo']);
+  });
+
+  test('Ver cambios on a card shows before and after inside the card', async () => {
+    mockViewport(360);
+    stubFetch(page(auditPageFixture));
+    renderWithProviders(<AuditList />);
+    await screen.findByText('admin@mypark.example');
+
+    const [toggle] = screen.getAllByRole('button', { name: 'Ver cambios' });
+    const card = toggle!.closest('li')!;
+    fireEvent.click(toggle!);
+
+    const region = document.getElementById(toggle!.getAttribute('aria-controls')!)!;
+    expect(card.contains(region)).toBe(true);
+    expect(region.textContent).toMatch(/"status": "confirmed"/);
+    expect(within(region).getByText('Antes', { selector: 'p' })).toBeVisible();
+    expect(within(region).getByText('Después', { selector: 'p' })).toBeVisible();
+    expect(toggle).toHaveTextContent('Ocultar cambios');
   });
 
   test('long text wraps instead of overflowing', async () => {
@@ -197,7 +225,7 @@ describe('AuditList', () => {
     expect(screen.getByText('Driver called: the car broke down.').className).toMatch(/break-words|overflow-wrap:anywhere/);
   });
 
-  test('empty, error with retry, and Cargar más', async () => {
+  test('empty, error with retry, and Siguiente', async () => {
     stubFetch(page([]));
     const first = renderWithProviders(<AuditList />);
     expect(await screen.findByText('No hay registros con estos filtros')).toBeInTheDocument();
@@ -211,8 +239,10 @@ describe('AuditList', () => {
     const fetchMock = stubFetch(page(auditPageFixture, 'next-1'), page([{ ...auditPageFixture[0]!, id: 'more', action: 'lot.updated' }]));
     renderWithProviders(<AuditList />);
     await screen.findByText('admin@mypark.example');
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(await screen.findByText('lot.updated')).toBeInTheDocument();
     expect(urlOf(fetchMock.mock.calls[1]!).searchParams.get('cursor')).toBe('next-1');
+    expect(urlOf(fetchMock.mock.calls[1]!).searchParams.get('limit')).toBe('25');
+    expect(screen.queryByText(auditPageFixture[0]!.action)).not.toBeInTheDocument();
   });
 });
