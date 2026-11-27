@@ -74,3 +74,33 @@ where a.lot_id = @lot_id
   and a.resolved_at is null
   and a.details->>'payment_id' = @payment_public_id::text
 order by a.id;
+
+-- name: GetAlertKind :one
+-- The kind of an alert of a lot, read without a lock. A resolve needs it to
+-- pick its lock order before it locks anything (N4); lot_id and kind never
+-- change.
+select id, kind
+from reconciliation_alerts
+where lot_id = @lot_id and public_id = @public_id;
+
+-- name: ResolveAlert :one
+-- Resolves an open alert of a lot and returns the resolved row; no row when
+-- the alert is already resolved. The update locks only the alert row (N4,
+-- preflight F6). The business time is passed in, never now().
+with r as (
+    update reconciliation_alerts
+    set resolved_at = @now, resolved_by = @resolved_by, resolution_note = @note
+    where reconciliation_alerts.lot_id = @lot_id and reconciliation_alerts.public_id = @public_id
+      and reconciliation_alerts.resolved_at is null
+    returning public_id, kind, details, opened_at, resolved_at, resolved_by, resolution_note
+)
+select r.public_id, r.kind, r.details, r.opened_at, r.resolved_at, r.resolution_note,
+       u.public_id as resolved_by_public_id, coalesce(u.email, '')::text as resolved_by_email
+from r
+left join users u on u.id = r.resolved_by;
+
+-- name: GetAlertResolvedAt :one
+-- When an alert was resolved, for the already_resolved details.
+select resolved_at
+from reconciliation_alerts
+where lot_id = @lot_id and public_id = @public_id;

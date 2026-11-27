@@ -208,24 +208,31 @@ func (s *Service) GetAlert(ctx context.Context, p authz.Principal, lotID int64, 
 		if err != nil {
 			return wrap(err, "get alert")
 		}
-		sum, details, err := alertRow{row.PublicID, row.Kind, row.Details, row.OpenedAt, row.ResolvedAt,
-			row.ResolvedByPublicID, row.ResolvedByEmail}.summary()
-		if err != nil {
-			return err
-		}
-		out = AlertDetail{AlertSummary: sum, Details: details}
-		if row.ResolutionNote.Valid {
-			note := row.ResolutionNote.String
-			out.ResolutionNote = &note
-		}
-		if sum.PaymentID != nil {
-			if out.Refund, err = eligibilityFor(ctx, q, lotID, *sum.PaymentID); err != nil {
-				return err
-			}
-		}
-		return nil
+		out, err = alertRow{row.PublicID, row.Kind, row.Details, row.OpenedAt, row.ResolvedAt,
+			row.ResolvedByPublicID, row.ResolvedByEmail}.detail(ctx, q, lotID, row.ResolutionNote)
+		return err
 	})
 	return out, err
+}
+
+// detail builds the alert detail: the summary, the details, the note and, when
+// the alert names a payment of the lot, the refund eligibility.
+func (r alertRow) detail(ctx context.Context, q *dbgen.Queries, lotID int64, note pgtype.Text) (AlertDetail, error) {
+	sum, details, err := r.summary()
+	if err != nil {
+		return AlertDetail{}, err
+	}
+	out := AlertDetail{AlertSummary: sum, Details: details}
+	if note.Valid {
+		n := note.String
+		out.ResolutionNote = &n
+	}
+	if sum.PaymentID != nil {
+		if out.Refund, err = eligibilityFor(ctx, q, lotID, *sum.PaymentID); err != nil {
+			return AlertDetail{}, err
+		}
+	}
+	return out, nil
 }
 
 // eligibilityFor computes the refund eligibility of a payment of the lot from

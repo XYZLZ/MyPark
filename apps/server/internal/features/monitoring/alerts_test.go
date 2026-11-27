@@ -12,6 +12,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/authz"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/alerts"
+	auditpg "github.com/XYZLZ/MyPark/apps/server/internal/features/audit/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
@@ -34,7 +35,7 @@ func newFixture(t *testing.T) fixture {
 	db := testsupport.NewTestDB(t)
 	return fixture{
 		db: db, lotID: testsupport.SeedPilotLot(t, db),
-		svc: New(Deps{Tx: database.NewTxRunner(db.App), Pool: db.App, Clock: testsupport.NewFakeClock(testNow)}),
+		svc: New(Deps{Tx: database.NewTxRunner(db.App), Pool: db.App, Audit: auditpg.NewRecorder(), Clock: testsupport.NewFakeClock(testNow)}),
 	}
 }
 

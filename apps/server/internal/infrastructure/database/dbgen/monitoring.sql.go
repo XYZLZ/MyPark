@@ -54,6 +54,51 @@ func (q *Queries) GetAlert(ctx context.Context, arg GetAlertParams) (GetAlertRow
 	return i, err
 }
 
+const getAlertKind = `-- name: GetAlertKind :one
+select id, kind
+from reconciliation_alerts
+where lot_id = $1 and public_id = $2
+`
+
+type GetAlertKindParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type GetAlertKindRow struct {
+	ID   int64
+	Kind string
+}
+
+// The kind of an alert of a lot, read without a lock. A resolve needs it to
+// pick its lock order before it locks anything (N4); lot_id and kind never
+// change.
+func (q *Queries) GetAlertKind(ctx context.Context, arg GetAlertKindParams) (GetAlertKindRow, error) {
+	row := q.db.QueryRow(ctx, getAlertKind, arg.LotID, arg.PublicID)
+	var i GetAlertKindRow
+	err := row.Scan(&i.ID, &i.Kind)
+	return i, err
+}
+
+const getAlertResolvedAt = `-- name: GetAlertResolvedAt :one
+select resolved_at
+from reconciliation_alerts
+where lot_id = $1 and public_id = $2
+`
+
+type GetAlertResolvedAtParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+// When an alert was resolved, for the already_resolved details.
+func (q *Queries) GetAlertResolvedAt(ctx context.Context, arg GetAlertResolvedAtParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getAlertResolvedAt, arg.LotID, arg.PublicID)
+	var resolved_at pgtype.Timestamptz
+	err := row.Scan(&resolved_at)
+	return resolved_at, err
+}
+
 const getLiveRefundStatus = `-- name: GetLiveRefundStatus :one
 select status
 from refunds
@@ -326,4 +371,62 @@ func (q *Queries) ListResolvedAlerts(ctx context.Context, arg ListResolvedAlerts
 		return nil, err
 	}
 	return items, nil
+}
+
+const resolveAlert = `-- name: ResolveAlert :one
+with r as (
+    update reconciliation_alerts
+    set resolved_at = $1, resolved_by = $2, resolution_note = $3
+    where reconciliation_alerts.lot_id = $4 and reconciliation_alerts.public_id = $5
+      and reconciliation_alerts.resolved_at is null
+    returning public_id, kind, details, opened_at, resolved_at, resolved_by, resolution_note
+)
+select r.public_id, r.kind, r.details, r.opened_at, r.resolved_at, r.resolution_note,
+       u.public_id as resolved_by_public_id, coalesce(u.email, '')::text as resolved_by_email
+from r
+left join users u on u.id = r.resolved_by
+`
+
+type ResolveAlertParams struct {
+	Now        pgtype.Timestamptz
+	ResolvedBy pgtype.Int8
+	Note       pgtype.Text
+	LotID      int64
+	PublicID   uuid.UUID
+}
+
+type ResolveAlertRow struct {
+	PublicID           uuid.UUID
+	Kind               string
+	Details            []byte
+	OpenedAt           pgtype.Timestamptz
+	ResolvedAt         pgtype.Timestamptz
+	ResolutionNote     pgtype.Text
+	ResolvedByPublicID pgtype.UUID
+	ResolvedByEmail    string
+}
+
+// Resolves an open alert of a lot and returns the resolved row; no row when
+// the alert is already resolved. The update locks only the alert row (N4,
+// preflight F6). The business time is passed in, never now().
+func (q *Queries) ResolveAlert(ctx context.Context, arg ResolveAlertParams) (ResolveAlertRow, error) {
+	row := q.db.QueryRow(ctx, resolveAlert,
+		arg.Now,
+		arg.ResolvedBy,
+		arg.Note,
+		arg.LotID,
+		arg.PublicID,
+	)
+	var i ResolveAlertRow
+	err := row.Scan(
+		&i.PublicID,
+		&i.Kind,
+		&i.Details,
+		&i.OpenedAt,
+		&i.ResolvedAt,
+		&i.ResolutionNote,
+		&i.ResolvedByPublicID,
+		&i.ResolvedByEmail,
+	)
+	return i, err
 }
