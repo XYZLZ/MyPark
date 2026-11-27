@@ -104,3 +104,45 @@ left join users u on u.id = r.resolved_by;
 select resolved_at
 from reconciliation_alerts
 where lot_id = @lot_id and public_id = @public_id;
+
+-- name: LockOpenRefundAlertsForPayment :many
+-- The open refund_failed alerts naming a payment, locked. The admin refund
+-- takes these row locks last (design 8.1: reservation, payment, then alerts),
+-- after the payment lock. Under READ COMMITTED a resolve that commits while
+-- this waits drops its row out of the result, so eligibility is computed from
+-- alerts that stay open until the refund commits (preflight F6).
+select a.id, a.public_id, coalesce(a.details->>'reason', '')::text as reason
+from reconciliation_alerts a
+where a.lot_id = @lot_id
+  and a.kind = 'refund_failed'
+  and a.resolved_at is null
+  and a.details->>'payment_id' = @payment_public_id::text
+order by a.opened_at, a.id
+for update;
+
+-- name: GetRefundAlertOfPayment :one
+-- A refund_failed alert of a lot that names a payment, open or not, for the
+-- alert_id checks of the admin refund.
+select resolved_at
+from reconciliation_alerts
+where lot_id = @lot_id and public_id = @public_id
+  and kind = 'refund_failed'
+  and details->>'payment_id' = @payment_public_id::text;
+
+-- name: ResolveOpenRefundAlertsForPayment :many
+-- Resolves the locked open refund_failed alerts of a payment (the ids the
+-- admin refund locked, preflight F6) and returns their public ids, oldest
+-- opened first. The business time is passed in, never now().
+with r as (
+    update reconciliation_alerts
+    set resolved_at = @now, resolved_by = @resolved_by, resolution_note = @note
+    where reconciliation_alerts.lot_id = @lot_id
+      and reconciliation_alerts.id = any(@ids::bigint[])
+      and reconciliation_alerts.kind = 'refund_failed'
+      and reconciliation_alerts.details->>'payment_id' = @payment_public_id::text
+      and reconciliation_alerts.resolved_at is null
+    returning id, public_id, opened_at
+)
+select public_id
+from r
+order by opened_at, id;

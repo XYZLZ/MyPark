@@ -194,6 +194,29 @@ func (q *Queries) GetPaymentForRefundByID(ctx context.Context, id int64) (GetPay
 	return i, err
 }
 
+const getRefundAlertOfPayment = `-- name: GetRefundAlertOfPayment :one
+select resolved_at
+from reconciliation_alerts
+where lot_id = $1 and public_id = $2
+  and kind = 'refund_failed'
+  and details->>'payment_id' = $3::text
+`
+
+type GetRefundAlertOfPaymentParams struct {
+	LotID           int64
+	PublicID        uuid.UUID
+	PaymentPublicID string
+}
+
+// A refund_failed alert of a lot that names a payment, open or not, for the
+// alert_id checks of the admin refund.
+func (q *Queries) GetRefundAlertOfPayment(ctx context.Context, arg GetRefundAlertOfPaymentParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getRefundAlertOfPayment, arg.LotID, arg.PublicID, arg.PaymentPublicID)
+	var resolved_at pgtype.Timestamptz
+	err := row.Scan(&resolved_at)
+	return resolved_at, err
+}
+
 const listOpenAlerts = `-- name: ListOpenAlerts :many
 select a.public_id, a.kind, a.details, a.opened_at, a.resolved_at,
        u.public_id as resolved_by_public_id, coalesce(u.email, '')::text as resolved_by_email
@@ -373,6 +396,53 @@ func (q *Queries) ListResolvedAlerts(ctx context.Context, arg ListResolvedAlerts
 	return items, nil
 }
 
+const lockOpenRefundAlertsForPayment = `-- name: LockOpenRefundAlertsForPayment :many
+select a.id, a.public_id, coalesce(a.details->>'reason', '')::text as reason
+from reconciliation_alerts a
+where a.lot_id = $1
+  and a.kind = 'refund_failed'
+  and a.resolved_at is null
+  and a.details->>'payment_id' = $2::text
+order by a.opened_at, a.id
+for update
+`
+
+type LockOpenRefundAlertsForPaymentParams struct {
+	LotID           int64
+	PaymentPublicID string
+}
+
+type LockOpenRefundAlertsForPaymentRow struct {
+	ID       int64
+	PublicID uuid.UUID
+	Reason   string
+}
+
+// The open refund_failed alerts naming a payment, locked. The admin refund
+// takes these row locks last (design 8.1: reservation, payment, then alerts),
+// after the payment lock. Under READ COMMITTED a resolve that commits while
+// this waits drops its row out of the result, so eligibility is computed from
+// alerts that stay open until the refund commits (preflight F6).
+func (q *Queries) LockOpenRefundAlertsForPayment(ctx context.Context, arg LockOpenRefundAlertsForPaymentParams) ([]LockOpenRefundAlertsForPaymentRow, error) {
+	rows, err := q.db.Query(ctx, lockOpenRefundAlertsForPayment, arg.LotID, arg.PaymentPublicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockOpenRefundAlertsForPaymentRow{}
+	for rows.Next() {
+		var i LockOpenRefundAlertsForPaymentRow
+		if err := rows.Scan(&i.ID, &i.PublicID, &i.Reason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resolveAlert = `-- name: ResolveAlert :one
 with r as (
     update reconciliation_alerts
@@ -429,4 +499,59 @@ func (q *Queries) ResolveAlert(ctx context.Context, arg ResolveAlertParams) (Res
 		&i.ResolvedByEmail,
 	)
 	return i, err
+}
+
+const resolveOpenRefundAlertsForPayment = `-- name: ResolveOpenRefundAlertsForPayment :many
+with r as (
+    update reconciliation_alerts
+    set resolved_at = $1, resolved_by = $2, resolution_note = $3
+    where reconciliation_alerts.lot_id = $4
+      and reconciliation_alerts.id = any($5::bigint[])
+      and reconciliation_alerts.kind = 'refund_failed'
+      and reconciliation_alerts.details->>'payment_id' = $6::text
+      and reconciliation_alerts.resolved_at is null
+    returning id, public_id, opened_at
+)
+select public_id
+from r
+order by opened_at, id
+`
+
+type ResolveOpenRefundAlertsForPaymentParams struct {
+	Now             pgtype.Timestamptz
+	ResolvedBy      pgtype.Int8
+	Note            pgtype.Text
+	LotID           int64
+	Ids             []int64
+	PaymentPublicID string
+}
+
+// Resolves the locked open refund_failed alerts of a payment (the ids the
+// admin refund locked, preflight F6) and returns their public ids, oldest
+// opened first. The business time is passed in, never now().
+func (q *Queries) ResolveOpenRefundAlertsForPayment(ctx context.Context, arg ResolveOpenRefundAlertsForPaymentParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, resolveOpenRefundAlertsForPayment,
+		arg.Now,
+		arg.ResolvedBy,
+		arg.Note,
+		arg.LotID,
+		arg.Ids,
+		arg.PaymentPublicID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var public_id uuid.UUID
+		if err := rows.Scan(&public_id); err != nil {
+			return nil, err
+		}
+		items = append(items, public_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

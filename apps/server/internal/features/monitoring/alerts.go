@@ -237,7 +237,8 @@ func (r alertRow) detail(ctx context.Context, q *dbgen.Queries, lotID int64, not
 
 // eligibilityFor computes the refund eligibility of a payment of the lot from
 // its current state (N3, N6). It is nil when the payment does not exist in the
-// lot. It only reads: the admin refund calls it again after taking its locks.
+// lot. It only reads, for the alert detail; the admin refund (refund.go) applies
+// the same rule to the state it read under its locks (preflight F6).
 func eligibilityFor(ctx context.Context, q *dbgen.Queries, lotID int64, paymentPublicID uuid.UUID) (*RefundEligibility, error) {
 	pay, err := q.GetPaymentForRefund(ctx, dbgen.GetPaymentForRefundParams{PublicID: paymentPublicID, LotID: lotID})
 	if errors.Is(err, pgx.ErrNoRows) {
