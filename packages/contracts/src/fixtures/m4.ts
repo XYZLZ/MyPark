@@ -388,3 +388,228 @@ export const analyticsRangeInvalidErrorFixture = {
   },
   meta: { request_id: '01HZX3V8Q2W9K7M4N5P6R7S8T9' },
 } satisfies Schemas['ErrorEnvelope'];
+
+// Monitoring: reconciliation alerts, the admin refund and the audit log.
+
+const ALERT_REFUND_ID = '0191a2b3-1111-7a00-8a00-000000000a01';
+const ALERT_UNADMITTED_ID = '0191a2b3-1111-7a00-8a00-000000000a02';
+const ALERT_OVERRUN_ID = '0191a2b3-1111-7a00-8a00-000000000a03';
+const ALERT_DRIFT_ID = '0191a2b3-1111-7a00-8a00-000000000a04';
+const ALERT_FINALIZE_ID = '0191a2b3-1111-7a00-8a00-000000000a05';
+const ALERT_RESOLVED_ID = '0191a2b3-1111-7a00-8a00-000000000a06';
+const ALERT_AUTO_ID = '0191a2b3-1111-7a00-8a00-000000000a07';
+const FINALIZE_PAYMENT_ID = '0191a2b3-2222-7a00-8a00-000000000b01';
+const DRIVER_ID = '0191a2b3-0000-7000-8000-0000000000d1';
+
+const alertOpen = {
+  state: 'open',
+  resolved_at: null,
+  resolved_by: null,
+  automatic: false,
+} as const;
+
+const alertRefundFailed = {
+  id: ALERT_REFUND_ID,
+  kind: 'refund_failed',
+  reason: 'duplicate_charge',
+  opened_at: '2026-11-27T14:10:00Z',
+  reservation_id: RESERVATION_ID,
+  stay_id: null,
+  payment_id: PAYMENT_ID,
+  ...alertOpen,
+} satisfies Schemas['AlertSummary'];
+
+const alertUnadmitted = {
+  id: ALERT_UNADMITTED_ID,
+  kind: 'reservation_unadmitted',
+  reason: null,
+  opened_at: '2026-11-27T13:40:00Z',
+  reservation_id: RESERVATION_ID,
+  stay_id: null,
+  payment_id: null,
+  ...alertOpen,
+} satisfies Schemas['AlertSummary'];
+
+const alertOverrun = {
+  id: ALERT_OVERRUN_ID,
+  kind: 'stay_overrun',
+  reason: null,
+  opened_at: '2026-11-27T12:05:00Z',
+  reservation_id: null,
+  stay_id: STAY_ID,
+  payment_id: null,
+  ...alertOpen,
+} satisfies Schemas['AlertSummary'];
+
+const alertDrift = {
+  id: ALERT_DRIFT_ID,
+  kind: 'sensor_drift',
+  reason: null,
+  opened_at: '2026-11-27T11:30:00Z',
+  reservation_id: null,
+  stay_id: null,
+  payment_id: null,
+  ...alertOpen,
+} satisfies Schemas['AlertSummary'];
+
+/** One open alert per kind, in the server order (newest first). The `refund_failed` one is a duplicate charge. */
+export const alertListFixture = [alertRefundFailed, alertUnadmitted, alertOverrun, alertDrift] satisfies Schemas['AlertSummary'][];
+
+/** A duplicate charge on a failed payment: refundable for the full amount. */
+export const alertDetailDuplicateChargeFixture = {
+  ...alertRefundFailed,
+  details: { reservation_id: RESERVATION_ID, payment_id: PAYMENT_ID, reason: 'duplicate_charge' },
+  resolution_note: null,
+  refund: { payment_id: PAYMENT_ID, amount_cents: 15000, eligible: true, reason: null },
+} satisfies Schemas['AlertDetail'];
+
+/** A refund that the gateway made but the books could not finish: a second refund is refused. */
+export const alertDetailFinalizeFailedFixture = {
+  id: ALERT_FINALIZE_ID,
+  kind: 'refund_failed',
+  reason: 'finalize_failed',
+  opened_at: '2026-11-27T10:20:00Z',
+  reservation_id: RESERVATION_ID,
+  stay_id: null,
+  payment_id: FINALIZE_PAYMENT_ID,
+  ...alertOpen,
+  details: { reservation_id: RESERVATION_ID, refund_id: REFUND_ID, payment_id: FINALIZE_PAYMENT_ID, reason: 'finalize_failed' },
+  resolution_note: null,
+  refund: { payment_id: FINALIZE_PAYMENT_ID, amount_cents: 15000, eligible: false, reason: 'already_returned' },
+} satisfies Schemas['AlertDetail'];
+
+export const alertDetailDriftFixture = {
+  ...alertDrift,
+  details: { occupied: '12', sensor_occupied: '16', since: '2026-11-27T11:20:00Z' },
+  resolution_note: null,
+  refund: null,
+} satisfies Schemas['AlertDetail'];
+
+export const alertDetailOverrunFixture = {
+  ...alertOverrun,
+  details: { stay_id: STAY_ID, status: 'active', since: '2026-11-27T12:00:00Z' },
+  resolution_note: null,
+  refund: null,
+} satisfies Schemas['AlertDetail'];
+
+/** Resolved by an admin, with a note. */
+export const alertResolvedFixture = {
+  ...alertDrift,
+  id: ALERT_RESOLVED_ID,
+  state: 'resolved',
+  resolved_at: '2026-11-27T12:00:00Z',
+  resolved_by: { id: ADMIN_ID, email: 'admin@mypark.example' },
+  automatic: false,
+  details: { occupied: '12', sensor_occupied: '16', since: '2026-11-27T09:20:00Z' },
+  resolution_note: 'Sensor 14 recalibrated on site.',
+  refund: null,
+} satisfies Schemas['AlertDetail'];
+
+/** Resolved by the system (for example, the reservation was admitted afterwards). */
+export const alertAutoResolvedFixture = {
+  ...alertUnadmitted,
+  id: ALERT_AUTO_ID,
+  state: 'resolved',
+  resolved_at: '2026-11-27T13:55:00Z',
+  resolved_by: null,
+  automatic: true,
+  details: { reservation_id: RESERVATION_ID, refund_id: REFUND_ID },
+  resolution_note: null,
+  refund: null,
+} satisfies Schemas['AlertDetail'];
+
+/** The resolved view of the list: one resolved by the system, one by an admin (newest first). */
+export const alertResolvedListFixture = [
+  {
+    id: ALERT_AUTO_ID,
+    kind: 'reservation_unadmitted',
+    reason: null,
+    state: 'resolved',
+    opened_at: '2026-11-27T13:40:00Z',
+    resolved_at: '2026-11-27T13:55:00Z',
+    reservation_id: RESERVATION_ID,
+    stay_id: null,
+    payment_id: null,
+    resolved_by: null,
+    automatic: true,
+  },
+  {
+    id: ALERT_RESOLVED_ID,
+    kind: 'sensor_drift',
+    reason: null,
+    state: 'resolved',
+    opened_at: '2026-11-27T09:30:00Z',
+    resolved_at: '2026-11-27T12:00:00Z',
+    reservation_id: null,
+    stay_id: null,
+    payment_id: null,
+    resolved_by: { id: ADMIN_ID, email: 'admin@mypark.example' },
+    automatic: false,
+  },
+] satisfies Schemas['AlertSummary'][];
+
+export const adminRefundResultFixture = {
+  payment_id: PAYMENT_ID,
+  refund: { id: REFUND_ID, status: 'pending', amount_cents: 15000, reason: 'admin_override' },
+  resolved_alert_ids: [ALERT_REFUND_ID],
+} satisfies Schemas['AdminRefundResult'];
+
+/** An admin cancel with its reason, a driver login (no email: only admins carry one) and a system entry. */
+export const auditPageFixture = [
+  {
+    id: 'MjAyNi0xMS0yN1QxNDozMDowMFp8MTIzNA',
+    occurred_at: '2026-11-27T14:30:00Z',
+    actor: { kind: 'admin', id: ADMIN_ID, email: 'admin@mypark.example' },
+    action: 'reservation.cancelled_by_admin',
+    entity_type: 'reservation',
+    entity_id: RESERVATION_ID,
+    reason: 'Driver called: the car broke down.',
+    before: { status: 'confirmed' },
+    after: { status: 'cancelled', refund: 'full' },
+    request_id: '01HZX3V8Q2W9K7M4N5P6R7S8T9',
+  },
+  {
+    id: 'MjAyNi0xMS0yN1QxNDoyMDowMFp8MTIzMw',
+    occurred_at: '2026-11-27T14:20:00Z',
+    actor: { kind: 'user', id: DRIVER_ID, email: null },
+    action: 'auth.login',
+    entity_type: 'session',
+    entity_id: null,
+    reason: null,
+    before: null,
+    after: null,
+    request_id: '01HZX3V8Q2W9K7M4N5P6R7S8TA',
+  },
+  {
+    id: 'MjAyNi0xMS0yN1QxNDowMDowMFp8MTIzMg',
+    occurred_at: '2026-11-27T14:00:00Z',
+    actor: { kind: 'system', id: null, email: null },
+    action: 'reservation.expired_no_show',
+    entity_type: 'reservation',
+    entity_id: RESERVATION_ID,
+    reason: null,
+    before: { status: 'confirmed' },
+    after: { status: 'expired_no_show' },
+    request_id: null,
+  },
+] satisfies Schemas['AuditEntry'][];
+
+/** The 409 answer of an admin refund of a seeded history payment. */
+export const paymentNotRefundableErrorFixture = {
+  error: {
+    code: 'payment.not_refundable',
+    message: 'payment not refundable',
+    details: { reason: 'history' } satisfies Schemas['PaymentNotRefundableDetails'],
+  },
+  meta: { request_id: '01HZX3V8Q2W9K7M4N5P6R7S8T9' },
+} satisfies Schemas['ErrorEnvelope'];
+
+/** The 409 answer of a resolve (or a refund naming `alert_id`) on an alert that is already resolved. */
+export const alertAlreadyResolvedErrorFixture = {
+  error: {
+    code: 'alert.already_resolved',
+    message: 'alert already resolved',
+    details: { resolved_at: '2026-11-27T15:30:00Z' } satisfies Schemas['AlertAlreadyResolvedDetails'],
+  },
+  meta: { request_id: '01HZX3V8Q2W9K7M4N5P6R7S8T9' },
+} satisfies Schemas['ErrorEnvelope'];
