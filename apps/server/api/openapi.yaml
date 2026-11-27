@@ -2525,8 +2525,7 @@ paths:
         snapshots of the bucket, rounded to one decimal; snapshots whose
         effective capacity is 0 are left out of the average but still counted in
         `samples`, and a bucket with only such snapshots has `occupancy_pct`
-        null. Buckets with no snapshot are absent, so a client draws a break
-        instead of a line across an outage. An empty cell has `occupancy_pct`
+        null. A cell with no snapshot is still present, with `occupancy_pct`
         null and `samples` 0. Range: `from` and `to` are lot-local dates
         (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from
         00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the
