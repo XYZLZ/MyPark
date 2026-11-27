@@ -16,6 +16,7 @@ const page = (items: unknown[], nextCursor: string | null = null) =>
 
 beforeEach(() => {
   search = '';
+  window.localStorage.clear();
   usePathname.mockReturnValue('/admin/alerts');
 });
 

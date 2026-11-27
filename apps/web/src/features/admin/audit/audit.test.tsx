@@ -20,6 +20,7 @@ const urlOf = (call: unknown[]) => new URL(String(call[0]), 'http://x');
 
 beforeEach(() => {
   search = '';
+  window.localStorage.clear();
   usePathname.mockReturnValue('/admin/settings/audit');
 });
 

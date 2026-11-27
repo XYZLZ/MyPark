@@ -37,6 +37,7 @@ const confirmed: AdminReservationDetail = {
 
 beforeEach(() => {
   search = '';
+  window.localStorage.clear();
   usePathname.mockReturnValue('/admin/reservations');
 });
 
@@ -48,13 +49,13 @@ afterEach(() => {
 });
 
 describe('ReservationsList', () => {
-  test('filters come from the URL, go to the request, and Cargar más appends the next page', async () => {
+  test('filters come from the URL, go to the request, and Siguiente shows the next page', async () => {
     search = 'status=confirmed&plate=A-123&cursor=old';
     const fetchMock = stubFetch(page([row(1)], 'next-1'), page([row(2)]));
     renderWithProviders(<ReservationsList />);
 
     expect(await screen.findByText('0191a2b3')).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/reservations?status=confirmed&plate=A-123');
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/reservations?status=confirmed&plate=A-123&limit=25');
     expect(screen.getByLabelText('Placa')).toHaveValue('A-123');
     expect(screen.getByText('A000001')).toBeInTheDocument();
     expect(screen.getByText('maria.perez@example.com')).toBeInTheDocument();
@@ -63,12 +64,32 @@ describe('ReservationsList', () => {
       `/es-DO/admin/reservations/${row(1).id}`,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
 
     expect(await screen.findByText('A000002')).toBeInTheDocument();
-    expect(screen.getByText('A000001')).toBeInTheDocument();
-    expect(fetchMock.mock.calls[1]![0]).toBe('/api/admin/v1/reservations?status=confirmed&plate=A-123&cursor=next-1');
-    expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
+    expect(screen.queryByText('A000001')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/admin/v1/reservations?status=confirmed&plate=A-123&cursor=next-1&limit=25');
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(await screen.findByText('A000001')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('page size 10 is sent as limit=10 and remembered on remount', async () => {
+    const fetchMock = stubFetch(page([row(1)]), page([row(1)]), page([row(1)]));
+    const first = renderWithProviders(<ReservationsList />);
+    await screen.findByText('A000001');
+
+    fireEvent.change(screen.getByLabelText('Filas por página'), { target: { value: '10' } });
+
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/admin/v1/reservations?limit=10'));
+    first.unmount();
+
+    renderWithProviders(<ReservationsList />);
+    await screen.findByText('A000001');
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/admin/v1/reservations?limit=10');
+    expect(screen.getByLabelText('Filas por página')).toHaveValue('10');
   });
 
   test('typing a code writes it to the URL, and an empty q is no filter', async () => {
@@ -80,7 +101,7 @@ describe('ReservationsList', () => {
     fireEvent.change(input, { target: { value: 'cafe' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(router.replace).toHaveBeenLastCalledWith('/admin/reservations?q=cafe');
-    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/admin/v1/reservations?q=cafe'));
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/admin/v1/reservations?q=cafe&limit=25'));
 
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.keyDown(input, { key: 'Enter' });
