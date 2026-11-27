@@ -20,6 +20,7 @@
       "adminHome": "Home",
       "adminReservations": "Reservations",
       "monitoring": "Monitoring",
+      "alerts": "Alerts",
       "stays": "Stays",
       "settings": "Settings",
       "settingsLot": "Lot",
@@ -215,7 +216,7 @@
     },
     "bell": {
       "unknown": "Alerts",
-      "label": "{count, plural, one {# open alert} other {# open alerts}}"
+      "label": "Open alerts: {count}"
     },
     "title": "Administration",
     "occupancy": {
@@ -444,6 +445,42 @@
         "willNotRefund": "No refund will be issued",
         "unpaid": "The reservation is not paid yet: there is nothing to refund.",
         "exception": "This is recorded as an administrator exception"
+      }
+    },
+    "alerts": {
+      "title": "Alerts",
+      "loading": "Loading alerts…",
+      "emptyOpen": "There are no open alerts",
+      "emptyResolved": "There are no resolved alerts",
+      "error": "The alerts could not be loaded.",
+      "retry": "Retry",
+      "opened": "Opened {at}",
+      "resolvedBy": "Resolved by {email}",
+      "resolvedAuto": "Resolved automatically",
+      "state": {
+        "label": "State",
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "filters": {
+        "kind": "Type"
+      },
+      "groups": {
+        "refund_failed": "Failed refunds",
+        "reservation_unadmitted": "Reservations not admitted",
+        "stay_overrun": "Stays over time",
+        "sensor_drift": "Sensor drift"
+      },
+      "kinds": {
+        "refundFailed": "A refund could not be completed",
+        "refundFinalizeFailed": "Refund sent but not confirmed in the system",
+        "refundApplyFailed": "Charge received but not applied to the reservation",
+        "refundDuplicateCharge": "Duplicate charge with no refund",
+        "refundOrphanCharge": "Charge with no matching payment",
+        "refundGatewayInconsistent": "The gateway contradicted a decline",
+        "reservationUnadmitted": "Reservation that could not enter",
+        "sensorDrift": "Sensors do not match the count",
+        "stayOverrun": "Stay that went over time"
       }
     },
     "stays": {

@@ -20,6 +20,7 @@
       "adminHome": "Inicio",
       "adminReservations": "Reservas",
       "monitoring": "Monitoreo",
+      "alerts": "Alertas",
       "stays": "Estadías",
       "settings": "Configuración",
       "settingsLot": "Parqueo",
@@ -215,7 +216,7 @@
     },
     "bell": {
       "unknown": "Alertas",
-      "label": "{count, plural, one {# alerta abierta} other {# alertas abiertas}}"
+      "label": "Alertas abiertas: {count}"
     },
     "title": "Administración",
     "occupancy": {
@@ -444,6 +445,42 @@
         "willNotRefund": "No se reembolsará",
         "unpaid": "La reserva aún no está pagada: no hay nada que reembolsar.",
         "exception": "Esto se registra como excepción del administrador"
+      }
+    },
+    "alerts": {
+      "title": "Alertas",
+      "loading": "Cargando alertas…",
+      "emptyOpen": "No hay alertas abiertas",
+      "emptyResolved": "No hay alertas resueltas",
+      "error": "No se pudieron cargar las alertas.",
+      "retry": "Reintentar",
+      "opened": "Abierta {at}",
+      "resolvedBy": "Resuelta por {email}",
+      "resolvedAuto": "Resuelta automáticamente",
+      "state": {
+        "label": "Estado",
+        "open": "Abiertas",
+        "resolved": "Resueltas"
+      },
+      "filters": {
+        "kind": "Tipo"
+      },
+      "groups": {
+        "refund_failed": "Reembolsos fallidos",
+        "reservation_unadmitted": "Reservas sin entrada",
+        "stay_overrun": "Estadías excedidas",
+        "sensor_drift": "Desvío de sensores"
+      },
+      "kinds": {
+        "refundFailed": "Un reembolso no se pudo completar",
+        "refundFinalizeFailed": "Reembolso enviado sin confirmar en el sistema",
+        "refundApplyFailed": "Cobro recibido sin aplicar a la reserva",
+        "refundDuplicateCharge": "Cobro duplicado sin reembolso",
+        "refundOrphanCharge": "Cobro sin pago asociado",
+        "refundGatewayInconsistent": "La pasarela contradijo un rechazo",
+        "reservationUnadmitted": "Reserva que no pudo entrar",
+        "sensorDrift": "Los sensores no coinciden con el conteo",
+        "stayOverrun": "Estadía que excedió el tiempo"
       }
     },
     "stays": {

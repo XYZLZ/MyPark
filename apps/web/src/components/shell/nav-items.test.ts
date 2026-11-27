@@ -45,6 +45,7 @@ describe('admin nav', () => {
       'adminHome',
       'adminReservations',
       'monitoring',
+      'alerts',
       'stays',
       'simulator',
       'users',
@@ -80,6 +81,13 @@ describe('admin nav', () => {
     expect(currentKey('/admin/stays/123', admin)).toBe('monitoring');
     expect(currentHref('/admin/stays/123', admin)).toBe('/admin/stays');
     expect(currentKey('/admin/settings/spaces', admin)).toBe('settings');
+  });
+
+  test('Monitoreo lists Alertas, Estadías, Simulador; /admin/alerts/<id> is Alertas', () => {
+    const monitoring = admin.find((i) => i.key === 'monitoring');
+    expect(monitoring?.children?.map((c) => c.href)).toEqual(['/admin/alerts', '/admin/stays', '/admin/simulator']);
+    expect(currentHref('/admin/alerts/abc', admin)).toBe('/admin/alerts');
+    expect(currentKey('/admin/alerts/abc', admin)).toBe('monitoring');
   });
 
   test('currentHref marks Usuarios for /admin/users/<id>', () => {
