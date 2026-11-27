@@ -40,7 +40,7 @@ func driftScenario(t *testing.T, seed uint64) string {
 	t.Helper()
 	start := time.Date(2026, 11, 20, 14, 0, 0, 0, time.UTC) // Friday 10:00 local
 	r := newScenarioRig(t, start)
-	clk :=&minuteClock{now: start}
+	clk := &minuteClock{now: start}
 	rec := ops.NewReconciler(r.d.pool, clk, slog.New(slog.DiscardHandler))
 	r.start(simulator.ScenarioSensorDrift, seed)
 

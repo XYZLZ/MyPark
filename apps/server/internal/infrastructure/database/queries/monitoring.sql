@@ -50,13 +50,6 @@ left join stays s on s.id = p.stay_id
 where p.public_id = @public_id
   and coalesce(r.lot_id, s.lot_id) = @lot_id;
 
--- name: GetPaymentForRefundByID :one
--- The same row by internal id, for a caller that already scoped the payment.
-select p.id, p.public_id, p.kind, p.status, p.amount_cents, p.idempotency_key,
-       coalesce(p.provider_ref, '')::text as provider_ref, p.reservation_id
-from payments p
-where p.id = @id;
-
 -- name: GetLiveRefundStatus :one
 -- The status of the pending or succeeded refund of a payment. No row means
 -- none: refunds_payment_live_key allows at most one.

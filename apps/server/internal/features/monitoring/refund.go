@@ -52,8 +52,9 @@ type RefundResult struct {
 // open refund_failed alert of that payment (M4-16, N6, N7).
 //
 // Lock order (design 8.1): the reservation row, then the payment row, then the
-// payment's open refund_failed alert rows. The refund processor and the cancel
-// flow take reservation before payment too; ResolveAlert locks only one alert
+// payment's open refund_failed alert rows. The cancel flow takes reservation
+// before payment too, the refund processor locks only the payment, and
+// ResolveAlert locks only one alert
 // row (or the reconciliation_state row, then a sensor_drift alert), so none of
 // them can deadlock with this.
 //

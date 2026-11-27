@@ -159,41 +159,6 @@ func (q *Queries) GetPaymentForRefund(ctx context.Context, arg GetPaymentForRefu
 	return i, err
 }
 
-const getPaymentForRefundByID = `-- name: GetPaymentForRefundByID :one
-select p.id, p.public_id, p.kind, p.status, p.amount_cents, p.idempotency_key,
-       coalesce(p.provider_ref, '')::text as provider_ref, p.reservation_id
-from payments p
-where p.id = $1
-`
-
-type GetPaymentForRefundByIDRow struct {
-	ID             int64
-	PublicID       uuid.UUID
-	Kind           string
-	Status         string
-	AmountCents    int64
-	IdempotencyKey string
-	ProviderRef    string
-	ReservationID  pgtype.Int8
-}
-
-// The same row by internal id, for a caller that already scoped the payment.
-func (q *Queries) GetPaymentForRefundByID(ctx context.Context, id int64) (GetPaymentForRefundByIDRow, error) {
-	row := q.db.QueryRow(ctx, getPaymentForRefundByID, id)
-	var i GetPaymentForRefundByIDRow
-	err := row.Scan(
-		&i.ID,
-		&i.PublicID,
-		&i.Kind,
-		&i.Status,
-		&i.AmountCents,
-		&i.IdempotencyKey,
-		&i.ProviderRef,
-		&i.ReservationID,
-	)
-	return i, err
-}
-
 const getRefundAlertOfPayment = `-- name: GetRefundAlertOfPayment :one
 select resolved_at
 from reconciliation_alerts
