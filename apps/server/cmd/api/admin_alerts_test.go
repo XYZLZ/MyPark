@@ -85,9 +85,8 @@ func TestAdminAlerts_ListDetailResolve(t *testing.T) {
 	if field(body, "meta.page.limit") != 50.0 || field(body, "meta.page.next_cursor") != nil {
 		t.Errorf("meta.page = %v, want limit 50 and a null cursor", field(body, "meta.page"))
 	}
-	if code, body = e.call(http.MethodGet, "/v1/admin/reconciliation?state=bogus", nil); code != http.StatusUnprocessableEntity {
-		t.Errorf("state=bogus = %d %v, want 422", code, body)
-	}
+	code, body = e.call(http.MethodGet, "/v1/admin/reconciliation?state=bogus", nil)
+	wantValidationField(t, code, body, "state", "oneof")
 
 	code, body = e.call(http.MethodGet, "/v1/admin/reconciliation/"+refundAlert, nil)
 	if code != http.StatusOK || field(body, "data.refund.eligible") != true || field(body, "data.refund.payment_id") != payment {
@@ -143,24 +142,27 @@ func TestAdminAlerts_StreamSeesResolve(t *testing.T) {
 	}
 }
 
-// 60 resolves by one admin pass the limiter (200 then 409s); the 61st is 429.
+// A bucket already holding 60 admin writes answers the next resolve with the
+// 429 envelope and Retry-After (F16: the per-route limit itself is proven by
+// specPolicy, so one request is enough here).
 func TestAdminMonitoring_RateLimit(t *testing.T) {
-	e := newMonitoringEnv(t, func(d *deps) { d.limiter = ratelimit.NewPostgres(d.pool, d.clock, d.keys) })
+	var lim ratelimit.Limiter
+	e := newMonitoringEnv(t, func(d *deps) {
+		lim = ratelimit.NewPostgres(d.pool, d.clock, d.keys)
+		d.limiter = lim
+	})
 	id := e.openAlert("stay_overrun", `{}`)
-	path := "/v1/admin/reconciliation/" + id + "/resolve"
-	body := map[string]any{"note": monitoringNote}
-
-	if code, b := e.call(http.MethodPost, path, body); code != http.StatusOK {
-		t.Fatalf("resolve 1 = %d %v, want 200", code, b)
-	}
-	for i := 2; i <= ratelimit.AdminWriteUser.Limit; i++ {
-		if code, b := e.call(http.MethodPost, path, body); code != http.StatusConflict {
-			t.Fatalf("resolve %d = %d %v, want 409", i, code, b)
+	key := e.admin.public.String()
+	for i := range ratelimit.AdminWriteUser.Limit {
+		if d, err := lim.Allow(t.Context(), ratelimit.AdminWriteUser, key); err != nil || !d.Allowed {
+			t.Fatalf("prefill %d = %+v %v, want allowed", i+1, d, err)
 		}
 	}
-	rec := e.serve(jsonReq(http.MethodPost, path, body), e.admin.token)
-	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("resolve %d = %d %s retry-after %q, want 429 with Retry-After",
-			ratelimit.AdminWriteUser.Limit+1, rec.Code, rec.Body, rec.Header().Get("Retry-After"))
+	rec := e.serve(jsonReq(http.MethodPost, "/v1/admin/reconciliation/"+id+"/resolve",
+		map[string]any{"note": monitoringNote}), e.admin.token)
+	body := decodeBody(t, rec)
+	if rec.Code != http.StatusTooManyRequests || errCode(body) != "rate_limit.exceeded" || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("resolve = %d %v retry-after %q, want 429 rate_limit.exceeded with Retry-After",
+			rec.Code, body, rec.Header().Get("Retry-After"))
 	}
 }

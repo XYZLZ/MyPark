@@ -65,3 +65,27 @@ func TestAdminRefund_HistoryPaymentRefused(t *testing.T) {
 		t.Fatalf("history refund = %d %v, want 409 payment.not_refundable reason history", code, body)
 	}
 }
+
+// The late-charge path: a duplicate_charge alert on a failed payment is settled.
+func TestAdminRefund_LateChargeFailedPayment(t *testing.T) {
+	e := newMonitoringEnv(t)
+	f := e.newFixture()
+	f.seedPayment()
+	payment := f.paymentID.String()
+	if _, err := e.db.Super.Exec(t.Context(),
+		`update payments set status = 'failed', succeeded_at = null, provider_ref = null, failed_at = $2, failure_code = 'not_submitted'
+		 where public_id = $1`, payment, e.clk.Now()); err != nil {
+		t.Fatalf("fail the payment: %v", err)
+	}
+	alert := e.openAlert("refund_failed",
+		`{"reservation_id":"`+f.reservationID.String()+`","payment_id":"`+payment+`","reason":"duplicate_charge"}`)
+
+	code, body := e.call(http.MethodPost, "/v1/admin/payments/"+payment+"/refund",
+		map[string]any{"reason": refundNote, "alert_id": alert})
+	if code != http.StatusOK || field(body, "data.refund.status") != "pending" {
+		t.Fatalf("late-charge refund = %d %v, want 200 pending", code, body)
+	}
+	if code, body = e.call(http.MethodGet, "/v1/admin/reconciliation/"+alert, nil); code != http.StatusOK || field(body, "data.state") != "resolved" {
+		t.Errorf("alert after refund = %d %v, want resolved", code, body)
+	}
+}
