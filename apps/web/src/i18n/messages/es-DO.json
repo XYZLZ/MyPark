@@ -34,7 +34,8 @@
       "reports": "Reportes",
       "settingsTariffs": "Tarifas",
       "settingsPolicies": "Políticas",
-      "settingsDevices": "Dispositivos"
+      "settingsDevices": "Dispositivos",
+      "settingsAudit": "Auditoría"
     }
   },
   "home": {
@@ -538,6 +539,45 @@
         "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar."
       },
       "openedSince": "Desde {at}"
+    },
+    "audit": {
+      "title": "Auditoría",
+      "loading": "Cargando registros…",
+      "empty": "No hay registros con estos filtros",
+      "error": "No se pudo cargar el registro de auditoría.",
+      "retry": "Reintentar",
+      "filters": {
+        "actor": "Actor (correo o id)",
+        "action": "Acción",
+        "entityType": "Tipo de entidad",
+        "entityId": "Id de la entidad",
+        "from": "Desde",
+        "to": "Hasta"
+      },
+      "errors": {
+        "actor": "Escribe un correo completo o el id de un usuario.",
+        "entityId": "El id solo admite letras, números y . _ : -.",
+        "range": "La fecha inicial no puede ser posterior a la final."
+      },
+      "table": {
+        "caption": "Registro de auditoría",
+        "date": "Fecha",
+        "actor": "Actor",
+        "action": "Acción",
+        "entity": "Entidad",
+        "reason": "Motivo"
+      },
+      "actor": {
+        "user": "Conductor",
+        "system": "Sistema",
+        "anonymous": "Anónimo"
+      },
+      "none": "—",
+      "showChanges": "Ver cambios",
+      "hideChanges": "Ocultar cambios",
+      "before": "Antes",
+      "after": "Después",
+      "noChanges": "Sin datos de cambio"
     },
     "stays": {
       "title": "Estadías",

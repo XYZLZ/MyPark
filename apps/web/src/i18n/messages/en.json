@@ -34,7 +34,8 @@
       "reports": "Reports",
       "settingsTariffs": "Rates",
       "settingsPolicies": "Policies",
-      "settingsDevices": "Devices"
+      "settingsDevices": "Devices",
+      "settingsAudit": "Audit log"
     }
   },
   "home": {
@@ -538,6 +539,45 @@
         "maxAttempts": "If the refund fails again, check the gateway before retrying."
       },
       "openedSince": "Since {at}"
+    },
+    "audit": {
+      "title": "Audit log",
+      "loading": "Loading entries…",
+      "empty": "No entries match these filters",
+      "error": "The audit log could not be loaded.",
+      "retry": "Retry",
+      "filters": {
+        "actor": "Actor (email or id)",
+        "action": "Action",
+        "entityType": "Entity type",
+        "entityId": "Entity id",
+        "from": "From",
+        "to": "To"
+      },
+      "errors": {
+        "actor": "Enter a full email or a user id.",
+        "entityId": "The id only allows letters, digits and . _ : -.",
+        "range": "The start date cannot be after the end date."
+      },
+      "table": {
+        "caption": "Audit log",
+        "date": "Date",
+        "actor": "Actor",
+        "action": "Action",
+        "entity": "Entity",
+        "reason": "Reason"
+      },
+      "actor": {
+        "user": "Driver",
+        "system": "System",
+        "anonymous": "Anonymous"
+      },
+      "none": "—",
+      "showChanges": "Show changes",
+      "hideChanges": "Hide changes",
+      "before": "Before",
+      "after": "After",
+      "noChanges": "No change data"
     },
     "stays": {
       "title": "Stays",

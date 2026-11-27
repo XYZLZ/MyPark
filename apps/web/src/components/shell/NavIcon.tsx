@@ -107,6 +107,12 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
       <path d="M3 10h18M7 15h4" />
     </>
   ),
+  settingsAudit: (
+    <>
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M14 3v5h5M9 13h7M9 17h7" />
+    </>
+  ),
   reports: (
     <>
       <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />

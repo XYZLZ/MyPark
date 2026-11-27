@@ -59,6 +59,7 @@ describe('admin nav', () => {
       'settingsTariffs',
       'settingsPolicies',
       'settingsDevices',
+      'settingsAudit',
     ]);
     const users = admin.find((i) => i.key === 'users');
     expect(users?.children?.map((c) => c.href)).toEqual(['/admin/users', '/admin/admins', '/admin/cards']);
@@ -72,7 +73,9 @@ describe('admin nav', () => {
       '/admin/settings/tariffs',
       '/admin/settings/policies',
       '/admin/settings/devices',
+      '/admin/settings/audit',
     ]);
+    expect(currentHref('/admin/settings/audit', admin)).toBe('/admin/settings/audit');
     expect(currentHref('/admin/settings/devices', admin)).toBe('/admin/settings/devices');
     expect(currentKey('/admin/settings/tariffs', admin)).toBe('settings');
   });
