@@ -12,10 +12,11 @@
 #   internal/features/availability/{domain,coalescer}.go
 #   internal/features/gate/{state,codes}.go
 #   internal/features/reservations/{domain,state,qr,qrdecide}.go
-#   internal/features/payments/{card,backoff,replay}.go
+#   internal/features/payments/{card,backoff,replay,eligibility}.go
 #   internal/features/admin/{reason,search}.go
 #   internal/features/analytics/{range,csv,runs}.go
 #   internal/features/analytics/seedhistory/{curve,generate}.go
+#   internal/features/monitoring/filters.go
 set -eu
 
 if [ "$#" -ne 2 ]; then
@@ -40,10 +41,11 @@ function domain(f) {
 	       f ~ /\/internal\/features\/availability\/(domain|coalescer)\.go$/ ||
 	       f ~ /\/internal\/features\/gate\/(state|codes)\.go$/ ||
 	       f ~ /\/internal\/features\/reservations\/(domain|state|qr|qrdecide)\.go$/ ||
-	       f ~ /\/internal\/features\/payments\/(card|backoff|replay)\.go$/ ||
+	       f ~ /\/internal\/features\/payments\/(card|backoff|replay|eligibility)\.go$/ ||
 	       f ~ /\/internal\/features\/admin\/(reason|search)\.go$/ ||
 	       f ~ /\/internal\/features\/analytics\/(range|csv|runs)\.go$/ ||
-	       f ~ /\/internal\/features\/analytics\/seedhistory\/(curve|generate)\.go$/
+	       f ~ /\/internal\/features\/analytics\/seedhistory\/(curve|generate)\.go$/ ||
+	       f ~ /\/internal\/features\/monitoring\/filters\.go$/
 }
 NR == 1 && /^mode:/ { next }
 {
