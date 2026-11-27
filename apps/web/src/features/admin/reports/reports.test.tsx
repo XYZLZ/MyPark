@@ -291,6 +291,10 @@ describe('ReportsPage', () => {
     const button = within(await revenuePanel()).getByRole('button', { name: 'Descargar CSV' });
     fireEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    const live = within(await revenuePanel()).getByRole('status');
+    expect(live).toHaveTextContent('Descargando…');
+    expect(live).toHaveAttribute('aria-live', 'polite');
     release(csvAnswer('mypark-revenue-2026-10-02-2026-11-26.csv'));
     await waitFor(() => expect(button).toBeEnabled());
     expect(saveBlob).toHaveBeenCalledTimes(1);

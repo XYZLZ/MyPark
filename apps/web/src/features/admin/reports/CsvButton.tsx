@@ -42,9 +42,10 @@ export function CsvButton({ table, range, n }: { table: AnalyticsTable; range: R
   return (
     <div className="flex flex-col items-end gap-2">
       <span id={nameId} className="sr-only">{t(`tables.${table}`)}</span>
-      <Button variant="outline" aria-describedby={nameId} disabled={downloading} onClick={() => void download()}>
-        {downloading ? t('downloading') : t('label')}
+      <Button variant="outline" aria-describedby={nameId} disabled={downloading} loading={downloading} loadingLabel={t('downloading')} onClick={() => void download()}>
+        {t('label')}
       </Button>
+      <span role="status" aria-live="polite" className="sr-only">{downloading ? t('downloading') : ''}</span>
       {error ? <Banner tone="error">{reportErrorMessage(tr, error, t('error'))}</Banner> : null}
     </div>
   );
