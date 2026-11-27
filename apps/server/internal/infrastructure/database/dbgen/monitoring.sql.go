@@ -217,6 +217,102 @@ func (q *Queries) GetRefundAlertOfPayment(ctx context.Context, arg GetRefundAler
 	return resolved_at, err
 }
 
+const listAuditEntries = `-- name: ListAuditEntries :many
+select a.id, a.occurred_at, a.actor_kind, u.public_id as actor_public_id,
+       coalesce(case when u.role = 'admin' then u.email::text end, '')::text as actor_email,
+       a.action, a.entity_type, a.entity_id, a.reason, a.before, a.after, a.request_id
+from audit_log a
+left join users u on u.id = a.actor_user_id
+where ($1::uuid is null or u.public_id = $1::uuid)
+  and ($2::citext is null or u.email = $2::citext)
+  and ($3::text is null or a.action like $3::text escape '\')
+  and ($4::text is null or a.entity_type = $4::text)
+  and ($5::text is null or a.entity_id = $5::text)
+  and ($6::timestamptz is null or a.occurred_at >= $6::timestamptz)
+  and ($7::timestamptz is null or a.occurred_at < $7::timestamptz)
+  and ($8::timestamptz is null
+       or (a.occurred_at, a.id) < ($8::timestamptz, $9::bigint))
+order by a.occurred_at desc, a.id desc
+limit $10
+`
+
+type ListAuditEntriesParams struct {
+	ActorID       pgtype.UUID
+	ActorEmail    pgtype.Text
+	ActionPattern pgtype.Text
+	EntityType    pgtype.Text
+	EntityID      pgtype.Text
+	StartAt       pgtype.Timestamptz
+	EndAt         pgtype.Timestamptz
+	CursorAt      pgtype.Timestamptz
+	CursorID      pgtype.Int8
+	RowLimit      int32
+}
+
+type ListAuditEntriesRow struct {
+	ID            int64
+	OccurredAt    pgtype.Timestamptz
+	ActorKind     string
+	ActorPublicID pgtype.UUID
+	ActorEmail    string
+	Action        string
+	EntityType    pgtype.Text
+	EntityID      pgtype.Text
+	Reason        pgtype.Text
+	Before        []byte
+	After         []byte
+	RequestID     pgtype.Text
+}
+
+// One page of the audit log, newest first on (occurred_at, id) so
+// audit_log_occurred_at_idx serves the read (M4-32). The actor is left-joined:
+// system and anonymous rows have none. The email is read only when the actor
+// is an admin (U6), and ip is never selected. action_pattern is escaped by the
+// caller and ends with %.
+func (q *Queries) ListAuditEntries(ctx context.Context, arg ListAuditEntriesParams) ([]ListAuditEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listAuditEntries,
+		arg.ActorID,
+		arg.ActorEmail,
+		arg.ActionPattern,
+		arg.EntityType,
+		arg.EntityID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditEntriesRow{}
+	for rows.Next() {
+		var i ListAuditEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.ActorKind,
+			&i.ActorPublicID,
+			&i.ActorEmail,
+			&i.Action,
+			&i.EntityType,
+			&i.EntityID,
+			&i.Reason,
+			&i.Before,
+			&i.After,
+			&i.RequestID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenAlerts = `-- name: ListOpenAlerts :many
 select a.public_id, a.kind, a.details, a.opened_at, a.resolved_at,
        u.public_id as resolved_by_public_id, coalesce(u.email, '')::text as resolved_by_email

@@ -146,3 +146,26 @@ with r as (
 select public_id
 from r
 order by opened_at, id;
+
+-- name: ListAuditEntries :many
+-- One page of the audit log, newest first on (occurred_at, id) so
+-- audit_log_occurred_at_idx serves the read (M4-32). The actor is left-joined:
+-- system and anonymous rows have none. The email is read only when the actor
+-- is an admin (U6), and ip is never selected. action_pattern is escaped by the
+-- caller and ends with %.
+select a.id, a.occurred_at, a.actor_kind, u.public_id as actor_public_id,
+       coalesce(case when u.role = 'admin' then u.email::text end, '')::text as actor_email,
+       a.action, a.entity_type, a.entity_id, a.reason, a.before, a.after, a.request_id
+from audit_log a
+left join users u on u.id = a.actor_user_id
+where (sqlc.narg('actor_id')::uuid is null or u.public_id = sqlc.narg('actor_id')::uuid)
+  and (sqlc.narg('actor_email')::citext is null or u.email = sqlc.narg('actor_email')::citext)
+  and (sqlc.narg('action_pattern')::text is null or a.action like sqlc.narg('action_pattern')::text escape '\')
+  and (sqlc.narg('entity_type')::text is null or a.entity_type = sqlc.narg('entity_type')::text)
+  and (sqlc.narg('entity_id')::text is null or a.entity_id = sqlc.narg('entity_id')::text)
+  and (sqlc.narg('start_at')::timestamptz is null or a.occurred_at >= sqlc.narg('start_at')::timestamptz)
+  and (sqlc.narg('end_at')::timestamptz is null or a.occurred_at < sqlc.narg('end_at')::timestamptz)
+  and (sqlc.narg('cursor_at')::timestamptz is null
+       or (a.occurred_at, a.id) < (sqlc.narg('cursor_at')::timestamptz, sqlc.narg('cursor_id')::bigint))
+order by a.occurred_at desc, a.id desc
+limit @row_limit;
