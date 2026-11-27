@@ -3005,6 +3005,247 @@ paths:
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/reconciliation:
+    get:
+      operationId: listAlerts
+      summary: List reconciliation alerts
+      description: >-
+        Keyset-paginated. `state` is `open` (default) or `resolved`; `kind`
+        narrows to one kind. Open alerts are ordered by `opened_at` descending
+        and resolved alerts by `resolved_at` descending, both with the public
+        id as tie-break. Each row carries the subject ids lifted from the
+        alert details (null when absent) and, for a resolved alert, who
+        resolved it (`resolved_by`) or `automatic` true when the system
+        closed it. Not audited: the details hold public ids and short codes
+        only. Any other `state` or `kind` is 422 `validation.failed` (rule
+        `oneof`).
+      tags: [admin]
+      x-mypark-pending: m4-monitoring
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/AlertState" } }
+        - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/AlertKind" } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of alerts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AlertSummary" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/reconciliation/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AdminAlertId"
+    get:
+      operationId: getAlert
+      summary: Get a reconciliation alert
+      description: >-
+        The alert with its `details` (the string map as stored), who resolved
+        it and the resolution note. `refund` is null unless the alert names a
+        payment (`details.payment_id`); otherwise it states whether an admin
+        refund of that payment is possible now and, when it is not, why. A
+        malformed id, an unknown id and another lot's alert are the same 404
+        `alert.not_found`. Not audited.
+      tags: [admin]
+      x-mypark-pending: m4-monitoring
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The alert.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AlertDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AlertNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/reconciliation/{id}/resolve:
+    parameters:
+      - $ref: "#/components/parameters/AdminAlertId"
+    post:
+      operationId: resolveAlert
+      summary: Resolve a reconciliation alert
+      description: >-
+        Closes an open alert. The `note` follows the reason rules (3..500
+        characters after trimming, else 422 `admin.reason_required`) and is
+        stored as the resolution note and as the audit reason. A resolved
+        alert is 409 `alert.already_resolved` with `details {resolved_at}`.
+        Resolving a `sensor_drift` alert locks the reconciliation state row
+        first and clears the drift timer in the same transaction, the order
+        the reconciliation job uses. If the sensor gap still holds, the job
+        starts a new timer on its next run, so a new drift alert can open no
+        sooner than 10 minutes after the resolve. Resolving a `stay_overrun`
+        alert does not close the stay: if it is still overrun the alert opens
+        again. Audited as `alert.resolved`.
+      tags: [admin]
+      x-mypark-pending: m4-monitoring
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResolveAlertRequest" }
+      responses:
+        "200":
+          description: The resolved alert.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AlertDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AlertNotFound" }
+        "409":
+          description: The alert is already resolved (`alert.already_resolved`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: alert.already_resolved, message: alert already resolved, details: { resolved_at: "2026-11-27T15:30:00Z" } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/payments/{id}/refund:
+    parameters:
+      - $ref: "#/components/parameters/AdminPaymentId"
+    post:
+      operationId: refundPayment
+      summary: Refund a payment named by an open refund alert
+      description: >-
+        Queues a full `admin_override` refund of a gateway payment that an
+        open `refund_failed` alert names, and resolves every open
+        `refund_failed` alert of that payment in the same transaction. The
+        payment and its alerts are locked before eligibility is decided, so a
+        resolve racing the refund leaves exactly one of them succeeding. A
+        payment that cannot be refunded is 409 `payment.not_refundable` with
+        `details {reason}`: `not_gateway` (a parking fee or a cash payment),
+        `history` (seeded history), `pending`, `refund_in_progress`,
+        `already_refunded`, `already_returned` (the gateway returned the money
+        and only the books failed) or `no_open_alert`. A `succeeded` payment
+        needs an open `max_attempts` alert; a `failed` payment needs an open
+        `duplicate_charge`, `orphan_charge`, `gateway_inconsistent` or
+        `max_attempts` alert (a refund of a late charge that failed for good
+        can be refunded again). `alert_id`, when sent, must be one of the
+        payment's open `refund_failed` alerts: an unknown, another payment's
+        or another kind's alert is 404 `alert.not_found`, and a resolved one
+        is 409 `alert.already_resolved`. The refund is settled later by the
+        refund processor. Audited as `payment.refunded_by_admin`.
+      tags: [admin]
+      x-mypark-pending: m4-monitoring
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminRefundRequest" }
+      responses:
+        "200":
+          description: The queued refund and the alerts it resolved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminRefundResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: The payment does not exist, is in another lot or the id is malformed (`payment.not_found`), or `alert_id` does not name an open refund alert of this payment (`alert.not_found`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                paymentNotFound:
+                  value: { error: { code: payment.not_found, message: payment not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                alertNotFound:
+                  value: { error: { code: alert.not_found, message: alert not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "409":
+          description: The payment cannot be refunded (`payment.not_refundable`, `details.reason`), or `alert_id` names a resolved alert (`alert.already_resolved`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                notRefundable:
+                  value: { error: { code: payment.not_refundable, message: payment not refundable, details: { reason: history } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                alreadyResolved:
+                  value: { error: { code: alert.already_resolved, message: alert already resolved, details: { resolved_at: "2026-11-27T15:30:00Z" } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/audit:
+    get:
+      operationId: listAuditEntries
+      summary: Search the audit log
+      description: >-
+        Newest first (`occurred_at` descending, then the entry id),
+        keyset-paginated. `actor` is a user public id (uuid) or an exact email
+        (it contains `@`, at most 254 characters); anything else is 422
+        `validation.failed` (rule `pattern`). `action` is a prefix such as
+        `reservation.` or `reservation.cancelled_by_`, lowercase letters and
+        underscores with at most one dot, at most 60 characters. `entity_type`
+        and `entity_id` match exactly. `from` and `to` are lot-local dates,
+        inclusive (`[from 00:00, to+1 00:00)` in the lot time zone); `to`
+        before `from` is 422 `validation.failed` (rule `after`, param
+        `from`). `actor.email` is set only for an admin actor; a driver actor
+        shows its public id. The entry `id` is an opaque cursor-shaped string
+        and is not secret. A first page with an email `actor` filter is
+        audited as `admin.searched`; other filters are not.
+      tags: [admin]
+      x-mypark-pending: m4-monitoring
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: actor, in: query, required: false, schema: { type: string, maxLength: 254 } }
+        - { name: action, in: query, required: false, schema: { type: string, maxLength: 60, pattern: '^[a-z_]+(\.[a-z_]*)?$' } }
+        - { name: entity_type, in: query, required: false, schema: { type: string, pattern: '^[a-z_]{1,40}$' } }
+        - { name: entity_id, in: query, required: false, schema: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,100}$' } }
+        - { name: from, in: query, required: false, description: Lot-local date; the first day, inclusive., schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }
+        - { name: to, in: query, required: false, description: Lot-local date; the last day, inclusive. Not before from (422 after)., schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of audit entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEntry" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/devices/events:
     post:
       operationId: postDeviceEvent
@@ -5107,6 +5348,147 @@ components:
       required: [reason]
       properties:
         reason: { type: string, enum: [order, too_long, future] }
+    AlertKind:
+      type: string
+      enum: [reservation_unadmitted, refund_failed, sensor_drift, stay_overrun]
+    AlertState:
+      type: string
+      enum: [open, resolved]
+    NotRefundableReason:
+      type: string
+      description: Why an admin refund is refused.
+      enum: [not_gateway, history, pending, refund_in_progress, already_refunded, already_returned, no_open_alert]
+    AlertSummary:
+      type: object
+      additionalProperties: false
+      required: [id, kind, reason, state, opened_at, resolved_at, reservation_id, stay_id, payment_id, resolved_by, automatic]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/AlertKind" }
+        reason: { type: [string, "null"], description: "The `details.reason` code, or null." }
+        state: { $ref: "#/components/schemas/AlertState" }
+        opened_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        reservation_id: { type: [string, "null"], format: uuid, description: Lifted from the details. }
+        stay_id: { type: [string, "null"], format: uuid, description: Lifted from the details. }
+        payment_id: { type: [string, "null"], format: uuid, description: Lifted from the details. }
+        resolved_by:
+          type: [object, "null"]
+          additionalProperties: false
+          description: The admin who resolved the alert. Null while open, when the system closed it, or when the account no longer exists.
+          required: [id, email]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string }
+        automatic: { type: boolean, description: True when the system resolved the alert (resolved with no admin). }
+    RefundEligibility:
+      type: object
+      additionalProperties: false
+      description: Whether an admin refund of the payment is possible now. `reason` is null exactly when `eligible` is true.
+      required: [payment_id, amount_cents, eligible, reason]
+      properties:
+        payment_id: { type: string, format: uuid }
+        amount_cents: { type: integer, format: int64 }
+        eligible: { type: boolean }
+        reason:
+          oneOf:
+            - { $ref: "#/components/schemas/NotRefundableReason" }
+            - { type: "null" }
+    AlertDetail:
+      type: object
+      additionalProperties: false
+      description: An AlertSummary plus the details, the resolution note and the refund state.
+      required: [id, kind, reason, state, opened_at, resolved_at, reservation_id, stay_id, payment_id, resolved_by, automatic, details, resolution_note, refund]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/AlertKind" }
+        reason: { type: [string, "null"], description: "The `details.reason` code, or null." }
+        state: { $ref: "#/components/schemas/AlertState" }
+        opened_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        reservation_id: { type: [string, "null"], format: uuid }
+        stay_id: { type: [string, "null"], format: uuid }
+        payment_id: { type: [string, "null"], format: uuid }
+        resolved_by:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [id, email]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string }
+        automatic: { type: boolean }
+        details: { type: object, additionalProperties: { type: string }, description: The alert details as stored. Public ids and short codes only. }
+        resolution_note: { type: [string, "null"] }
+        refund:
+          description: Null unless the alert names a payment.
+          oneOf:
+            - { $ref: "#/components/schemas/RefundEligibility" }
+            - { type: "null" }
+    ResolveAlertRequest:
+      type: object
+      additionalProperties: false
+      required: [note]
+      properties:
+        note: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+    AdminRefundRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+        alert_id: { type: string, format: uuid, description: An open refund alert of this payment. }
+    AdminRefundResult:
+      type: object
+      additionalProperties: false
+      required: [payment_id, refund, resolved_alert_ids]
+      properties:
+        payment_id: { type: string, format: uuid }
+        refund:
+          type: object
+          additionalProperties: false
+          required: [id, status, amount_cents, reason]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [pending] }
+            amount_cents: { type: integer, format: int64 }
+            reason: { type: string, enum: [admin_override] }
+        resolved_alert_ids: { type: array, items: { type: string, format: uuid } }
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      required: [id, occurred_at, actor, action, entity_type, entity_id, reason, before, after, request_id]
+      properties:
+        id: { type: string, description: An opaque cursor-shaped id. It is not secret. }
+        occurred_at: { type: string, format: date-time }
+        actor:
+          type: object
+          additionalProperties: false
+          required: [kind, id, email]
+          properties:
+            kind: { type: string, enum: [user, admin, system, anonymous] }
+            id: { type: [string, "null"], format: uuid }
+            email: { type: [string, "null"], description: Set only for an admin actor. }
+        action: { type: string }
+        entity_type: { type: [string, "null"] }
+        entity_id: { type: [string, "null"] }
+        reason: { type: [string, "null"] }
+        before: { type: [object, "null"], additionalProperties: true }
+        after: { type: [object, "null"], additionalProperties: true }
+        request_id: { type: [string, "null"] }
+    PaymentNotRefundableDetails:
+      type: object
+      additionalProperties: false
+      description: The `details` of a 409 `payment.not_refundable`.
+      required: [reason]
+      properties:
+        reason: { $ref: "#/components/schemas/NotRefundableReason" }
+    AlertAlreadyResolvedDetails:
+      type: object
+      additionalProperties: false
+      description: The `details` of a 409 `alert.already_resolved`.
+      required: [resolved_at]
+      properties:
+        resolved_at: { type: string, format: date-time }
   parameters:
     CarId:
       name: car_id
@@ -5185,6 +5567,18 @@ components:
       in: path
       required: true
       description: User public id. A malformed or unknown id is answered 404 user.not_found.
+      schema: { type: string, format: uuid }
+    AdminAlertId:
+      name: id
+      in: path
+      required: true
+      description: Alert public id. A malformed or unknown id is answered 404 alert.not_found.
+      schema: { type: string, format: uuid }
+    AdminPaymentId:
+      name: id
+      in: path
+      required: true
+      description: Payment public id. A malformed or unknown id is answered 404 payment.not_found.
       schema: { type: string, format: uuid }
     AnalyticsFrom:
       name: from
@@ -5567,3 +5961,9 @@ components:
               value: { error: { code: admin.reason_required, message: reason required, details: { min: 3, max: 500 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
             effectiveFromInvalid:
               value: { error: { code: tariff.effective_from_invalid, message: effective_from invalid, details: { field: effective_from, reason: too_far } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    AlertNotFound:
+      description: The alert does not exist, belongs to another lot, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: alert.not_found, message: alert not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
