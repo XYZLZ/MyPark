@@ -27,7 +27,8 @@ type Result struct {
 
 // Seed writes weeks of synthetic history for the lot in one transaction (A17).
 //
-// It skips when history+001@example.invalid exists. Otherwise the range ends at
+// It skips when history+001@example.invalid exists or any payment has an
+// idempotency key starting with hist:. Otherwise the range ends at
 // today's lot-local midnight, or at the midnight of the first live snapshot's
 // day when that is earlier, so the history never adds to a day the live job
 // recorded. It reads the tariff and policy versions in force at now and

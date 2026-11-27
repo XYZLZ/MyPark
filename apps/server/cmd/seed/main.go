@@ -183,7 +183,7 @@ func seedAnalyticsHistory(ctx context.Context, log *slog.Logger, pool *pgxpool.P
 		return err
 	}
 	if res.Skipped {
-		log.Info("history seed skipped: the history drivers already exist")
+		log.Info("history seed skipped: the history marker already exists")
 		return nil
 	}
 	log.Info("history seeded", "weeks", weeks, "start", res.Start, "end", res.End,

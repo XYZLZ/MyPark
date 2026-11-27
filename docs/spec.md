@@ -789,7 +789,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - A14: `TestEveryRouteReturnsEnvelope` exempts the `*.csv` routes. Errors stay JSON envelopes.
         - A15: the admin BFF passes a CSV through as bytes, so the BOM survives, and copies `Content-Disposition`. The driver BFF is untouched.
         - A16: the download button saves a blob only when the answer is `text/csv`. Any other answer is read as an error and shown inline.
-        - A17: the seed skips when `history+001@example.invalid` exists. Otherwise it ends at the earlier of today's midnight and the day of the first live snapshot, so a seeded day never overlaps a live one.
+        - A17: the seed skips when `history+001@example.invalid` exists or any payment is keyed `hist:`. Otherwise it ends at the earlier of today's midnight and the day of the first live snapshot, so a seeded day never overlaps a live one.
         - A18: the seed never inserts a tariff or policy version. It references the versions in force at seed time.
         - A19: 40 synthetic drivers (`history+001..040@example.invalid`, plates `HST-NNN`) with a null password hash, so they cannot log in.
         - A20: a fixed shape (PCG seed `20261126`): a weekday peak near 90% from 10:00 to 14:00, weekends near 40%, one full spell per week, 15 reservations per weekday and 4 per weekend day. Every seeded row is terminal.
