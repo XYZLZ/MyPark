@@ -479,6 +479,12 @@
       "filters": {
         "kind": "Tipo"
       },
+      "columns": {
+        "type": "Tipo",
+        "reason": "Motivo",
+        "opened": "Abierta",
+        "resolved": "Resuelta"
+      },
       "groups": {
         "refund_failed": "Reembolsos fallidos",
         "reservation_unadmitted": "Reservas sin entrada",
