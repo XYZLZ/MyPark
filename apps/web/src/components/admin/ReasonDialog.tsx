@@ -1,13 +1,14 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type ApiError, reasonRequestSchema } from '@mypark/contracts';
+import { ApiError, reasonRequestSchema } from '@mypark/contracts';
 import { useTranslations } from 'next-intl';
 import { useId, useRef, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Field, inputClass } from '@/components/ui/Field';
+import { retryAfterSeconds } from '@/lib/forms/apply-api-error';
 import { translateError, translateFieldMessage, type Translator } from '@/lib/i18n/translate-error';
 import { useModalDialog } from './useModalDialog';
 
@@ -16,6 +17,8 @@ type Props = {
   /** What will happen, in the admin's words, for example "Se reembolsarán RD$150". Always shown. */
   consequence: string;
   confirmLabel: string;
+  /** The field label. Defaults to "Motivo"; a resolve asks for a "Nota". */
+  label?: string;
   /** Receives the trimmed reason (3 to 500 characters). */
   onConfirm: (reason: string) => void;
   onClose: () => void;
@@ -33,6 +36,7 @@ export function ReasonDialog({
   title,
   consequence,
   confirmLabel,
+  label,
   onConfirm,
   onClose,
   pending = false,
@@ -74,7 +78,7 @@ export function ReasonDialog({
       <form noValidate onSubmit={form.handleSubmit((values) => onConfirm(values.reason))}>
         {children}
         <Field.Root name="reason" invalid={fieldMessage !== undefined}>
-          <Field.Label>{t('reasonLabel')}</Field.Label>
+          <Field.Label>{label ?? t('reasonLabel')}</Field.Label>
           <Field.Hint>{t('reasonHint')}</Field.Hint>
           <Field.Control>
             <textarea
@@ -90,7 +94,7 @@ export function ReasonDialog({
           </Field.Control>
           <Field.Error message={fieldMessage} />
         </Field.Root>
-        {error && !reasonMissing ? <Banner tone="error">{translateError(tr, error)}</Banner> : null}
+        {error && !reasonMissing ? <Banner tone="error">{translateError(tr, withWait(error))}</Banner> : null}
         <div className="flex flex-wrap justify-end gap-3">
           <Button variant="outline" onClick={onClose}>
             {t('cancel')}
@@ -102,4 +106,10 @@ export function ReasonDialog({
       </form>
     </dialog>
   );
+}
+
+/** A 429 says how long to wait through the body or the Retry-After header; the copy reads the first. */
+function withWait(error: ApiError): ApiError {
+  if (error.status !== 429) return error;
+  return new ApiError({ code: error.code, message: error.message, status: error.status, details: { retry_after_seconds: retryAfterSeconds(error) } });
 }

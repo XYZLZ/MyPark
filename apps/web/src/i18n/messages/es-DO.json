@@ -20,6 +20,7 @@
       "adminHome": "Inicio",
       "adminReservations": "Reservas",
       "monitoring": "Monitoreo",
+      "alerts": "Alertas",
       "stays": "Estadías",
       "settings": "Configuración",
       "settingsLot": "Parqueo",
@@ -33,7 +34,8 @@
       "reports": "Reportes",
       "settingsTariffs": "Tarifas",
       "settingsPolicies": "Políticas",
-      "settingsDevices": "Dispositivos"
+      "settingsDevices": "Dispositivos",
+      "settingsAudit": "Auditoría"
     }
   },
   "home": {
@@ -215,7 +217,7 @@
     },
     "bell": {
       "unknown": "Alertas",
-      "label": "{count, plural, one {# alerta abierta} other {# alertas abiertas}}"
+      "label": "Alertas abiertas: {count}"
     },
     "title": "Administración",
     "occupancy": {
@@ -445,6 +447,137 @@
         "unpaid": "La reserva aún no está pagada: no hay nada que reembolsar.",
         "exception": "Esto se registra como excepción del administrador"
       }
+    },
+    "alerts": {
+      "title": "Alertas",
+      "loading": "Cargando alertas…",
+      "emptyOpen": "No hay alertas abiertas",
+      "emptyResolved": "No hay alertas resueltas",
+      "error": "No se pudieron cargar las alertas.",
+      "retry": "Reintentar",
+      "opened": "Abierta {at}",
+      "resolvedBy": "Resuelta por {email}",
+      "resolvedAuto": "Resuelta automáticamente",
+      "state": {
+        "label": "Estado",
+        "open": "Abiertas",
+        "resolved": "Resueltas"
+      },
+      "filters": {
+        "kind": "Tipo"
+      },
+      "groups": {
+        "refund_failed": "Reembolsos fallidos",
+        "reservation_unadmitted": "Reservas sin entrada",
+        "stay_overrun": "Estadías excedidas",
+        "sensor_drift": "Desvío de sensores"
+      },
+      "kinds": {
+        "refundFailed": "Un reembolso no se pudo completar",
+        "refundFinalizeFailed": "Reembolso enviado sin confirmar en el sistema",
+        "refundApplyFailed": "Cobro recibido sin aplicar a la reserva",
+        "refundDuplicateCharge": "Cobro duplicado sin reembolso",
+        "refundOrphanCharge": "Cobro sin pago asociado",
+        "refundGatewayInconsistent": "La pasarela contradijo un rechazo",
+        "reservationUnadmitted": "Reserva que no pudo entrar",
+        "sensorDrift": "Los sensores no coinciden con el conteo",
+        "stayOverrun": "Estadía que excedió el tiempo"
+      },
+      "detailTitle": "Detalle de la alerta",
+      "back": "Volver a alertas",
+      "loadingDetail": "Cargando la alerta…",
+      "errorDetail": "No se pudo cargar la alerta.",
+      "stateOpen": "Abierta",
+      "stateResolved": "Resuelta",
+      "detailsHeading": "Detalles",
+      "fields": {
+        "reservation_id": "Reserva",
+        "stay_id": "Estadía",
+        "payment_id": "Pago",
+        "refund_id": "Reembolso",
+        "occupied": "Ocupados según el conteo",
+        "sensor_occupied": "Ocupados según los sensores",
+        "since": "Desde",
+        "status": "Estado",
+        "live_fee_status": "Estado de la tarifa",
+        "reason": "Causa"
+      },
+      "resolution": {
+        "heading": "Resolución",
+        "note": "Nota",
+        "noNote": "Sin nota"
+      },
+      "resolve": {
+        "open": "Resolver",
+        "title": "Resolver alerta",
+        "consequence": "La alerta pasará a resueltas con tu nota.",
+        "confirm": "Resolver",
+        "noteLabel": "Nota",
+        "done": "Alerta resuelta"
+      },
+      "refund": {
+        "open": "Reembolsar {amount}",
+        "title": "Reembolsar pago",
+        "consequence": "Se reembolsarán {amount} a la tarjeta del pago. Las alertas abiertas de este pago se resolverán.",
+        "consequenceMaxAttempts": "La pasarela solo devuelve un cobro una vez: si ya lo devolvió, este reembolso puede fallar otra vez y se abrirá otra alerta.",
+        "confirm": "Reembolsar",
+        "done": "Reembolso en curso",
+        "reasons": {
+          "not_gateway": "Este pago no se hizo con tarjeta por la pasarela (por ejemplo, tarifa de estadía o efectivo): no se puede reembolsar desde aquí.",
+          "history": "Es un pago del historial de datos de ejemplo: no se puede reembolsar.",
+          "pending": "El pago sigue en proceso. Espera a que termine.",
+          "refund_in_progress": "Ya hay un reembolso en curso para este pago.",
+          "already_refunded": "Este pago ya fue reembolsado.",
+          "already_returned": "La pasarela ya devolvió este cobro. Revisa y resuelve la alerta con una nota.",
+          "no_open_alert": "Ninguna alerta abierta de este pago se puede saldar con un reembolso. Puede que ya se haya resuelto."
+        }
+      },
+      "notes": {
+        "stayOverrun": "Cierra la estadía primero o la alerta volverá a abrirse.",
+        "stayLink": "Ver la estadía",
+        "applyFailed": "Revisa la reserva: si está confirmada, el cobro ya se aplicó.",
+        "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar."
+      },
+      "openedSince": "Desde {at}"
+    },
+    "audit": {
+      "title": "Auditoría",
+      "loading": "Cargando registros…",
+      "empty": "No hay registros con estos filtros",
+      "error": "No se pudo cargar el registro de auditoría.",
+      "retry": "Reintentar",
+      "filters": {
+        "actor": "Actor (correo o id)",
+        "action": "Acción",
+        "entityType": "Tipo de entidad",
+        "entityId": "Id de la entidad",
+        "from": "Desde",
+        "to": "Hasta"
+      },
+      "errors": {
+        "actor": "Escribe un correo completo o el id de un usuario.",
+        "entityId": "El id solo admite letras, números y . _ : -.",
+        "range": "La fecha inicial no puede ser posterior a la final."
+      },
+      "table": {
+        "caption": "Registro de auditoría",
+        "date": "Fecha",
+        "actor": "Actor",
+        "action": "Acción",
+        "entity": "Entidad",
+        "reason": "Motivo"
+      },
+      "actor": {
+        "user": "Conductor",
+        "system": "Sistema",
+        "anonymous": "Anónimo"
+      },
+      "none": "—",
+      "showChanges": "Ver cambios",
+      "hideChanges": "Ocultar cambios",
+      "before": "Antes",
+      "after": "Después",
+      "noChanges": "Sin datos de cambio"
     },
     "stays": {
       "title": "Estadías",
@@ -1252,7 +1385,8 @@
     "payment": {
       "declined": "El pago fue rechazado. Revisa la tarjeta o prueba con otra.",
       "in_progress": "Hay un pago en proceso; espera a que termine.",
-      "not_found": "No encontramos ese pago."
+      "not_found": "No encontramos ese pago.",
+      "not_refundable": "Este pago no se puede reembolsar desde aquí."
     },
     "rate_limit": {
       "exceeded": "Demasiados intentos. Inténtalo de nuevo en {seconds} s."
@@ -1327,6 +1461,10 @@
         "pending_payment": "Hay un pago de reserva en proceso.",
         "pending_refund": "Hay un reembolso en camino. Normalmente llega en menos de 2 horas."
       }
+    },
+    "alert": {
+      "not_found": "No encontramos esa alerta.",
+      "already_resolved": "Otra persona ya resolvió esta alerta."
     },
     "analytics": {
       "range_invalid": "El rango de fechas no es válido."

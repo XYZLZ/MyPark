@@ -238,3 +238,37 @@ describe('analytics through the admin bff', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('monitoring through the admin bff', () => {
+  test('GET payments/:id is 404 without an upstream call', async () => {
+    const { res, text } = await call('GET', `payments/${ID}`);
+    expect([res.status, code(text)]).toEqual([404, 'http.not_found']);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['POST', `reconciliation/${ID}/resolve`],
+    ['POST', `payments/${ID}/refund`],
+  ])('%s %s needs the CSRF header', async (method, path) => {
+    const { res, text } = await call(method, path, { csrf: null });
+    expect([res.status, code(text)]).toEqual([403, 'auth.forbidden']);
+    expect(goCalls()).toHaveLength(0);
+  });
+
+  test.each([
+    ['reconciliation?state=x', 'state'],
+    ['reconciliation?kind=x', 'kind'],
+    ['audit?actor=abc', 'actor'],
+  ])('%s is 422 on field %s without an upstream call', async (path, field) => {
+    const { res, text } = await call('GET', path);
+    expect(res.status).toBe(422);
+    expect(JSON.parse(text).error.details.fields[0].field).toBe(field);
+    expect(goCalls()).toHaveLength(0);
+  });
+
+  test('a 429 keeps its Retry-After', async () => {
+    upstream = () => json(errorBody('rate_limit.exceeded'), 429, { 'retry-after': '30' });
+    const { res } = await call('POST', `payments/${ID}/refund`);
+    expect([res.status, res.headers.get('retry-after')]).toEqual([429, '30']);
+  });
+});

@@ -8,6 +8,11 @@ import {
   adminReservationDetailFixture,
   adminReservationFixture,
   adminDevicesFixture,
+  adminRefundResultFixture,
+  alertDetailDuplicateChargeFixture,
+  alertListFixture,
+  auditPageFixture,
+  paymentNotRefundableErrorFixture,
   adminStayDetailFixture,
   adminUserDetailFixture,
   adminUsersFixture,
@@ -22,7 +27,12 @@ import { jsonResponse, sentBody, stubFetch } from '@/testing/fetch';
 import {
   cancelReservation,
   downloadAnalyticsCsv,
+  getAlert,
   getHeatmap,
+  listAlerts,
+  listAuditEntries,
+  refundPayment,
+  resolveAlert,
   getOccupancy,
   getPeaks,
   getReservationMetrics,
@@ -254,5 +264,53 @@ describe('analytics api', () => {
   test('adminKeys.analytics is stable per table, range and n', () => {
     expect(adminKeys.analytics('peaks', R, 8)).toEqual(['admin', 'analytics', 'peaks', '2026-11-01', '2026-11-30', 8]);
     expect(adminKeys.analytics('heatmap', R)).toEqual(['admin', 'analytics', 'heatmap', '2026-11-01', '2026-11-30', null]);
+  });
+});
+
+describe('monitoring api', () => {
+  const ID = alertListFixture[0]!.id;
+
+  test('listAlerts and listAuditEntries drop empty filters and parse the page', async () => {
+    const fetchMock = stubFetch(
+      jsonResponse(200, listBody(alertListFixture, 20)),
+      jsonResponse(200, listBody(auditPageFixture, 20)),
+    );
+    const alerts = await listAlerts({ state: 'open', kind: undefined, cursor: null });
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/reconciliation?state=open');
+    expect(alerts.items).toHaveLength(alertListFixture.length);
+    const audit = await listAuditEntries({ actor: '', action: 'reservation.', entity_type: '', from: '2026-11-01', cursor: 'abc' });
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/admin/v1/audit?action=reservation.&from=2026-11-01&cursor=abc');
+    expect(audit.items).toHaveLength(auditPageFixture.length);
+  });
+
+  test('getAlert, resolveAlert and refundPayment parse their results', async () => {
+    const fetchMock = stubFetch(
+      jsonResponse(200, successBody(alertDetailDuplicateChargeFixture)),
+      jsonResponse(200, successBody(alertDetailDuplicateChargeFixture)),
+      jsonResponse(200, successBody(adminRefundResultFixture)),
+    );
+    expect((await getAlert(ID)).id).toBe(alertDetailDuplicateChargeFixture.id);
+    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/admin/v1/reconciliation/${ID}`);
+    await resolveAlert(ID, 'Handled by hand');
+    expect(fetchMock.mock.calls[1]![0]).toBe(`/api/admin/v1/reconciliation/${ID}/resolve`);
+    expect(sentBody(fetchMock, 1)).toEqual({ note: 'Handled by hand' });
+    const body = { reason: 'Duplicate charge', alert_id: ID };
+    const refund = await refundPayment(adminRefundResultFixture.payment_id, body);
+    expect(refund.refund.status).toBe('pending');
+    expect(fetchMock.mock.calls[2]![0]).toBe(`/api/admin/v1/payments/${adminRefundResultFixture.payment_id}/refund`);
+    expect(sentBody(fetchMock, 2)).toEqual(body);
+  });
+
+  test('a 409 payment.not_refundable throws an ApiError with details.reason', async () => {
+    stubFetch(jsonResponse(409, paymentNotRefundableErrorFixture));
+    const error = await refundPayment(adminRefundResultFixture.payment_id, { reason: 'Try it' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ code: 'payment.not_refundable', status: 409, details: { reason: 'history' } });
+  });
+
+  test('the alert detail key sits under alertsAll (F18)', () => {
+    expect(adminKeys.alerts({ state: 'open' })).toEqual(['admin', 'alerts', 'list', { state: 'open' }]);
+    expect(adminKeys.alert(ID).slice(0, adminKeys.alertsAll.length)).toEqual([...adminKeys.alertsAll]);
+    expect(adminKeys.audit({ actor: 'x' })).toEqual(['admin', 'audit', { actor: 'x' }]);
   });
 });

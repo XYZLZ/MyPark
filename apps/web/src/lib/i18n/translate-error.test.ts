@@ -80,7 +80,7 @@ describe('english interpolation', () => {
     expect(() => translateError(tEn, apiError('rate_limit.exceeded'))).toThrow(/no value passed for \{seconds\}/));
 });
 
-const M4_RESERVATION_CODES = ['reservation.not_cancellable', 'reservation.facility_closed'];
+const M4_RESERVATION_CODES = ['reservation.not_cancellable', 'reservation.facility_closed', 'payment.not_refundable'];
 const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)\./.test(c) && !M4_RESERVATION_CODES.includes(c));
 const fallbackText = { 'es-DO': 'Algo salió mal. Inténtalo de nuevo.', en: 'Something went wrong. Please try again.' };
 

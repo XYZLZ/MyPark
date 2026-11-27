@@ -1,8 +1,21 @@
 import { expect, expectTypeOf, test } from 'vitest';
 import { ERROR_CODES } from './error-codes';
+import { ALERT_KINDS } from './m4/monitoring';
 import type { components, paths } from './openapi';
 import type {
   AdminAlertsEvent,
+  AdminRefundRequest,
+  AdminRefundResult,
+  AlertAlreadyResolvedDetails,
+  AlertDetail,
+  AlertKind,
+  AlertState,
+  AlertSummary,
+  AuditEntry,
+  NotRefundableReason,
+  PaymentNotRefundableDetails,
+  RefundEligibility,
+  ResolveAlertRequest,
   AdminCancelRequest,
   AdminDashboard,
   AdminDevice,
@@ -181,6 +194,12 @@ test('ERROR_CODES includes the M4 analytics code', () => {
   expect(ERROR_CODES).toContain('analytics.range_invalid');
 });
 
+test('ERROR_CODES includes the M4 monitoring codes', () => {
+  expect(ERROR_CODES).toEqual(
+    expect.arrayContaining(['alert.not_found', 'alert.already_resolved', 'payment.not_refundable']),
+  );
+});
+
 test('every M4 analytics path exists', () => {
   expectTypeOf<paths['/v1/admin/analytics/occupancy']['get']>().not.toBeNever();
   expectTypeOf<paths['/v1/admin/analytics/occupancy.csv']['get']>().not.toBeNever();
@@ -206,4 +225,37 @@ test('M4 analytics zod types are assignable to the OpenAPI types', () => {
   expectTypeOf<OccupancyHistory>().toEqualTypeOf<Schemas['OccupancyHistory']>();
   expectTypeOf<Peaks>().toEqualTypeOf<Schemas['Peaks']>();
   expectTypeOf<RevenueSummary>().toEqualTypeOf<Schemas['RevenueSummary']>();
+});
+
+test('every M4 monitoring path exists', () => {
+  expectTypeOf<paths['/v1/admin/reconciliation']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/reconciliation/{id}']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/reconciliation/{id}/resolve']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/payments/{id}/refund']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/audit']['get']>().not.toBeNever();
+});
+
+test('M4 monitoring enum types equal the generated unions', () => {
+  expectTypeOf<AlertKind>().toEqualTypeOf<Schemas['AlertKind']>();
+  expectTypeOf<AlertState>().toEqualTypeOf<Schemas['AlertState']>();
+  expectTypeOf<NotRefundableReason>().toEqualTypeOf<Schemas['NotRefundableReason']>();
+  const kinds: readonly Schemas['AlertKind'][] = ALERT_KINDS;
+  expect(kinds).toHaveLength(4);
+});
+
+test('M4 monitoring key sets match the zod output', () => {
+  expectTypeOf<keyof AlertSummary>().toEqualTypeOf<keyof Schemas['AlertSummary']>();
+  expectTypeOf<keyof AlertDetail>().toEqualTypeOf<keyof Schemas['AlertDetail']>();
+  expectTypeOf<keyof RefundEligibility>().toEqualTypeOf<keyof Schemas['RefundEligibility']>();
+  expectTypeOf<keyof AdminRefundResult>().toEqualTypeOf<keyof Schemas['AdminRefundResult']>();
+  expectTypeOf<keyof AuditEntry>().toEqualTypeOf<keyof Schemas['AuditEntry']>();
+});
+
+test('M4 monitoring zod types match the OpenAPI types', () => {
+  expectTypeOf<AdminRefundResult>().toEqualTypeOf<Schemas['AdminRefundResult']>();
+  expectTypeOf<ResolveAlertRequest>().toEqualTypeOf<Schemas['ResolveAlertRequest']>();
+  expectTypeOf<AdminRefundRequest>().toEqualTypeOf<Schemas['AdminRefundRequest']>();
+  expectTypeOf<PaymentNotRefundableDetails>().toEqualTypeOf<Schemas['PaymentNotRefundableDetails']>();
+  expectTypeOf<AlertAlreadyResolvedDetails>().toEqualTypeOf<Schemas['AlertAlreadyResolvedDetails']>();
+  expectTypeOf<AlertSummary>().toEqualTypeOf<Schemas['AlertSummary']>();
 });

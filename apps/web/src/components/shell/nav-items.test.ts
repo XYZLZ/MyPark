@@ -45,6 +45,7 @@ describe('admin nav', () => {
       'adminHome',
       'adminReservations',
       'monitoring',
+      'alerts',
       'stays',
       'simulator',
       'users',
@@ -58,6 +59,7 @@ describe('admin nav', () => {
       'settingsTariffs',
       'settingsPolicies',
       'settingsDevices',
+      'settingsAudit',
     ]);
     const users = admin.find((i) => i.key === 'users');
     expect(users?.children?.map((c) => c.href)).toEqual(['/admin/users', '/admin/admins', '/admin/cards']);
@@ -71,7 +73,9 @@ describe('admin nav', () => {
       '/admin/settings/tariffs',
       '/admin/settings/policies',
       '/admin/settings/devices',
+      '/admin/settings/audit',
     ]);
+    expect(currentHref('/admin/settings/audit', admin)).toBe('/admin/settings/audit');
     expect(currentHref('/admin/settings/devices', admin)).toBe('/admin/settings/devices');
     expect(currentKey('/admin/settings/tariffs', admin)).toBe('settings');
   });
@@ -80,6 +84,13 @@ describe('admin nav', () => {
     expect(currentKey('/admin/stays/123', admin)).toBe('monitoring');
     expect(currentHref('/admin/stays/123', admin)).toBe('/admin/stays');
     expect(currentKey('/admin/settings/spaces', admin)).toBe('settings');
+  });
+
+  test('Monitoreo lists Alertas, Estadías, Simulador; /admin/alerts/<id> is Alertas', () => {
+    const monitoring = admin.find((i) => i.key === 'monitoring');
+    expect(monitoring?.children?.map((c) => c.href)).toEqual(['/admin/alerts', '/admin/stays', '/admin/simulator']);
+    expect(currentHref('/admin/alerts/abc', admin)).toBe('/admin/alerts');
+    expect(currentKey('/admin/alerts/abc', admin)).toBe('monitoring');
   });
 
   test('currentHref marks Usuarios for /admin/users/<id>', () => {

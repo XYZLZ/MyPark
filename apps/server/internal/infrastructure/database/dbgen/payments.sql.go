@@ -691,15 +691,21 @@ func (q *Queries) ListReceiptsForUser(ctx context.Context, arg ListReceiptsForUs
 }
 
 const lockPaymentForRefund = `-- name: LockPaymentForRefund :one
-select id from payments where id = $1 for update
+select id, status from payments where id = $1 for update
 `
 
-// Lock order: payments before refunds (design 8.1).
-func (q *Queries) LockPaymentForRefund(ctx context.Context, id int64) (int64, error) {
+type LockPaymentForRefundRow struct {
+	ID     int64
+	Status string
+}
+
+// Lock order: payments before refunds (design 8.1). The status tells Succeed
+// whether the payment settles to refunded or stays failed (N8, U2).
+func (q *Queries) LockPaymentForRefund(ctx context.Context, id int64) (LockPaymentForRefundRow, error) {
 	row := q.db.QueryRow(ctx, lockPaymentForRefund, id)
-	var id_2 int64
-	err := row.Scan(&id_2)
-	return id_2, err
+	var i LockPaymentForRefundRow
+	err := row.Scan(&i.ID, &i.Status)
+	return i, err
 }
 
 const lockReservationOfFee = `-- name: LockReservationOfFee :one

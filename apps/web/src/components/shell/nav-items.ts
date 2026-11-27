@@ -9,6 +9,7 @@ export type NavKey =
   | 'adminHome'
   | 'adminReservations'
   | 'monitoring'
+  | 'alerts'
   | 'stays'
   | 'users'
   | 'drivers'
@@ -20,7 +21,8 @@ export type NavKey =
   | 'settingsSpaces'
   | 'settingsTariffs'
   | 'settingsPolicies'
-  | 'settingsDevices';
+  | 'settingsDevices'
+  | 'settingsAudit';
 export type NavHref =
   | '/'
   | '/reservations'
@@ -29,6 +31,7 @@ export type NavHref =
   | '/profile'
   | '/admin'
   | '/admin/reservations'
+  | '/admin/alerts'
   | '/admin/stays'
   | '/admin/simulator'
   | '/admin/users'
@@ -39,7 +42,8 @@ export type NavHref =
   | '/admin/settings/spaces'
   | '/admin/settings/tariffs'
   | '/admin/settings/policies'
-  | '/admin/settings/devices';
+  | '/admin/settings/devices'
+  | '/admin/settings/audit';
 /** A group (`children`, no `href`) is a heading over its links; a leaf is a link. */
 export type NavItem = { key: NavKey; href?: NavHref; children?: readonly NavItem[] };
 
@@ -57,6 +61,7 @@ const ADMIN_ITEMS: readonly NavItem[] = [
   {
     key: 'monitoring',
     children: [
+      { key: 'alerts', href: '/admin/alerts' },
       { key: 'stays', href: '/admin/stays' },
       { key: 'simulator', href: '/admin/simulator' },
     ],
@@ -78,6 +83,7 @@ const ADMIN_ITEMS: readonly NavItem[] = [
       { key: 'settingsTariffs', href: '/admin/settings/tariffs' },
       { key: 'settingsPolicies', href: '/admin/settings/policies' },
       { key: 'settingsDevices', href: '/admin/settings/devices' },
+      { key: 'settingsAudit', href: '/admin/settings/audit' },
     ],
   },
 ];

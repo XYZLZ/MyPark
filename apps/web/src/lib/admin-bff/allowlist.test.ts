@@ -5,8 +5,8 @@ import { ADMIN_BFF_ENTRIES, matchAdminRoute } from './allowlist';
 const RES = '019a3f00-0000-7000-8000-000000000001';
 
 describe('matchAdminRoute', () => {
-  test('lists the 17 slice-1, 18 slice-2 and 10 slice-3 operations and never the stream', () => {
-    expect(ADMIN_BFF_ENTRIES).toHaveLength(45);
+  test('lists the 17 slice-1, 18 slice-2, 10 slice-3 and 5 slice-4 operations and never the stream', () => {
+    expect(ADMIN_BFF_ENTRIES).toHaveLength(50);
     expect(ADMIN_BFF_ENTRIES.some((entry) => entry.path.startsWith('stream'))).toBe(false);
     expect(matchAdminRoute('GET', ['stream'])).toBeNull();
   });
@@ -109,5 +109,60 @@ describe('analytics routes', () => {
 
   test.each([['0'], ['21'], ['05'], ['x']])('peaks n=%s is rejected on field n', (n) => {
     expect(query('analytics/peaks', `from=2026-11-01&to=2026-11-30&n=${n}`)).toEqual({ ok: false, field: 'n', rule: 'pattern' });
+  });
+});
+
+describe('monitoring routes', () => {
+  const ALERT = '019a3f00-0000-7000-8000-0000000000a1';
+  const query = (path: string, search: string) =>
+    buildUpstreamQuery(matchAdminRoute('GET', path.split('/'))!, new URLSearchParams(search));
+  const rejected = (path: string, search: string) => {
+    const result = query(path, search);
+    return result.ok ? null : result.field;
+  };
+
+  test('the five routes map under /v1/admin; payments/:id has no GET', () => {
+    expect(matchAdminRoute('GET', ['reconciliation'])?.upstreamPath).toBe('/v1/admin/reconciliation');
+    expect(matchAdminRoute('GET', ['reconciliation', ALERT])?.upstreamPath).toBe(`/v1/admin/reconciliation/${ALERT}`);
+    expect(matchAdminRoute('POST', ['reconciliation', ALERT, 'resolve'])?.upstreamPath).toBe(`/v1/admin/reconciliation/${ALERT}/resolve`);
+    expect(matchAdminRoute('POST', ['payments', ALERT, 'refund'])?.upstreamPath).toBe(`/v1/admin/payments/${ALERT}/refund`);
+    expect(matchAdminRoute('GET', ['audit'])?.upstreamPath).toBe('/v1/admin/audit');
+    expect(matchAdminRoute('GET', ['payments', ALERT])).toBeNull();
+    expect(matchAdminRoute('GET', ['payments', ALERT, 'refund'])).toBeNull();
+    expect(matchAdminRoute('POST', ['audit'])).toBeNull();
+    expect(matchAdminRoute('POST', ['reconciliation'])).toBeNull();
+    expect(matchAdminRoute('GET', ['reconciliation', 'not-a-uuid'])).toBeNull();
+  });
+
+  test('state and kind pass a known value; anything else is rejected on its field', () => {
+    expect(query('reconciliation', 'state=open&kind=sensor_drift&limit=20&x=1')).toEqual({ ok: true, search: 'state=open&kind=sensor_drift&limit=20' });
+    expect(rejected('reconciliation', 'state=x')).toBe('state');
+    expect(rejected('reconciliation', 'kind=x')).toBe('kind');
+  });
+
+  const UUID = '019a3f00-0000-7000-8000-000000000001';
+  test.each([[UUID], ['admin@mypark.example']])('audit actor %s passes', (actor) => {
+    expect(query('audit', `actor=${encodeURIComponent(actor)}`).ok).toBe(true);
+  });
+
+  test.each([
+    ['actor=abc', 'actor'],
+    ['actor=', 'actor'],
+    ['action=Reservation', 'action'],
+    [`action=${'a'.repeat(61)}`, 'action'],
+    ['entity_type=Reservation', 'entity_type'],
+    ['entity_id=a%20b', 'entity_id'],
+    ['from=2026-1-1', 'from'],
+  ])('audit %s is rejected on field %s', (search, field) => {
+    expect(rejected('audit', search)).toBe(field);
+  });
+
+  test('audit action: 60 characters, a prefix with a dot and a full action pass; unknown params are dropped', () => {
+    expect(query('audit', `action=${'a'.repeat(60)}`).ok).toBe(true);
+    expect(query('audit', 'action=reservation.')).toEqual({ ok: true, search: 'action=reservation.' });
+    expect(query('audit', 'action=reservation.cancelled_by_admin&entity_type=reservation&from=2026-11-01&to=2026-11-30&junk=1')).toEqual({
+      ok: true,
+      search: 'action=reservation.cancelled_by_admin&entity_type=reservation&from=2026-11-01&to=2026-11-30',
+    });
   });
 });

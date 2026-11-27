@@ -430,6 +430,24 @@ var matrix = map[string]matrixEntry{
 	"POST /v1/admin/stays/{id}/force-close": {build: func(f *fixture) *http.Request {
 		return jsonReq("POST", "/v1/admin/stays/"+matrixStay(f, "close")+"/force-close", map[string]any{"reason": "Cierre manual"})
 	}},
+	"GET /v1/admin/reconciliation": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/reconciliation", nil)
+	}},
+	"GET /v1/admin/reconciliation/{id}": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/admin/reconciliation/"+matrixAlert(f, "stay_overrun"), nil)
+	}},
+	"POST /v1/admin/reconciliation/{id}/resolve": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/reconciliation/"+matrixAlert(f, "stay_overrun")+"/resolve", map[string]any{"note": "Cleared after a check"})
+	}},
+	"POST /v1/admin/payments/{id}/refund": {build: func(f *fixture) *http.Request {
+		matrixAlert(f, "refund_failed")
+		return jsonReq("POST", "/v1/admin/payments/"+f.paymentID.String()+"/refund", map[string]any{"reason": "Late charge returned"})
+	}},
+	"GET /v1/admin/audit": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/audit", nil)
+	}},
 }
 
 // gateCodes are the codes only the access gates produce. A request that
@@ -780,6 +798,11 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/stays/{id}":                    {access: "admin"},
 	"POST /v1/admin/stays/{id}/lost-ticket":       {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/stays/{id}/force-close":       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/reconciliation":                {access: "admin"},
+	"GET /v1/admin/reconciliation/{id}":           {access: "admin"},
+	"POST /v1/admin/reconciliation/{id}/resolve":  {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/payments/{id}/refund":         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/audit":                         {access: "admin"},
 	// A device route declares no Policy.Limit: the router applies DeviceIP
 	// before DeviceAuth and the per-device rule after it.
 	"POST /v1/devices/events": {access: "device", deviceLimits: []ratelimit.Rule{
@@ -961,4 +984,25 @@ func seedMatrixCard(f *fixture) string {
 		t.Fatalf("seed matrix card: %v", err)
 	}
 	return id
+}
+
+// matrixAlert gives the fixture one open alert of the kind the first time and
+// returns its public id: every row builds the request, only the admin row acts.
+func matrixAlert(f *fixture, kind string) string {
+	f.env.t.Helper()
+	if f.alertID != "" {
+		return f.alertID
+	}
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	details := `{}`
+	if kind == "refund_failed" {
+		f.seedPayment()
+		details = `{"reservation_id":"` + f.reservationID.String() + `","payment_id":"` + f.paymentID.String() + `","reason":"max_attempts"}`
+	}
+	if err := f.env.db.Super.QueryRow(f.env.t.Context(),
+		`insert into reconciliation_alerts (lot_id, kind, details, opened_at) values ($1, $2, $3::jsonb, $4) returning public_id::text`,
+		lot, kind, details, f.env.clk.Now()).Scan(&f.alertID); err != nil {
+		f.env.t.Fatalf("matrix alert: %v", err)
+	}
+	return f.alertID
 }

@@ -12,6 +12,8 @@ func TestAll_SortedAndComplete(t *testing.T) {
 	want := []errcodes.Code{
 		"account.deletion_blocked",
 		"admin.reason_required",
+		"alert.already_resolved",
+		"alert.not_found",
 		"analytics.range_invalid",
 		"auth.account_suspended",
 		"auth.code_invalid",
@@ -63,6 +65,7 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"payment.declined",
 		"payment.in_progress",
 		"payment.not_found",
+		"payment.not_refundable",
 		"rate_limit.exceeded",
 		"reservation.active_exists",
 		"reservation.arrival_in_past",
@@ -349,6 +352,32 @@ func TestCatalog_M4Analytics(t *testing.T) {
 	}
 	if slices.Index(all, c) < 0 {
 		t.Errorf("%q missing from All()", c)
+	}
+	if len(slices.Compact(slices.Clone(all))) != len(all) {
+		t.Error("All() holds a duplicate code")
+	}
+}
+
+func TestCatalog_M4Monitoring(t *testing.T) {
+	all := errcodes.All()
+	pattern := regexp.MustCompile(`^[a-z]+(_[a-z]+)*\.[a-z]+(_[a-z]+)*$`)
+	for _, tc := range []struct {
+		code errcodes.Code
+		want string
+	}{
+		{errcodes.AlertNotFound, "alert.not_found"},
+		{errcodes.AlertAlreadyResolved, "alert.already_resolved"},
+		{errcodes.PaymentNotRefundable, "payment.not_refundable"},
+	} {
+		if string(tc.code) != tc.want {
+			t.Errorf("constant = %q, want %q", tc.code, tc.want)
+		}
+		if !pattern.MatchString(string(tc.code)) {
+			t.Errorf("%q is not <domain>.<reason>", tc.code)
+		}
+		if slices.Index(all, tc.code) < 0 {
+			t.Errorf("%q missing from All()", tc.code)
+		}
 	}
 	if len(slices.Compact(slices.Clone(all))) != len(all) {
 		t.Error("All() holds a duplicate code")

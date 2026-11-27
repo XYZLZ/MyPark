@@ -114,6 +114,11 @@ const (
 	// M4 analytics: the reports date range.
 	AnalyticsRangeInvalid Code = "analytics.range_invalid"
 
+	// M4 monitoring: alerts and the admin refund.
+	AlertNotFound        Code = "alert.not_found"
+	AlertAlreadyResolved Code = "alert.already_resolved"
+	PaymentNotRefundable Code = "payment.not_refundable"
+
 	// Returned by the web BFF only.
 	SessionLogoutUnconfirmed Code = "session.logout_unconfirmed"
 )
@@ -207,6 +212,9 @@ var catalog = []Code{
 	UserNotSuspendable,
 	AccountDeletionBlocked,
 	AnalyticsRangeInvalid,
+	AlertNotFound,
+	AlertAlreadyResolved,
+	PaymentNotRefundable,
 }
 
 // All returns every known code, sorted ascending. The returned slice is a

@@ -1484,6 +1484,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List reconciliation alerts
+         * @description Keyset-paginated. `state` is `open` (default) or `resolved`; `kind` narrows to one kind. Open alerts are ordered by `opened_at` descending and resolved alerts by `resolved_at` descending, both with the public id as tie-break. Each row carries the subject ids lifted from the alert details (null when absent) and, for a resolved alert, who resolved it (`resolved_by`) or `automatic` true when the system closed it. Not audited: the details hold public ids and short codes only. Any other `state` or `kind` is 422 `validation.failed` (rule `oneof`).
+         */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reconciliation/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Alert public id. A malformed or unknown id is answered 404 alert.not_found. */
+                id: components["parameters"]["AdminAlertId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a reconciliation alert
+         * @description The alert with its `details` (the string map as stored), who resolved it and the resolution note. `refund` is null unless the alert names a payment of this lot (`details.payment_id`); otherwise it states whether an admin refund of that payment is possible now and, when it is not, why. A malformed id, an unknown id and another lot's alert are the same 404 `alert.not_found`. Not audited.
+         */
+        get: operations["getAlert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reconciliation/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Alert public id. A malformed or unknown id is answered 404 alert.not_found. */
+                id: components["parameters"]["AdminAlertId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a reconciliation alert
+         * @description Closes an open alert. The `note` follows the reason rules (3..500 characters after trimming, else 422 `admin.reason_required`) and is stored as the resolution note and as the audit reason. A resolved alert is 409 `alert.already_resolved` with `details {resolved_at}`. Resolving a `sensor_drift` alert locks the reconciliation state row first and clears the drift timer in the same transaction, the order the reconciliation job uses. If the sensor gap still holds, the job starts a new timer on its next run, so a new drift alert can open no sooner than 10 minutes after the resolve. Resolving a `stay_overrun` alert does not close the stay: if it is still overrun the alert opens again. Audited as `alert.resolved`.
+         */
+        post: operations["resolveAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/payments/{id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment public id. A malformed or unknown id is answered 404 payment.not_found. */
+                id: components["parameters"]["AdminPaymentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund a payment named by an open refund alert
+         * @description Queues a full `admin_override` refund of a gateway payment that an open `refund_failed` alert names, and resolves every open `refund_failed` alert of that payment in the same transaction. The payment and its alerts are locked before eligibility is decided, so a resolve racing the refund leaves exactly one of them succeeding. A payment that cannot be refunded is 409 `payment.not_refundable` with `details {reason}`: `not_gateway` (a parking fee or a cash payment), `history` (seeded history), `pending`, `refund_in_progress`, `already_refunded`, `already_returned` (the gateway returned the money and only the books failed) or `no_open_alert`. A `succeeded` payment needs an open `max_attempts` alert; a `failed` payment needs an open `duplicate_charge`, `orphan_charge`, `gateway_inconsistent` or `max_attempts` alert (a refund of a late charge that failed for good can be refunded again). `alert_id`, when sent, must be one of the payment's open `refund_failed` alerts: an unknown, another payment's or another kind's alert is 404 `alert.not_found`. Eligibility is checked first: when the named alert was the payment's only open alert and was resolved first, the answer is 409 `payment.not_refundable` `{reason: no_open_alert}`; a resolved `alert_id` is 409 `alert.already_resolved` only while another open alert keeps the payment eligible. The refund is settled later by the refund processor. Audited as `payment.refunded_by_admin`.
+         */
+        post: operations["refundPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the audit log
+         * @description Newest first (`occurred_at` descending, then the entry id), keyset-paginated. `actor` is a user public id (uuid) or an exact email (it contains `@`, at most 254 characters); anything else is 422 `validation.failed` (rule `pattern`). `action` is a prefix such as `reservation.` or `reservation.cancelled_by_`, lowercase letters and underscores with at most one dot, at most 60 characters. `entity_type` and `entity_id` match exactly. `from` and `to` are lot-local dates, inclusive (`[from 00:00, to+1 00:00)` in the lot time zone); `to` before `from` is 422 `validation.failed` (rule `after`, param `from`). `actor.email` is set only for an admin actor; a driver actor shows its public id. The entry `id` is an opaque cursor-shaped string and is not secret. A first page with an email `actor` filter is audited as `admin.searched`; other filters are not.
+         */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/events": {
         parameters: {
             query?: never;
@@ -3140,6 +3249,153 @@ export interface components {
             /** @enum {string} */
             reason: "order" | "too_long" | "future";
         };
+        /** @enum {string} */
+        AlertKind: "reservation_unadmitted" | "refund_failed" | "sensor_drift" | "stay_overrun";
+        /** @enum {string} */
+        AlertState: "open" | "resolved";
+        /**
+         * @description Why an admin refund is refused.
+         * @enum {string}
+         */
+        NotRefundableReason: "not_gateway" | "history" | "pending" | "refund_in_progress" | "already_refunded" | "already_returned" | "no_open_alert";
+        AlertSummary: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["AlertKind"];
+            /** @description The `details.reason` code, or null. */
+            reason: string | null;
+            state: components["schemas"]["AlertState"];
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+            /**
+             * Format: uuid
+             * @description Lifted from the details.
+             */
+            reservation_id: string | null;
+            /**
+             * Format: uuid
+             * @description Lifted from the details.
+             */
+            stay_id: string | null;
+            /**
+             * Format: uuid
+             * @description Lifted from the details.
+             */
+            payment_id: string | null;
+            /** @description The admin who resolved the alert. Null while open, when the system closed it, or when the account no longer exists. */
+            resolved_by: {
+                /** Format: uuid */
+                id: string;
+                email: string;
+            } | null;
+            /** @description True when the system resolved the alert (resolved with no admin). */
+            automatic: boolean;
+        };
+        /** @description Whether an admin refund of the payment is possible now. `reason` is null exactly when `eligible` is true. */
+        RefundEligibility: {
+            /** Format: uuid */
+            payment_id: string;
+            /** Format: int64 */
+            amount_cents: number;
+            eligible: boolean;
+            reason: components["schemas"]["NotRefundableReason"] | null;
+        };
+        /** @description An AlertSummary plus the details, the resolution note and the refund state. */
+        AlertDetail: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["AlertKind"];
+            /** @description The `details.reason` code, or null. */
+            reason: string | null;
+            state: components["schemas"]["AlertState"];
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+            /** Format: uuid */
+            reservation_id: string | null;
+            /** Format: uuid */
+            stay_id: string | null;
+            /** Format: uuid */
+            payment_id: string | null;
+            resolved_by: {
+                /** Format: uuid */
+                id: string;
+                email: string;
+            } | null;
+            automatic: boolean;
+            /** @description The alert details as stored. Public ids and short codes only. */
+            details: {
+                [key: string]: string;
+            };
+            resolution_note: string | null;
+            /** @description Null unless the alert names a payment. */
+            refund: components["schemas"]["RefundEligibility"] | null;
+        };
+        ResolveAlertRequest: {
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            note: string;
+        };
+        AdminRefundRequest: {
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            reason: string;
+            /**
+             * Format: uuid
+             * @description An open refund alert of this payment.
+             */
+            alert_id?: string;
+        };
+        AdminRefundResult: {
+            /** Format: uuid */
+            payment_id: string;
+            refund: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                status: "pending";
+                /** Format: int64 */
+                amount_cents: number;
+                /** @enum {string} */
+                reason: "admin_override";
+            };
+            resolved_alert_ids: string[];
+        };
+        AuditEntry: {
+            /** @description An opaque cursor-shaped id. It is not secret. */
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            actor: {
+                /** @enum {string} */
+                kind: "user" | "admin" | "system" | "anonymous";
+                /** Format: uuid */
+                id: string | null;
+                /** @description Set only for an admin actor. */
+                email: string | null;
+            };
+            action: string;
+            entity_type: string | null;
+            entity_id: string | null;
+            reason: string | null;
+            before: {
+                [key: string]: unknown;
+            } | null;
+            after: {
+                [key: string]: unknown;
+            } | null;
+            request_id: string | null;
+        };
+        /** @description The `details` of a 409 `payment.not_refundable`. */
+        PaymentNotRefundableDetails: {
+            reason: components["schemas"]["NotRefundableReason"];
+        };
+        /** @description The `details` of a 409 `alert.already_resolved`. */
+        AlertAlreadyResolvedDetails: {
+            /** Format: date-time */
+            resolved_at: string;
+        };
     };
     responses: {
         /** @description The `X-Simulator-Token` header is missing or wrong. */
@@ -3645,6 +3901,27 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description The alert does not exist, belongs to another lot, or the id is malformed. */
+        AlertNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "alert.not_found",
+                 *         "message": "alert not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
     parameters: {
         /** @description Simulator car id, for example `car-000001`. */
@@ -3673,6 +3950,10 @@ export interface components {
         EmployeeCardId: string;
         /** @description User public id. A malformed or unknown id is answered 404 user.not_found. */
         AdminUserId: string;
+        /** @description Alert public id. A malformed or unknown id is answered 404 alert.not_found. */
+        AdminAlertId: string;
+        /** @description Payment public id. A malformed or unknown id is answered 404 payment.not_found. */
+        AdminPaymentId: string;
         /** @description Lot-local date, the first day of the range (inclusive). Default is `to` minus 55 days. */
         AnalyticsFrom: string;
         /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
@@ -6918,6 +7199,226 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["AdminValidationFailed"];
             429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["AlertState"];
+                kind?: components["schemas"]["AlertKind"];
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of alerts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AlertSummary"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Alert public id. A malformed or unknown id is answered 404 alert.not_found. */
+                id: components["parameters"]["AdminAlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AlertDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AlertNotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resolveAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Alert public id. A malformed or unknown id is answered 404 alert.not_found. */
+                id: components["parameters"]["AdminAlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveAlertRequest"];
+            };
+        };
+        responses: {
+            /** @description The resolved alert. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AlertDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AlertNotFound"];
+            /** @description The alert is already resolved (`alert.already_resolved`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "alert.already_resolved",
+                     *         "message": "alert already resolved",
+                     *         "details": {
+                     *           "resolved_at": "2026-11-27T15:30:00Z"
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    refundPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment public id. A malformed or unknown id is answered 404 payment.not_found. */
+                id: components["parameters"]["AdminPaymentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRefundRequest"];
+            };
+        };
+        responses: {
+            /** @description The queued refund and the alerts it resolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminRefundResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The payment does not exist, is in another lot or the id is malformed (`payment.not_found`), or `alert_id` does not name an open refund alert of this payment (`alert.not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The payment cannot be refunded (`payment.not_refundable`, `details.reason`), or `alert_id` names a resolved alert while another open alert keeps the payment eligible (`alert.already_resolved`; if it was the only open alert, the code is `payment.not_refundable` with reason `no_open_alert`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                actor?: string;
+                action?: string;
+                entity_type?: string;
+                entity_id?: string;
+                /** @description Lot-local date; the first day */
+                from?: string;
+                /** @description Lot-local date; the last day */
+                to?: string;
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AuditEntry"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
             500: components["responses"]["InternalError"];
         };
     };

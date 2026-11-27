@@ -70,6 +70,10 @@ const (
 	// M4 slice 3: every CSV download writes one row. entity_id names the table
 	// ("history", "heatmap", ...); metadata holds the range and row count only.
 	AnalyticsExported = "analytics.exported"
+
+	// M4 slice 4: an admin resolves an alert, or refunds a payment by hand.
+	AlertResolved          = "alert.resolved"
+	PaymentRefundedByAdmin = "payment.refunded_by_admin"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created

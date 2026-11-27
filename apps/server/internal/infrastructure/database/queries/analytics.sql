@@ -49,7 +49,8 @@ order by captured_at;
 -- name: ReservationCohortByDay :many
 -- The reservations created in the range, one row per local creation day (A7,
 -- M4-24). cancelled_with_refund is decided by whether a refund row exists on
--- the fee payment, whatever its status (M4-37). fee_revenue_cents is the
+-- the fee payment, whatever the refund status (M4-37), but a refund on a failed
+-- attempt (a late charge) does not count (F11, F24). fee_revenue_cents is the
 -- cohort's fee payments that were charged (succeeded or since refunded) minus
 -- their succeeded refunds, so it can differ from the cash taken in the range.
 select (r.created_at at time zone @tz::text)::date as day,
@@ -57,10 +58,10 @@ select (r.created_at at time zone @tz::text)::date as day,
        count(*) filter (where r.confirmed_at is not null)::bigint as confirmed,
        count(*) filter (where r.status = 'cancelled' and exists (
            select 1 from refunds rf join payments p on p.id = rf.payment_id
-           where p.reservation_id = r.id))::bigint as cancelled_with_refund,
+           where p.reservation_id = r.id and p.status <> 'failed'))::bigint as cancelled_with_refund,
        count(*) filter (where r.status = 'cancelled' and not exists (
            select 1 from refunds rf join payments p on p.id = rf.payment_id
-           where p.reservation_id = r.id))::bigint as cancelled_without_refund,
+           where p.reservation_id = r.id and p.status <> 'failed'))::bigint as cancelled_without_refund,
        count(*) filter (where r.status = 'completed')::bigint as completed,
        count(*) filter (where r.status = 'expired_no_show')::bigint as expired_no_show,
        coalesce(sum(f.charged - f.refunded), 0)::bigint as fee_revenue_cents
@@ -100,6 +101,7 @@ group by 1, 2;
 
 -- name: RevenueRefunds :many
 -- Money returned in the range by refund time (U2, A8), grouped like RevenueGross.
+-- A refunded late charge (payment still failed) never counted as gross, so it is not subtracted.
 select p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        coalesce(sum(rf.amount_cents), 0)::bigint as refunds_cents
@@ -109,6 +111,7 @@ left join stays s on s.id = p.stay_id
 left join reservations r on r.id = p.reservation_id
 where coalesce(s.lot_id, r.lot_id) = @lot_id
   and rf.status = 'succeeded'
+  and p.status <> 'failed'
   and rf.succeeded_at >= @start_at
   and rf.succeeded_at < @end_at
 group by 1, 2;

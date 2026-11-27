@@ -20,6 +20,7 @@
       "adminHome": "Home",
       "adminReservations": "Reservations",
       "monitoring": "Monitoring",
+      "alerts": "Alerts",
       "stays": "Stays",
       "settings": "Settings",
       "settingsLot": "Lot",
@@ -33,7 +34,8 @@
       "reports": "Reports",
       "settingsTariffs": "Rates",
       "settingsPolicies": "Policies",
-      "settingsDevices": "Devices"
+      "settingsDevices": "Devices",
+      "settingsAudit": "Audit log"
     }
   },
   "home": {
@@ -215,7 +217,7 @@
     },
     "bell": {
       "unknown": "Alerts",
-      "label": "{count, plural, one {# open alert} other {# open alerts}}"
+      "label": "Open alerts: {count}"
     },
     "title": "Administration",
     "occupancy": {
@@ -445,6 +447,137 @@
         "unpaid": "The reservation is not paid yet: there is nothing to refund.",
         "exception": "This is recorded as an administrator exception"
       }
+    },
+    "alerts": {
+      "title": "Alerts",
+      "loading": "Loading alerts…",
+      "emptyOpen": "There are no open alerts",
+      "emptyResolved": "There are no resolved alerts",
+      "error": "The alerts could not be loaded.",
+      "retry": "Retry",
+      "opened": "Opened {at}",
+      "resolvedBy": "Resolved by {email}",
+      "resolvedAuto": "Resolved automatically",
+      "state": {
+        "label": "State",
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "filters": {
+        "kind": "Type"
+      },
+      "groups": {
+        "refund_failed": "Failed refunds",
+        "reservation_unadmitted": "Reservations not admitted",
+        "stay_overrun": "Stays over time",
+        "sensor_drift": "Sensor drift"
+      },
+      "kinds": {
+        "refundFailed": "A refund could not be completed",
+        "refundFinalizeFailed": "Refund sent but not confirmed in the system",
+        "refundApplyFailed": "Charge received but not applied to the reservation",
+        "refundDuplicateCharge": "Duplicate charge with no refund",
+        "refundOrphanCharge": "Charge with no matching payment",
+        "refundGatewayInconsistent": "The gateway contradicted a decline",
+        "reservationUnadmitted": "Reservation that could not enter",
+        "sensorDrift": "Sensors do not match the count",
+        "stayOverrun": "Stay that went over time"
+      },
+      "detailTitle": "Alert detail",
+      "back": "Back to alerts",
+      "loadingDetail": "Loading the alert…",
+      "errorDetail": "The alert could not be loaded.",
+      "stateOpen": "Open",
+      "stateResolved": "Resolved",
+      "detailsHeading": "Details",
+      "fields": {
+        "reservation_id": "Reservation",
+        "stay_id": "Stay",
+        "payment_id": "Payment",
+        "refund_id": "Refund",
+        "occupied": "Occupied by the count",
+        "sensor_occupied": "Occupied by the sensors",
+        "since": "Since",
+        "status": "Status",
+        "live_fee_status": "Fee status",
+        "reason": "Cause"
+      },
+      "resolution": {
+        "heading": "Resolution",
+        "note": "Note",
+        "noNote": "No note"
+      },
+      "resolve": {
+        "open": "Resolve",
+        "title": "Resolve alert",
+        "consequence": "The alert will move to resolved with your note.",
+        "confirm": "Resolve",
+        "noteLabel": "Note",
+        "done": "Alert resolved"
+      },
+      "refund": {
+        "open": "Refund {amount}",
+        "title": "Refund payment",
+        "consequence": "{amount} will be refunded to the card of the payment. The open alerts of this payment will be resolved.",
+        "consequenceMaxAttempts": "The gateway refunds a charge only once: if it already returned it, this refund may fail again and another alert will open.",
+        "confirm": "Refund",
+        "done": "Refund in progress",
+        "reasons": {
+          "not_gateway": "This payment was not made by card through the gateway (for example, a stay fee or cash): it cannot be refunded from here.",
+          "history": "It is a sample-data history payment: it cannot be refunded.",
+          "pending": "The payment is still in progress. Wait for it to finish.",
+          "refund_in_progress": "A refund is already in progress for this payment.",
+          "already_refunded": "This payment was already refunded.",
+          "already_returned": "The gateway already returned this charge. Check it and resolve the alert with a note.",
+          "no_open_alert": "No open alert on this payment can be settled by a refund. It may have been resolved already."
+        }
+      },
+      "notes": {
+        "stayOverrun": "Close the stay first or the alert will open again.",
+        "stayLink": "View the stay",
+        "applyFailed": "Check the reservation: if it is confirmed, the charge was already applied.",
+        "maxAttempts": "If the refund fails again, check the gateway before retrying."
+      },
+      "openedSince": "Since {at}"
+    },
+    "audit": {
+      "title": "Audit log",
+      "loading": "Loading entries…",
+      "empty": "No entries match these filters",
+      "error": "The audit log could not be loaded.",
+      "retry": "Retry",
+      "filters": {
+        "actor": "Actor (email or id)",
+        "action": "Action",
+        "entityType": "Entity type",
+        "entityId": "Entity id",
+        "from": "From",
+        "to": "To"
+      },
+      "errors": {
+        "actor": "Enter a full email or a user id.",
+        "entityId": "The id only allows letters, digits and . _ : -.",
+        "range": "The start date cannot be after the end date."
+      },
+      "table": {
+        "caption": "Audit log",
+        "date": "Date",
+        "actor": "Actor",
+        "action": "Action",
+        "entity": "Entity",
+        "reason": "Reason"
+      },
+      "actor": {
+        "user": "Driver",
+        "system": "System",
+        "anonymous": "Anonymous"
+      },
+      "none": "—",
+      "showChanges": "Show changes",
+      "hideChanges": "Hide changes",
+      "before": "Before",
+      "after": "After",
+      "noChanges": "No change data"
     },
     "stays": {
       "title": "Stays",
@@ -1252,7 +1385,8 @@
     "payment": {
       "declined": "The payment was declined. Check the card or try another one.",
       "in_progress": "A payment is being processed. Wait for it to finish.",
-      "not_found": "We could not find that payment."
+      "not_found": "We could not find that payment.",
+      "not_refundable": "This payment can't be refunded from here."
     },
     "rate_limit": {
       "exceeded": "Too many attempts. Try again in {seconds} s."
@@ -1327,6 +1461,10 @@
         "pending_payment": "A reservation payment is being processed.",
         "pending_refund": "A refund is on its way. It usually arrives in under 2 hours."
       }
+    },
+    "alert": {
+      "not_found": "We couldn't find that alert.",
+      "already_resolved": "Someone already resolved this alert."
     },
     "analytics": {
       "range_invalid": "The date range is not valid."

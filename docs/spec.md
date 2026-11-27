@@ -548,10 +548,10 @@ Clients (web, mobile, console): done on `feat/m3-clients`; demo pending (`docs/m
 - [ ] The dashboard matches the mockup layout with live data (cameras = placeholder).
 - [x] Changing the tariff creates a new version. Running stays keep their old version (test: `TestScenario_TariffChangeKeepsRunningStays`, `apps/server/cmd/api/tariff_version_scenario_test.go:21`).
 - [x] The heatmap and peak periods render from seeded history (tests: `TestAdminAnalytics_SeededHistory`, `apps/server/cmd/api/admin_analytics_test.go:340`, and the web test `renders the heatmap and peaks from the seeded fixture`, `apps/web/src/features/admin/reports/reports.test.tsx:133`). The demo in `docs/m4-demo-script.md` still confirms it visually.
-- [ ] The `sensor_drift` scenario raises a reconciliation alert.
+- [x] The `sensor_drift` scenario raises a reconciliation alert (test: `TestScenario_SensorDriftOpensOneAlert`, `apps/server/cmd/api/scenario_monitoring_test.go:181`). A late-charge alert is settled by refund (test: `TestScenario_LateChargeSettledByRefund`, `apps/server/cmd/api/scenario_monitoring_test.go:192`). The demo in `docs/m4-demo-script.md` still confirms both visually.
 **Demo:** a staff walkthrough of "today" (live ops) and "tomorrow" (analytics, pricing levers).
 
-Slices 1 (Ops), 2 (Config) and 3 (Analytics) built, not merged: slice 1 on `feat/m4-ops` (the live dashboard, reservations, stays, lot settings with closures, space service controls), slice 2 on `feat/m4-config` (versioned tariffs and policies, devices, employee cards, drivers and admins, and the account deletion block) and slice 3 on `feat/m4-analytics` (the 8-week history seed, five analytics reads with audited CSV twins, and the Reportes page). The tariff box and the heatmap box above are ticked from tests. The dashboard box is ticked only after the demo in `docs/m4-demo-script.md` runs (written, not yet run). Decisions: §10.2 items 45, 46 and 47. Slice 4 (monitoring and the alerts page) is not started.
+Slices 1 (Ops), 2 (Config), 3 (Analytics) and 4 (Monitoring) built. Slices 1 to 3 are merged to local `main` (not pushed: slice 1 `e7e87e2..2aa9af1`, slice 2 `a58df1b`, slice 3 `b39db45`), and slice 4 is on `feat/m4-monitoring`, not merged. Slice 1 was on `feat/m4-ops` (the live dashboard, reservations, stays, lot settings with closures, space service controls), slice 2 on `feat/m4-config` (versioned tariffs and policies, devices, employee cards, drivers and admins, and the account deletion block) and slice 3 on `feat/m4-analytics` (the 8-week history seed, five analytics reads with audited CSV twins, and the Reportes page). The tariff box and the heatmap box above are ticked from tests. The dashboard box is ticked only after the demo in `docs/m4-demo-script.md` runs (written, not yet run). Slice 4 (Monitoring, on `feat/m4-monitoring`) adds the alerts list, detail and resolve, the admin refund, the audit log, and the Alertas and Auditoría pages. The sensor-drift box above is ticked from tests, and the design §11 late-charge criterion is covered by `TestScenario_LateChargeSettledByRefund`. Decisions: §10.2 items 45, 46, 47 and 48.
 
 ### M5 — Hardening + demo
 
@@ -693,7 +693,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
     8. P8: new error codes and the validation rule `after` need `errors.*` and `validation.*` keys in both web and mobile locales (`check:i18n` parity).
     9. P9: the codes `stay.not_found`, `stay.not_ticket`, `lot.closure_not_found` and `lot.closure_not_upcoming`, and the validation rule `after`, are added to the design's list.
     10. P10: admin endpoints act on the pilot lot (the lot with the lowest id, `admin.PilotLot`). No `lot_id` parameter exists in slice 1.
-    11. P11: the header bell is a non-link count (`role="status"`) until slice 4 adds the alerts page. Navigation lists only finished sections: Inicio, Reservas, Estadías, Simulador, Parqueo, Espacios and sign out.
+    11. P11: the header bell is a non-link count (`role="status"`) until slice 4 adds the alerts page. **Reversed by N13 (item 48):** in slice 4 the bell is a link to `/admin/alerts`. Navigation lists only finished sections: Inicio, Reservas, Estadías, Simulador, Parqueo, Espacios and sign out.
     12. P12: web layout at 360 px and 1280 px is covered by vitest class assertions and the demo checklist. `check:layout` scans `apps/mobile/src` only.
     13. P13: a queued refund's `refunds.reason` equals the reservation's `refund_reason` (M4-37), with new constants `facility_closed` and `admin_override`. This supersedes M4-15.
     14. P14: a closure cancels a `pending_payment` reservation even with a charge in flight. A later success is an expected path in `Apply`: for a reservation cancelled with `refund_reason` null, or `facility_closed` by `system`, it queues a `facility_closed` refund and logs at info.
@@ -845,6 +845,93 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - BFF (task 10): the BFF forwards `Content-Type` and `Content-Disposition` from Go unvalidated (no injection path), the client filename pattern allows `/` and `..`, and the proxy matcher test calls `proxy()` directly.
         - Web (tasks 11 to 13): chart ticks use the series color and the chart has no tooltip (copied from `OccupancyChart`); the heatmap SVG is not re-indented under its wrapper; the Retry-After fix in `downloadAnalyticsCsv` has no direct unit test and duplicates `withRetryAfter`; the amount pattern `[.,]` is loose; the per-day table shows ISO lot dates.
         - Process: tasks 5 and 11 had no RED capture, and the dataviz references were not opened in task 11.
+
+48. M4 slice 4 (Monitoring). Decisions M4-6 to M4-39 stay as accepted in item 45. Slice 4 builds the reconciliation alert list, detail and resolve (FR-ADMIN-9), the admin refund that settles late-charge alerts (M4-16), the read-only audit log (FR-ADMIN-10), and the Alertas and Auditoría pages. Plan: `docs/superpowers/plans/2026-11-27-m4-monitoring-alerts-refund-audit.md`. How to read this item: sub-item 1 holds the plan decisions, 2 the user decisions and rulings, 3 the deviations from the design, 4 the contract additions, 5 the audit measurement, 6 the known limits, 7 the carry-overs.
+    1. Plan decisions in effect (N1 to N18):
+        - N1: pending operations carry `x-mypark-pending: m4-monitoring`, and the temporary skip in `TestOpenAPI_NoPendingOperations` is removed at the end of the slice.
+        - N2: the alert list is `GET /v1/admin/reconciliation?state&kind&limit&cursor`. `state` is `open` (default) or `resolved`. Open rows order by `opened_at`, resolved rows by `resolved_at`, both newest first with a keyset cursor. A row carries the subject ids lifted from `details` (`reservation_id`, `stay_id`, `payment_id`). The list is not audited, because `details` holds public ids and short codes only.
+        - N3: the alert detail adds `details` (a string map), `resolved_by` (`{id, email}` or null), `resolution_note`, `automatic` and `refund`. `refund` is null unless `details.payment_id` is set. Otherwise it is the output of `payments.RefundEligibility`, so the web never copies the rules. A malformed, unknown or other-lot id is the same `404 alert.not_found`.
+        - N4: resolve is `POST /v1/admin/reconciliation/{id}/resolve {note}`. The note follows the M4-7 reason rules (3 to 500 characters, else `422 admin.reason_required`) and goes to both `resolution_note` and the audit `reason`. An already resolved alert answers `409 alert.already_resolved {resolved_at}`.
+        - N5: after a drift resolve, `drift_since` is null. If the gap still holds, the next job run starts a new 10-minute timer, so a new drift alert opens no sooner than 10 minutes after the resolve (M4-36).
+        - N6: `payments.RefundEligibility` answers in a fixed order with seven refusal reasons: `not_gateway` (a parking fee), `history` (a `hist:` seeded payment), `pending` (this covers `apply_failed`), `refund_in_progress`, `already_refunded`, `already_returned` (an open `finalize_failed` alert) and `no_open_alert`.
+        - N7: the admin refund is `POST /v1/admin/payments/{id}/refund {reason, alert_id?}`. It queues a full `admin_override` refund and resolves every open `refund_failed` alert of the payment, with one audit row `payment.refunded_by_admin`. The refund processor settles it later.
+        - N8: the refund processor can finalize a refund of a `failed` payment. The payment stays `failed` and the succeeded refund row is the money record. Revenue (`RevenueRefunds`) ignores refunds of failed attempts.
+        - N9: the audit list is `GET /v1/admin/audit?actor&action&entity_type&entity_id&from&to&limit&cursor`. `actor` is a public id or an email, `action` is a literal prefix (`_` is escaped), and `from` and `to` are inclusive lot-local dates. Rows order by `(occurred_at desc, id desc)`. An actor email search on the first page writes `admin.searched`.
+        - N10: an audit index only on evidence (see sub-item 5). None was added.
+        - N11: the three `GET` routes are plain `AdminOnly`. Resolve and refund use `AdminWriteUser` (60 per minute).
+        - N12: no server change for live updates (the `alert_changed` trigger from 00012 already fires). In the web live manager an `alerts` frame also invalidates the alert queries, and a resolve or refund also invalidates the reservation detail when the alert names one.
+        - N13: navigation gains Alertas (Monitoreo) and Auditoría (Configuración). The header bell becomes a link to `/admin/alerts`, which reverses P11 (item 45.11).
+        - N14: the open alert list groups the loaded rows by kind in a fixed order (`refund_failed`, `reservation_unadmitted`, `stay_overrun`, `sensor_drift`). The resolved view is flat.
+        - N15: the detail shows `details` as labelled fields, links to the reservation and stay, a Resolver action, a Reembolsar action when the server says the payment is eligible, and a plain-language reason when it is not.
+        - N16: `ReasonDialog` gains an optional `label` prop (default "Motivo").
+        - N17: the Auditoría page builds on the shared `FilterBar`, with a URL-synced filter set, expandable `before` and `after`, and cards below 640 px.
+        - N18: the exit scenarios are `TestScenario_SensorDriftOpensOneAlert` and `TestScenario_LateChargeSettledByRefund`. The drift test pins seed 15 (`driftSeed`): the gap holds 24 fake minutes across the resolve, so both episodes open an alert. Seeds 1 to 14 lose the gap within minutes of the drift start.
+    2. User decisions and rulings, in effect:
+        - U1 to U9 were approved by the user on 2026-11-27 as recommended.
+        - U1: the admin refund accepts only a payment named by an open `refund_failed` alert whose reason can be settled. A general goodwill refund is not part of this slice.
+        - U2: a refunded late-charge payment stays `failed`, and the succeeded refund row records the money returned. A driver's receipt shows that payment as failed with a succeeded refund under it.
+        - U3: resolving a `stay_overrun` alert while the stay is still over is allowed. The page warns and links to the stay, and the job reopens the alert while the stay stays over.
+        - U4 and U5 are deferred to M5 (sub-item 7).
+        - U6: the audit list shows an email only for an admin actor (based on the current role). A driver actor shows its public id. No `ip` is returned.
+        - U7: the §8 sensor-drift box is ticked from tests (see §8 M4). The demo still shows both.
+        - U8: no mockup for Alertas and Auditoría. The layout follows design §9.4 and N14 to N17.
+        - U9: the contract additions in sub-item 4 need both developers. The user approved them. **The second developer's approval is pending.**
+        - F4: a `max_attempts` alert settles both `succeeded` and `failed` payments, so the money has a way back.
+        - F6: the refund checks eligibility before `alert_id`. If the payment's only open alert was resolved first, the answer is `409 payment.not_refundable {no_open_alert}` even when `alert_id` named it. `alert.already_resolved` appears only while another open alert keeps the payment eligible.
+        - F23: a `max_attempts` refund that the gateway already executed (a timeout, or a lease sweep) is refused again, because the gateway allows one refund per charge. The new admin refund fails and opens another `max_attempts` alert. This is a known limit. The page tells staff to check the gateway before retrying.
+        - Lock orders: the refund locks reservation, then payment, then the open alerts `FOR UPDATE`. A drift resolve locks `reconciliation_state`, then the alert (the job's order). Any other resolve locks the alert only. The 1 s `lock_timeout` can surface as a lock error instead of `409` under contention.
+        - The audit list is global, not lot-scoped (one pilot lot, and design §6.2 gives the audit route no lot filter). Add a lot scope when a second lot exists.
+        - Audit emails are shown only for admin actors, and an email search is itself audited: one `admin.searched` row per applied value, so the 400 ms debounce and the email pattern bound the count.
+    3. Deviations from the design, each ruled with the spec as authority:
+        - M4-16 lists the three late-charge reasons. N6 adds `max_attempts`, the same alert kind and the same settle-by-refund path (U1, F4).
+        - M4-16 names an optional `alert_id`. N7 resolves every open `refund_failed` alert of the payment, because duplicates exist.
+        - The design's resolve body is `{note}`. N4 gives it the M4-7 reason rules.
+        - A refund resolves its alerts with one `payment.refunded_by_admin` row and no `alert.resolved` rows. `?entity_type=reconciliation_alert&entity_id=<id>` therefore does not show an alert settled by refund. The row's `after.resolved_alert_ids` names them.
+        - M4-37 decides "with refund" by whether a refund row exists. A refund of a `failed` attempt is not a refund of the reservation's fee (U2), so the cohort and revenue ignore it (F11, F24).
+    4. Contract additions beyond design §6.2 and §6.4 (U9, **second developer's approval pending**):
+        - Error codes `alert.not_found`, `alert.already_resolved` (with `details.resolved_at`) and `payment.not_refundable` (with `details.reason`, the seven N6 values).
+        - Audit actions `alert.resolved` and `payment.refunded_by_admin`.
+        - Five operations: `GET /v1/admin/reconciliation`, `GET /v1/admin/reconciliation/{id}`, `POST /v1/admin/reconciliation/{id}/resolve`, `POST /v1/admin/payments/{id}/refund` and `GET /v1/admin/audit`.
+        - `AlertSummary` gains `resolved_by` and `automatic`. The detail adds `refund` (eligibility).
+        - The `AuditEntry` shape with no `ip` and the admin-only email, and the `actor`, `action`, `entity_type` and `entity_id` patterns.
+        - `audit_log` joins `AUDIT_ENTITY_TYPES`, and the enum types (`AlertKind`, `AlertState`, `NotRefundableReason`, `AuditEntityType` and the action prefixes) are exported from `@mypark/contracts`.
+    5. Audit list measurement (N10). Scratch database, 200,000 `audit_log` rows (15 action prefixes, a rare action at 0.1%, 90 days), `ANALYZE` run, `ListAuditEntries` with limit 51, `EXPLAIN (ANALYZE, BUFFERS)`, median of 5 runs:
+
+        | Filter | Default plan (ms) | Forced generic plan (ms) |
+        |---|---|---|
+        | No filter | 0.07 | 313.7 |
+        | Rare action (0.1%) | 10.2 | 15.2 |
+        | Common prefix `gate.%` | 0.21 | 24.1 |
+        | Actor id | 0.44 | 261.0 |
+        | Entity type and id | 0.02 | 12.0 |
+
+        - Through pgx (statement cache, 40 calls per filter) the medians are 1.1 ms with no filter and 7.7 ms for the rare action, worst call 11.5 ms. Postgres never switched to the generic plan on that path.
+        - Outcome: **no migration 00014**. The rare-action median is far under the 250 ms threshold.
+        - Caveat: under `plan_cache_mode = force_generic_plan` (or a pooler that forces it) the default list becomes a seq scan and sort, about 310 ms at 200,000 rows. Revisit past about 1M rows. The resolved-alert list was not measured (alerts are few per lot).
+        - The drift scenario seed (15) is pinned in `scenario_monitoring_test.go` (`driftSeed`).
+    6. Known limits:
+        - The header bell is now a link, not a live region (F19). A screen reader does not announce a changing count. The accessible name carries the count.
+        - `alertNotOpen` answers `404 alert.not_found` for an alert committed after the locked read.
+        - `after.reason` is absent from the `alert.resolved` audit row when the alert has no `details.reason`.
+        - Tariff and policy audit rows carry the internal version id as `entity_id` (slice 2), so the entity filter takes that number.
+        - The audit row `id` is the keyset-encoded value. It is opaque, not secret (F15).
+        - The refund refusal banner lives in component state and is lost when the detail remounts.
+        - `stay_overrun` reopens after a resolve while the stay is still over (U3).
+        - A late-charge refund leaves the payment `failed` with a succeeded refund (U2). The reservation cohort and revenue ignore it.
+        - A transient `apply_failed` alert stays open until staff resolve it (U4). The detail says the charge may have been applied.
+        - The audit email filter writes one `admin.searched` per applied value. A window refocus refetch can audit again.
+        - An email-shaped `actor` that matches no user answers an empty page, not 404.
+    7. Carry-overs:
+        - Deferred to M5: U4 (resolving a transient `apply_failed` alert automatically after a later success) and U5 (a gateway failed outcome whose apply keeps failing is not moved to the back of the reconcile batch).
+        - Closed: the index on alerts `details->>'payment_id'` already exists (`reconciliation_alerts_open_payment_idx`, 00012). The M3 admin refund hook is done.
+        - Deploy: no migration in this slice, so the order is unchanged from slice 3 (worker before API for 00013).
+        - Review minors carried (small, none blocking):
+            - Server tests: the duplicate-key mapping to `refund_in_progress` is untested; the race test holder does not also lock the alert (state-then-alert order is not pinned); the concurrent refund and resolve tests may not overlap (no barrier); `waitForLock` duplicates the poll loop in `resolve_test`; `driftScenario` mixes `t.Fatal` and string returns; no HTTP test walks `next_cursor`; the late-charge HTTP test sets payment columns by SQL (the scenario test covers the real path); the `openapi_test.go` message prints `pending` twice; new audit constants are covered only through the service tests.
+            - Server code: bare strings for `parking_fee`, `finalize_failed` and the refund states (named constants would read better); `eligibilityFor` reads unlocked by design (the refund re-reads under locks); `QueueRefund` and `audit.Record` errors are not wrapped at the call site (both wrap inside); an already-resolved drift alert writes the state row before the 409, which rolls back in the same transaction; `keyset.FieldError` is reused for a body field (same 422 shape).
+            - Contract tests: `m4.types.test.ts` uses `arrayContaining` without a count; enum runtime-vs-generated checks and the `AlertDetail`/`AuditEntry` shapes are guarded by the key-set test and `toEqualTypeOf`; `AlertDetail` repeats the summary properties (no `allOf`).
+            - Web: no test that a cached alert detail is refetched after a live event (the prefix-key test proves reach); the alerts frame plus a mutation can fetch twice; the bell link has no `aria-current` at `/admin/alerts`; cursor deletion in `pickState` is untested; the resolve-side reservation invalidation is untested; the `LINK` class is duplicated in `AlertDetail` and `AlertFields`; `M4_RESERVATION_CODES` could be renamed `M4_CODES`; `FilterBar` `onCommit` re-arms its timer (pre-existing); `refetchOnWindowFocus` on the audit query could be turned off to avoid the extra `admin.searched` rows.
+            - Accessibility: in card mode (below 640 px) the audit table cell labels are `aria-hidden` and `display:block` drops header semantics, so screen-reader users hear unlabelled values.
+            - Demo: `docs/m4-demo-script.md` Monitoring is written, not yet run.
 
 ### 10.3 Open questions
 
