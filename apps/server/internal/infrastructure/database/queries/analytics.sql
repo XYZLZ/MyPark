@@ -100,6 +100,7 @@ group by 1, 2;
 
 -- name: RevenueRefunds :many
 -- Money returned in the range by refund time (U2, A8), grouped like RevenueGross.
+-- A refunded late charge (payment still failed) never counted as gross, so it is not subtracted.
 select p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        coalesce(sum(rf.amount_cents), 0)::bigint as refunds_cents
@@ -109,6 +110,7 @@ left join stays s on s.id = p.stay_id
 left join reservations r on r.id = p.reservation_id
 where coalesce(s.lot_id, r.lot_id) = @lot_id
   and rf.status = 'succeeded'
+  and p.status <> 'failed'
   and rf.succeeded_at >= @start_at
   and rf.succeeded_at < @end_at
 group by 1, 2;

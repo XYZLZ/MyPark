@@ -120,8 +120,8 @@ type Refunds interface {
 	// and a lease until leaseUntil, so no other runner is handed it meanwhile.
 	Claim(ctx context.Context, now, leaseUntil time.Time, limit int) ([]RefundClaim, error)
 	// Succeed finishes a refund: the refund succeeds and its payment goes
-	// succeeded -> refunded. It is fenced on (pending, attempts) and reports
-	// whether it applied; false changes nothing.
+	// succeeded -> refunded; a failed payment stays failed (N8, U2). It is fenced
+	// on (pending, attempts) and reports whether it applied; false changes nothing.
 	Succeed(ctx context.Context, c RefundClaim, providerRef string, now time.Time) (bool, error)
 	// SweepStranded fails the pending refunds at the attempt limit whose lease has
 	// passed (their last runner died before finalizing) and returns them, so the

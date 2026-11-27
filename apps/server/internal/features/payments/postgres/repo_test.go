@@ -234,3 +234,128 @@ func TestPendingFeesBefore(t *testing.T) {
 		t.Errorf("row = %+v", got[0])
 	}
 }
+
+// claimedRefund starts a fee attempt, moves it with prepare, queues a full
+// refund and claims it, all inside ctx's transaction.
+func (e *env) claimedRefund(ctx context.Context, prepare func(id int64)) (payments.RefundClaim, int64) {
+	e.t.Helper()
+	a, _, err := e.fees.StartAttempt(ctx, e.input("key-aaaa-1111", 1))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	prepare(a.ID)
+	if _, err := e.fees.QueueRefund(ctx, a.ID, 15000, payments.RefundFacilityUnavailable, now); err != nil {
+		e.t.Fatal(err)
+	}
+	claims, err := paymentspg.NewRefundRepo(e.db.App).Claim(ctx, now, now.Add(time.Minute), 10)
+	if err != nil || len(claims) != 1 {
+		e.t.Fatalf("claim = %+v %v, want one", claims, err)
+	}
+	return claims[0], a.ID
+}
+
+type refundOutcome struct {
+	payStatus, failCode string
+	refundedAt          *time.Time
+	refundStatus        string
+	providerRef         *string
+}
+
+func (e *env) outcome(payID int64) refundOutcome {
+	e.t.Helper()
+	var o refundOutcome
+	var code *string
+	if err := e.db.App.QueryRow(e.t.Context(), `select status, failure_code, refunded_at from payments where id = $1`, payID).
+		Scan(&o.payStatus, &code, &o.refundedAt); err != nil {
+		e.t.Fatal(err)
+	}
+	if code != nil {
+		o.failCode = *code
+	}
+	if err := e.db.App.QueryRow(e.t.Context(), `select status, provider_ref from refunds where payment_id = $1`, payID).
+		Scan(&o.refundStatus, &o.providerRef); err != nil {
+		e.t.Fatal(err)
+	}
+	return o
+}
+
+func TestRefundSucceed_FailedPaymentStaysFailed(t *testing.T) {
+	e := newEnv(t)
+	var payID int64
+	err := e.tx.InTx(t.Context(), func(ctx context.Context) error {
+		c, id := e.claimedRefund(ctx, func(id int64) {
+			if ok, err := e.fees.MarkNotSubmitted(ctx, id, now.Add(time.Second), now); err != nil || !ok {
+				t.Fatalf("mark = %v %v", ok, err)
+			}
+		})
+		payID = id
+		ok, err := paymentspg.NewRefundRepo(e.db.App).Succeed(ctx, c, "ref_late", now)
+		if err != nil || !ok {
+			t.Fatalf("succeed = %v %v, want applied", ok, err)
+		}
+		// A retried delivery of the same outcome is fenced and changes nothing.
+		if ok, err := paymentspg.NewRefundRepo(e.db.App).Succeed(ctx, c, "ref_late", now); err != nil || ok {
+			t.Errorf("second succeed = %v %v, want not applied", ok, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := e.outcome(payID)
+	if o.refundStatus != "succeeded" || o.providerRef == nil || *o.providerRef != "ref_late" {
+		t.Errorf("refund = %+v, want succeeded with provider_ref", o)
+	}
+	if o.payStatus != "failed" || o.failCode != "not_submitted" || o.refundedAt != nil {
+		t.Errorf("payment = %+v, want failed/not_submitted with refunded_at null", o)
+	}
+}
+
+func TestRefundSucceed_SucceededPaymentBecomesRefunded(t *testing.T) {
+	e := newEnv(t)
+	var payID int64
+	err := e.tx.InTx(t.Context(), func(ctx context.Context) error {
+		c, id := e.claimedRefund(ctx, func(id int64) {
+			if ok, err := e.fees.Finalize(ctx, id, payments.ChargeResult{Outcome: payments.ChargeSucceeded, ProviderRef: "sim_ch_X"}, now); err != nil || !ok {
+				t.Fatalf("finalize = %v %v", ok, err)
+			}
+		})
+		payID = id
+		if ok, err := paymentspg.NewRefundRepo(e.db.App).Succeed(ctx, c, "ref_ok", now); err != nil || !ok {
+			t.Fatalf("succeed = %v %v, want applied", ok, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := e.outcome(payID)
+	if o.payStatus != "refunded" || o.refundedAt == nil || !o.refundedAt.Equal(now) || o.refundStatus != "succeeded" {
+		t.Errorf("outcome = %+v, want refunded at now and refund succeeded", o)
+	}
+}
+
+func TestRefundSucceed_PendingPaymentErrors(t *testing.T) {
+	e := newEnv(t)
+	var c payments.RefundClaim
+	var payID int64
+	if err := e.tx.InTx(t.Context(), func(ctx context.Context) error {
+		c, payID = e.claimedRefund(ctx, func(int64) {})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := e.tx.InTx(t.Context(), func(ctx context.Context) error {
+		ok, err := paymentspg.NewRefundRepo(e.db.App).Succeed(ctx, c, "ref_x", now)
+		if err == nil || ok {
+			t.Errorf("succeed = %v %v, want an error for a pending payment", ok, err)
+		}
+		return err // the caller rolls back, so the refund finalize is undone
+	})
+	if err == nil {
+		t.Fatal("want the Succeed error")
+	}
+	if o := e.outcome(payID); o.refundStatus != "pending" || o.payStatus != "pending" {
+		t.Errorf("outcome = %+v, want refund and payment still pending", o)
+	}
+}

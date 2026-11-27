@@ -43,7 +43,8 @@ func (r *RefundRepo) Claim(ctx context.Context, now, leaseUntil time.Time, limit
 	return out, nil
 }
 
-// Succeed implements payments.Refunds. The payment is locked before the
+// Succeed implements payments.Refunds. A succeeded payment becomes refunded; a
+// failed one (a late charge, N8) stays failed. The payment is locked before the
 // refund (design 8.1); a refund whose fence no longer matches changes nothing.
 func (r *RefundRepo) Succeed(ctx context.Context, c payments.RefundClaim, providerRef string, now time.Time) (bool, error) {
 	tx, err := database.MustTx(ctx)
@@ -51,7 +52,8 @@ func (r *RefundRepo) Succeed(ctx context.Context, c payments.RefundClaim, provid
 		return false, fmt.Errorf("payments: finalize refund %d: %w", c.ID, err)
 	}
 	q := dbgen.New(tx)
-	if _, err := q.LockPaymentForRefund(ctx, c.PaymentID); err != nil {
+	locked, err := q.LockPaymentForRefund(ctx, c.PaymentID)
+	if err != nil {
 		return false, fmt.Errorf("payments: lock payment %d: %w", c.PaymentID, err)
 	}
 	n, err := q.FinalizeRefundSucceeded(ctx, dbgen.FinalizeRefundSucceededParams{
@@ -60,13 +62,23 @@ func (r *RefundRepo) Succeed(ctx context.Context, c payments.RefundClaim, provid
 	if err != nil || n == 0 {
 		return false, wrap(err, "finalize refund", c.ID)
 	}
-	if n, err = q.MarkPaymentRefunded(ctx, dbgen.MarkPaymentRefundedParams{ID: c.PaymentID, Now: ts(now)}); err != nil || n != 1 {
-		if err == nil {
-			err = fmt.Errorf("payment is not succeeded")
+	switch locked.Status {
+	case "failed":
+		// A refunded late charge stays failed; the refund row records the
+		// money (N8, U2). Both the late-charge alert and a max_attempts retry
+		// reach here.
+		return true, nil
+	case "succeeded":
+		if n, err = q.MarkPaymentRefunded(ctx, dbgen.MarkPaymentRefundedParams{ID: c.PaymentID, Now: ts(now)}); err != nil || n != 1 {
+			if err == nil {
+				err = fmt.Errorf("payment is not succeeded")
+			}
+			return false, wrap(err, "refund payment of", c.ID)
 		}
-		return false, wrap(err, "refund payment of", c.ID)
+		return true, nil
+	default:
+		return false, wrap(fmt.Errorf("payment is not succeeded"), "refund payment of", c.ID)
 	}
-	return true, nil
 }
 
 // Retry implements payments.Refunds.

@@ -692,3 +692,35 @@ func TestAnalytics_RevenueRefundNotDoubleCounted(t *testing.T) {
 		}
 	}
 }
+
+// A refunded late charge keeps its payment failed (U2), so it is neither gross
+// revenue nor a refund of revenue: net stays the other fee's 15000.
+func TestAnalytics_RevenueIgnoresLateChargeRefund(t *testing.T) {
+	f := newSvcFixture(t)
+	rA, uA := f.insertReservation(t, f.lotID, resSpec{"confirmed", true, "2026-11-23T15:00:00Z"})
+	f.insertFee(t, rA, uA, "succeeded", "2026-11-23T15:01:00Z", "")
+	rB, uB := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	var payB int64
+	err := f.db.App.QueryRow(t.Context(),
+		`insert into payments (kind, reservation_id, user_id, method, amount_cents, status, idempotency_key, client_key,
+		                       request_fingerprint, card_brand, card_last4, created_at, failed_at, failure_code)
+		 values ('reservation_fee', $1, $2, 'gateway_sim', 15000, 'failed', 'fee:' || gen_random_uuid(), 'ck-' || gen_random_uuid(),
+		         sha256('x'::bytea), 'visa', '4242', $3, $3, 'not_submitted')
+		 returning id`, rB, uB, utc("2026-11-23T15:01:00Z")).Scan(&payB)
+	if err != nil {
+		t.Fatalf("insert failed fee payment: %v", err)
+	}
+	f.insertRefund(t, payB, "succeeded", "2026-11-23T16:00:00Z")
+
+	got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Lines) == 0 {
+		t.Fatal("no revenue lines")
+	}
+	l := got.Lines[0]
+	if l.Kind != "reservation_fee" || l.Payments != 1 || l.GrossCents != 15000 || l.RefundsCents != 0 || l.NetCents != 15000 || got.TotalNetCents != 15000 {
+		t.Errorf("line %+v total %d, want gross 15000 refunds 0 net 15000", l, got.TotalNetCents)
+	}
+}

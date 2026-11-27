@@ -301,6 +301,7 @@ left join stays s on s.id = p.stay_id
 left join reservations r on r.id = p.reservation_id
 where coalesce(s.lot_id, r.lot_id) = $1
   and rf.status = 'succeeded'
+  and p.status <> 'failed'
   and rf.succeeded_at >= $2
   and rf.succeeded_at < $3
 group by 1, 2
@@ -319,6 +320,7 @@ type RevenueRefundsRow struct {
 }
 
 // Money returned in the range by refund time (U2, A8), grouped like RevenueGross.
+// A refunded late charge (payment still failed) never counted as gross, so it is not subtracted.
 func (q *Queries) RevenueRefunds(ctx context.Context, arg RevenueRefundsParams) ([]RevenueRefundsRow, error) {
 	rows, err := q.db.Query(ctx, revenueRefunds, arg.LotID, arg.StartAt, arg.EndAt)
 	if err != nil {

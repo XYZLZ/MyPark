@@ -119,8 +119,9 @@ returning r.id, r.public_id, r.payment_id, r.amount_cents, r.attempts::int as at
           rv.id as reservation_id, rv.public_id as reservation_public_id, rv.lot_id;
 
 -- name: LockPaymentForRefund :one
--- Lock order: payments before refunds (design 8.1).
-select id from payments where id = @id for update;
+-- Lock order: payments before refunds (design 8.1). The status tells Succeed
+-- whether the payment settles to refunded or stays failed (N8, U2).
+select id, status from payments where id = @id for update;
 
 -- name: FinalizeRefundSucceeded :execrows
 update refunds
