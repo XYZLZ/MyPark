@@ -2,7 +2,7 @@
 
 ## Ops (slice 1)
 
-Shows the live admin dashboard and the ops controls (space service, lot closures, stays, reservation cancel) against the real backend. Run it from the repository root. It takes about 25 minutes. The alert view comes with a later M4 slice and is not part of this script. Analytics has its own section further down. Tariffs, devices, cards and drivers are in the Config section further down.
+Shows the live admin dashboard and the ops controls (space service, lot closures, stays, reservation cancel) against the real backend. Run it from the repository root. It takes about 25 minutes. Alerts and the audit log have their own section at the end. Analytics has its own section further down. Tariffs, devices, cards and drivers are in the Config section further down.
 
 **Status:** written, not yet run. Run it once, record the date in `docs/spec.md` §8 M4, tick the dashboard exit criterion only for what you saw, and tick the checklists at the bottom only for what you saw.
 
@@ -35,7 +35,7 @@ The worker must run. It writes the heartbeat and the 5-minute occupancy snapshot
 | 6 | Estadías | Open an `active` stay and use "Cerrar estadía", with a reason | The stay moves to exited, flagged "Cerrada por administración". No payment is created and occupancy drops by one |
 | 7 | Estadías | Open an `active` ticket stay and use "Marcar ticket perdido" | A once-only dialog shows the new ticket code. Closing it hides the code for good. The old code is refused at the exit |
 | 8 | Reservas | Open a confirmed reservation and use "Cancelar reserva". Keep the preselected refund, then repeat on another with the other choice and a reason | The preselected choice follows the driver rules. Choosing the other one shows "Esto se registra como excepción del administrador". The detail page shows the refund, the reason and the timeline, and the driver gets the cancellation email |
-| 9 | Console, then dashboard | Start the `sensor_drift` scenario and wait about 10 real minutes (the drift timer uses the real clock, spec §5.2 rule 6) | One alert opens. The bell shows one open alert without a reload. The alert list and the resolve flow are slice 4, so the bell is only a count here |
+| 9 | Console, then dashboard | Start the `sensor_drift` scenario and wait about 10 real minutes (the drift timer uses the real clock, spec §5.2 rule 6) | One alert opens. The bell shows one open alert without a reload. The alert list and the resolve flow are in the Monitoring section below |
 | 10 | Parqueo | Use "Reabrir ahora" on an active closure, if one is running | The closure ends, the lot opens, and cancelled reservations are not restored |
 
 Optional: stop the worker for a minute and watch the system card stop showing the worker as healthy, then start it again.
@@ -64,7 +64,7 @@ Optional: stop the worker for a minute and watch the system card stop showing th
 
 ## Config (slice 2)
 
-Shows versioned tariffs, device and card management, driver suspension and the account deletion block. It uses the same setup as the Ops section above and takes about 30 minutes. The alert view is a later slice. Analytics has its own section below.
+Shows versioned tariffs, device and card management, driver suspension and the account deletion block. It uses the same setup as the Ops section above and takes about 30 minutes. Alerts are in the Monitoring section. Analytics has its own section below.
 
 **Status:** written, not yet run. Run it once, record the date in `docs/spec.md` §8 M4, and tick the checklist below only for what you saw.
 
@@ -86,7 +86,7 @@ Optional: in step 5, suspend a driver whose fee payment is still in flight (a pe
 ### Notes (Config)
 
 - **Tariff history.** A new version never changes a running stay or a past reservation. A scheduled version can be replaced by any later save that takes effect at or before it.
-- **Late charge after deletion.** A late gateway charge can still queue a refund for an already-deleted account (U6a). Staff settle it in slice 4. This is a known limit, not a step.
+- **Late charge after deletion.** A late gateway charge can still queue a refund for an already-deleted account (U6a). Staff settle it from the alert (Monitoring section). This is a known limit, not a step.
 - **Card search.** A search for an 8 to 20 character hex-looking text is not sent, to keep a pasted UID out of the URL. It also blocks an all-digit employee code of that length (spec §10.2 item 46, open for the user).
 
 ### Accessibility and device checklist (Config)
@@ -124,7 +124,7 @@ Log in as in the Ops section. No scenario needs to run.
 | 5 | "Reservas" and "Ingresos" | Read the cards. Use "Ver por día" on the reservation card | The reservation card shows created, confirmed and both cancelled counts, "Tasa de no-show" and "Ingresos por tarifas" ("De las reservas creadas en el período"). The revenue card shows three lines and "Total neto" ("Cobrado en el período"). The per-day rows add up to the totals |
 | 6 | "Descargar CSV" | Use "Descargar CSV" on each of the five sections | Five files download, named like `mypark-heatmap-<from>-<to>.csv`. The button shows "Descargando…" while it works |
 | 7 | Excel | Open the revenue CSV in Excel (double click, no import wizard) | Accents read correctly (the BOM works). The DOP column reads `RD$1,500.00`. If a day has only refunds, its net is a negative number such as `RD$-15.00` and the cents column stays numeric (not prefixed with `'`) |
-| 8 | Database | Run the query below (the audit page comes in slice 4) | Five `analytics.exported` rows, one per download, with `entity_id` the table name and `after` holding `table`, `from`, `to` and `rows`. A view you only looked at wrote none |
+| 8 | Database | Run the query below (the Auditoría page in the Monitoring section shows the same rows) | Five `analytics.exported` rows, one per download, with `entity_id` the table name and `after` holding `table`, `from`, `to` and `rows`. A view you only looked at wrote none |
 | 9 | Usuarios | Search `history` | The 40 synthetic drivers are listed. They cannot log in |
 
 ```bash
@@ -150,3 +150,50 @@ Optional: change a range six times in one minute to see the 429 message with its
 - [ ] Web at 200 % zoom: the range buttons, the cards and the heatmap panel have no horizontal page scroll
 - [ ] Dark and light themes: the five heatmap bins keep readable text, and the chart line and gaps stay visible
 - [ ] Excel and LibreOffice open all five CSVs with accents intact and the money column as text with `RD$`
+
+---
+
+## Monitoring (slice 4)
+
+Shows the alerts list, detail and resolve, the admin refund that settles a late charge, and the audit log. It uses the same setup as the Ops section and takes about 30 minutes, plus the 10 minutes the drift alert needs. The worker must run, because it opens the drift alert and processes the refund.
+
+**Status:** written, not yet run. Run it once, record the date in `docs/spec.md` §8 M4, and tick the checklist below only for what you saw. The sensor-drift box in §8 is already ticked from tests (`TestScenario_SensorDriftOpensOneAlert`, `TestScenario_LateChargeSettledByRefund`), and this demo confirms both visually.
+
+| # | Where | Do | Expect |
+|---|---|---|---|
+| 1 | Console | Start the `sensor_drift` scenario and wait about 10 real minutes (the drift timer uses the real clock) | The bell count rises by one without a reload |
+| 2 | Bell, then Alertas | Use the bell link. Open the drift alert | The list groups open alerts under a heading per kind. The detail shows the labelled fields (`occupied`, `sensor_occupied`, `since`). Resolver is the only action |
+| 3 | Alert detail | Use "Resolver" with a note | The dialog label reads "Nota". After confirming, the alert reads resolved with your email and the note, and the bell count drops by one |
+| 4 | Console, then bell | Keep the scenario running | A new drift alert opens no sooner than 10 minutes after the resolve (M4-36) |
+| 5 | Database, then Alertas | Produce a late charge (below), open its `refund_failed` alert | The detail shows the reason (`duplicate_charge`), the payment, and "Reembolsar RD$150.00" |
+| 6 | Alert detail | Use "Reembolsar RD$150.00" with a reason | The dialog reads "Se reembolsarán RD$150.00 a la tarjeta del pago. Las alertas abiertas de este pago se resolverán." After confirming, the alert is resolved. Within a minute the worker settles the refund, the driver gets the refund email, and the reservation detail shows the refund |
+| 7 | Database, then Alertas | Insert an alert for a seeded `hist:` payment (below) and open it | No Reembolsar button. The page says the payment comes from the seeded history and cannot be refunded |
+| 8 | Configuración, Auditoría | Filter by action `alert.`, then by `payment.`, then clear and filter by the admin's email | `alert.resolved` shows for step 3. `payment.refunded_by_admin` shows for step 6 and its "Ver cambios" lists `resolved_alert_ids`. The email filter lists only that admin's rows, and the search writes one `admin.searched` row |
+
+**Produce a late charge (step 5).** The simplest way is the CI test `TestScenario_LateChargeSettledByRefund` (`apps/server/cmd/api/scenario_monitoring_test.go`), which builds the `duplicate_charge` case and refunds it through the endpoint. To see the alert in the UI only (the refund will then fail at the simulator, because no charge exists), insert an alert for an existing `failed` payment, in dev only:
+
+```bash
+docker compose -f deploy/compose/docker-compose.yml exec -T postgres psql -U postgres -d mypark -c \
+  "insert into reconciliation_alerts (lot_id, kind, details, opened_at) select r.lot_id, 'refund_failed', jsonb_build_object('reason','duplicate_charge','payment_id', public_id::text), now() from payments p join reservations r on r.id = p.reservation_id where p.status = 'failed' limit 1;"
+```
+
+A full refund settlement needs a real simulator charge, so use the CI test for that. For step 7, use the same insert with `p.idempotency_key like 'hist:%'` in the `where` clause (it needs `SEED_HISTORY_WEEKS=8`).
+
+### Notes (Monitoring)
+
+- **Refund rules.** The server decides eligibility. Every refusal has a plain-language line: a parking fee, a seeded payment, a payment still pending, a refund in progress, already refunded, already returned by the gateway, and no open alert.
+- **Late-charge receipts.** The refunded payment stays "fallido" with a succeeded refund under it. Revenue and the reservation card ignore it.
+- **Stay overrun.** Resolving a `stay_overrun` alert while the stay is still over reopens it. Close the stay first.
+- **Retry after a failed refund.** If a `max_attempts` refund fails again, check the gateway before retrying: it allows one refund per charge.
+- **Audit scope.** The log is global. An email appears only for admin actors, and a driver actor shows its public id.
+
+### Accessibility and device checklist (Monitoring)
+
+- [ ] NVDA on the open alerts list: each kind heading is announced, and the list reads in heading order (`refund_failed` first)
+- [ ] NVDA on the resolve and refund dialogs: the title and consequence are announced on open, the "Nota" or "Motivo" field has a label and its error is announced, and the confirm button names the action
+- [ ] NVDA on Auditoría: "Ver cambios" announces its expanded state, and the filter errors are announced
+- [ ] The bell is a link: reachable with Tab, named "Alertas abiertas: N", and Enter opens the list (it is no longer a live region, so a count change is not announced)
+- [ ] Admin at 360 px wide: Alertas, the alert detail (with a long resolver email) and Auditoría show cards with no horizontal scroll
+- [ ] Admin at 1280 px wide: the grouped list and the audit table with no clipped text
+- [ ] Web at 200 % zoom: a resolve dialog, the alert detail and the audit filters with no horizontal scroll and no clipped controls
+- [ ] Dark and light themes: the kind groups, the resolved state and the refusal banner keep readable contrast
