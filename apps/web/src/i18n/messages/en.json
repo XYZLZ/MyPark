@@ -986,6 +986,7 @@
         "chart": "Chart",
         "table": "Table",
         "chartLabel": "Heatmap of average occupancy by weekday and hour. Hover a cell for its value, or use the table.",
+        "chartRegion": "Heatmap, scrolls horizontally",
         "tableRegion": "Occupancy by day and hour table",
         "day": "Day",
         "legend": "Legend",

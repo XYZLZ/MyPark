@@ -92,13 +92,15 @@ export function Heatmap({ cells, view }: Props) {
 
   return (
     <div>
+      {/* Below sm the chart keeps a readable size and scrolls inside this region; the page itself never scrolls (A6). */}
+      <div data-testid="heatmap-scroll" role="region" aria-label={t('chartRegion')} tabIndex={0} className={`overflow-x-auto rounded-sm outline-none ${ring}`}>
       <svg
         data-testid="heatmap-chart"
         role="img"
         aria-label={t('chartLabel')}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         width="100%"
-        className="block h-auto w-full text-ink"
+        className="block h-auto w-full min-w-[560px] text-ink sm:min-w-0"
       >
         {HOURS.map((hour) => (
           <text
@@ -159,6 +161,7 @@ export function Heatmap({ cells, view }: Props) {
           }),
         )}
       </svg>
+      </div>
       <ul aria-label={t('legend')} className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-ink">
         {BIN_RANGE.map(([from, to], bin) => (
           <li key={bin} className="inline-flex items-center gap-2">

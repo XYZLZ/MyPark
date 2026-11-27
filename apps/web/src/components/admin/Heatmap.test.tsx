@@ -35,6 +35,19 @@ describe('Heatmap', () => {
     expect(container.innerHTML).not.toMatch(/#[0-9a-f]{3,6}/i);
   });
 
+  test('below sm the chart scrolls inside a labelled focusable region at a readable width', () => {
+    renderWithProviders(<Heatmap cells={cells} view="chart" />);
+    const region = screen.getByRole('region', { name: 'Mapa de calor, desplazable en horizontal' });
+    expect(region).toBe(screen.getByTestId('heatmap-scroll'));
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass('overflow-x-auto');
+    const chart = screen.getByTestId('heatmap-chart');
+    expect(region).toContainElement(chart);
+    expect(chart).toHaveClass('min-w-[560px]', 'sm:min-w-0');
+    // The legend stays outside the scroll region, so it wraps instead of scrolling.
+    expect(region).not.toContainElement(screen.getByRole('list', { name: 'Leyenda' }));
+  });
+
   test('null cells render as no data', () => {
     renderWithProviders(<Heatmap cells={cells} view="chart" />);
     const chart = screen.getByTestId('heatmap-chart');

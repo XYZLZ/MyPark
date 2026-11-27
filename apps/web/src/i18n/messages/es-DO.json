@@ -986,6 +986,7 @@
         "chart": "Gráfico",
         "table": "Tabla",
         "chartLabel": "Mapa de calor de la ocupación promedio por día de la semana y hora. Pasa el cursor por una celda para ver su valor, o usa la tabla.",
+        "chartRegion": "Mapa de calor, desplazable en horizontal",
         "tableRegion": "Tabla de ocupación por día y hora",
         "day": "Día",
         "legend": "Leyenda",
