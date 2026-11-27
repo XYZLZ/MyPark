@@ -5,8 +5,8 @@ import { ADMIN_BFF_ENTRIES, matchAdminRoute } from './allowlist';
 const RES = '019a3f00-0000-7000-8000-000000000001';
 
 describe('matchAdminRoute', () => {
-  test('lists the 17 slice-1 and 18 slice-2 operations and never the stream', () => {
-    expect(ADMIN_BFF_ENTRIES).toHaveLength(35);
+  test('lists the 17 slice-1, 18 slice-2 and 10 slice-3 operations and never the stream', () => {
+    expect(ADMIN_BFF_ENTRIES).toHaveLength(45);
     expect(ADMIN_BFF_ENTRIES.some((entry) => entry.path.startsWith('stream'))).toBe(false);
     expect(matchAdminRoute('GET', ['stream'])).toBeNull();
   });
@@ -82,5 +82,32 @@ describe('admin query patterns', () => {
     expect(query(['reservations'], 'user_id=1&status=confirmed')).toEqual({ ok: true, search: 'status=confirmed' });
     expect(query(['users'], 'role=driver&email=a%40b.c')).toEqual({ ok: true, search: 'role=driver' });
     expect(buildUpstreamQuery(matchAdminRoute('GET', ['dashboard'])!, new URLSearchParams('limit=5'))).toEqual({ ok: true, search: '' });
+  });
+});
+
+
+describe('analytics routes', () => {
+  const query = (path: string, search: string) =>
+    buildUpstreamQuery(matchAdminRoute('GET', path.split('/'))!, new URLSearchParams(search));
+
+  test('the five reads and their .csv twins are GET only; the twins are marked csv', () => {
+    for (const table of ['occupancy', 'heatmap', 'peaks', 'reservations', 'revenue']) {
+      expect(matchAdminRoute('GET', ['analytics', table])).toMatchObject({ upstreamPath: `/v1/admin/analytics/${table}` });
+      expect(matchAdminRoute('GET', ['analytics', table])?.csv).toBeUndefined();
+      expect(matchAdminRoute('GET', ['analytics', `${table}.csv`])).toMatchObject({ upstreamPath: `/v1/admin/analytics/${table}.csv`, csv: true });
+      expect(matchAdminRoute('POST', ['analytics', table])).toBeNull();
+      expect(matchAdminRoute('POST', ['analytics', `${table}.csv`])).toBeNull();
+    }
+    expect(matchAdminRoute('GET', ['analytics', 'heatmap.xlsx'])).toBeNull();
+    expect(matchAdminRoute('GET', ['analytics', 'heatmap.csv', 'x'])).toBeNull();
+  });
+
+  test('forwards from, to and (peaks only) n; drops the rest', () => {
+    expect(query('analytics/heatmap', 'from=2026-11-01&to=2026-11-30&n=5&x=1')).toEqual({ ok: true, search: 'from=2026-11-01&to=2026-11-30' });
+    expect(query('analytics/peaks.csv', 'from=2026-11-01&to=2026-11-30&n=20')).toEqual({ ok: true, search: 'from=2026-11-01&to=2026-11-30&n=20' });
+  });
+
+  test.each([['0'], ['21'], ['05'], ['x']])('peaks n=%s is rejected on field n', (n) => {
+    expect(query('analytics/peaks', `from=2026-11-01&to=2026-11-30&n=${n}`)).toEqual({ ok: false, field: 'n', rule: 'pattern' });
   });
 });

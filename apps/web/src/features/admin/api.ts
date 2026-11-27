@@ -1,4 +1,10 @@
 import {
+  ApiError,
+  heatmapSchema,
+  occupancyHistorySchema,
+  peaksSchema,
+  reservationMetricsSchema,
+  revenueSummarySchema,
   adminDashboardSchema,
   adminDeviceSchema,
   adminLotSchema,
@@ -20,6 +26,12 @@ import {
   parseEnvelope,
   parseListEnvelope,
   scheduleClosureResultSchema,
+  type AnalyticsTable,
+  type Heatmap,
+  type OccupancyHistory,
+  type Peaks,
+  type ReservationMetrics,
+  type RevenueSummary,
   type AdminCancelRequest,
   type AdminDashboard,
   type AdminDevice,
@@ -82,6 +94,9 @@ export type UserFilters = {
   status?: AdminUserSummary['status'];
   role?: AdminUserSummary['role'];
 };
+
+/** Inclusive lot-local dates, `YYYY-MM-DD`. The reports page's `ReportRange` extends it. */
+export type AnalyticsRangeQuery = { from: string; to: string };
 
 type Paged<T> = { items: T[]; page: Page };
 type Cursor = { cursor?: string | null; signal?: AbortSignal };
@@ -273,4 +288,71 @@ export function listAdmins(cursor?: string | null, signal?: AbortSignal): Promis
 
 export function inviteAdmin(body: InviteAdminRequest): Promise<InviteResult> {
   return apiFetch(`${BASE}/admins`, parseInvite, { method: 'POST', body });
+}
+
+const parseOccupancy = parseEnvelope(occupancyHistorySchema);
+const parseHeatmap = parseEnvelope(heatmapSchema);
+const parsePeaks = parseEnvelope(peaksSchema);
+const parseReservationMetrics = parseEnvelope(reservationMetricsSchema);
+const parseRevenue = parseEnvelope(revenueSummarySchema);
+const rejectEnvelope = parseEnvelope(z.never());
+
+export function getOccupancy(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<OccupancyHistory> {
+  return apiFetch(`${BASE}/analytics/occupancy${queryString({ from: r.from, to: r.to })}`, parseOccupancy, { signal });
+}
+
+export function getHeatmap(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<Heatmap> {
+  return apiFetch(`${BASE}/analytics/heatmap${queryString({ from: r.from, to: r.to })}`, parseHeatmap, { signal });
+}
+
+export function getPeaks(r: AnalyticsRangeQuery, n?: number, signal?: AbortSignal): Promise<Peaks> {
+  return apiFetch(`${BASE}/analytics/peaks${queryString({ from: r.from, to: r.to, n: n?.toString() })}`, parsePeaks, { signal });
+}
+
+export function getReservationMetrics(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<ReservationMetrics> {
+  return apiFetch(`${BASE}/analytics/reservations${queryString({ from: r.from, to: r.to })}`, parseReservationMetrics, { signal });
+}
+
+export function getRevenue(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<RevenueSummary> {
+  return apiFetch(`${BASE}/analytics/revenue${queryString({ from: r.from, to: r.to })}`, parseRevenue, { signal });
+}
+
+const FILENAME = /filename="([^"\\\r\n]{1,200})"/;
+
+/**
+ * Downloads one analytics table as CSV (A16). The server names the file; the
+ * fallback is `mypark-<table>-<from>-<to>.csv`. A non-CSV answer, an error
+ * envelope above all, throws the ApiError it carries. `n` applies to peaks only.
+ */
+export async function downloadAnalyticsCsv(
+  table: AnalyticsTable,
+  r: AnalyticsRangeQuery,
+  n?: number,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; filename: string }> {
+  const search = queryString({ from: r.from, to: r.to, n: table === 'peaks' ? n?.toString() : undefined });
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}/analytics/${table}.csv${search}`, {
+      headers: { Accept: 'text/csv' },
+      credentials: 'same-origin',
+      signal,
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError({ code: 'client.network', message: 'network failure' });
+  }
+  const isCsv = (response.headers.get('content-type') ?? '').toLowerCase().startsWith('text/csv');
+  if (!response.ok || !isCsv) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await response.text());
+    } catch {
+      parsed = undefined;
+    }
+    rejectEnvelope(parsed, response.status);
+    throw new ApiError({ code: 'internal.unexpected', message: 'not a csv answer', status: response.status });
+  }
+  const filename = FILENAME.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `mypark-${table}-${r.from}-${r.to}.csv`;
+  return { blob: await response.blob(), filename };
 }

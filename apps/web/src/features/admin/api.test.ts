@@ -1,4 +1,10 @@
 import {
+  analyticsRangeInvalidErrorFixture,
+  heatmapFixture,
+  occupancyHistoryFixture,
+  peaksFixture,
+  reservationMetricsFixture,
+  revenueSummaryFixture,
   adminReservationDetailFixture,
   adminReservationFixture,
   adminDevicesFixture,
@@ -10,10 +16,17 @@ import {
   listBody,
   successBody,
 } from '@mypark/contracts/fixtures';
+import { ApiError } from '@mypark/contracts';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { jsonResponse, sentBody, stubFetch } from '@/testing/fetch';
 import {
   cancelReservation,
+  downloadAnalyticsCsv,
+  getHeatmap,
+  getOccupancy,
+  getPeaks,
+  getReservationMetrics,
+  getRevenue,
   createDevice,
   getUser,
   inviteAdmin,
@@ -172,5 +185,74 @@ describe('admin api, config slice', () => {
     ]);
     expect(keys).not.toContain(deviceSecretResultFixture.secret);
     expect(keys).not.toContain('04A1B2C3D4');
+  });
+});
+
+
+describe('analytics api', () => {
+  const R = { from: '2026-11-01', to: '2026-11-30' };
+  const csv = (headers: Record<string, string> = {}) =>
+    new Response('﻿a,b\r\n1,2\r\n', { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8', ...headers } });
+
+  test.each([
+    ['getOccupancy', () => getOccupancy(R), 'occupancy', occupancyHistoryFixture],
+    ['getHeatmap', () => getHeatmap(R), 'heatmap', heatmapFixture],
+    ['getReservationMetrics', () => getReservationMetrics(R), 'reservations', reservationMetricsFixture],
+    ['getRevenue', () => getRevenue(R), 'revenue', revenueSummaryFixture],
+  ] as const)('%s builds the range query and parses the answer', async (_name, run, table, fixture) => {
+    const fetchMock = stubFetch(jsonResponse(200, successBody(fixture)));
+    await expect(run()).resolves.toBeDefined();
+    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/admin/v1/analytics/${table}?from=2026-11-01&to=2026-11-30`);
+  });
+
+  test('getPeaks sends n only when given', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, successBody(peaksFixture)));
+    await getPeaks(R, 8);
+    await getPeaks(R);
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      '/api/admin/v1/analytics/peaks?from=2026-11-01&to=2026-11-30&n=8',
+      '/api/admin/v1/analytics/peaks?from=2026-11-01&to=2026-11-30',
+    ]);
+  });
+
+  test('a getter throws the ApiError of a 422 analytics.range_invalid', async () => {
+    stubFetch(jsonResponse(422, analyticsRangeInvalidErrorFixture));
+    await expect(getHeatmap(R)).rejects.toMatchObject({ code: 'analytics.range_invalid', details: { reason: 'too_long' } });
+  });
+
+  test('downloadAnalyticsCsv returns the blob and the server filename', async () => {
+    const fetchMock = stubFetch(csv({ 'Content-Disposition': 'attachment; filename="mypark-peaks-2026-11-01-2026-11-30-n8.csv"' }));
+    const { blob, filename } = await downloadAnalyticsCsv('peaks', R, 8);
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/analytics/peaks.csv?from=2026-11-01&to=2026-11-30&n=8');
+    expect(new Headers(fetchMock.mock.calls[0]![1]!.headers).get('accept')).toBe('text/csv');
+    expect(filename).toBe('mypark-peaks-2026-11-01-2026-11-30-n8.csv');
+    expect(blob.size).toBeGreaterThan(0);
+    expect(blob.type).toMatch(/^text\/csv/);
+  });
+
+  test('downloadAnalyticsCsv falls back to mypark-<table>-<from>-<to>.csv and ignores n off peaks', async () => {
+    const fetchMock = stubFetch(csv());
+    const { filename } = await downloadAnalyticsCsv('heatmap', R, 5);
+    expect(filename).toBe('mypark-heatmap-2026-11-01-2026-11-30.csv');
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/analytics/heatmap.csv?from=2026-11-01&to=2026-11-30');
+  });
+
+  test('downloadAnalyticsCsv throws ApiError analytics.range_invalid on a 422', async () => {
+    stubFetch(jsonResponse(422, analyticsRangeInvalidErrorFixture));
+    const error = await downloadAnalyticsCsv('revenue', R).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ code: 'analytics.range_invalid', status: 422, details: { reason: 'too_long' } });
+  });
+
+  test('a 200 that is not CSV, and a network failure, are ApiErrors', async () => {
+    stubFetch(jsonResponse(200, successBody(heatmapFixture)));
+    await expect(downloadAnalyticsCsv('heatmap', R)).rejects.toMatchObject({ code: 'internal.unexpected' });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('down'); }));
+    await expect(downloadAnalyticsCsv('heatmap', R)).rejects.toMatchObject({ code: 'client.network' });
+  });
+
+  test('adminKeys.analytics is stable per table, range and n', () => {
+    expect(adminKeys.analytics('peaks', R, 8)).toEqual(['admin', 'analytics', 'peaks', '2026-11-01', '2026-11-30', 8]);
+    expect(adminKeys.analytics('heatmap', R)).toEqual(['admin', 'analytics', 'heatmap', '2026-11-01', '2026-11-30', null]);
   });
 });

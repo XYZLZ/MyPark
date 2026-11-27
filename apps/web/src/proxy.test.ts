@@ -161,4 +161,11 @@ describe('proxy matcher', () => {
     expect(res.headers.get('x-middleware-request-cookie')).toContain('mp_access=access-1');
     expect(res.headers.get('location')).toBeNull();
   });
+
+  test('the matcher covers /api/admin/v1/analytics/heatmap.csv and the dotted path still refreshes', async () => {
+    expect(config.matcher).toContain('/api/admin/:path*');
+    const res = await proxy(get('/api/admin/v1/analytics/heatmap.csv', EXPIRED));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(res.headers.get('x-middleware-request-cookie')).toContain('mp_access=access-1');
+  });
 });

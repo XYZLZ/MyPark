@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { adminFixture, adminLotFixture, errorBody, successBody, userFixture } from '@mypark/contracts/fixtures';
+import { adminFixture, adminLotFixture, errorBody, heatmapFixture, successBody, userFixture } from '@mypark/contracts/fixtures';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { bffRequest } from '@/testing/bff-request';
 import { ADMIN_BFF_ENTRIES } from './allowlist';
@@ -151,5 +151,90 @@ describe('handleAdminBff', () => {
     };
     const { res, text } = await call('GET', 'dashboard');
     expect([res.status, code(text)]).toEqual([502, 'internal.unexpected']);
+  });
+});
+
+
+describe('analytics through the admin bff', () => {
+  const RANGE = 'from=2026-11-01&to=2026-11-30';
+  const BOM_CSV = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('Día,Ocupación\r\n2026-11-01,0.5\r\n')]);
+  const csvUpstream = () =>
+    new Response(BOM_CSV, {
+      status: 200,
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="mypark-heatmap-2026-11-01-2026-11-30.csv"',
+        'content-length': String(BOM_CSV.length),
+        'set-cookie': 'x=1',
+      },
+    });
+
+  test.each([
+    ['occupancy', RANGE, RANGE],
+    ['heatmap', `${RANGE}&junk=1`, RANGE],
+    ['peaks', `${RANGE}&n=7&junk=1`, `${RANGE}&n=7`],
+    ['reservations', RANGE, RANGE],
+    ['revenue', RANGE, RANGE],
+  ])('analytics/%s reaches Go with the bearer and only its params', async (table, search, forwarded) => {
+    upstream = () => json(successBody(heatmapFixture));
+    const { res } = await call('GET', `analytics/${table}?${search}`);
+    expect(res.status).toBe(200);
+    const [url, init] = goCalls()[0]!;
+    expect(String(url)).toBe(`http://api.test/v1/admin/analytics/${table}?${forwarded}`);
+    const headers = new Headers(init?.headers);
+    expect([headers.get('authorization'), headers.get('accept')]).toEqual(['Bearer access-1', 'application/json']);
+  });
+
+  test('from=2026-1-1 is 422 on from and n=21 on n, with no upstream call', async () => {
+    for (const [path, field] of [
+      ['analytics/heatmap?from=2026-1-1&to=2026-11-30', 'from'],
+      ['analytics/peaks.csv?from=2026-11-01&to=2026-11-30&n=21', 'n'],
+    ]) {
+      const { res, text } = await call('GET', path!);
+      expect(res.status).toBe(422);
+      expect(JSON.parse(text).error).toMatchObject({ code: 'validation.failed', details: { fields: [{ field, rule: 'pattern' }] } });
+    }
+    expect(goCalls()).toHaveLength(0);
+  });
+
+  test('csv passes through with the BOM, the filename and no-store', async () => {
+    upstream = csvUpstream;
+    const res = await handleAdminBff(
+      bffRequest(`/api/admin/v1/analytics/heatmap.csv?${RANGE}`, { method: 'GET', cookies: SESSION }),
+      ['analytics', 'heatmap.csv'],
+    );
+    expect(res.status).toBe(200);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(Array.from(bytes)).toEqual(Array.from(BOM_CSV));
+    expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="mypark-heatmap-2026-11-01-2026-11-30.csv"');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('set-cookie')).toBeNull();
+    const [url, init] = goCalls()[0]!;
+    expect(String(url)).toBe(`http://api.test/v1/admin/analytics/heatmap.csv?${RANGE}`);
+    expect(new Headers(init?.headers).get('accept')).toBe('text/csv');
+  });
+
+  test('csv error answers stay JSON envelopes', async () => {
+    upstream = () => json(errorBody('rate_limit.exceeded'), 429, { 'retry-after': '30' });
+    const { res, text } = await call('GET', `analytics/revenue.csv?${RANGE}`);
+    expect([res.status, res.headers.get('retry-after'), res.headers.get('content-type'), code(text)]).toEqual([
+      429,
+      '30',
+      'application/json',
+      'rate_limit.exceeded',
+    ]);
+  });
+
+  test.each([
+    ['POST', 'analytics/heatmap.csv'],
+    ['POST', 'analytics/heatmap'],
+    ['GET', 'analytics/heatmap.xlsx'],
+    ['GET', 'analytics/heatmap.csv.csv'],
+  ])('%s %s is 404 without upstream', async (method, path) => {
+    const { res, text } = await call(method, path);
+    expect([res.status, code(text)]).toEqual([404, 'http.not_found']);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
