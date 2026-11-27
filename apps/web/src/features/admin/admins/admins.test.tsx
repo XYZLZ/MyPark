@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe('AdminsPage list', () => {
-  test('shows name, email and the invite state pill; Cargar más appends', async () => {
+  test('shows name, email and the invite state pill; Siguiente shows the next page and Anterior goes back', async () => {
     const fetchMock = stubFetch(
       page(
         [admin(), admin({ id: 'b', email: 'nuevo@example.com', first_name: 'Nuevo', last_name: 'Admin', status: 'pending_verification' })],
@@ -45,9 +45,16 @@ describe('AdminsPage list', () => {
     expect(within(rows[1]!).getByText('Activo')).toBeInTheDocument();
     expect(within(rows[2]!).getByText('Invitación pendiente')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(await screen.findByText('tercero@example.com')).toBeInTheDocument();
-    expect(new URL(String(fetchMock.mock.calls[1]![0]), 'http://x').searchParams.get('cursor')).toBe('next-1');
+    expect(screen.queryByText('marta.ruiz@example.com')).not.toBeInTheDocument();
+    const second = new URL(String(fetchMock.mock.calls[1]![0]), 'http://x');
+    expect(second.searchParams.get('cursor')).toBe('next-1');
+    expect(second.searchParams.get('limit')).toBe('25');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(await screen.findByText('marta.ruiz@example.com')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   test('empty state and error state with retry', async () => {
