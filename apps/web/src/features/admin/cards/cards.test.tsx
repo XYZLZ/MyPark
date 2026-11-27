@@ -282,6 +282,43 @@ describe('CardStays', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  test('two cards can be expanded together', async () => {
+    stubFetch(page([inside, outside]), page([]), page([]));
+    renderPage();
+    await screen.findByText('Carmen Díaz');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver estadías de Juan Pérez' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver estadías de Carmen Díaz' }));
+    expect(screen.getByRole('button', { name: 'Ocultar estadías de Juan Pérez' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Ocultar estadías de Carmen Díaz' })).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(screen.getAllByText('Esta tarjeta no tiene estadías.')).toHaveLength(2));
+    const ids = screen.getAllByLabelText('Filas por página').map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test('the toggle name contains its visible text in both states', async () => {
+    stubFetch(page([outside]), page([]));
+    renderPage();
+    await screen.findByText('Carmen Díaz');
+    const toggle = screen.getByRole('button', { name: 'Ver estadías de Carmen Díaz' });
+    expect(toggle).toHaveTextContent('Ver estadías');
+    expect(toggle.getAttribute('aria-label')).toContain('Ver estadías');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('Ocultar estadías');
+    expect(toggle.getAttribute('aria-label')).toContain('Ocultar estadías');
+    expect(toggle.getAttribute('aria-label')).toContain('Carmen Díaz');
+  });
+
+  test('a card does not reopen expanded after paging back', async () => {
+    stubFetch(page([inside], 'n1'), page([]), page([outside]), page([inside]));
+    renderPage();
+    await screen.findByText('Juan Pérez');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver estadías de Juan Pérez' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Siguiente' }).at(-1)!);
+    await screen.findByText('Carmen Díaz');
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(await screen.findByRole('button', { name: 'Ver estadías de Juan Pérez' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
   test('an empty stays list says so', async () => {
     stubFetch(page([outside]), page([]));
     renderPage();

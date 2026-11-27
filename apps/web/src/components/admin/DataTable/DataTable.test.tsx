@@ -348,4 +348,17 @@ describe('DataTable', () => {
     expect(await screen.findByText('Filas 1–25')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled());
   });
+
+  test('two tables with the same listId build unique ids and each label points at its own select', () => {
+    renderWithProviders(
+      <>
+        {table(fakeList(), { caption: 'First' })}
+        {table(fakeList(), { caption: 'Second' })}
+      </>,
+    );
+    const selects = screen.getAllByLabelText('Filas por página');
+    expect(selects).toHaveLength(2);
+    expect(selects[0]!.id).not.toBe(selects[1]!.id);
+    for (const select of selects) expect(document.querySelectorAll(`[id="${select.id}"]`)).toHaveLength(1);
+  });
 });

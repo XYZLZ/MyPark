@@ -867,7 +867,6 @@
       "loading": "Cargando administradores…",
       "empty": "Todavía no hay administradores.",
       "error": "No se pudieron cargar los administradores.",
-      "retry": "Reintentar",
       "table": {
         "caption": "Administradores",
         "name": "Nombre",
@@ -898,7 +897,6 @@
       "loading": "Cargando tarjetas…",
       "empty": "No hay tarjetas con estos filtros.",
       "error": "No se pudieron cargar las tarjetas.",
-      "retry": "Reintentar",
       "filters": {
         "q": "Titular o código",
         "status": "Estado"
@@ -936,13 +934,13 @@
       },
       "stays": {
         "show": "Ver estadías",
+        "hide": "Ocultar estadías",
         "showLabel": "Ver estadías de {name}",
         "hideLabel": "Ocultar estadías de {name}",
         "title": "Estadías de {name}",
         "caption": "Estadías de la tarjeta",
         "empty": "Esta tarjeta no tiene estadías.",
         "error": "No se pudieron cargar las estadías.",
-        "retry": "Reintentar",
         "loading": "Cargando estadías…"
       }
     },
@@ -1035,7 +1033,6 @@
       "loading": "Cargando dispositivos…",
       "empty": "No hay dispositivos con estos filtros.",
       "error": "No se pudieron cargar los dispositivos.",
-      "retry": "Reintentar",
       "never": "Nunca",
       "fleet": "Simulador",
       "kind": {

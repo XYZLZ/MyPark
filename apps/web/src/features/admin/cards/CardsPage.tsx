@@ -77,8 +77,16 @@ export function CardsPage() {
     baseKey: adminKeys.cards(request),
     fetchPage: ({ cursor, limit, signal }) => listCards({ ...request, cursor, limit, signal }),
   });
-  // One card's stays at a time: the nested table owns a page-size control with a fixed id.
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  // The open stays panels, cleared when the page, the page size or the filters change.
+  const scope = `${JSON.stringify(request)}|${list.pageSize}|${list.pageIndex}`;
+  const [open, setOpen] = useState<{ scope: string; ids: ReadonlySet<string> }>({ scope, ids: new Set() });
+  if (open.scope !== scope) setOpen({ scope, ids: new Set() });
+  const expandedIds = open.scope === scope ? open.ids : new Set<string>();
+  const toggleStays = (id: string) => {
+    const ids = new Set(expandedIds);
+    if (!ids.delete(id)) ids.add(id);
+    setOpen({ scope, ids });
+  };
   const [revoking, setRevoking] = useState<EmployeeCard | null>(null);
 
   const columns: Column<EmployeeCard>[] = [
@@ -115,7 +123,7 @@ export function CardsPage() {
       id: 'stays',
       header: t('table.stays'),
       cell: (card) => {
-        const expanded = expandedId === card.id;
+        const expanded = expandedIds.has(card.id);
         return (
           <Button
             variant="outline"
@@ -124,9 +132,9 @@ export function CardsPage() {
             aria-label={t(expanded ? 'stays.hideLabel' : 'stays.showLabel', {
               name: card.holder_name,
             })}
-            onClick={() => setExpandedId(expanded ? null : card.id)}
+            onClick={() => toggleStays(card.id)}
           >
-            {t('stays.show')}
+            {t(expanded ? 'stays.hide' : 'stays.show')}
           </Button>
         );
       },
@@ -184,7 +192,7 @@ export function CardsPage() {
               : []
           }
           actionsName={(card) => card.holder_name}
-          rowDetail={(card) => (expandedId === card.id ? <CardStays cardId={card.id} holder={card.holder_name} /> : null)}
+          rowDetail={(card) => (expandedIds.has(card.id) ? <CardStays cardId={card.id} holder={card.holder_name} /> : null)}
         />
       </section>
       {revoking ? <RevokeDialog card={revoking} onClose={() => setRevoking(null)} /> : null}

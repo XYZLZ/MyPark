@@ -867,7 +867,6 @@
       "loading": "Loading administrators…",
       "empty": "There are no administrators yet.",
       "error": "Could not load the administrators.",
-      "retry": "Retry",
       "table": {
         "caption": "Administrators",
         "name": "Name",
@@ -898,7 +897,6 @@
       "loading": "Loading cards…",
       "empty": "No cards match these filters.",
       "error": "Could not load the cards.",
-      "retry": "Retry",
       "filters": {
         "q": "Holder or code",
         "status": "Status"
@@ -936,13 +934,13 @@
       },
       "stays": {
         "show": "View stays",
+        "hide": "Hide stays",
         "showLabel": "View stays of {name}",
         "hideLabel": "Hide stays of {name}",
         "title": "Stays of {name}",
         "caption": "Card stays",
         "empty": "This card has no stays.",
         "error": "Could not load the stays.",
-        "retry": "Retry",
         "loading": "Loading stays…"
       }
     },
@@ -1035,7 +1033,6 @@
       "loading": "Loading devices…",
       "empty": "There are no devices with these filters.",
       "error": "Could not load the devices.",
-      "retry": "Retry",
       "never": "Never",
       "fleet": "Simulator",
       "kind": {

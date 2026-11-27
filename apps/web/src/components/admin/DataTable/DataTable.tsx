@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { useId } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -39,7 +40,7 @@ export function DataTable<T>({
   // Rows from the previous key stay on screen while the new page loads: they are marked busy so a stale page is never presented as current.
   // A background refetch of the current page leaves current rows, so it is not busy.
   const busy = list.isPlaceholder && hasRows;
-  const sizeId = `${list.listId}-page-size`;
+  const sizeId = useId();
   const common = { caption, columns, rowKey, actions, actionsName, rowDetail, rows: list.rows, listId: list.listId, busy };
 
   let body;
