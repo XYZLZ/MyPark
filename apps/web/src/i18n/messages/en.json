@@ -969,6 +969,41 @@
         "percent": "Occupancy",
         "empty": "There is no occupancy data in this period.",
         "loading": "Loading the occupancy history…"
+      },
+      "percent": "{n}%",
+      "weekday": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      },
+      "heatmap": {
+        "title": "Occupancy by day and hour",
+        "view": "Heatmap view",
+        "chart": "Chart",
+        "table": "Table",
+        "chartLabel": "Heatmap of average occupancy by weekday and hour. Hover a cell for its value, or use the table.",
+        "tableRegion": "Occupancy by day and hour table",
+        "day": "Day",
+        "legend": "Legend",
+        "bin": "{from}–{to}%",
+        "noData": "No data",
+        "samples": "{count, plural, one {# sample} other {# samples}}",
+        "loading": "Loading the heatmap…"
+      },
+      "peaks": {
+        "title": "Peak periods",
+        "rank": "#",
+        "period": "Day and hour",
+        "percent": "Occupancy",
+        "timesFull": "Times full",
+        "timesFullHelp": "Each time the lot reached 0 free spaces.",
+        "empty": "There are no peak periods in this range.",
+        "emptyTable": "There are no peak periods with data in this range.",
+        "loading": "Loading the peak periods…"
       }
     }
   },

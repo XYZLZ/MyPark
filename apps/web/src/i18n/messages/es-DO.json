@@ -969,6 +969,41 @@
         "percent": "Ocupación",
         "empty": "No hay datos de ocupación en este período.",
         "loading": "Cargando el historial de ocupación…"
+      },
+      "percent": "{n} %",
+      "weekday": {
+        "1": "Lun",
+        "2": "Mar",
+        "3": "Mié",
+        "4": "Jue",
+        "5": "Vie",
+        "6": "Sáb",
+        "7": "Dom"
+      },
+      "heatmap": {
+        "title": "Ocupación por día y hora",
+        "view": "Vista del mapa de calor",
+        "chart": "Gráfico",
+        "table": "Tabla",
+        "chartLabel": "Mapa de calor de la ocupación promedio por día de la semana y hora. Pasa el cursor por una celda para ver su valor, o usa la tabla.",
+        "tableRegion": "Tabla de ocupación por día y hora",
+        "day": "Día",
+        "legend": "Leyenda",
+        "bin": "{from}–{to} %",
+        "noData": "Sin datos",
+        "samples": "{count, plural, one {# muestra} other {# muestras}}",
+        "loading": "Cargando el mapa de calor…"
+      },
+      "peaks": {
+        "title": "Períodos pico",
+        "rank": "#",
+        "period": "Día y hora",
+        "percent": "Ocupación",
+        "timesFull": "Veces lleno",
+        "timesFullHelp": "Cada vez que el parqueo llegó a 0 espacios libres.",
+        "empty": "No hay períodos pico en este rango.",
+        "emptyTable": "No hay períodos pico con datos en este rango.",
+        "loading": "Cargando los períodos pico…"
       }
     }
   },
