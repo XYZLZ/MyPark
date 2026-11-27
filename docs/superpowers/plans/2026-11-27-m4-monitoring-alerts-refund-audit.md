@@ -54,6 +54,8 @@
 
 Recommendations first. Each U-item is pending until the user answers.
 
+All U1–U9 approved by the user as recommended (2026-11-27). U9 still needs the second developer's approval (recorded as pending in spec §10.2 item 48).
+
 - **U1. Which payments the admin refund accepts.**
   - Recommended: only a payment named by an open `refund_failed` alert whose reason can be settled (N6 step 6).
   - Why: M4-16 is the alert settlement path. A general refund on any succeeded fee would bypass the cancel refund rules (M4-37, `policies.md` "refund per the rules, unless the admin overrides with a written reason"), and a confirmed reservation would keep a refunded fee.
