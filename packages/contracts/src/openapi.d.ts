@@ -6117,7 +6117,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "free" | "occupied" | "out_of_service";
-                /** @description Code prefix */
+                /** @description Code prefix, case-insensitive. */
                 q?: string;
                 limit?: number;
                 /** @description Opaque cursor from `meta.page.next_cursor`. */

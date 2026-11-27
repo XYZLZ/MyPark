@@ -1902,7 +1902,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [free, occupied, out_of_service] } }
-        - { name: q, in: query, required: false, description: "Code prefix, case-insensitive.",, schema: { type: string, pattern: "^[A-Za-z0-9-]{1,10}$" } }
+        - { name: q, in: query, required: false, description: "Code prefix, case-insensitive.", schema: { type: string, pattern: "^[A-Za-z0-9-]{1,10}$" } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
       responses:
