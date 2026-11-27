@@ -97,7 +97,8 @@
     "payment": {
       "declined": "El pago fue rechazado. Revisa la tarjeta o prueba con otra.",
       "in_progress": "Hay un pago en proceso; espera a que termine.",
-      "not_found": "No encontramos ese pago."
+      "not_found": "No encontramos ese pago.",
+      "not_refundable": "Este pago no se puede reembolsar desde aquí."
     },
     "rate_limit": {
       "exceeded": "Demasiados intentos. Inténtalo de nuevo en {{seconds}} s."
@@ -172,6 +173,10 @@
         "pending_payment": "Hay un pago de reserva en proceso.",
         "pending_refund": "Hay un reembolso en camino. Normalmente llega en menos de 2 horas."
       }
+    },
+    "alert": {
+      "not_found": "No encontramos esa alerta.",
+      "already_resolved": "Otra persona ya resolvió esta alerta."
     },
     "analytics": {
       "range_invalid": "El rango de fechas no es válido."

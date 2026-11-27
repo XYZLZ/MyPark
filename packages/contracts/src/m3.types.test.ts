@@ -38,7 +38,7 @@ const M3_CODES = [
 test('ERROR_CODES includes every M3 code', () => {
   expect(M3_CODES).toHaveLength(17);
   expect(ERROR_CODES).toEqual(expect.arrayContaining(M3_CODES));
-  expect(ERROR_CODES).toHaveLength(88);
+  expect(ERROR_CODES).toHaveLength(91);
 });
 
 test('every M3 driver path exists', () => {

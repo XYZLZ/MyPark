@@ -181,6 +181,12 @@ test('ERROR_CODES includes the M4 analytics code', () => {
   expect(ERROR_CODES).toContain('analytics.range_invalid');
 });
 
+test('ERROR_CODES includes the M4 monitoring codes', () => {
+  expect(ERROR_CODES).toEqual(
+    expect.arrayContaining(['alert.not_found', 'alert.already_resolved', 'payment.not_refundable']),
+  );
+});
+
 test('every M4 analytics path exists', () => {
   expectTypeOf<paths['/v1/admin/analytics/occupancy']['get']>().not.toBeNever();
   expectTypeOf<paths['/v1/admin/analytics/occupancy.csv']['get']>().not.toBeNever();

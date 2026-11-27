@@ -4,6 +4,8 @@
 export const ERROR_CODES = [
   "account.deletion_blocked",
   "admin.reason_required",
+  "alert.already_resolved",
+  "alert.not_found",
   "analytics.range_invalid",
   "auth.account_suspended",
   "auth.code_invalid",
@@ -55,6 +57,7 @@ export const ERROR_CODES = [
   "payment.declined",
   "payment.in_progress",
   "payment.not_found",
+  "payment.not_refundable",
   "rate_limit.exceeded",
   "reservation.active_exists",
   "reservation.arrival_in_past",
