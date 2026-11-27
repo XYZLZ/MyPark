@@ -2,7 +2,7 @@
 
 ## Ops (slice 1)
 
-Shows the live admin dashboard and the ops controls (space service, lot closures, stays, reservation cancel) against the real backend. Run it from the repository root. It takes about 25 minutes. Analytics and the alert view come with later M4 slices and are not part of this script. Tariffs, devices, cards and drivers are in the Config section further down.
+Shows the live admin dashboard and the ops controls (space service, lot closures, stays, reservation cancel) against the real backend. Run it from the repository root. It takes about 25 minutes. The alert view comes with a later M4 slice and is not part of this script. Analytics has its own section further down. Tariffs, devices, cards and drivers are in the Config section further down.
 
 **Status:** written, not yet run. Run it once, record the date in `docs/spec.md` §8 M4, tick the dashboard exit criterion only for what you saw, and tick the checklists at the bottom only for what you saw.
 
@@ -64,7 +64,7 @@ Optional: stop the worker for a minute and watch the system card stop showing th
 
 ## Config (slice 2)
 
-Shows versioned tariffs, device and card management, driver suspension and the account deletion block. It uses the same setup as the Ops section above and takes about 30 minutes. Analytics and the alert view are still later slices.
+Shows versioned tariffs, device and card management, driver suspension and the account deletion block. It uses the same setup as the Ops section above and takes about 30 minutes. The alert view is a later slice. Analytics has its own section below.
 
 **Status:** written, not yet run. Run it once, record the date in `docs/spec.md` §8 M4, and tick the checklist below only for what you saw.
 
@@ -98,3 +98,55 @@ Optional: in step 5, suspend a driver whose fee payment is still in flight (a pe
 - [ ] Web at 200 % zoom: a tariff form, the history table and a dialog with no horizontal scroll and no clipped controls
 - [ ] Mobile delete screen at font scale 1.3: the reasons list wraps, nothing is cut off, and the block message is announced by TalkBack and VoiceOver
 - [ ] Dark and light themes: the version state pills and the danger tint on the delete block keep readable contrast
+
+---
+
+## Analytics (slice 3)
+
+Shows the 8-week history seed, the Reportes page and the five CSV downloads. It takes about 20 minutes. It needs a fresh database, because the seed ends before the first live snapshot and a database that already ran for days has less room.
+
+**Status:** written, not yet run. Run it once, record the date in `docs/spec.md` §8 M4, and tick the checklist below only for what you saw. The heatmap box in §8 is already ticked from tests, and this demo confirms it visually.
+
+**Setup:** start a fresh compose with the seed on. The seed runs once, after the base seed, and writes 40 synthetic drivers (`history+001..040@example.invalid`, listed in Usuarios).
+
+```bash
+SEED_HISTORY_WEEKS=8 POSTGRES_PORT=5433 docker compose -f deploy/compose/docker-compose.yml up -d --build
+```
+
+Log in as in the Ops section. No scenario needs to run.
+
+| # | Where | Do | Expect |
+|---|---|---|---|
+| 1 | Reportes | Open "Reportes" in the navigation. It opens on "8 semanas" | Five sections load: "Ocupación en el período", "Ocupación por día y hora", "Períodos pico", "Reservas" and "Ingresos". The history chart shows one daily point for each of the 56 days |
+| 2 | "Ocupación por día y hora" | Read the heatmap, then switch to "Tabla" | Weekdays are dark from 10:00 to 14:00 and light at night. Saturday and Sunday stay lighter (about 40%). The table lists all 168 cells, and a cell with no data shows "—" |
+| 3 | "Períodos pico" | Read the top five rows and "Veces lleno" | The peaks are weekday late mornings, ranked by percent. "Veces lleno" is a small number, about one per seeded week |
+| 4 | Range buttons | Select "Hoy", then "7 días", then back to "8 semanas" | "Hoy" shows 5-minute points (the seed ends before today, so it may be empty). "7 días" shows hourly points. Each switch updates every section, with no reload |
+| 5 | "Reservas" and "Ingresos" | Read the cards. Use "Ver por día" on the reservation card | The reservation card shows created, confirmed and both cancelled counts, "Tasa de no-show" and "Ingresos por tarifas" ("De las reservas creadas en el período"). The revenue card shows three lines and "Total neto" ("Cobrado en el período"). The per-day rows add up to the totals |
+| 6 | "Descargar CSV" | Use "Descargar CSV" on each of the five sections | Five files download, named like `mypark-heatmap-<from>-<to>.csv`. The button shows "Descargando…" while it works |
+| 7 | Excel | Open the revenue CSV in Excel (double click, no import wizard) | Accents read correctly (the BOM works). The DOP column reads `RD$1,500.00`. If a day has only refunds, its net is a negative number such as `RD$-15.00` and the cents column stays numeric (not prefixed with `'`) |
+| 8 | Database | Run the query below (the audit page comes in slice 4) | Five `analytics.exported` rows, one per download, with `entity_id` the table name and `after` holding `table`, `from`, `to` and `rows`. A view you only looked at wrote none |
+| 9 | Usuarios | Search `history` | The 40 synthetic drivers are listed. They cannot log in |
+
+```bash
+docker compose -f deploy/compose/docker-compose.yml exec -T postgres psql -U postgres -d mypark -c \
+  "select action, entity_id, after from audit_log where action = 'analytics.exported' order by id desc limit 10;"
+```
+
+Optional: change a range six times in one minute to see the 429 message with its retry seconds (the limit is 30 requests a minute, and each page load costs 5).
+
+### Notes (Analytics)
+
+- **Revenue basis.** "Ingresos" is cash: money in minus refunds out in the period, so a range can show a negative net. The reservation card counts the reservations created in the period. The two cards can differ.
+- **Free exits.** Revenue counts only payments above zero. Free exits and employee cards are not in it.
+- **Seed limits.** Seeded rows reference the tariff in force at seed time, so a past stay may carry a version that started later. A seeded reservation sends one live update to a connected admin stream.
+- **Second run.** Running the seed again does nothing. To redo it, recreate the database.
+
+### Accessibility and device checklist (Analytics)
+
+- [ ] NVDA on the heatmap table ("Tabla"): the column headers are weekdays or hours, each cell reads its percent, and "Sin datos" is announced for an empty cell
+- [ ] NVDA on the "Descargar CSV" buttons: each one is announced with its table name, and the "Descargando…" state is heard
+- [ ] Admin at 360 px wide: the page does not scroll horizontally, and the heatmap scrolls inside its panel (a real-device check of the 560 px minimum width and its small axis labels)
+- [ ] Admin at 1280 px wide: the cells show their numbers, and nothing is clipped
+- [ ] Web at 200 % zoom: the range buttons, the cards and the heatmap panel have no horizontal page scroll
+- [ ] Dark and light themes: the five heatmap bins keep readable text, and the chart line and gaps stay visible
+- [ ] Excel and LibreOffice open all five CSVs with accents intact and the money column as text with `RD$`

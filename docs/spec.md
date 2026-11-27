@@ -547,11 +547,11 @@ Clients (web, mobile, console): done on `feat/m3-clients`; demo pending (`docs/m
 **Exit criteria**
 - [ ] The dashboard matches the mockup layout with live data (cameras = placeholder).
 - [x] Changing the tariff creates a new version. Running stays keep their old version (test: `TestScenario_TariffChangeKeepsRunningStays`, `apps/server/cmd/api/tariff_version_scenario_test.go:21`).
-- [ ] The heatmap and peak periods render from seeded history.
+- [x] The heatmap and peak periods render from seeded history (tests: `TestAdminAnalytics_SeededHistory`, `apps/server/cmd/api/admin_analytics_test.go:340`, and the web test `renders the heatmap and peaks from the seeded fixture`, `apps/web/src/features/admin/reports/reports.test.tsx:133`). The demo in `docs/m4-demo-script.md` still confirms it visually.
 - [ ] The `sensor_drift` scenario raises a reconciliation alert.
 **Demo:** a staff walkthrough of "today" (live ops) and "tomorrow" (analytics, pricing levers).
 
-Slices 1 (Ops) and 2 (Config) built, not merged: slice 1 on `feat/m4-ops` (the live dashboard, reservations, stays, lot settings with closures, space service controls) and slice 2 on `feat/m4-config` (versioned tariffs and policies, devices, employee cards, drivers and admins, and the account deletion block). Only the tariff box above is ticked. The dashboard box is ticked only after the demo in `docs/m4-demo-script.md` runs (written, not yet run). Decisions: §10.2 items 45 and 46. Slices 3 and 4 (analytics, monitoring and the alerts page) are not started.
+Slices 1 (Ops), 2 (Config) and 3 (Analytics) built, not merged: slice 1 on `feat/m4-ops` (the live dashboard, reservations, stays, lot settings with closures, space service controls), slice 2 on `feat/m4-config` (versioned tariffs and policies, devices, employee cards, drivers and admins, and the account deletion block) and slice 3 on `feat/m4-analytics` (the 8-week history seed, five analytics reads with audited CSV twins, and the Reportes page). The tariff box and the heatmap box above are ticked from tests. The dashboard box is ticked only after the demo in `docs/m4-demo-script.md` runs (written, not yet run). Decisions: §10.2 items 45, 46 and 47. Slice 4 (monitoring and the alerts page) is not started.
 
 ### M5 — Hardening + demo
 
@@ -770,6 +770,81 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Mobile delete screen: no focus move after the 409 (web parity), no re-announce on a language change, the Android live region is unverified on a device, and the `TextLink` contrast on the danger tint needs a check.
         - Backend: `admin.searched` is written per page, not per search (users and cards, as in slice 1); `holder_name` and `employee_code` accept control characters; a failed insert drops the pg code and constraint from the error; the other-lot card stays 404 case and disabling a fleet device have no test; the `DeviceFilter` cursor is a string, not a typed cursor.
         - OpenAPI and tests: the bound blocks are copied three times in the YAML, and the bounds-parity test should cover each copy; `multiple_of` re-parses its tag on every call; some tests decode a body with `t.Fatal` inside a goroutine.
+
+47. M4 slice 3 (Analytics). Decisions M4-6 to M4-39 stay as accepted in item 45. Slice 3 builds the deterministic history seed, the five analytics reads with their audited CSV twins, and the Reportes page. Plan: `docs/superpowers/plans/2026-11-26-m4-analytics-reports-csv.md`. How to read this item: sub-item 1 holds the plan decisions, 2 the user decisions and rulings, 3 the contract additions, 4 the performance measurement, 5 the known limits, 6 the carry-overs.
+    1. Plan decisions in effect (A1 to A24):
+        - A1: pending operations carry `x-mypark-pending: m4-analytics`, and the temporary skip in `TestOpenAPI_NoPendingOperations` is removed at the end of the slice.
+        - A2: `from` and `to` are optional, inclusive lot-local dates on all five endpoints. The default is the last 56 days ending today. A malformed date is `422 validation.failed` (`pattern`). A range with `from` after `to`, over 366 days or ending after today is `422 analytics.range_invalid` with `details.reason` `order`, `too_long` or `future`.
+        - A3: the resolution follows the day count: 1 to 2 days is `5m`, 3 to 31 is `1h`, 32 to 366 is `1d`, cut in the lot time zone.
+        - A4: `occupancy_pct` is the average of occupied over effective capacity, to one decimal. A snapshot with zero capacity is skipped from the average but counts in `samples`. A bucket with no snapshot is absent, and the chart breaks the line there.
+        - A5: the heatmap always has 168 cells (weekday 1 to 7, hour 0 to 23). Peaks come from the same cells, sorted by percent descending, then weekday and hour, and `n` is 1 to 20 (default 5).
+        - A6: "times full" counts runs of snapshots with `available = 0` that are exactly 5 minutes apart. A missing bucket ends a run.
+        - A7: the reservation card is a cohort by `created_at`. `no_show_rate` is `expired_no_show / (completed + expired_no_show)`, or `null` when that is 0. A cancelled reservation counts "con reembolso" when any refund row exists on its fee.
+        - A8: gross revenue counts payments in `succeeded` or `refunded` by `succeeded_at`, and refunds count by `refunds.succeeded_at`, so a refunded fee is never taken from a gross that no longer holds it.
+        - A9: revenue has three fixed lines (reservation fee, ticket stays, reservation stays) and a total. Employee-card stays have no line.
+        - A10: a CSV has the UTF-8 BOM, CRLF line ends and typed cells. Only text cells starting with `= + - @`, TAB or CR get a leading `'`. A number is never prefixed. Money is `RD$1,500.00` and a negative is `RD$-15.00`. Times carry the lot offset.
+        - A11: five CSV tables with English snake_case headers (`occupancy`, `heatmap`, `peaks`, `reservations`, `revenue`). "Times full" and the reservation totals are on screen only.
+        - A12: a CSV download reads and audits in one transaction (`analytics.exported`, `entity_type` `analytics`, `entity_id` the table name, `after {table, from, to, rows}`). A view is not audited. Every analytics query runs under the 2 s statement timeout.
+        - A13: one rate limit, `analytics_read_user` (30 per minute, keyed by user), shared by the ten routes.
+        - A14: `TestEveryRouteReturnsEnvelope` exempts the `*.csv` routes. Errors stay JSON envelopes.
+        - A15: the admin BFF passes a CSV through as bytes, so the BOM survives, and copies `Content-Disposition`. The driver BFF is untouched.
+        - A16: the download button saves a blob only when the answer is `text/csv`. Any other answer is read as an error and shown inline.
+        - A17: the seed skips when `history+001@example.invalid` exists. Otherwise it ends at the earlier of today's midnight and the day of the first live snapshot, so a seeded day never overlaps a live one.
+        - A18: the seed never inserts a tariff or policy version. It references the versions in force at seed time.
+        - A19: 40 synthetic drivers (`history+001..040@example.invalid`, plates `HST-NNN`) with a null password hash, so they cannot log in.
+        - A20: a fixed shape (PCG seed `20261126`): a weekday peak near 90% from 10:00 to 14:00, weekends near 40%, one full spell per week, 15 reservations per weekday and 4 per weekend day. Every seeded row is terminal.
+        - A21: `SEED_HISTORY_WEEKS` is off at 0 or unset, accepts 1 to 12, refuses production, and runs in its own transaction after the base seed.
+        - A22: indexes only on evidence (see sub-item 4).
+        - A23: Reportes is a leaf between Usuarios and Configuración.
+        - A24: presets are `today`, `7d`, `8w` (default) and `custom`. Queries use `staleTime` 5 minutes and no refetch on focus. One error shows inline per section.
+    2. User decisions and rulings, in effect:
+        - U1 to U7 were approved by the user on 2026-11-26. **U7 is approved by both developers**: the second developer approved the contract additions the same day.
+        - U1 (heatmap scale): five bins with `color-mix` of navy at 12, 30, 48, **70** and 84 percent. The plan said 66 for the fourth bin ("bin 3" counting from 0), but neither text color reached 4.5:1 there. At 70 percent white text reaches 4.88:1. The ratios measured in Chrome are: bin 1 ink 12.50, bin 2 ink 8.61, bin 3 ink 5.68, bin 4 white 4.88, bin 5 white 7.20. No new token.
+        - U2: the revenue card is cash basis ("Cobrado en el período"). The reservation card's fee revenue is a cohort ("De las reservas creadas en el período"). A range can show a negative net.
+        - U3: no reports mockup. The layout follows design §9.4.
+        - U4: the 30 per minute limit stays. A page load costs 5 of the 30.
+        - U5: run the seed once with `8` on the Railway review deployment. Not done yet.
+        - U6: the §8 box is ticked from tests (`TestAdminAnalytics_SeededHistory` and the web test `renders the heatmap and peaks from the seeded fixture`). The demo still confirms it visually.
+        - Four deviations from the design, each keeping its intent:
+            - M4-26 against A17: the seed uses a marker and ends before the first live snapshot, so "idempotent" holds by construction.
+            - §5.2 against A8: the candidate index predicate would be `status in ('succeeded','refunded')`. No index was added (sub-item 4).
+            - M4-25 against A10: TAB and CR join the four formula characters (OWASP).
+            - M4-23 against A2: the 8-week default applies on all five endpoints.
+        - Revenue counts only payments with `amount_cents > 0`. Free exits and employee cards are not in it (F13).
+        - Task 6 fixes: `times_full` skips snapshots with zero effective capacity, and an occupancy ratio is clamped to 100%.
+        - The history marker is any payment keyed `hist:`, so it survives driver erasure (Task 5 fix).
+    3. Contract additions beyond design §6.4 (U7, approved by both developers): the code `analytics.range_invalid` with `details.reason` `order`, `too_long` or `future`; the `n` bounds 1 to 20; the 56-day default on all five endpoints; and the CSV column sets of A11. Each new code has `errors.*` keys in both locales.
+    4. Performance (A22, R2 under 500 ms). Measured on the 8-week seed (16,128 snapshots, 72,282 stays, 664 reservations, 72,858 payments, 66 refunds) with `EXPLAIN (ANALYZE, BUFFERS)`, median of 5 runs, over the default range and over 366 days:
+
+        | Query | Default (ms) | 366 days (ms) |
+        |---|---|---|
+        | Occupancy 1h | 9.44 | 9.56 |
+        | Occupancy 5m | 15.10 | 15.30 |
+        | Occupancy 1d | 8.90 | 8.96 |
+        | Heatmap | 11.41 | 11.58 |
+        | Zero-available instants | 0.75 | 0.76 |
+        | Reservation cohort by day | 3.01 | 3.11 |
+        | Revenue gross | 30.84 | 31.29 |
+        | Revenue refunds | 0.71 | 0.72 |
+
+        - Outcome: **no migration 00014**. The seq-scan clause of A22 fired literally (revenue gross scans `payments` and `reservations`, and the cohort scans `reservations`). With both candidate indexes the plans did not change, because the range holds the whole table. At a 7-day range the planner does use them (gross 12.65 ms). Every median is at most 31 ms against the 500 ms budget, and an index would only add write cost on `payments`. The two candidates stay ready if a larger table needs them.
+        - The revenue lot filter `coalesce(stays.lot_id, reservations.lot_id) = @lot_id` is applied after the joins. It does not block the index on `payments`, and it costs nothing with one lot.
+    5. Known limits:
+        - Seeded rows reference a tariff or policy version whose `effective_from` is later than they are (A18). No read path re-prices exited stays.
+        - An outage during a full spell may count it twice (A6). The endpoint description says so.
+        - Seeding queues one `reservation_changed` NOTIFY per seeded reservation at commit, and a connected admin stream receives it.
+        - The 40 synthetic drivers show in Usuarios (`q=history` finds them), and live data after the seed date follows the seeded weeks.
+        - The heatmap below 640 px scrolls inside its panel (minimum 560 px wide). The table view is the accessible form. A real-device check is pending.
+        - CI: `cmd/api` took about 601 s under `-race` locally, over the 10-minute default once. Task 15 adds `-timeout 20m`.
+        - A CI-mode full Go run needs `TEST_SMTP_ADDR` and `TEST_MAILPIT_API` (the mailpit test container). Without them three packages fail.
+    6. Slice-3 carry-overs (small, not blocking; the per-task review notes in `.superpowers/sdd/` hold the detail):
+        - Contract and helpers (tasks 1 to 3): three minors in the error-code and contract tests, nine in the contract and OpenAPI work, and four in the range and CSV helpers.
+        - Seed (tasks 4 and 5): six minors in the generator, including that the snapshot-to-stay test samples every 23rd snapshot (the full-range properties run over all); the batch inserts rely on `RETURNING` order; the erase test inlines SQL instead of the sqlc query; a seed with zero payments is an untested edge.
+        - Reads (tasks 6 and 7): a mixed-capacity bucket is untested, one SQL comment is long, and no test shows that a `pending` refund is excluded from revenue.
+        - HTTP (task 8): six minors. The CSV sets `Content-Length`, and the matrix runner skips the JSON decode for `text/csv`.
+        - BFF (task 10): the BFF forwards `Content-Type` and `Content-Disposition` from Go unvalidated (no injection path), the client filename pattern allows `/` and `..`, and the proxy matcher test calls `proxy()` directly.
+        - Web (tasks 11 to 13): chart ticks use the series color and the chart has no tooltip (copied from `OccupancyChart`); the heatmap SVG is not re-indented under its wrapper; the Retry-After fix in `downloadAnalyticsCsv` has no direct unit test and duplicates `withRetryAfter`; the amount pattern `[.,]` is loose; the per-day table shows ISO lot dates.
+        - Process: tasks 5 and 11 had no RED capture, and the dataviz references were not opened in task 11.
 
 ### 10.3 Open questions
 
