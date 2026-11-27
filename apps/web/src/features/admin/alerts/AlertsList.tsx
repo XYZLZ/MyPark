@@ -159,11 +159,11 @@ function AlertRow({ row, resolved = false }: { row: AlertSummary; resolved?: boo
       <Link href={`/admin/alerts/${row.id}`} className={LINK}>
         {t(alertTitleKey(row.kind, row.reason))}
       </Link>
-      <div className="text-sm text-ink-muted tabular-nums">
+      <div className="min-w-0 text-sm text-ink-muted tabular-nums">
         <p>{tAlerts('opened', { at: when(row.opened_at) })}</p>
         {resolved && row.resolved_at ? (
           <p>
-            <span>{row.resolved_by ? tAlerts('resolvedBy', { email: row.resolved_by.email }) : tAlerts('resolvedAuto')}</span>
+            <span className="break-words [overflow-wrap:anywhere]">{row.resolved_by ? tAlerts('resolvedBy', { email: row.resolved_by.email }) : tAlerts('resolvedAuto')}</span>
             {' · '}
             {when(row.resolved_at)}
           </p>

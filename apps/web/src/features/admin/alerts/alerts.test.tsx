@@ -77,6 +77,7 @@ describe('AlertsList', () => {
     expect(await screen.findByText('Resuelta automáticamente')).toBeInTheDocument();
     expect(new URL(String(fetchMock.mock.calls[0]![0]), 'http://x').searchParams.get('state')).toBe('resolved');
     expect(screen.getByText(/Resuelta por admin@mypark\.example/)).toBeInTheDocument();
+    expect(screen.getByText(/Resuelta por admin@mypark\.example/).className).toMatch(/break-words/);
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

@@ -142,13 +142,13 @@ describe('AlertDetailView', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar RD$150.00' }));
     fillAndConfirm('Duplicate charge', 'Reembolsar');
 
-    const refusal = await screen.findByText('Este pago ya no tiene alertas abiertas: otra persona del equipo la resolvió primero.');
+    const refusal = await screen.findByText('Ninguna alerta abierta de este pago se puede saldar con un reembolso. Puede que ya se haya resuelto.');
     expect(refusal).toBeInTheDocument();
     expect(screen.queryByText('Otra persona ya resolvió esta alerta.')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(await screen.findByText(/Resuelta por/)).toBeInTheDocument();
-    expect(screen.getByText('Este pago ya no tiene alertas abiertas: otra persona del equipo la resolvió primero.')).toBeInTheDocument();
+    expect(screen.getByText('Ninguna alerta abierta de este pago se puede saldar con un reembolso. Puede que ya se haya resuelto.')).toBeInTheDocument();
   });
 
   test('a refund invalidates the reservation detail of the alert (N12)', async () => {

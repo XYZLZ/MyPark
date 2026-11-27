@@ -529,7 +529,7 @@
           "refund_in_progress": "A refund is already in progress for this payment.",
           "already_refunded": "This payment was already refunded.",
           "already_returned": "The gateway already returned this charge. Check it and resolve the alert with a note.",
-          "no_open_alert": "This payment has no open alerts any more: another staff member resolved it first."
+          "no_open_alert": "No open alert on this payment can be settled by a refund. It may have been resolved already."
         }
       },
       "notes": {

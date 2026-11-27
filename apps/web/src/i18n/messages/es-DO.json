@@ -529,7 +529,7 @@
           "refund_in_progress": "Ya hay un reembolso en curso para este pago.",
           "already_refunded": "Este pago ya fue reembolsado.",
           "already_returned": "La pasarela ya devolvió este cobro. Revisa y resuelve la alerta con una nota.",
-          "no_open_alert": "Este pago ya no tiene alertas abiertas: otra persona del equipo la resolvió primero."
+          "no_open_alert": "Ninguna alerta abierta de este pago se puede saldar con un reembolso. Puede que ya se haya resuelto."
         }
       },
       "notes": {
