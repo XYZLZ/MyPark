@@ -1,10 +1,26 @@
 import 'server-only';
-import type { NextRequest, NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { DEFAULT_TIMEOUT_MS, buildUpstreamQuery } from '@/lib/bff/allowlist';
 import { verifyMutation } from '@/lib/bff/csrf';
 import { apiUrl, bffError, bffValidationError, forwardedHeaders, passthrough, readJsonObject } from '@/lib/bff/upstream';
 import { matchAdminRoute } from './allowlist';
 import { requireAdminSession } from './require-admin';
+
+/**
+ * A CSV answer keeps its bytes, so the UTF-8 BOM survives (`Response.text()` would drop it),
+ * and its `Content-Disposition` filename. Error statuses stay JSON envelopes through `passthrough`.
+ */
+async function csvAnswer(upstream: Response): Promise<NextResponse> {
+  const headers = new Headers({
+    'Cache-Control': 'no-store',
+    'Content-Type': upstream.headers.get('content-type') ?? 'text/csv; charset=utf-8',
+  });
+  const disposition = upstream.headers.get('content-disposition');
+  if (disposition) headers.set('Content-Disposition', disposition);
+  const requestId = upstream.headers.get('x-request-id');
+  if (requestId) headers.set('X-Request-Id', requestId);
+  return new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers });
+}
 
 export const MAX_ADMIN_BODY_BYTES = 16 * 1024;
 
@@ -21,7 +37,7 @@ export async function handleAdminBff(request: NextRequest, segments: string[]): 
   if (!admin.ok) return admin.response;
 
   const headers: Record<string, string> = {
-    Accept: 'application/json',
+    Accept: route.csv ? 'text/csv' : 'application/json',
     Authorization: `Bearer ${admin.access}`,
     ...forwardedHeaders(request),
   };
@@ -47,6 +63,7 @@ export async function handleAdminBff(request: NextRequest, segments: string[]): 
       redirect: 'manual',
       signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     });
+    if (route.csv && upstream.ok) return await csvAnswer(upstream);
     return passthrough(upstream, await upstream.text());
   } catch {
     return bffError(502, 'internal.unexpected');

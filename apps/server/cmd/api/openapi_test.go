@@ -189,25 +189,16 @@ func TestOpenAPI_PostDeviceEventSecurity(t *testing.T) {
 	}
 }
 
-// leftBehind lists the operations that still carry a pending marker, sorted.
-func leftBehind(ops map[string]operation) []string {
-	var out []string
-	for key, op := range ops {
-		if op.pending != "" {
-			out = append(out, key)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
 // Every operation of the contract is served: contract-first markers
 // (x-mypark-pending) are removed by the slice that serves the operation, and
 // none may remain once the milestone is built. A failure names the slice left behind.
 func TestOpenAPI_NoPendingOperations(t *testing.T) {
 	ops := loadOperations(t)
-	for _, key := range leftBehind(ops) {
+	for _, key := range slices.Sorted(maps.Keys(ops)) {
 		op := ops[key]
+		if op.pending == "" {
+			continue
+		}
 		t.Errorf("%s still carries x-mypark-pending %q: slice %s did not remove it", key, op.pending, op.pending)
 	}
 }

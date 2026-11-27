@@ -111,6 +111,9 @@ const (
 	UserNotSuspendable         Code = "user.not_suspendable"
 	AccountDeletionBlocked     Code = "account.deletion_blocked"
 
+	// M4 analytics: the reports date range.
+	AnalyticsRangeInvalid Code = "analytics.range_invalid"
+
 	// Returned by the web BFF only.
 	SessionLogoutUnconfirmed Code = "session.logout_unconfirmed"
 )
@@ -203,6 +206,7 @@ var catalog = []Code{
 	UserNotFound,
 	UserNotSuspendable,
 	AccountDeletionBlocked,
+	AnalyticsRangeInvalid,
 }
 
 // All returns every known code, sorted ascending. The returned slice is a

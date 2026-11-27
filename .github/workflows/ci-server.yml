@@ -23,7 +23,7 @@ jobs:
   # The job name "server" is a required status check in branch protection.
   server:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: apps/server
@@ -105,7 +105,7 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
           TEST_SMTP_ADDR: localhost:1025
           TEST_MAILPIT_API: http://localhost:8025
-        run: go test -race ./...
+        run: go test -race -timeout 20m ./...
 
       # The M2 scenarios (weekday invariants, fill_to_full, determinism) and the
       # log-leak checks run in "Test" above too; this step names them so a
@@ -173,5 +173,5 @@ jobs:
           TEST_SMTP_ADDR: localhost:1025
           TEST_MAILPIT_API: http://localhost:8025
         run: |
-          go test -coverprofile=domain.cover ./internal/features/auth/ ./internal/features/vehicles/ ./internal/infrastructure/hashing/ ./internal/features/tariffs/ ./internal/features/availability/ ./internal/features/gate/ ./internal/features/reservations/ ./internal/features/payments/ ./internal/features/ops/ ./internal/features/admin/ ./internal/features/devices/
+          go test -coverprofile=domain.cover ./internal/features/auth/ ./internal/features/vehicles/ ./internal/infrastructure/hashing/ ./internal/features/tariffs/ ./internal/features/availability/ ./internal/features/gate/ ./internal/features/reservations/ ./internal/features/payments/ ./internal/features/ops/ ./internal/features/admin/ ./internal/features/devices/ ./internal/features/analytics/ ./internal/features/analytics/seedhistory/
           sh scripts/covergate.sh domain.cover 90

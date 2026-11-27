@@ -1,8 +1,14 @@
 import { DEVICE_KINDS, RESERVATION_STATUSES } from '@mypark/contracts';
 
-export type AdminRoute = { upstreamPath: string; query?: Readonly<Record<string, RegExp>> };
+export type AdminRoute = { upstreamPath: string; query?: Readonly<Record<string, RegExp>>; csv?: true };
 
-export type AdminEntry = { method: 'GET' | 'POST' | 'PATCH'; path: string; query?: Readonly<Record<string, RegExp>> };
+export type AdminEntry = {
+  method: 'GET' | 'POST' | 'PATCH';
+  path: string;
+  query?: Readonly<Record<string, RegExp>>;
+  /** The answer is a CSV file: its bytes and filename pass through unchanged (A15). */
+  csv?: true;
+};
 
 const ID = ':id';
 const CODE = ':code';
@@ -19,6 +25,9 @@ const ACTIVE_OR_REVOKED = /^(active|revoked)$/;
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Stays filter `accepted_at` by instant: Go parses RFC 3339 (openapi `date-time`).
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+
+const RANGE = { from: LOCAL_DATE, to: LOCAL_DATE } as const;
+const PEAKS = { ...RANGE, n: /^([1-9]|1[0-9]|20)$/ } as const;
 
 // Design §9.2 "Admin BFF". Paths are relative to /api/admin/v1 and to /v1/admin upstream.
 // The stream has its own route (`./stream.ts`). Empty `q` and `plate` reach Go as "no filter".
@@ -84,6 +93,17 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
   { method: 'POST', path: `users/${ID}/reactivate` },
   { method: 'GET', path: 'admins', query: PAGE },
   { method: 'POST', path: 'admins' },
+  // Slice 3 (analytics): the five reads and their CSV twins. The dotted segment matches literally.
+  { method: 'GET', path: 'analytics/occupancy', query: RANGE },
+  { method: 'GET', path: 'analytics/heatmap', query: RANGE },
+  { method: 'GET', path: 'analytics/peaks', query: PEAKS },
+  { method: 'GET', path: 'analytics/reservations', query: RANGE },
+  { method: 'GET', path: 'analytics/revenue', query: RANGE },
+  { method: 'GET', path: 'analytics/occupancy.csv', query: RANGE, csv: true },
+  { method: 'GET', path: 'analytics/heatmap.csv', query: RANGE, csv: true },
+  { method: 'GET', path: 'analytics/peaks.csv', query: PEAKS, csv: true },
+  { method: 'GET', path: 'analytics/reservations.csv', query: RANGE, csv: true },
+  { method: 'GET', path: 'analytics/revenue.csv', query: RANGE, csv: true },
 ];
 
 function partMatches(part: string, segment: string): boolean {
@@ -102,7 +122,7 @@ export function matchAdminRoute(method: string, segments: string[]): AdminRoute 
     if (entry.method !== method) continue;
     const pattern = entry.path.split('/');
     if (pattern.length !== segments.length || !pattern.every((part, i) => partMatches(part, segments[i]!))) continue;
-    return { upstreamPath: `/v1/admin/${segments.join('/')}`, query: entry.query };
+    return { upstreamPath: `/v1/admin/${segments.join('/')}`, query: entry.query, ...(entry.csv ? { csv: true as const } : {}) };
   }
   return null;
 }

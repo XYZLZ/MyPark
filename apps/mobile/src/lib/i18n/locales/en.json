@@ -172,6 +172,9 @@
         "pending_payment": "A reservation payment is being processed.",
         "pending_refund": "A refund is on its way. It usually arrives in under 2 hours."
       }
+    },
+    "analytics": {
+      "range_invalid": "The date range is not valid."
     }
   },
   "validation": {

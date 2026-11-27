@@ -98,6 +98,8 @@ services:
       # passwords derive from SIMULATOR_FLEET_SECRET; only argon2id hashes are
       # stored. Refused when APP_ENV=production.
       SEED_SIMULATOR_DRIVERS: ${SEED_SIMULATOR_DRIVERS:-true} # dev only
+      # Weeks of synthetic analytics history (M4-26); 0 = off. Refused when APP_ENV=production.
+      SEED_HISTORY_WEEKS: ${SEED_HISTORY_WEEKS:-0} # dev only; 8 for the demo
     depends_on:
       postgres:
         condition: service_healthy

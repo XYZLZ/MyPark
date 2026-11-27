@@ -12,6 +12,7 @@ func TestAll_SortedAndComplete(t *testing.T) {
 	want := []errcodes.Code{
 		"account.deletion_blocked",
 		"admin.reason_required",
+		"analytics.range_invalid",
 		"auth.account_suspended",
 		"auth.code_invalid",
 		"auth.email_not_verified",
@@ -330,6 +331,24 @@ func TestCatalog_M4Config(t *testing.T) {
 		if n := slices.Index(all, tc.c); n < 0 {
 			t.Errorf("%q missing from All()", tc.c)
 		}
+	}
+	if len(slices.Compact(slices.Clone(all))) != len(all) {
+		t.Error("All() holds a duplicate code")
+	}
+}
+
+func TestCatalog_M4Analytics(t *testing.T) {
+	all := errcodes.All()
+	pattern := regexp.MustCompile(`^[a-z]+(_[a-z]+)*.[a-z]+(_[a-z]+)*$`)
+	c := errcodes.AnalyticsRangeInvalid
+	if string(c) != "analytics.range_invalid" {
+		t.Errorf("constant = %q, want %q", c, "analytics.range_invalid")
+	}
+	if !pattern.MatchString(string(c)) {
+		t.Errorf("%q is not <domain>.<reason>", c)
+	}
+	if slices.Index(all, c) < 0 {
+		t.Errorf("%q missing from All()", c)
 	}
 	if len(slices.Compact(slices.Clone(all))) != len(all) {
 		t.Error("All() holds a duplicate code")

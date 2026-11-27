@@ -30,6 +30,7 @@
       "drivers": "Conductores",
       "admins": "Administradores",
       "cards": "Tarjetas",
+      "reports": "Reportes",
       "settingsTariffs": "Tarifas",
       "settingsPolicies": "Políticas",
       "settingsDevices": "Dispositivos"
@@ -939,6 +940,113 @@
         "consequenceFleet": "El simulador dejará de funcionar con este dispositivo",
         "confirm": "Desactivar"
       }
+    },
+    "reports": {
+      "title": "Reportes",
+      "error": "No pudimos cargar esta sección.",
+      "retry": "Reintentar",
+      "range": {
+        "label": "Rango de fechas",
+        "today": "Hoy",
+        "7d": "7 días",
+        "8w": "8 semanas",
+        "custom": "Personalizado",
+        "from": "Desde",
+        "to": "Hasta",
+        "apply": "Aplicar",
+        "order": "La fecha inicial debe ser anterior a la final.",
+        "too_long": "El rango no puede pasar de 366 días.",
+        "future": "El rango no puede terminar después de hoy."
+      },
+      "history": {
+        "title": "Ocupación en el período",
+        "view": "Vista del historial",
+        "chart": "Gráfico",
+        "table": "Tabla",
+        "time": "Período",
+        "occupied": "Ocupados (promedio)",
+        "capacity": "Capacidad efectiva (promedio)",
+        "percent": "Ocupación",
+        "empty": "No hay datos de ocupación en este período.",
+        "loading": "Cargando el historial de ocupación…"
+      },
+      "percent": "{n} %",
+      "weekday": {
+        "1": "Lun",
+        "2": "Mar",
+        "3": "Mié",
+        "4": "Jue",
+        "5": "Vie",
+        "6": "Sáb",
+        "7": "Dom"
+      },
+      "heatmap": {
+        "title": "Ocupación por día y hora",
+        "view": "Vista del mapa de calor",
+        "chart": "Gráfico",
+        "table": "Tabla",
+        "chartLabel": "Mapa de calor de la ocupación promedio por día de la semana y hora. Pasa el cursor por una celda para ver su valor, o usa la tabla.",
+        "chartRegion": "Mapa de calor, desplazable en horizontal",
+        "tableRegion": "Tabla de ocupación por día y hora",
+        "day": "Día",
+        "legend": "Leyenda",
+        "bin": "{from}–{to} %",
+        "noData": "Sin datos",
+        "samples": "{count, plural, one {# muestra} other {# muestras}}",
+        "loading": "Cargando el mapa de calor…"
+      },
+      "peaks": {
+        "title": "Períodos pico",
+        "rank": "#",
+        "period": "Día y hora",
+        "percent": "Ocupación",
+        "timesFull": "Veces lleno",
+        "timesFullHelp": "Cada vez que el parqueo llegó a 0 espacios libres.",
+        "empty": "No hay períodos pico en este rango.",
+        "emptyTable": "No hay períodos pico con datos en este rango.",
+        "loading": "Cargando los períodos pico…"
+      },
+      "reservations": {
+        "title": "Reservas",
+        "loading": "Cargando las reservas…",
+        "created": "Creadas",
+        "confirmed": "Confirmadas",
+        "cancelledWithRefund": "Canceladas con reembolso",
+        "cancelledWithoutRefund": "Canceladas sin reembolso",
+        "noShowRate": "Tasa de no-show",
+        "feeRevenue": "Ingresos por tarifas",
+        "feeRevenueBasis": "De las reservas creadas en el período",
+        "showDays": "Ver por día",
+        "hideDays": "Ocultar el detalle por día",
+        "daysTitle": "Reservas por día",
+        "date": "Fecha",
+        "empty": "No hay reservas en este período."
+      },
+      "revenue": {
+        "title": "Ingresos",
+        "loading": "Cargando los ingresos…",
+        "basis": "Cobrado en el período",
+        "reservationFee": "Tarifas de reserva",
+        "ticketStays": "Estadías con ticket",
+        "reservationStays": "Estadías con reserva",
+        "net": "Neto",
+        "paymentsLabel": "Pagos",
+        "gross": "Bruto",
+        "refunds": "Reembolsos",
+        "total": "Total neto"
+      },
+      "csv": {
+        "label": "Descargar CSV",
+        "downloading": "Descargando…",
+        "error": "No pudimos descargar el archivo.",
+        "tables": {
+          "occupancy": "Ocupación en el período",
+          "heatmap": "Ocupación por día y hora",
+          "peaks": "Períodos pico",
+          "reservations": "Reservas",
+          "revenue": "Ingresos"
+        }
+      }
     }
   },
   "simulator": {
@@ -1219,6 +1327,9 @@
         "pending_payment": "Hay un pago de reserva en proceso.",
         "pending_refund": "Hay un reembolso en camino. Normalmente llega en menos de 2 horas."
       }
+    },
+    "analytics": {
+      "range_invalid": "El rango de fechas no es válido."
     }
   },
   "validation": {

@@ -36,6 +36,11 @@ import type {
   TariffValues,
   TariffVersion,
   UpdateLotRequest,
+  Heatmap,
+  OccupancyHistory,
+  Peaks,
+  ReservationMetrics,
+  RevenueSummary,
 } from './index';
 
 type Schemas = components['schemas'];
@@ -170,4 +175,35 @@ test('key sets match the zod output', () => {
   expectTypeOf<keyof TariffVersion>().toEqualTypeOf<keyof Schemas['TariffVersion']>();
   expectTypeOf<keyof AdminUserDetail>().toEqualTypeOf<keyof Schemas['AdminUserDetail']>();
   expectTypeOf<keyof DeviceSecretResult>().toEqualTypeOf<keyof Schemas['DeviceSecretResult']>();
+});
+
+test('ERROR_CODES includes the M4 analytics code', () => {
+  expect(ERROR_CODES).toContain('analytics.range_invalid');
+});
+
+test('every M4 analytics path exists', () => {
+  expectTypeOf<paths['/v1/admin/analytics/occupancy']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/occupancy.csv']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/heatmap']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/heatmap.csv']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/peaks']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/peaks.csv']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/reservations']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/reservations.csv']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/revenue']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/analytics/revenue.csv']['get']>().not.toBeNever();
+});
+
+test('M4 analytics key sets match the zod output', () => {
+  expectTypeOf<keyof OccupancyHistory>().toEqualTypeOf<keyof Schemas['OccupancyHistory']>();
+  expectTypeOf<keyof Heatmap>().toEqualTypeOf<keyof Schemas['Heatmap']>();
+  expectTypeOf<keyof Peaks>().toEqualTypeOf<keyof Schemas['Peaks']>();
+  expectTypeOf<keyof ReservationMetrics>().toEqualTypeOf<keyof Schemas['ReservationMetrics']>();
+  expectTypeOf<keyof RevenueSummary>().toEqualTypeOf<keyof Schemas['RevenueSummary']>();
+});
+
+test('M4 analytics zod types are assignable to the OpenAPI types', () => {
+  expectTypeOf<OccupancyHistory>().toEqualTypeOf<Schemas['OccupancyHistory']>();
+  expectTypeOf<Peaks>().toEqualTypeOf<Schemas['Peaks']>();
+  expectTypeOf<RevenueSummary>().toEqualTypeOf<Schemas['RevenueSummary']>();
 });

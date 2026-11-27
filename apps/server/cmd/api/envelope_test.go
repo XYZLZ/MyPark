@@ -13,6 +13,9 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/middleware"
 )
 
+// csvBOM is the UTF-8 byte order mark every analytics CSV starts with (A10).
+const csvBOM = "\xEF\xBB\xBF"
+
 // assertEnvelopeShape checks the spec 6.0 envelope of any response: 204 has
 // no body, everything else is exactly one of data or error plus
 // meta.request_id equal to X-Request-Id, lists carry meta.page, and the
@@ -119,6 +122,16 @@ func TestEveryRouteReturnsEnvelope(t *testing.T) {
 				if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/event-stream" ||
 					!strings.HasPrefix(rec.Body.String(), "retry: 3000\n\n") {
 					t.Errorf("admin: got %d %q, want 200 text/event-stream starting with retry: 3000",
+						rec.Code, rec.Header().Get("Content-Type"))
+				}
+				return
+			}
+			// An analytics CSV twin answers an admin with the file, not the envelope (A14).
+			if strings.HasPrefix(rt.Pattern, "GET /v1/admin/analytics/") && strings.HasSuffix(rt.Pattern, ".csv") {
+				rec := e.serve(entry.build(f), f.admin.token)
+				if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+					!strings.HasPrefix(rec.Body.String(), csvBOM) {
+					t.Errorf("admin: got %d %q, want 200 text/csv starting with the BOM",
 						rec.Code, rec.Header().Get("Content-Type"))
 				}
 				return

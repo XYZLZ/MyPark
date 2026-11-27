@@ -255,3 +255,39 @@ func LoadSeedDrivers(getenv func(string) string) (SeedDrivers, error) {
 	}
 	return SeedDrivers{enabled: true, fleet: secret.Bytes(fleet)}, nil
 }
+
+// EnvSeedHistoryWeeks sets how many weeks of synthetic analytics history
+// cmd/seed writes (A21). Unset or 0 means off.
+const EnvSeedHistoryWeeks = "SEED_HISTORY_WEEKS"
+
+// maxSeedHistoryWeeks is the largest accepted SEED_HISTORY_WEEKS.
+const maxSeedHistoryWeeks = 12
+
+// SeedHistory is the analytics history seed configuration. The zero value is
+// disabled.
+type SeedHistory struct{ weeks int }
+
+// Enabled reports whether a history is to be seeded.
+func (s SeedHistory) Enabled() bool { return s.weeks > 0 }
+
+// Weeks returns how many weeks of history to seed; 0 when disabled.
+func (s SeedHistory) Weeks() int { return s.weeks }
+
+// LoadSeedHistory reads SEED_HISTORY_WEEKS. Unset or 0 returns a disabled
+// value. 1..12 enables the seed. Anything else is an error, and so is a
+// positive value with APP_ENV=production (the accounts and stays are
+// synthetic). Errors name the variable and never echo the value.
+func LoadSeedHistory(getenv func(string) string) (SeedHistory, error) {
+	raw := strings.TrimSpace(getenv(EnvSeedHistoryWeeks))
+	if raw == "" {
+		return SeedHistory{}, nil
+	}
+	weeks, err := strconv.Atoi(raw)
+	if err != nil || weeks < 0 || weeks > maxSeedHistoryWeeks {
+		return SeedHistory{}, fmt.Errorf("%s must be a whole number from 0 to %d", EnvSeedHistoryWeeks, maxSeedHistoryWeeks)
+	}
+	if weeks > 0 && valueOr(getenv(EnvAppEnv), DefaultEnv) == "production" {
+		return SeedHistory{}, fmt.Errorf("%s must not be above 0 in production", EnvSeedHistoryWeeks)
+	}
+	return SeedHistory{weeks: weeks}, nil
+}

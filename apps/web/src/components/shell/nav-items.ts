@@ -14,6 +14,7 @@ export type NavKey =
   | 'drivers'
   | 'admins'
   | 'cards'
+  | 'reports'
   | 'settings'
   | 'settingsLot'
   | 'settingsSpaces'
@@ -33,6 +34,7 @@ export type NavHref =
   | '/admin/users'
   | '/admin/admins'
   | '/admin/cards'
+  | '/admin/reports'
   | '/admin/settings/lot'
   | '/admin/settings/spaces'
   | '/admin/settings/tariffs'
@@ -48,7 +50,7 @@ const RECEIPTS = { key: 'receipts', href: '/receipts' } as const;
 const PROFILE = { key: 'profile', href: '/profile' } as const;
 
 // An admin has no Vehicle or Profile items: `requireDriver` sends admins to /admin (PF7).
-// Only finished sections are listed (U6): no Reportes yet.
+// Only finished sections are listed (U6). Reportes lands with its page (A23).
 const ADMIN_ITEMS: readonly NavItem[] = [
   { key: 'adminHome', href: '/admin' },
   { key: 'adminReservations', href: '/admin/reservations' },
@@ -67,6 +69,7 @@ const ADMIN_ITEMS: readonly NavItem[] = [
       { key: 'cards', href: '/admin/cards' },
     ],
   },
+  { key: 'reports', href: '/admin/reports' },
   {
     key: 'settings',
     children: [

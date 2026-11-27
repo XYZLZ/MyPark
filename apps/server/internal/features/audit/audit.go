@@ -66,6 +66,10 @@ const (
 	UserSuspended        = "user.suspended"
 	UserReactivated      = "user.reactivated"
 	UserViewed           = "user.viewed"
+
+	// M4 slice 3: every CSV download writes one row. entity_id names the table
+	// ("history", "heatmap", ...); metadata holds the range and row count only.
+	AnalyticsExported = "analytics.exported"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created

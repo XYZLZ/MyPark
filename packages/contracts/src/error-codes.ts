@@ -4,6 +4,7 @@
 export const ERROR_CODES = [
   "account.deletion_blocked",
   "admin.reason_required",
+  "analytics.range_invalid",
   "auth.account_suspended",
   "auth.code_invalid",
   "auth.email_not_verified",

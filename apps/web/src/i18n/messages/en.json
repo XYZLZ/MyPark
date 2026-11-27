@@ -30,6 +30,7 @@
       "drivers": "Drivers",
       "admins": "Administrators",
       "cards": "Cards",
+      "reports": "Reports",
       "settingsTariffs": "Rates",
       "settingsPolicies": "Policies",
       "settingsDevices": "Devices"
@@ -939,6 +940,113 @@
         "consequenceFleet": "The simulator will stop working with this device",
         "confirm": "Disable"
       }
+    },
+    "reports": {
+      "title": "Reports",
+      "error": "We could not load this section.",
+      "retry": "Try again",
+      "range": {
+        "label": "Date range",
+        "today": "Today",
+        "7d": "7 days",
+        "8w": "8 weeks",
+        "custom": "Custom",
+        "from": "From",
+        "to": "To",
+        "apply": "Apply",
+        "order": "The start date must be before the end date.",
+        "too_long": "The range cannot exceed 366 days.",
+        "future": "The range cannot end after today."
+      },
+      "history": {
+        "title": "Occupancy over the period",
+        "view": "History view",
+        "chart": "Chart",
+        "table": "Table",
+        "time": "Period",
+        "occupied": "Occupied (average)",
+        "capacity": "Effective capacity (average)",
+        "percent": "Occupancy",
+        "empty": "There is no occupancy data in this period.",
+        "loading": "Loading the occupancy history…"
+      },
+      "percent": "{n}%",
+      "weekday": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      },
+      "heatmap": {
+        "title": "Occupancy by day and hour",
+        "view": "Heatmap view",
+        "chart": "Chart",
+        "table": "Table",
+        "chartLabel": "Heatmap of average occupancy by weekday and hour. Hover a cell for its value, or use the table.",
+        "chartRegion": "Heatmap, scrolls horizontally",
+        "tableRegion": "Occupancy by day and hour table",
+        "day": "Day",
+        "legend": "Legend",
+        "bin": "{from}–{to}%",
+        "noData": "No data",
+        "samples": "{count, plural, one {# sample} other {# samples}}",
+        "loading": "Loading the heatmap…"
+      },
+      "peaks": {
+        "title": "Peak periods",
+        "rank": "#",
+        "period": "Day and hour",
+        "percent": "Occupancy",
+        "timesFull": "Times full",
+        "timesFullHelp": "Each time the lot reached 0 free spaces.",
+        "empty": "There are no peak periods in this range.",
+        "emptyTable": "There are no peak periods with data in this range.",
+        "loading": "Loading the peak periods…"
+      },
+      "reservations": {
+        "title": "Reservations",
+        "loading": "Loading the reservations…",
+        "created": "Created",
+        "confirmed": "Confirmed",
+        "cancelledWithRefund": "Cancelled with refund",
+        "cancelledWithoutRefund": "Cancelled without refund",
+        "noShowRate": "No-show rate",
+        "feeRevenue": "Fee revenue",
+        "feeRevenueBasis": "From reservations created in the period",
+        "showDays": "Show by day",
+        "hideDays": "Hide the daily detail",
+        "daysTitle": "Reservations by day",
+        "date": "Date",
+        "empty": "There are no reservations in this period."
+      },
+      "revenue": {
+        "title": "Revenue",
+        "loading": "Loading the revenue…",
+        "basis": "Collected in the period",
+        "reservationFee": "Reservation fees",
+        "ticketStays": "Ticket stays",
+        "reservationStays": "Reservation stays",
+        "net": "Net",
+        "paymentsLabel": "Payments",
+        "gross": "Gross",
+        "refunds": "Refunds",
+        "total": "Net total"
+      },
+      "csv": {
+        "label": "Download CSV",
+        "downloading": "Downloading…",
+        "error": "We could not download the file.",
+        "tables": {
+          "occupancy": "Occupancy in the period",
+          "heatmap": "Occupancy by day and hour",
+          "peaks": "Peak periods",
+          "reservations": "Reservations",
+          "revenue": "Revenue"
+        }
+      }
     }
   },
   "simulator": {
@@ -1219,6 +1327,9 @@
         "pending_payment": "A reservation payment is being processed.",
         "pending_refund": "A refund is on its way. It usually arrives in under 2 hours."
       }
+    },
+    "analytics": {
+      "range_invalid": "The date range is not valid."
     }
   },
   "validation": {
