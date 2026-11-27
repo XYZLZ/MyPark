@@ -911,7 +911,7 @@
         "code": "Code",
         "status": "Status",
         "created": "Registered",
-        "actions": "Actions"
+        "stays": "Stays"
       },
       "register": {
         "title": "Register a card",

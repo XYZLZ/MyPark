@@ -911,7 +911,7 @@
         "code": "Código",
         "status": "Estado",
         "created": "Registrada",
-        "actions": "Acciones"
+        "stays": "Estadías"
       },
       "register": {
         "title": "Registrar tarjeta",
