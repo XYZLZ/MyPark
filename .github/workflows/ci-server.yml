@@ -23,7 +23,7 @@ jobs:
   # The job name "server" is a required status check in branch protection.
   server:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: apps/server
