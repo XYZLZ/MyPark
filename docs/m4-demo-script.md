@@ -165,19 +165,19 @@ Shows the alerts list, detail and resolve, the admin refund that settles a late 
 | 2 | Bell, then Alertas | Use the bell link. Open the drift alert | The list groups open alerts under a heading per kind. The detail shows the labelled fields (`occupied`, `sensor_occupied`, `since`). Resolver is the only action |
 | 3 | Alert detail | Use "Resolver" with a note | The dialog label reads "Nota". After confirming, the alert reads resolved with your email and the note, and the bell count drops by one |
 | 4 | Console, then bell | Keep the scenario running | A new drift alert opens no sooner than 10 minutes after the resolve (M4-36) |
-| 5 | Database, then Alertas | Produce a late charge (below), open its `refund_failed` alert | The detail shows the reason (`duplicate_charge`), the payment, and "Reembolsar RD$150.00" |
-| 6 | Alert detail | Use "Reembolsar RD$150.00" with a reason | The dialog reads "Se reembolsarán RD$150.00 a la tarjeta del pago. Las alertas abiertas de este pago se resolverán." After confirming, the alert is resolved. Within a minute the worker settles the refund, the driver gets the refund email, and the reservation detail shows the refund |
+| 5 | Driver web, database, then Alertas | As a driver, start a reservation and pay with the declined test card `4000 0000 0000 0002`, which leaves a `failed` payment. Then insert the alert (below) and open its `refund_failed` alert | The detail shows the reason (`duplicate_charge`), the payment, and "Reembolsar RD$150.00" |
+| 6 | Alert detail | Use "Reembolsar RD$150.00" with a reason | The dialog reads "Se reembolsarán RD$150.00 a la tarjeta del pago. Las alertas abiertas de este pago se resolverán." After confirming, the alert is resolved and the audit log has the refund row. **With the SQL-inserted alert the refund cannot settle:** the payment has no simulator charge, so the worker retries the refund, it fails at the simulator, and a new `max_attempts` alert opens (its hint says to check the gateway before retrying). The settled path (refund succeeds, the driver gets the email, the reservation detail shows the refund, the payment stays failed) is **CI test only**: `TestScenario_LateChargeSettledByRefund` |
 | 7 | Database, then Alertas | Insert an alert for a seeded `hist:` payment (below) and open it | No Reembolsar button. The page says the payment comes from the seeded history and cannot be refunded |
 | 8 | Configuración, Auditoría | Filter by action `alert.`, then by `payment.`, then clear and filter by the admin's email | `alert.resolved` shows for step 3. `payment.refunded_by_admin` shows for step 6 and its "Ver cambios" lists `resolved_alert_ids`. The email filter lists only that admin's rows, and the search writes one `admin.searched` row |
 
-**Produce a late charge (step 5).** The simplest way is the CI test `TestScenario_LateChargeSettledByRefund` (`apps/server/cmd/api/scenario_monitoring_test.go`), which builds the `duplicate_charge` case and refunds it through the endpoint. To see the alert in the UI only (the refund will then fail at the simulator, because no charge exists), insert an alert for an existing `failed` payment, in dev only:
+**Produce a late charge (step 5).** The simplest way is the CI test `TestScenario_LateChargeSettledByRefund` (`apps/server/cmd/api/scenario_monitoring_test.go`), which builds the `duplicate_charge` case and refunds it through the endpoint. To see the alert in the UI only (the refund will then fail at the simulator, because no charge exists), insert an alert for the declined `failed` payment from step 5, in dev only:
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml exec -T postgres psql -U postgres -d mypark -c \
   "insert into reconciliation_alerts (lot_id, kind, details, opened_at) select r.lot_id, 'refund_failed', jsonb_build_object('reason','duplicate_charge','payment_id', public_id::text), now() from payments p join reservations r on r.id = p.reservation_id where p.status = 'failed' limit 1;"
 ```
 
-A full refund settlement needs a real simulator charge, so use the CI test for that. For step 7, use the same insert with `p.idempotency_key like 'hist:%'` in the `where` clause (it needs `SEED_HISTORY_WEEKS=8`).
+A full refund settlement needs a real simulator charge, so use the CI test for that. For step 7, replace the `p.status = 'failed'` filter with `p.idempotency_key like 'hist:fee:%'` (seeded fee payments are `succeeded` or `refunded`, never `failed`, and each has a reservation, so the join works). It needs `SEED_HISTORY_WEEKS=8`.
 
 ### Notes (Monitoring)
 
