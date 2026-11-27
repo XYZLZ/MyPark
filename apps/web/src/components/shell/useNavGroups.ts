@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { useStoredValue } from '@/lib/storage/local';
+import { useCallback, useEffect } from 'react';
+import { readStored, useStoredValue, writeStored } from '@/lib/storage/local';
 import type { NavKey } from './nav-items';
 
 export const NAV_GROUPS_STORAGE_KEY = 'mypark.admin.navGroups';
@@ -24,20 +24,25 @@ function parseStored(raw: unknown): Stored | null {
  * it becomes active (on load or on navigation), so the current link is never hidden.
  */
 export function useNavGroups(groups: readonly NavKey[], activeGroup: NavKey | null) {
-  const [stored, setStored] = useStoredValue(NAV_GROUPS_STORAGE_KEY, parseStored, NONE);
-  const opened = useRef<NavKey | null>(null);
+  const [stored] = useStoredValue(NAV_GROUPS_STORAGE_KEY, parseStored, NONE);
 
+  // Reads storage itself: after SSR hydration the hook's first value is the server snapshot, and the
+  // real stored value only arrives in a later render. Not keyed on `stored`, so closing the active
+  // group by hand sticks until the route changes.
   useEffect(() => {
-    if (activeGroup === null || !groups.includes(activeGroup)) {
-      opened.current = null;
-      return;
-    }
-    if (opened.current === activeGroup) return;
-    opened.current = activeGroup;
-    if (stored[activeGroup] === false) setStored({ ...stored, [activeGroup]: true });
-  }, [activeGroup, groups, stored, setStored]);
+    if (activeGroup === null || !groups.includes(activeGroup)) return;
+    const current = readStored(NAV_GROUPS_STORAGE_KEY, parseStored) ?? NONE;
+    if (current[activeGroup] === false) writeStored(NAV_GROUPS_STORAGE_KEY, { ...current, [activeGroup]: true });
+  }, [activeGroup, groups]);
 
   const isOpen = useCallback((key: NavKey) => stored[key] ?? key === activeGroup, [stored, activeGroup]);
-  const toggle = useCallback((key: NavKey) => setStored({ ...stored, [key]: !isOpen(key) }), [stored, setStored, isOpen]);
+  const toggle = useCallback(
+    (key: NavKey) => {
+      // Latest stored value, so two quick toggles before a re-render do not drop one.
+      const current = readStored(NAV_GROUPS_STORAGE_KEY, parseStored) ?? NONE;
+      writeStored(NAV_GROUPS_STORAGE_KEY, { ...current, [key]: !(current[key] ?? key === activeGroup) });
+    },
+    [activeGroup],
+  );
   return { isOpen, toggle };
 }

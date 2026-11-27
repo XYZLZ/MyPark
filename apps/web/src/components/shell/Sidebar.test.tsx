@@ -1,13 +1,18 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import en from '@/i18n/messages/en.json';
 import { clearStoredMemory } from '@/lib/storage/local';
-import { renderWithProviders } from '@/testing/render';
+import { ProvidersWrapper, renderWithProviders } from '@/testing/render';
 import { usePathname } from '@/testing/navigation';
 import { Sidebar } from './Sidebar';
 import type { ShellVariant } from './nav-items';
 
 const nav = en.common.nav;
+const cleanups: (() => void)[] = [];
+const afterTest = (fn: () => void) => cleanups.push(fn);
+const renderWithProviders_ = (ui: React.ReactNode) => <ProvidersWrapper locale="en">{ui}</ProvidersWrapper>;
 const KEY = 'mypark.admin.navGroups';
 
 function renderSidebar(variant: ShellVariant = 'admin') {
@@ -20,7 +25,10 @@ beforeEach(() => {
   clearStoredMemory();
   usePathname.mockReturnValue('/admin');
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  while (cleanups.length) cleanups.pop()?.();
+});
 
 describe('Sidebar groups', () => {
   test('each admin group is a button with aria-expanded and aria-controls; its links are hidden when closed', () => {
@@ -50,7 +58,7 @@ describe('Sidebar groups', () => {
     expect(group(nav.settings)).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('Enter and Space toggle a group; focus stays on the button', () => {
+  test('a group is a native type=button that toggles on click and keeps focus', () => {
     renderSidebar();
     const button = group(nav.users);
 
@@ -105,6 +113,23 @@ describe('Sidebar groups', () => {
 
     expect(group(nav.settings)).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: nav.settingsAudit })).toBeVisible();
+  });
+
+  test('a real hydration into a group stored closed ends with it open', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ settings: false }));
+    usePathname.mockReturnValue('/admin/settings/audit');
+    const tree = <Sidebar variant="admin" footer={null} />;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    afterTest(() => container.remove());
+    // Server render: storage is invisible, so the group is closed.
+    container.innerHTML = renderToString(renderWithProviders_(tree));
+    await act(async () => {
+      hydrateRoot(container, renderWithProviders_(tree));
+    });
+
+    const button = within(container).getByRole('button', { name: nav.settings });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
   });
 
   test('closing the active group by hand sticks until the route changes', () => {
