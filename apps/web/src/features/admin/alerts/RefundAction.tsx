@@ -1,6 +1,6 @@
 'use client';
 
-import type { AdminRefundResult, AlertDetail, ApiError, NotRefundableReason } from '@mypark/contracts';
+import { NOT_REFUNDABLE_REASONS, type AdminRefundResult, type AlertDetail, type ApiError, type NotRefundableReason } from '@mypark/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
@@ -13,16 +13,7 @@ import { useToast } from '@/providers/toast-provider';
 import { refundPayment } from '../api';
 import { adminKeys } from '../keys';
 
-const REASONS: readonly NotRefundableReason[] = [
-  'not_gateway',
-  'history',
-  'pending',
-  'refund_in_progress',
-  'already_refunded',
-  'already_returned',
-  'no_open_alert',
-];
-const asReason = (value: unknown): NotRefundableReason | null => REASONS.find((reason) => reason === value) ?? null;
+const asReason = (value: unknown): NotRefundableReason | null => NOT_REFUNDABLE_REASONS.find((reason) => reason === value) ?? null;
 
 /**
  * The refund of the alert's payment (N7, N15). Eligible: a button and a dialog. Not eligible: the reason in plain words.
@@ -44,16 +35,22 @@ export function RefundAction({ alert, onDone }: { alert: AlertDetail; onDone?: (
     if (refused !== null) refusalRef.current?.focus();
   }, [refused]);
 
+  // The alerts (list and detail) and the reservation the alert names read the new state (N12).
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: adminKeys.alertsAll });
+    if (alert.reservation_id) void queryClient.invalidateQueries({ queryKey: adminKeys.reservation(alert.reservation_id) });
+  };
+
   const mutation = useMutation<AdminRefundResult, ApiError, string>({
     mutationFn: (reason) => refundPayment(refund!.payment_id, { reason, alert_id: alert.id }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: adminKeys.alertsAll });
+      refresh();
       toast.show({ id: 'alert-refund', message: t('done') });
       setOpen(false);
       onDone?.();
     },
     onError: (error) => {
-      void queryClient.invalidateQueries({ queryKey: adminKeys.alertsAll });
+      refresh();
       const reason = error.code === 'payment.not_refundable' ? asReason(error.details.reason) : null;
       if (reason !== null) {
         setRefused(reason);

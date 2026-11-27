@@ -504,8 +504,7 @@
       "resolution": {
         "heading": "Resolución",
         "note": "Nota",
-        "noNote": "Sin nota",
-        "at": "Resuelta el {at}"
+        "noNote": "Sin nota"
       },
       "resolve": {
         "open": "Resolver",
@@ -537,7 +536,8 @@
         "stayLink": "Ver la estadía",
         "applyFailed": "Revisa la reserva: si está confirmada, el cobro ya se aplicó.",
         "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar."
-      }
+      },
+      "openedSince": "Desde {at}"
     },
     "stays": {
       "title": "Estadías",

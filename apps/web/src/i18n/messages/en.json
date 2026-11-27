@@ -504,8 +504,7 @@
       "resolution": {
         "heading": "Resolution",
         "note": "Note",
-        "noNote": "No note",
-        "at": "Resolved on {at}"
+        "noNote": "No note"
       },
       "resolve": {
         "open": "Resolve",
@@ -537,7 +536,8 @@
         "stayLink": "View the stay",
         "applyFailed": "Check the reservation: if it is confirmed, the charge was already applied.",
         "maxAttempts": "If the refund fails again, check the gateway before retrying."
-      }
+      },
+      "openedSince": "Since {at}"
     },
     "stays": {
       "title": "Stays",

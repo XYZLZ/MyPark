@@ -10,9 +10,11 @@ import {
   successBody,
 } from '@mypark/contracts/fixtures';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { jsonResponse, sentBody, stubFetch } from '@/testing/fetch';
 import { renderWithProviders } from '@/testing/render';
+import { adminKeys } from '../keys';
 import { AlertDetailView } from './AlertDetail';
 
 afterEach(() => {
@@ -147,6 +149,19 @@ describe('AlertDetailView', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(await screen.findByText(/Resuelta por/)).toBeInTheDocument();
     expect(screen.getByText('Este pago ya no tiene alertas abiertas: otra persona del equipo la resolvió primero.')).toBeInTheDocument();
+  });
+
+  test('a refund invalidates the reservation detail of the alert (N12)', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    stubFetch(detail(alertDetailDuplicateChargeFixture), jsonResponse(200, successBody(adminRefundResultFixture)));
+    renderWithProviders(<AlertDetailView id={ID} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar RD$150.00' }));
+    fillAndConfirm('Duplicate charge', 'Reembolsar');
+
+    await screen.findByText('Reembolso en curso');
+    const keys = spy.mock.calls.map((call) => JSON.stringify((call[0] as { queryKey: unknown }).queryKey));
+    expect(keys).toContain(JSON.stringify(adminKeys.reservation(alertDetailDuplicateChargeFixture.reservation_id!)));
   });
 
   test('a finalize_failed alert shows the already_returned text and no refund button', async () => {

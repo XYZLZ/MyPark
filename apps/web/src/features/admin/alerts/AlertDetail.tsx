@@ -76,7 +76,7 @@ function DetailBody({ alert }: { alert: AlertDetail }) {
       <PageHeader title={t(alertTitleKey(alert.kind, alert.reason))} titleRef={titleRef} />
       <section aria-label={tA('detailsHeading')} className={`${PANEL} flex flex-col gap-4`}>
         <p className="text-sm text-ink-muted tabular-nums">
-          <span className="font-semibold text-ink">{tA(open ? 'stateOpen' : 'stateResolved')}</span> · {tA('opened', { at: when(alert.opened_at) })}
+          <span className="font-semibold text-ink">{tA(open ? 'stateOpen' : 'stateResolved')}</span> · {tA(open ? 'openedSince' : 'opened', { at: when(alert.opened_at) })}
         </p>
         <AlertFields details={alert.details} />
         {open ? <Notes alert={alert} stayId={stayId} /> : null}
