@@ -22,7 +22,7 @@ export function AdminsPage() {
   const t = useTranslations('admin.admins');
   const query = useInfiniteQuery({
     queryKey: adminKeys.admins,
-    queryFn: ({ pageParam, signal }) => listAdmins(pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listAdmins(pageParam, undefined, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.page.next_cursor,
   });

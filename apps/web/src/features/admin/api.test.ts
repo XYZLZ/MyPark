@@ -45,6 +45,7 @@ import {
   listCardStays,
   listDevices,
   listReservations,
+  listTariffs,
   listUsers,
   markStayLost,
   registerCard,
@@ -312,5 +313,25 @@ describe('monitoring api', () => {
     expect(adminKeys.alerts({ state: 'open' })).toEqual(['admin', 'alerts', 'list', { state: 'open' }]);
     expect(adminKeys.alert(ID).slice(0, adminKeys.alertsAll.length)).toEqual([...adminKeys.alertsAll]);
     expect(adminKeys.audit({ actor: 'x' })).toEqual(['admin', 'audit', { actor: 'x' }]);
+  });
+});
+
+describe('admin api, paging', () => {
+  test('list functions send limit when given, after the filters and the cursor', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, listBody([], 25)));
+
+    await listUsers({ limit: 25 });
+    await listUsers({ q: 'ana', limit: 10, cursor: 'c1' });
+    await listTariffs(null, 10);
+    await listTariffs('c2', undefined, new AbortController().signal);
+    await listCardStays('4f0a3f0e-8b1c-4e6e-9d2a-1c2b3d4e5f60', 'c3', 50);
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/admin/v1/users?limit=25',
+      '/api/admin/v1/users?q=ana&cursor=c1&limit=10',
+      '/api/admin/v1/tariffs?limit=10',
+      '/api/admin/v1/tariffs?cursor=c2',
+      '/api/admin/v1/employee-cards/4f0a3f0e-8b1c-4e6e-9d2a-1c2b3d4e5f60/stays?cursor=c3&limit=50',
+    ]);
   });
 });

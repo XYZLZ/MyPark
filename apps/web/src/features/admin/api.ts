@@ -114,7 +114,7 @@ export type AuditFilters = { actor?: string; action?: string; entity_type?: stri
 export type AnalyticsRangeQuery = { from: string; to: string };
 
 type Paged<T> = { items: T[]; page: Page };
-type Cursor = { cursor?: string | null; signal?: AbortSignal };
+export type Cursor = { cursor?: string | null; limit?: number; signal?: AbortSignal };
 
 const parseDashboard = parseEnvelope(adminDashboardSchema);
 const parseReservations = parseListEnvelope(adminReservationSchema);
@@ -159,13 +159,16 @@ function queryString(params: Record<string, string | null | undefined>): string 
   return text === '' ? '' : `?${text}`;
 }
 
+/** Query order for every list: the filters, then `cursor`, then `limit`. */
+const limitParam = (limit: number | undefined) => (limit === undefined ? undefined : String(limit));
+
 export function getDashboard(signal?: AbortSignal): Promise<AdminDashboard> {
   return apiFetch(`${BASE}/dashboard`, parseDashboard, { signal });
 }
 
 export function listReservations(params: ReservationFilters & Cursor = {}): Promise<Paged<AdminReservation>> {
-  const { signal, ...query } = params;
-  return apiFetch(`${BASE}/reservations${queryString(query)}`, parseReservations, { signal });
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/reservations${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseReservations, { signal });
 }
 
 export function getReservation(id: string, signal?: AbortSignal): Promise<AdminReservationDetail> {
@@ -177,8 +180,8 @@ export function cancelReservation(id: string, body: AdminCancelRequest): Promise
 }
 
 export function listStays(params: StayFilters & Cursor = {}): Promise<Paged<AdminStay>> {
-  const { signal, ...query } = params;
-  return apiFetch(`${BASE}/stays${queryString(query)}`, parseStays, { signal });
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/stays${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseStays, { signal });
 }
 
 export function getStay(id: string, signal?: AbortSignal): Promise<AdminStayDetail> {
@@ -202,8 +205,8 @@ export function updateLot(body: UpdateLotRequest): Promise<AdminLot> {
   return apiFetch(`${BASE}/lot`, parseLot, { method: 'PATCH', body });
 }
 
-export function listClosures(state: ClosureState, cursor?: string | null, signal?: AbortSignal): Promise<Paged<LotClosure>> {
-  return apiFetch(`${BASE}/lot/closures${queryString({ state, cursor })}`, parseClosures, { signal });
+export function listClosures(state: ClosureState, cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<Paged<LotClosure>> {
+  return apiFetch(`${BASE}/lot/closures${queryString({ state, cursor, limit: limitParam(limit) })}`, parseClosures, { signal });
 }
 
 export function scheduleClosure(body: ScheduleClosureRequest): Promise<ScheduleClosureResult> {
@@ -227,16 +230,16 @@ export function setSpaceService(code: string, inService: boolean, reason: string
   return apiFetch(`${idPath('spaces', code)}/${action}`, parseSpace, { method: 'POST', body: { reason } });
 }
 
-export function listTariffs(cursor?: string | null, signal?: AbortSignal): Promise<Paged<TariffVersion>> {
-  return apiFetch(`${BASE}/tariffs${queryString({ cursor })}`, parseTariffs, { signal });
+export function listTariffs(cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<Paged<TariffVersion>> {
+  return apiFetch(`${BASE}/tariffs${queryString({ cursor, limit: limitParam(limit) })}`, parseTariffs, { signal });
 }
 
 export function createTariff(body: CreateTariffRequest): Promise<TariffVersion> {
   return apiFetch(`${BASE}/tariffs`, parseTariff, { method: 'POST', body });
 }
 
-export function listPolicies(cursor?: string | null, signal?: AbortSignal): Promise<Paged<PolicyVersion>> {
-  return apiFetch(`${BASE}/policies${queryString({ cursor })}`, parsePolicies, { signal });
+export function listPolicies(cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<Paged<PolicyVersion>> {
+  return apiFetch(`${BASE}/policies${queryString({ cursor, limit: limitParam(limit) })}`, parsePolicies, { signal });
 }
 
 export function createPolicy(body: CreatePolicyRequest): Promise<PolicyVersion> {
@@ -244,8 +247,8 @@ export function createPolicy(body: CreatePolicyRequest): Promise<PolicyVersion> 
 }
 
 export function listDevices(params: DeviceFilters & Cursor = {}): Promise<Paged<AdminDevice>> {
-  const { signal, ...query } = params;
-  return apiFetch(`${BASE}/devices${queryString(query)}`, parseDevices, { signal });
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/devices${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseDevices, { signal });
 }
 
 /** The result holds the device secret, shown once: never put it in a query cache, a key, a URL or a log. */
@@ -263,8 +266,8 @@ export function disableDevice(id: string, reason: string): Promise<AdminDevice> 
 }
 
 export function listCards(params: CardFilters & Cursor = {}): Promise<Paged<EmployeeCard>> {
-  const { signal, ...query } = params;
-  return apiFetch(`${BASE}/employee-cards${queryString(query)}`, parseCards, { signal });
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/employee-cards${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseCards, { signal });
 }
 
 /** The body holds the raw card UID: send it, never put it in a key, a cache or a log. */
@@ -276,13 +279,13 @@ export function revokeCard(id: string, reason: string): Promise<EmployeeCard> {
   return apiFetch(`${idPath('employee-cards', id)}/revoke`, parseCard, { method: 'POST', body: { reason } });
 }
 
-export function listCardStays(id: string, cursor?: string | null, signal?: AbortSignal): Promise<Paged<AdminStay>> {
-  return apiFetch(`${idPath('employee-cards', id)}/stays${queryString({ cursor })}`, parseStays, { signal });
+export function listCardStays(id: string, cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<Paged<AdminStay>> {
+  return apiFetch(`${idPath('employee-cards', id)}/stays${queryString({ cursor, limit: limitParam(limit) })}`, parseStays, { signal });
 }
 
 export function listUsers(params: UserFilters & Cursor = {}): Promise<Paged<AdminUserSummary>> {
-  const { signal, ...query } = params;
-  return apiFetch(`${BASE}/users${queryString(query)}`, parseUsers, { signal });
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/users${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseUsers, { signal });
 }
 
 export function getUser(id: string, signal?: AbortSignal): Promise<AdminUserDetail> {
@@ -297,8 +300,8 @@ export function reactivateUser(id: string, reason: string): Promise<AdminUserDet
   return apiFetch(`${idPath('users', id)}/reactivate`, parseUser, { method: 'POST', body: { reason } });
 }
 
-export function listAdmins(cursor?: string | null, signal?: AbortSignal): Promise<Paged<AdminUser>> {
-  return apiFetch(`${BASE}/admins${queryString({ cursor })}`, parseAdmins, { signal });
+export function listAdmins(cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<Paged<AdminUser>> {
+  return apiFetch(`${BASE}/admins${queryString({ cursor, limit: limitParam(limit) })}`, parseAdmins, { signal });
 }
 
 export function inviteAdmin(body: InviteAdminRequest): Promise<InviteResult> {
@@ -393,8 +396,8 @@ const parseRefund = parseEnvelope(adminRefundResultSchema);
 const parseAudit = parseListEnvelope(auditEntrySchema);
 
 export function listAlerts(params: AlertFilters & Cursor = {}): Promise<Paged<AlertSummary>> {
-  const { signal, ...query } = params;
-  return apiFetch(`${BASE}/reconciliation${queryString(query)}`, parseAlerts, { signal });
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/reconciliation${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseAlerts, { signal });
 }
 
 export function getAlert(id: string, signal?: AbortSignal): Promise<AlertDetail> {
@@ -411,6 +414,6 @@ export function refundPayment(id: string, body: AdminRefundRequest): Promise<Adm
 }
 
 export function listAuditEntries(params: AuditFilters & Cursor = {}): Promise<Paged<AuditEntry>> {
-  const { signal, ...query } = params;
-  return apiFetch(`${BASE}/audit${queryString(query)}`, parseAudit, { signal });
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/audit${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseAudit, { signal });
 }

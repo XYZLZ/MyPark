@@ -37,7 +37,7 @@ export function TariffsPage() {
     <VersionsPage<TariffVersion>
       title={t('title')}
       queryKey={adminKeys.tariffs}
-      fetchPage={(cursor, signal) => listTariffs(cursor, signal)}
+      fetchPage={(cursor, signal) => listTariffs(cursor, undefined, signal)}
       fields={fields}
       renderForm={(current) => <TariffForm current={current} />}
     />

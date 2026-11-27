@@ -10,14 +10,19 @@ const MESSAGES = { 'es-DO': esDO, en } as const;
 
 type ProviderOptions = Omit<RenderOptions, 'wrapper'> & { locale?: Locale };
 
-/** Renders with the same providers as the app: next-intl messages, TanStack Query and the UI store. */
+/** The app's providers: next-intl messages, TanStack Query (staleTime 60 s) and the UI store. Pass it as `wrapper` to `renderHook`. */
+export function ProvidersWrapper({ children, locale = 'es-DO' }: { children: ReactNode; locale?: Locale }) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone="America/Santo_Domingo">
+      <AppProviders>{children}</AppProviders>
+    </NextIntlClientProvider>
+  );
+}
+
+/** Renders with the same providers as the app. */
 export function renderWithProviders(ui: ReactElement, { locale = 'es-DO', ...options }: ProviderOptions = {}) {
   function Wrapper({ children }: { children: ReactNode }) {
-    return (
-      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone="America/Santo_Domingo">
-        <AppProviders>{children}</AppProviders>
-      </NextIntlClientProvider>
-    );
+    return <ProvidersWrapper locale={locale}>{children}</ProvidersWrapper>;
   }
   return render(ui, { wrapper: Wrapper, ...options });
 }

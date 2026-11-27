@@ -24,7 +24,7 @@ export function CardStays({ cardId, holder }: { cardId: string; holder: string }
   const t = useTranslations('admin.cards.stays');
   const query = useInfiniteQuery({
     queryKey: adminKeys.cardStays(cardId),
-    queryFn: ({ pageParam, signal }) => listCardStays(cardId, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listCardStays(cardId, pageParam, undefined, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.page.next_cursor,
   });

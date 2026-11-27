@@ -91,7 +91,7 @@ function ClosureList() {
   const queryClient = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: adminKeys.closures(state),
-    queryFn: ({ pageParam, signal }) => listClosures(state, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listClosures(state, pageParam, undefined, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.page.next_cursor,
   });
