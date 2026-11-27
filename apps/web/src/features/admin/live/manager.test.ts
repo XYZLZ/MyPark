@@ -126,6 +126,20 @@ describe('createAdminLive', () => {
     expect(FakeEventSource.instances).toHaveLength(4);
   });
 
+  test('an alerts frame invalidates the alert lists and details as well as updating the count', () => {
+    live.start();
+    es(0).open();
+    invalidate.mockClear();
+    es(0).emit('alerts', { open_count: 2, latest: null });
+    expect(state().openAlerts).toBe(2);
+    expect(invalidatedKeys()).toContainEqual(adminKeys.alertsAll);
+    // The detail key sits under the prefix, so the invalidation reaches an open detail page.
+    expect(adminKeys.alert('a1').slice(0, adminKeys.alertsAll.length)).toEqual([...adminKeys.alertsAll]);
+    invalidate.mockClear();
+    es(0).emit('alerts', { open_count: 'many' });
+    expect(invalidatedKeys()).toEqual([]);
+  });
+
   test('falls back to polling after 45 s without frames and stops polling on the next frame', async () => {
     live.start();
     es(0).open();

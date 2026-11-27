@@ -1,4 +1,4 @@
-import { DEVICE_KINDS, RESERVATION_STATUSES } from '@mypark/contracts';
+import { ALERT_KINDS, DEVICE_KINDS, RESERVATION_STATUSES } from '@mypark/contracts';
 
 export type AdminRoute = { upstreamPath: string; query?: Readonly<Record<string, RegExp>>; csv?: true };
 
@@ -104,6 +104,25 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
   { method: 'GET', path: 'analytics/peaks.csv', query: PEAKS, csv: true },
   { method: 'GET', path: 'analytics/reservations.csv', query: RANGE, csv: true },
   { method: 'GET', path: 'analytics/revenue.csv', query: RANGE, csv: true },
+  // Slice 4 (monitoring): alerts, the admin refund and the audit log. There is no `GET payments/:id`.
+  { method: 'GET', path: 'reconciliation', query: { state: /^(open|resolved)$/, kind: new RegExp(`^(${ALERT_KINDS.join('|')})$`), ...PAGE } },
+  { method: 'GET', path: `reconciliation/${ID}` },
+  { method: 'POST', path: `reconciliation/${ID}/resolve` },
+  { method: 'POST', path: `payments/${ID}/refund` },
+  {
+    method: 'GET',
+    path: 'audit',
+    query: {
+      // A user id or an admin email. An empty value fails: the client drops empty filters.
+      actor: /^([0-9a-f-]{36}|[^\s@\u0000-\u001f]{1,64}@[^\s@\u0000-\u001f]{1,189})$/i,
+      // The lookahead carries the 60-character cap, which a per-param regex cannot otherwise express (F18).
+      action: /^(?=.{1,60}$)[a-z_]+(\.[a-z_]*)?$/,
+      entity_type: /^[a-z_]{1,40}$/,
+      entity_id: /^[A-Za-z0-9_.:-]{1,100}$/,
+      ...RANGE,
+      ...PAGE,
+    },
+  },
 ];
 
 function partMatches(part: string, segment: string): boolean {

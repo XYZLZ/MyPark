@@ -1,5 +1,5 @@
 import type { AnalyticsTable } from '@mypark/contracts';
-import type { AnalyticsRangeQuery, CardFilters, ClosureState, DeviceFilters, ReservationFilters, StayFilters, UserFilters } from './api';
+import type { AlertFilters, AnalyticsRangeQuery, AuditFilters, CardFilters, ClosureState, DeviceFilters, ReservationFilters, StayFilters, UserFilters } from './api';
 
 /** Query keys of the admin screens. No key ever holds a ticket code or a secret (design 9.2). The once-only device secret and card UIDs never go in a key. */
 export const adminKeys = {
@@ -32,6 +32,11 @@ export const adminKeys = {
   users: (filters: UserFilters) => ['admin', 'users', filters] as const,
   user: (id: string) => ['admin', 'user', id] as const,
   admins: ['admin', 'admins'] as const,
+  /** Prefix of every alert list and every alert detail, so an `alerts` frame refreshes both (F18). */
+  alertsAll: ['admin', 'alerts'] as const,
+  alerts: (filters: AlertFilters) => ['admin', 'alerts', 'list', filters] as const,
+  alert: (id: string) => ['admin', 'alerts', 'detail', id] as const,
+  audit: (filters: AuditFilters) => ['admin', 'audit', filters] as const,
   /** `n` only applies to peaks. */
   analytics: (table: AnalyticsTable, range: AnalyticsRangeQuery, n?: number) =>
     ['admin', 'analytics', table, range.from, range.to, n ?? null] as const,

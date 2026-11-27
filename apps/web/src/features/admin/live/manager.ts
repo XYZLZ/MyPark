@@ -168,7 +168,10 @@ export function createAdminLive(deps: AdminLiveDeps): AdminLive {
       }
       case 'alerts': {
         const data = parse(adminAlertsEventSchema, text);
-        if (data) store.setState({ openAlerts: data.open_count });
+        if (!data) return;
+        store.setState({ openAlerts: data.open_count });
+        // Another admin may have resolved an alert: refresh the open lists and details.
+        void queryClient.invalidateQueries({ queryKey: adminKeys.alertsAll });
         return;
       }
       case 'system': {

@@ -1,5 +1,9 @@
 import {
   ApiError,
+  adminRefundResultSchema,
+  alertDetailSchema,
+  alertSummarySchema,
+  auditEntrySchema,
   heatmapSchema,
   occupancyHistorySchema,
   peaksSchema,
@@ -26,6 +30,13 @@ import {
   parseEnvelope,
   parseListEnvelope,
   scheduleClosureResultSchema,
+  type AdminRefundRequest,
+  type AdminRefundResult,
+  type AlertDetail,
+  type AlertKind,
+  type AlertState,
+  type AlertSummary,
+  type AuditEntry,
   type AnalyticsTable,
   type Heatmap,
   type OccupancyHistory,
@@ -94,6 +105,10 @@ export type UserFilters = {
   status?: AdminUserSummary['status'];
   role?: AdminUserSummary['role'];
 };
+
+export type AlertFilters = { state?: AlertState; kind?: AlertKind };
+/** `from` and `to` are inclusive lot-local dates, `YYYY-MM-DD`. Empty values mean "no filter". */
+export type AuditFilters = { actor?: string; action?: string; entity_type?: string; entity_id?: string; from?: string; to?: string };
 
 /** Inclusive lot-local dates, `YYYY-MM-DD`. The reports page's `ReportRange` extends it. */
 export type AnalyticsRangeQuery = { from: string; to: string };
@@ -370,4 +385,32 @@ export async function downloadAnalyticsCsv(
   }
   const filename = FILENAME.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `mypark-${table}-${r.from}-${r.to}.csv`;
   return { blob: await response.blob(), filename };
+}
+
+const parseAlerts = parseListEnvelope(alertSummarySchema);
+const parseAlert = parseEnvelope(alertDetailSchema);
+const parseRefund = parseEnvelope(adminRefundResultSchema);
+const parseAudit = parseListEnvelope(auditEntrySchema);
+
+export function listAlerts(params: AlertFilters & Cursor = {}): Promise<Paged<AlertSummary>> {
+  const { signal, ...query } = params;
+  return apiFetch(`${BASE}/reconciliation${queryString(query)}`, parseAlerts, { signal });
+}
+
+export function getAlert(id: string, signal?: AbortSignal): Promise<AlertDetail> {
+  return apiFetch(idPath('reconciliation', id), parseAlert, { signal });
+}
+
+export function resolveAlert(id: string, note: string): Promise<AlertDetail> {
+  return apiFetch(`${idPath('reconciliation', id)}/resolve`, parseAlert, { method: 'POST', body: { note } });
+}
+
+/** A 409 `payment.not_refundable` carries `details.reason`; a 409 `alert.already_resolved` carries `details.resolved_at`. */
+export function refundPayment(id: string, body: AdminRefundRequest): Promise<AdminRefundResult> {
+  return apiFetch(`${idPath('payments', id)}/refund`, parseRefund, { method: 'POST', body });
+}
+
+export function listAuditEntries(params: AuditFilters & Cursor = {}): Promise<Paged<AuditEntry>> {
+  const { signal, ...query } = params;
+  return apiFetch(`${BASE}/audit${queryString(query)}`, parseAudit, { signal });
 }
