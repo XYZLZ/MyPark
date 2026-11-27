@@ -21,21 +21,23 @@ export function ReportPanel({ title, action, className = '', children }: { title
   );
 }
 
-/** One section's failure, inline (A24). A 429 shows the wait the server asked for, from the body or the Retry-After header. */
+/** A report failure as text. A 429 shows the wait the server asked for, from the body or the Retry-After header (A24). */
+export function reportErrorMessage(tr: Translator, error: unknown, fallback: string): string {
+  if (!(error instanceof ApiError)) return fallback;
+  const shown =
+    error.status === 429
+      ? new ApiError({ code: error.code, message: error.message, details: { retry_after_seconds: retryAfterSeconds(error) } })
+      : error;
+  return translateError(tr, shown);
+}
+
+/** One section's failure, inline (A24). */
 export function ReportError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const t = useTranslations('admin.reports');
   const tr: Translator = useTranslations();
-  let message = t('error');
-  if (error instanceof ApiError) {
-    const shown =
-      error.status === 429
-        ? new ApiError({ code: error.code, message: error.message, details: { retry_after_seconds: retryAfterSeconds(error) } })
-        : error;
-    message = translateError(tr, shown);
-  }
   return (
     <div className="flex flex-col items-start gap-3">
-      <Banner tone="error">{message}</Banner>
+      <Banner tone="error">{reportErrorMessage(tr, error, t('error'))}</Banner>
       <Button onClick={onRetry}>{t('retry')}</Button>
     </div>
   );

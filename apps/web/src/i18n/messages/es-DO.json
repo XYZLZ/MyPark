@@ -1005,6 +1005,47 @@
         "empty": "No hay períodos pico en este rango.",
         "emptyTable": "No hay períodos pico con datos en este rango.",
         "loading": "Cargando los períodos pico…"
+      },
+      "reservations": {
+        "title": "Reservas",
+        "loading": "Cargando las reservas…",
+        "created": "Creadas",
+        "confirmed": "Confirmadas",
+        "cancelledWithRefund": "Canceladas con reembolso",
+        "cancelledWithoutRefund": "Canceladas sin reembolso",
+        "noShowRate": "Tasa de no-show",
+        "feeRevenue": "Ingresos por tarifas",
+        "feeRevenueBasis": "De las reservas creadas en el período",
+        "showDays": "Ver por día",
+        "hideDays": "Ocultar el detalle por día",
+        "daysTitle": "Reservas por día",
+        "date": "Fecha",
+        "empty": "No hay reservas en este período."
+      },
+      "revenue": {
+        "title": "Ingresos",
+        "loading": "Cargando los ingresos…",
+        "basis": "Cobrado en el período",
+        "reservationFee": "Tarifas de reserva",
+        "ticketStays": "Estadías con ticket",
+        "reservationStays": "Estadías con reserva",
+        "net": "Neto",
+        "paymentsLabel": "Pagos",
+        "gross": "Bruto",
+        "refunds": "Reembolsos",
+        "total": "Total neto"
+      },
+      "csv": {
+        "label": "Descargar CSV",
+        "downloading": "Descargando…",
+        "error": "No pudimos descargar el archivo.",
+        "tables": {
+          "occupancy": "Ocupación en el período",
+          "heatmap": "Ocupación por día y hora",
+          "peaks": "Períodos pico",
+          "reservations": "Reservas",
+          "revenue": "Ingresos"
+        }
       }
     }
   },

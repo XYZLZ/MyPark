@@ -350,7 +350,22 @@ export async function downloadAnalyticsCsv(
     } catch {
       parsed = undefined;
     }
-    rejectEnvelope(parsed, response.status);
+    try {
+      rejectEnvelope(parsed, response.status);
+    } catch (e) {
+      // Like apiFetch: keep the Retry-After header, so a 429 can say how long to wait.
+      const header = response.headers.get('Retry-After');
+      if (e instanceof ApiError && header !== null) {
+        throw new ApiError({
+          code: e.code,
+          message: e.message,
+          details: { ...e.details, retry_after_header: header },
+          requestId: e.requestId,
+          status: e.status,
+        });
+      }
+      throw e;
+    }
     throw new ApiError({ code: 'internal.unexpected', message: 'not a csv answer', status: response.status });
   }
   const filename = FILENAME.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `mypark-${table}-${r.from}-${r.to}.csv`;

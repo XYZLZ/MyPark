@@ -1,12 +1,22 @@
-import { errorBody, heatmapFixture, occupancyHistoryFixture, peaksFixture, successBody } from '@mypark/contracts/fixtures';
+import {
+  errorBody,
+  heatmapFixture,
+  occupancyHistoryFixture,
+  peaksFixture,
+  reservationMetricsFixture,
+  revenueSummaryFixture,
+  successBody,
+} from '@mypark/contracts/fixtures';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { jsonResponse, stubFetch } from '@/testing/fetch';
 import { router } from '@/testing/navigation';
 import { renderWithProviders } from '@/testing/render';
+import { saveBlob } from './download';
 import { ReportsPage } from './ReportsPage';
 
 let search = '';
+vi.mock('./download', () => ({ saveBlob: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(search) }));
 
 beforeEach(() => {
@@ -17,6 +27,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.mocked(saveBlob).mockClear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -25,6 +36,8 @@ const BODIES: Record<string, unknown> = {
   occupancy: occupancyHistoryFixture,
   heatmap: heatmapFixture,
   peaks: peaksFixture,
+  reservations: reservationMetricsFixture,
+  revenue: revenueSummaryFixture,
 };
 const pathOf = (url: string) => new URL(url, 'http://x').pathname.split('/').pop()!;
 /** Answers every analytics path with its own fixture; `first` replaces the first occupancy answer. */
@@ -167,5 +180,129 @@ describe('ReportsPage', () => {
     expect(grid).toHaveClass('grid-cols-1', 'xl:grid-cols-2');
     expect(grid.className).not.toMatch(/(^|\s)(sm|md|lg):grid-cols/);
     await screen.findByTestId('history-chart');
+  });
+
+  test('reservation cards show the fixture totals and — for a null no-show rate', async () => {
+    stubFetch(ok());
+    const view = renderWithProviders(<ReportsPage />);
+    const panel = (await screen.findByText('Creadas')).closest('section')!;
+    const card = (label: string) => within(panel).getByText(label).closest('div')!;
+    expect(card('Creadas')).toHaveTextContent('30');
+    expect(card('Confirmadas')).toHaveTextContent('24');
+    expect(card('Canceladas con reembolso')).toHaveTextContent('3');
+    expect(card('Canceladas sin reembolso')).toHaveTextContent('1');
+    expect(card('Tasa de no-show')).toHaveTextContent(/^Tasa de no-show10[.,]0 %$/);
+    expect(card('Ingresos por tarifas')).toHaveTextContent('RD$2,700.00');
+    expect(card('Ingresos por tarifas')).toHaveTextContent('De las reservas creadas en el período');
+    view.unmount();
+
+    stubFetch((url: string) =>
+      pathOf(url) === 'reservations'
+        ? jsonResponse(200, successBody({ ...reservationMetricsFixture, totals: { ...reservationMetricsFixture.totals, no_show_rate: null } }))
+        : ok()(url),
+    );
+    renderWithProviders(<ReportsPage />);
+    const again = (await screen.findByText('Creadas')).closest('section')!;
+    expect(within(again).getByText('Tasa de no-show').closest('div')).toHaveTextContent(/^Tasa de no-show—$/);
+  });
+
+  test('the per-day reservation table is collapsed until asked for', async () => {
+    stubFetch(ok());
+    renderWithProviders(<ReportsPage />);
+    await screen.findByText('Creadas');
+    expect(screen.queryByRole('table', { name: 'Reservas por día' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver por día' }));
+    const table = screen.getByRole('table', { name: 'Reservas por día' });
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+  });
+
+  test('revenue cards show three lines and a negative net in the danger color', async () => {
+    stubFetch(ok());
+    renderWithProviders(<ReportsPage />);
+    const panel = (await screen.findByText('Tarifas de reserva')).closest('section')!;
+    expect(within(panel).getByText('Cobrado en el período')).toBeInTheDocument();
+    for (const name of ['Tarifas de reserva', 'Estadías con ticket', 'Estadías con reserva']) {
+      expect(within(panel).getByText(name)).toBeInTheDocument();
+    }
+    const fee = within(panel).getByText('Tarifas de reserva').closest('div')!;
+    expect(fee).toHaveTextContent('Reembolsos');
+    const negative = within(fee).getByText('-RD$150.00');
+    expect(negative).toHaveClass('text-danger');
+    const ticket = within(panel).getByText('Estadías con ticket').closest('div')!;
+    expect(ticket).toHaveTextContent('RD$2,000.00');
+    expect(within(panel).getByText('RD$2,450.00')).toBeInTheDocument();
+  });
+
+  const csvAnswer = (name: string) =>
+    new Response('a,b\r\n', {
+      status: 200,
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` },
+    });
+  const revenuePanel = async () => (await screen.findByText('Tarifas de reserva')).closest('section')!;
+  const isRevenueCsv = (url: string) => new URL(url, 'http://x').pathname.endsWith('revenue.csv');
+
+  test('CSV button downloads with the server filename', async () => {
+    const fetchMock = stubFetch((url: string) =>
+      isRevenueCsv(url) ? csvAnswer('mypark-revenue-2026-10-02-2026-11-26.csv') : ok()(url),
+    );
+    renderWithProviders(<ReportsPage />);
+    const button = within(await revenuePanel()).getByRole('button', { name: 'Descargar CSV' });
+    expect(button).toHaveAccessibleDescription('Ingresos');
+    fireEvent.click(button);
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(saveBlob).mock.calls[0]![1]).toBe('mypark-revenue-2026-10-02-2026-11-26.csv');
+    expect(vi.mocked(saveBlob).mock.calls[0]![0]).toBeInstanceOf(Blob);
+    const csv = fetchMock.mock.calls.map((c) => new URL(String(c[0]), 'http://x')).find((u) => u.pathname.endsWith('revenue.csv'))!;
+    expect(csv.searchParams.get('from')).toBe('2026-10-02');
+    expect(csv.searchParams.get('to')).toBe('2026-11-26');
+  });
+
+  test('there is one CSV button per table', async () => {
+    stubFetch(ok());
+    renderWithProviders(<ReportsPage />);
+    await revenuePanel();
+    await screen.findByTestId('heatmap-chart');
+    expect(screen.getAllByRole('button', { name: 'Descargar CSV' })).toHaveLength(5);
+  });
+
+  test('CSV button shows a 429 with the retry seconds and stays usable', async () => {
+    stubFetch((url: string) =>
+      isRevenueCsv(url) ? jsonResponse(429, errorBody('rate_limit.exceeded'), { 'Retry-After': '42' }) : ok()(url),
+    );
+    renderWithProviders(<ReportsPage />);
+    const panel = await revenuePanel();
+    const button = within(panel).getByRole('button', { name: 'Descargar CSV' });
+    fireEvent.click(button);
+    expect(await within(panel).findByText('Demasiados intentos. Inténtalo de nuevo en 42 s.')).toBeInTheDocument();
+    expect(button).toBeEnabled();
+    expect(saveBlob).not.toHaveBeenCalled();
+  });
+
+  test('CSV button is disabled while a download is in flight', async () => {
+    let release!: (r: Response) => void;
+    stubFetch((url: string) =>
+      isRevenueCsv(url)
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : ok()(url),
+    );
+    renderWithProviders(<ReportsPage />);
+    const button = within(await revenuePanel()).getByRole('button', { name: 'Descargar CSV' });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    release(csvAnswer('mypark-revenue-2026-10-02-2026-11-26.csv'));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(saveBlob).toHaveBeenCalledTimes(1);
+  });
+
+  test('each section shows its own error without hiding the others', async () => {
+    stubFetch((url: string) => (pathOf(url) === 'revenue' ? jsonResponse(500, errorBody('internal.unexpected')) : ok()(url)));
+    renderWithProviders(<ReportsPage />);
+    expect(await screen.findByText('Creadas')).toBeInTheDocument();
+    expect(await screen.findByTestId('history-chart')).toBeInTheDocument();
+    const revenue = (await screen.findByRole('heading', { name: 'Ingresos' })).closest('section')!;
+    expect(within(revenue).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    expect(screen.queryByText('Estadías con ticket')).not.toBeInTheDocument();
   });
 });

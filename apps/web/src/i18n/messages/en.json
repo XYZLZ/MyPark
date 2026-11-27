@@ -1005,6 +1005,47 @@
         "empty": "There are no peak periods in this range.",
         "emptyTable": "There are no peak periods with data in this range.",
         "loading": "Loading the peak periods…"
+      },
+      "reservations": {
+        "title": "Reservations",
+        "loading": "Loading the reservations…",
+        "created": "Created",
+        "confirmed": "Confirmed",
+        "cancelledWithRefund": "Cancelled with refund",
+        "cancelledWithoutRefund": "Cancelled without refund",
+        "noShowRate": "No-show rate",
+        "feeRevenue": "Fee revenue",
+        "feeRevenueBasis": "From reservations created in the period",
+        "showDays": "Show by day",
+        "hideDays": "Hide the daily detail",
+        "daysTitle": "Reservations by day",
+        "date": "Date",
+        "empty": "There are no reservations in this period."
+      },
+      "revenue": {
+        "title": "Revenue",
+        "loading": "Loading the revenue…",
+        "basis": "Collected in the period",
+        "reservationFee": "Reservation fees",
+        "ticketStays": "Ticket stays",
+        "reservationStays": "Reservation stays",
+        "net": "Net",
+        "paymentsLabel": "Payments",
+        "gross": "Gross",
+        "refunds": "Refunds",
+        "total": "Net total"
+      },
+      "csv": {
+        "label": "Download CSV",
+        "downloading": "Downloading…",
+        "error": "We could not download the file.",
+        "tables": {
+          "occupancy": "Occupancy in the period",
+          "heatmap": "Occupancy by day and hour",
+          "peaks": "Peak periods",
+          "reservations": "Reservations",
+          "revenue": "Revenue"
+        }
       }
     }
   },
