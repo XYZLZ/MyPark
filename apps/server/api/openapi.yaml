@@ -3020,7 +3020,6 @@ paths:
         only. Any other `state` or `kind` is 422 `validation.failed` (rule
         `oneof`).
       tags: [admin]
-      x-mypark-pending: m4-monitoring
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/AlertState" } }
@@ -3058,7 +3057,6 @@ paths:
         malformed id, an unknown id and another lot's alert are the same 404
         `alert.not_found`. Not audited.
       tags: [admin]
-      x-mypark-pending: m4-monitoring
       security: [{ bearerAuth: [] }]
       responses:
         "200":
@@ -3094,7 +3092,6 @@ paths:
         alert does not close the stay: if it is still overrun the alert opens
         again. Audited as `alert.resolved`.
       tags: [admin]
-      x-mypark-pending: m4-monitoring
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3153,7 +3150,6 @@ paths:
         is 409 `alert.already_resolved`. The refund is settled later by the
         refund processor. Audited as `payment.refunded_by_admin`.
       tags: [admin]
-      x-mypark-pending: m4-monitoring
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3218,7 +3214,6 @@ paths:
         and is not secret. A first page with an email `actor` filter is
         audited as `admin.searched`; other filters are not.
       tags: [admin]
-      x-mypark-pending: m4-monitoring
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: actor, in: query, required: false, schema: { type: string, maxLength: 254 } }

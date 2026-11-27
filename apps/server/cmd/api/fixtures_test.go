@@ -231,6 +231,7 @@ type fixture struct {
 	vehicleID     uuid.UUID
 	reservationID uuid.UUID // the owner's confirmed reservation, when seeded
 	paymentID     uuid.UUID // the owner's succeeded fee payment, when seeded
+	alertID       string    // the open alert of the monitoring matrix routes, when seeded
 	tampered      string    // owner token with a corrupted signature
 	expired       string    // owner token past its expiry
 	algNone       string    // owner claims, "alg":"none", no signature

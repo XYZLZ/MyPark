@@ -40,6 +40,7 @@ import (
 	legalpg "github.com/XYZLZ/MyPark/apps/server/internal/features/legal/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/lots"
 	lotspg "github.com/XYZLZ/MyPark/apps/server/internal/features/lots/postgres"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/monitoring"
 	notificationspg "github.com/XYZLZ/MyPark/apps/server/internal/features/notifications/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/ops"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
@@ -364,6 +365,9 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	reservations.NewHandler(reservationSvc, validation.New(), d.log).Register(r)
 	reservations.NewAdminHandler(reservationSvc, pilot, d.log).Register(r)
 	analytics.NewHandler(analytics.New(analytics.Deps{Tx: tx, Pool: d.pool, Audit: auditRec, Clock: d.clock}), pilot, d.clock, d.log).Register(r)
+	monitoring.NewHandler(monitoring.New(monitoring.Deps{
+		Tx: tx, Pool: d.pool, Audit: auditRec, Fees: paymentspg.NewRepo(d.pool), Clock: d.clock, Log: d.log,
+	}), pilot, d.log).Register(r)
 	opsSvc := ops.New(ops.Deps{Pool: d.pool, Clock: d.clock, Avail: availSvc, Lots: lotsAdmin, Reservations: reservationSvc})
 	ops.NewHandler(opsSvc, d.log).Register(r)
 	adminHub := d.adminHub
