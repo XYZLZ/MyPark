@@ -286,6 +286,19 @@
         }
       }
     },
+    "table": {
+      "rowsPerPage": "Rows per page",
+      "range": "Rows {from}–{to}",
+      "previous": "Previous",
+      "next": "Next",
+      "pagination": "Pagination: {caption}",
+      "actions": "Actions",
+      "actionsFor": "Actions for {name}",
+      "loading": "Loading…",
+      "error": "We couldn't load this list.",
+      "nextError": "We couldn't load the next page.",
+      "retry": "Try again"
+    },
     "dashboard": {
       "loading": "Loading the dashboard…",
       "error": {
