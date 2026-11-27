@@ -7,7 +7,7 @@ import { jsonResponse, stubFetch } from '@/testing/fetch';
 import { mockViewport } from '@/testing/media';
 import { renderWithProviders } from '@/testing/render';
 import { DataTable } from './DataTable';
-import { detailId, type Column, type RowAction } from './types';
+import { detailId, type Column, type DataTableProps, type RowAction } from './types';
 
 type Row = { id: string; code: string; plate: string; note: string };
 
@@ -37,24 +37,28 @@ function fakeList(overrides: Partial<PagedList<Row>> = {}): PagedList<Row> {
     previous: vi.fn(),
     next: vi.fn(async () => {}),
     isFetching: false,
+    isPlaceholder: false,
+    isPaging: false,
     nextError: false,
     retry: vi.fn(),
     ...overrides,
   };
 }
 
-type Extra = Partial<Parameters<typeof DataTable<Row>>[0]>;
+type Extra = Partial<Omit<DataTableProps<Row>, 'actions' | 'actionsName'>> & {
+  actions?: (row: Row) => readonly RowAction[];
+  actionsName?: (row: Row) => string;
+};
 function table(list: PagedList<Row>, extra: Extra = {}) {
-  return (
-    <DataTable<Row>
-      caption="Spaces"
-      columns={columns}
-      rowKey={(r) => r.id}
-      list={list}
-      empty={<p>Nothing here</p>}
-      {...extra}
-    />
-  );
+  const props = {
+    caption: 'Spaces',
+    columns,
+    rowKey: (r: Row) => r.id,
+    list,
+    empty: <p>Nothing here</p>,
+    ...extra,
+  } as DataTableProps<Row>;
+  return <DataTable<Row> {...props} />;
 }
 
 beforeEach(() => {
@@ -126,17 +130,13 @@ describe('DataTable', () => {
     expect(within(nav).getByText('Filas 26–50')).toBeInTheDocument();
   });
 
-  test('paging announces the new range in a polite live region, not on first render', () => {
-    const list = fakeList({ hasNext: true });
-    const { rerender } = renderWithProviders(table(list));
-    const live = screen.getByRole('navigation').querySelector('[aria-live="polite"]')!;
-    expect(live).toHaveClass('sr-only');
-    expect(live).toHaveTextContent('');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
-    expect(list.next).toHaveBeenCalled();
-    rerender(table(fakeList({ pageIndex: 1, firstRow: 26, lastRow: 50, hasPrevious: true, hasNext: true })));
-    expect(live).toHaveTextContent('Filas 26–50');
+  test('the range is a polite atomic live region', () => {
+    renderWithProviders(table(fakeList({ hasNext: true })));
+    const nav = screen.getByRole('navigation');
+    const live = within(nav).getByText('Filas 1–2');
+    expect(live).toHaveAttribute('aria-live', 'polite');
+    expect(live).toHaveAttribute('aria-atomic', 'true');
+    expect(nav.querySelectorAll('.sr-only')).toHaveLength(0);
   });
 
   test('rows per page lists 10, 25, 50, 100 and calls setPageSize', () => {
@@ -177,11 +177,20 @@ describe('DataTable', () => {
     expect(failing.retry).toHaveBeenCalled();
   });
 
-  test('rows are marked busy while a refetch shows the previous page', () => {
+  test('rows are busy only while showing the previous key; a background refetch is not busy', () => {
     const { rerender } = renderWithProviders(table(fakeList()));
     expect(screen.getByRole('region', { name: 'Spaces' })).not.toHaveAttribute('aria-busy');
-    rerender(table(fakeList({ isFetching: true })));
+    // A background refetch of the current page: rows are current, Next stays usable.
+    rerender(table(fakeList({ isFetching: true, hasNext: true })));
+    expect(screen.getByRole('region', { name: 'Spaces' })).not.toHaveAttribute('aria-busy');
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).not.toHaveAttribute('aria-busy');
+    // Rows of the previous key while the new page loads.
+    rerender(table(fakeList({ isFetching: true, isPlaceholder: true })));
     expect(screen.getByRole('region', { name: 'Spaces' })).toHaveAttribute('aria-busy', 'true');
+    // A Next fetch spins the button.
+    rerender(table(fakeList({ isFetching: true, isPaging: true, hasNext: true })));
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveAttribute('aria-busy', 'true');
   });
 
   test('row actions: Acciones para E010 expands the items, Escape closes and refocuses the trigger', () => {
@@ -247,6 +256,67 @@ describe('DataTable', () => {
     expect(inCard.parentElement!.id).toBe(detailId('things', 'a'));
   });
 
+  test('the toolbar wraps above the page-size select on narrow screens', () => {
+    renderWithProviders(table(fakeList(), { toolbar: <button>Filter</button> }));
+    const slot = screen.getByRole('button', { name: 'Filter' }).parentElement!;
+    expect(slot).toHaveClass('basis-full', 'sm:flex-1', 'sm:basis-0');
+    expect(slot.parentElement).toHaveClass('flex-wrap');
+  });
+
+  test('the actions panel closes when focus tabs out and aria-controls exists only while open', () => {
+    const actions = (): RowAction[] => [{ id: 'open', label: 'Open it', onSelect: vi.fn() }];
+    renderWithProviders(
+      <>
+        {table(fakeList(), { actions, actionsName: (r) => r.code })}
+        <button>Elsewhere</button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Acciones para E010' });
+    expect(trigger).not.toHaveAttribute('aria-controls');
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-controls');
+    const item = screen.getAllByRole('button', { name: 'Open it' })[0]!;
+    item.focus();
+    fireEvent.blur(item, { relatedTarget: screen.getByRole('button', { name: 'Elsewhere' }) });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).not.toHaveAttribute('aria-controls');
+  });
+
+  test('with the real hook and a deferred fetch: Next announces the new range once, never the old one', async () => {
+    let release: () => void = () => {};
+    stubFetch((url) => {
+      const params = new URL(url, 'http://x').searchParams;
+      const offset = Number(params.get('cursor') ?? 0);
+      const limit = Number(params.get('limit'));
+      const items = Array.from({ length: Math.min(limit, 60 - offset) }, (_, i) => ({ id: `r${offset + i}`, code: `E${offset + i}`, plate: 'P', note: 'n' }));
+      const body = jsonResponse(200, { items, page: { next_cursor: offset + limit < 60 ? String(offset + limit) : null } });
+      return offset === 0 ? body : new Promise<Response>((resolve) => (release = () => resolve(body)));
+    });
+    function Harness() {
+      const list = usePagedList<Row>({
+        listId: 'things',
+        baseKey: ['things'],
+        fetchPage: async ({ cursor, limit, signal }) => {
+          const q = new URLSearchParams({ ...(cursor === null ? {} : { cursor }), limit: String(limit) });
+          return (await (await fetch(`/things?${q.toString()}`, { signal })).json()) as { items: Row[]; page: { next_cursor: string | null } };
+        },
+      });
+      return table(list);
+    }
+    renderWithProviders(<Harness />);
+    const live = (await screen.findByText('Filas 1–25')) as HTMLElement;
+    const seen: string[] = [];
+    new MutationObserver(() => seen.push(live.textContent ?? '')).observe(live, { childList: true, characterData: true, subtree: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByRole('region', { name: 'Spaces' })).not.toHaveAttribute('aria-busy');
+    expect(seen).toEqual([]);
+    release();
+    await waitFor(() => expect(live).toHaveTextContent('Filas 26–50'));
+    expect(seen).toEqual(['Filas 26–50']);
+  });
+
   test('with the real hook: Next then a filter change returns to Filas 1–25', async () => {
     stubFetch((url) => {
       const params = new URL(url, 'http://x').searchParams;
@@ -271,11 +341,11 @@ describe('DataTable', () => {
       return table(list, { toolbar: <button onClick={() => setStatus('free')}>Filter</button> });
     }
     renderWithProviders(<Harness />);
-    expect(await screen.findByText('Filas 1–25', { selector: 'p:not([aria-live])' })).toBeInTheDocument();
+    expect(await screen.findByText('Filas 1–25')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
-    expect(await screen.findByText('Filas 26–50', { selector: 'p:not([aria-live])' })).toBeInTheDocument();
+    expect(await screen.findByText('Filas 26–50')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
-    expect(await screen.findByText('Filas 1–25', { selector: 'p:not([aria-live])' })).toBeInTheDocument();
+    expect(await screen.findByText('Filas 1–25')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled());
   });
 });

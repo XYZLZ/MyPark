@@ -31,6 +31,10 @@ export type PagedList<T> = {
   next: () => Promise<void>;
   /** Any fetch of the shown page or of the next one. */
   isFetching: boolean;
+  /** The rows shown belong to the previous key (a new page or filter is loading). */
+  isPlaceholder: boolean;
+  /** A Next fetch is in flight. */
+  isPaging: boolean;
   nextError: boolean;
   /** Refetches the shown page, or retries Next when it failed. */
   retry: () => void;
@@ -142,6 +146,8 @@ export function usePagedList<T>({ listId, baseKey, fetchPage }: PagedListOptions
     previous,
     next,
     isFetching: query.isFetching || nextFetching,
+    isPlaceholder: query.isPlaceholderData,
+    isPaging: nextFetching,
     nextError,
     retry,
   };

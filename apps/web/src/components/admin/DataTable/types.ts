@@ -23,7 +23,7 @@ export type RowAction = {
   ariaLabel?: string;
 };
 
-export type DataTableProps<T> = {
+type DataTableBase<T> = {
   /** Names the table, its scroll region, the card list and the paging bar. */
   caption: string;
   columns: readonly Column<T>[];
@@ -36,13 +36,17 @@ export type DataTableProps<T> = {
   loadingLabel?: string;
   /** The page's FilterBar, tabs or buttons. */
   toolbar?: ReactNode;
-  actions?: (row: T) => readonly RowAction[];
-  /** The row's name, for "Acciones para {name}". Required when `actions` is set. */
-  actionsName?: (row: T) => string;
   rowDetail?: (row: T) => ReactNode | null;
   /** The table min width class. Default `min-w-170`. */
   minWidth?: string;
 };
+
+/** Row actions come with the row's name, for "Acciones para {name}". */
+type DataTableActions<T> =
+  | { actions?: undefined; actionsName?: undefined }
+  | { actions: (row: T) => readonly RowAction[]; actionsName: (row: T) => string };
+
+export type DataTableProps<T> = DataTableBase<T> & DataTableActions<T>;
 
 /** The DOM id of a row's detail container, so a page toggle can point `aria-controls` at it. */
 export function detailId(listId: string, key: string): string {

@@ -3,7 +3,6 @@
 import { useTranslations } from 'next-intl';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
-import { inputClass } from '@/components/ui/Field';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { PAGE_SIZES, type PageSize } from '@/features/admin/paging/usePagedList';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -12,7 +11,9 @@ import { Pagination } from './Pagination';
 import { TableView } from './TableView';
 import type { DataTableProps } from './types';
 
-const SELECT_CLASS = inputClass.replace('w-full', 'w-auto');
+const SELECT_CLASS =
+  'block h-12 w-auto rounded-control border border-control-line bg-surface px-3 text-ink outline-none hover:border-ink-muted ' +
+  'focus:border-2 focus:border-brand-navy focus:px-[11px] focus:shadow-[0_0_0_3px_var(--color-brand-sky-strong)]';
 
 /**
  * The shared admin list: a toolbar slot and the rows-per-page select, then a table (md and up) or
@@ -35,8 +36,9 @@ export function DataTable<T>({
   const t = useTranslations('admin.table');
   const wide = useMediaQuery('(min-width: 48rem)');
   const hasRows = list.rows.length > 0;
-  // A refetch keeps the previous rows on screen: they are marked busy so a stale page is never presented as current.
-  const busy = list.isFetching && hasRows;
+  // Rows from the previous key stay on screen while the new page loads: they are marked busy so a stale page is never presented as current.
+  // A background refetch of the current page leaves current rows, so it is not busy.
+  const busy = list.isPlaceholder && hasRows;
   const sizeId = `${list.listId}-page-size`;
   const common = { caption, columns, rowKey, actions, actionsName, rowDetail, rows: list.rows, listId: list.listId, busy };
 
@@ -82,7 +84,7 @@ export function DataTable<T>({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 flex-1">{toolbar}</div>
+        <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">{toolbar}</div>
         <div className="flex items-center gap-2">
           <label htmlFor={sizeId} className="text-sm font-semibold text-ink">
             {t('rowsPerPage')}

@@ -32,6 +32,10 @@ export function RowActions({ name, actions }: { name: string; actions: readonly 
   return (
     <div
       ref={rootRef}
+      onBlur={(event) => {
+        // Tabbing out closes the panel. A null target (a click in Safari) is left to the pointerdown listener.
+        if (open && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !open) return;
         event.stopPropagation();
@@ -43,7 +47,7 @@ export function RowActions({ name, actions }: { name: string; actions: readonly 
         ref={triggerRef}
         type="button"
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         aria-label={t('actionsFor', { name })}
         onClick={() => setOpen((value) => !value)}
         className={`min-h-11 rounded-control border border-brand-navy/30 px-3 text-sm font-semibold text-brand-navy hover:bg-brand-sky ${FOCUS}`}
