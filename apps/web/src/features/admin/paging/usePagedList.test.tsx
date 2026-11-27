@@ -87,7 +87,7 @@ describe('usePagedList', () => {
     expect([result.current.list.firstRow, result.current.list.lastRow, result.current.list.hasNext]).toEqual([26, 28, false]);
   });
 
-  test('previous reads the cached page without a request', async () => {
+  test('previous reads the cached page while it is fresh, without a request', async () => {
     const fetchMock = stubFetch(pageServer(60));
     const { result } = setup();
     await waitFor(() => expect(result.current.list.hasNext).toBe(true));
@@ -208,5 +208,49 @@ describe('usePagedList', () => {
 
     await act(() => result.current.client.invalidateQueries({ queryKey: ['things'] }));
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('usePagedList, scope changes and double clicks', () => {
+  test('going back to an earlier filter starts on the first page', async () => {
+    const fetchMock = stubFetch(pageServer(60));
+    const { result, rerender } = setup({ baseKey: ['things', { q: 'a' }] });
+    await waitFor(() => expect(result.current.list.hasNext).toBe(true));
+    await act(() => result.current.list.next());
+    expect(result.current.list.pageIndex).toBe(1);
+
+    rerender({ baseKey: ['things', { q: 'b' }] });
+    await waitFor(() => expect(result.current.list.status).toBe('success'));
+    rerender({ baseKey: ['things', { q: 'a' }] });
+
+    expect(result.current.list.pageIndex).toBe(0);
+    await waitFor(() => expect(result.current.list.rows[0]).toEqual({ id: 'r0' }));
+    expect(urls(fetchMock).filter((u) => u.includes('cursor=25'))).toHaveLength(1);
+  });
+
+  test('a failed next does not come back after a filter round trip', async () => {
+    stubFetch(pageServer(60, (offset) => offset === 25));
+    const { result, rerender } = setup({ baseKey: ['things', { q: 'a' }] });
+    await waitFor(() => expect(result.current.list.hasNext).toBe(true));
+    await act(() => result.current.list.next());
+    expect(result.current.list.nextError).toBe(true);
+
+    rerender({ baseKey: ['things', { q: 'b' }] });
+    await waitFor(() => expect(result.current.list.status).toBe('success'));
+    rerender({ baseKey: ['things', { q: 'a' }] });
+    expect(result.current.list.nextError).toBe(false);
+  });
+
+  test('a double click on next sends one request and moves one page', async () => {
+    const fetchMock = stubFetch(pageServer(100));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.list.hasNext).toBe(true));
+
+    await act(async () => {
+      await Promise.all([result.current.list.next(), result.current.list.next()]);
+    });
+
+    expect(result.current.list.pageIndex).toBe(1);
+    expect(urls(fetchMock).filter((u) => u.includes('cursor=25'))).toHaveLength(1);
   });
 });

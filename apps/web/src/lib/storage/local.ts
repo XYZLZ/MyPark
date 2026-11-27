@@ -39,7 +39,13 @@ export function readStored<T>(key: string, parse: (raw: unknown) => T | null): T
 
 /** Stores `value` as JSON. A failure is swallowed and the value is kept in memory. */
 export function writeStored(key: string, value: unknown): void {
-  const text = JSON.stringify(value);
+  let text: string | undefined;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    return; // not serializable: nothing to store
+  }
+  if (text === undefined) return;
   try {
     window.localStorage.setItem(key, text);
     memory.delete(key);
@@ -49,7 +55,7 @@ export function writeStored(key: string, value: unknown): void {
   notify();
 }
 
-/** Forgets every in-memory fallback. For tests. */
+/** @internal Test-only: forgets every in-memory fallback. */
 export function clearStoredMemory(): void {
   memory.clear();
 }

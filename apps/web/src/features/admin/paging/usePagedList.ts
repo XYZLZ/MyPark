@@ -56,6 +56,7 @@ export function usePagedList<T>({ listId, baseKey, fetchPage }: PagedListOptions
   // A new filter set or page size starts again at the first page.
   const scope = `${hashKey(baseKey)}|${pageSize}`;
   const [paging, setPaging] = useState<{ scope: string; cursors: string[] }>({ scope, cursors: NO_CURSORS });
+  if (paging.scope !== scope) setPaging({ scope, cursors: NO_CURSORS });
   const cursors = paging.scope === scope ? paging.cursors : NO_CURSORS;
   const pageIndex = cursors.length;
   const cursor = cursors.at(-1) ?? null;
@@ -80,6 +81,7 @@ export function usePagedList<T>({ listId, baseKey, fetchPage }: PagedListOptions
 
   const [nextFetching, setNextFetching] = useState(false);
   const [nextFailure, setNextFailure] = useState<{ scope: string; depth: number } | null>(null);
+  if (nextFailure !== null && nextFailure.scope !== scope) setNextFailure(null);
   const nextError = nextFailure?.scope === scope && nextFailure.depth === pageIndex;
   const busy = useRef(false);
 
