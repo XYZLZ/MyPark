@@ -1125,6 +1125,73 @@
         "sortHint": "Un número de 0 a 999. El menor aparece primero."
       }
     },
+    "places": {
+      "title": "Lugares alternos",
+      "loading": "Cargando los lugares alternos…",
+      "error": "No pudimos cargar los lugares alternos.",
+      "empty": "No hay lugares alternos activos.",
+      "emptyRetired": "No hay lugares alternos retirados.",
+      "newPlace": "Nuevo lugar",
+      "tabs": {
+        "label": "Estado de los lugares",
+        "live": "Activos",
+        "retired": "Retirados"
+      },
+      "table": {
+        "caption": "Lugares alternos"
+      },
+      "columns": {
+        "name": "Nombre",
+        "address": "Dirección",
+        "capacity": "Capacidad",
+        "status": "Estado",
+        "map": "Mapa"
+      },
+      "status": {
+        "active": "Activo",
+        "inactive": "Inactivo",
+        "retired": "Retirado"
+      },
+      "openMap": "Abrir en mapas",
+      "openMapLabel": "Abrir en mapas: {name} (se abre en una pestaña nueva)",
+      "actions": {
+        "edit": "Editar {name}",
+        "retire": "Retirar {name}"
+      },
+      "dialog": {
+        "create": {
+          "title": "Nuevo lugar alterno",
+          "confirm": "Crear lugar"
+        },
+        "edit": {
+          "title": "Editar {name}",
+          "confirm": "Guardar"
+        },
+        "retire": {
+          "title": "Retirar {name}",
+          "consequence": "El lugar deja de ofrecerse y queda solo de lectura. No se puede volver a activar.",
+          "confirm": "Retirar"
+        }
+      },
+      "form": {
+        "name": "Nombre",
+        "address": "Dirección",
+        "mapsUrl": "Enlace de Google Maps",
+        "mapsUrlHint": "Opcional. Un enlace https de Google Maps. Sin enlace, se arma uno con las coordenadas o la dirección.",
+        "mapsUrlClearing": "El enlace guardado se quitará al guardar. Escribe uno para conservarlo.",
+        "latitude": "Latitud",
+        "longitude": "Longitud",
+        "coordinatesHint": "Opcional. Escribe las dos coordenadas o ninguna. Para borrarlas, vacía ambas.",
+        "capacity": "Capacidad",
+        "capacityHint": "Un número entero de 1 a 10000.",
+        "active": "Activo (se ofrece a los conductores)",
+        "range": {
+          "latitude": "La latitud va de -90 a 90.",
+          "longitude": "La longitud va de -180 a 180.",
+          "capacity": "La capacidad va de 1 a 10000."
+        }
+      }
+    },
     "devices": {
       "title": "Dispositivos",
       "loading": "Cargando dispositivos…",

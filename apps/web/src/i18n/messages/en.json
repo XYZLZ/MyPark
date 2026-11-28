@@ -1125,6 +1125,73 @@
         "sortHint": "A number from 0 to 999. The lowest comes first."
       }
     },
+    "places": {
+      "title": "Alternate places",
+      "loading": "Loading the alternate places…",
+      "error": "Could not load the alternate places.",
+      "empty": "There are no active alternate places.",
+      "emptyRetired": "There are no retired alternate places.",
+      "newPlace": "New place",
+      "tabs": {
+        "label": "Place status",
+        "live": "Active",
+        "retired": "Retired"
+      },
+      "table": {
+        "caption": "Alternate places"
+      },
+      "columns": {
+        "name": "Name",
+        "address": "Address",
+        "capacity": "Capacity",
+        "status": "Status",
+        "map": "Map"
+      },
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "retired": "Retired"
+      },
+      "openMap": "Open in maps",
+      "openMapLabel": "Open in maps: {name} (opens in a new tab)",
+      "actions": {
+        "edit": "Edit {name}",
+        "retire": "Retire {name}"
+      },
+      "dialog": {
+        "create": {
+          "title": "New alternate place",
+          "confirm": "Create place"
+        },
+        "edit": {
+          "title": "Edit {name}",
+          "confirm": "Save"
+        },
+        "retire": {
+          "title": "Retire {name}",
+          "consequence": "The place stops being offered and becomes read-only. It cannot be activated again.",
+          "confirm": "Retire"
+        }
+      },
+      "form": {
+        "name": "Name",
+        "address": "Address",
+        "mapsUrl": "Google Maps link",
+        "mapsUrlHint": "Optional. An https Google Maps link. Without one, a link is built from the coordinates or the address.",
+        "mapsUrlClearing": "The saved link will be removed when you save. Enter one to keep it.",
+        "latitude": "Latitude",
+        "longitude": "Longitude",
+        "coordinatesHint": "Optional. Enter both coordinates or neither. To remove them, empty both.",
+        "capacity": "Capacity",
+        "capacityHint": "A whole number from 1 to 10000.",
+        "active": "Active (offered to drivers)",
+        "range": {
+          "latitude": "Latitude runs from -90 to 90.",
+          "longitude": "Longitude runs from -180 to 180.",
+          "capacity": "Capacity runs from 1 to 10000."
+        }
+      }
+    },
     "devices": {
       "title": "Devices",
       "loading": "Loading devices…",
