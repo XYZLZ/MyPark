@@ -349,6 +349,35 @@ describe('DataTable', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled());
   });
 
+  test('with the real hook: a filter change after an empty result shows loading, not the empty copy, until the new rows arrive', async () => {
+    let release: () => void = () => {};
+    stubFetch((url) => {
+      const params = new URL(url, 'http://x').searchParams;
+      if (params.get('status') === 'none') return jsonResponse(200, { items: [], page: { next_cursor: null } });
+      return new Promise<Response>((resolve) => (release = () => resolve(jsonResponse(200, { items: rows, page: { next_cursor: null } }))));
+    });
+    function Harness() {
+      const [status, setStatus] = useState('none');
+      const list = usePagedList<Row>({
+        listId: 'things',
+        baseKey: ['things', { status }],
+        fetchPage: async ({ limit, signal }) => {
+          const q = new URLSearchParams({ status, limit: String(limit) });
+          return (await (await fetch(`/things?${q.toString()}`, { signal })).json()) as { items: Row[]; page: { next_cursor: string | null } };
+        },
+      });
+      return table(list, { toolbar: <button onClick={() => setStatus('free')}>Filter</button> });
+    }
+    renderWithProviders(<Harness />);
+    expect(await screen.findByText('Nothing here')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    await waitFor(() => expect(screen.queryByText('Nothing here')).not.toBeInTheDocument());
+    expect(screen.getByRole('status', { name: 'Cargando…' })).toBeInTheDocument();
+    release();
+    expect(await screen.findByText('E010')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing here')).not.toBeInTheDocument();
+  });
+
   test('two tables with the same listId build unique ids and each label points at its own select', () => {
     renderWithProviders(
       <>

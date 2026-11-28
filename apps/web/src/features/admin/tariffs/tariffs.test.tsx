@@ -175,16 +175,16 @@ describe('VersionHistory paging', () => {
     });
   }
 
-  test('versions: the last row of a non-final page says Compara con la página siguiente', async () => {
+  test('versions: the last row of a non-final page says Se compara en la página siguiente', async () => {
     stubPaged();
     renderWithProviders(<TariffsPage />);
 
-    expect(await screen.findByText('Compara con la página siguiente')).toBeInTheDocument();
+    expect(await screen.findByText('Se compara en la página siguiente')).toBeInTheDocument();
     expect(screen.queryByText('Versión inicial')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(await screen.findByText('Versión inicial')).toBeInTheDocument();
-    expect(screen.queryByText('Compara con la página siguiente')).not.toBeInTheDocument();
+    expect(screen.queryByText('Se compara en la página siguiente')).not.toBeInTheDocument();
   });
 
   test('versions: the form keeps the version in force after Siguiente', async () => {

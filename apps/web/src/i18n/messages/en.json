@@ -981,7 +981,7 @@
         "error": "We could not load the versions.",
         "retry": "Retry",
         "empty": "There are no versions yet.",
-        "comparesNext": "Compare with the next page"
+        "comparesNext": "Compared on the next page"
       }
     },
     "tariffs": {

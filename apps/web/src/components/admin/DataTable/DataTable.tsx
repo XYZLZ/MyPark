@@ -39,12 +39,13 @@ export function DataTable<T>({
   const hasRows = list.rows.length > 0;
   // Rows from the previous key stay on screen while the new page loads: they are marked busy so a stale page is never presented as current.
   // A background refetch of the current page leaves current rows, so it is not busy.
+  // A placeholder with no rows (the previous key was empty) is still a query that has not answered: show loading, never the empty copy.
   const busy = list.isPlaceholder && hasRows;
   const sizeId = useId();
   const common = { caption, columns, rowKey, actions, actionsName, rowDetail, rows: list.rows, listId: list.listId, busy };
 
   let body;
-  if (list.status === 'pending' && !hasRows) {
+  if ((list.status === 'pending' || list.isPlaceholder) && !hasRows) {
     body = (
       <div role="status" aria-label={loadingLabel ?? t('loading')} className="grid gap-2">
         {Array.from({ length: 5 }, (_, i) => (
