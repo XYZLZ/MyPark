@@ -1,12 +1,14 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ParkingSign } from '@/components/ui/ParkingSign';
 import { Link, usePathname } from '@/i18n/navigation';
+import { NavGroup } from './NavGroup';
 import { NavIcon } from './NavIcon';
 import { currentHref, currentKey, navItems, type NavItem, type ShellVariant } from './nav-items';
 import { SIDEBAR_ITEM_CLASS, SIDEBAR_ITEM_CURRENT_CLASS } from './sidebar-item';
+import { useNavGroups } from './useNavGroups';
 
 /**
  * Navy sidebar. From `lg` up it is a fixed-width column; below `lg` it is a bar with the mark and a
@@ -22,6 +24,8 @@ export function Sidebar({ variant, footer }: { variant: ShellVariant; footer: Re
   const items = navItems(variant);
   const current = currentHref(pathname, items);
   const currentGroup = currentKey(pathname, items);
+  const groupKeys = useMemo(() => items.filter((item) => item.children).map((item) => item.key), [items]);
+  const groups = useNavGroups(groupKeys, currentGroup);
 
   function closeFromKeyboard(key: string) {
     if (key !== 'Escape' || !open) return;
@@ -74,17 +78,15 @@ export function Sidebar({ variant, footer }: { variant: ShellVariant; footer: Re
       <nav id={navId} aria-label={t('nav.label')} className={`${open ? 'grid' : 'hidden'} gap-1.5 pt-3 lg:grid lg:pt-0`}>
         {items.map((item) =>
           item.children ? (
-            <div key={item.key} role="group" aria-labelledby={`${navId}-${item.key}`} className="grid gap-1.5">
-              <p
-                id={`${navId}-${item.key}`}
-                data-active={currentGroup === item.key}
-                className="flex min-h-12 items-center gap-3.5 px-4 text-base font-medium data-[active=true]:font-bold"
-              >
-                <NavIcon name={item.key} />
-                {t(`nav.${item.key}`)}
-              </p>
+            <NavGroup
+              key={item.key}
+              item={item}
+              open={groups.isOpen(item.key)}
+              onToggle={() => groups.toggle(item.key)}
+              active={currentGroup === item.key}
+            >
               {item.children.map((child) => navLink(child, true))}
-            </div>
+            </NavGroup>
           ) : (
             navLink(item, false)
           ),

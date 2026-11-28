@@ -62,7 +62,7 @@ describe('cards list', () => {
     expect(within(rows[3]!).queryByRole('button', { name: /Revocar/ })).not.toBeInTheDocument();
   });
 
-  test('filters go to the URL and the request; Cargar más appends', async () => {
+  test('filters go to the URL and the request; Siguiente shows the next page and Anterior goes back', async () => {
     search = 'q=ju&status=active';
     const fetchMock = stubFetch(page([inside], 'n1'), page([outside]));
     renderPage();
@@ -71,8 +71,14 @@ describe('cards list', () => {
     expect(first.pathname).toBe('/api/admin/v1/employee-cards');
     expect(first.searchParams.get('q')).toBe('ju');
     expect(first.searchParams.get('status')).toBe('active');
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    expect(first.searchParams.get('limit')).toBe('25');
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(await screen.findByText('Carmen Díaz')).toBeInTheDocument();
+    expect(screen.queryByText('Juan Pérez')).not.toBeInTheDocument();
+    expect(new URL(String(fetchMock.mock.calls[1]![0]), 'http://x').searchParams.get('cursor')).toBe('n1');
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(await screen.findByText('Juan Pérez')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'revoked' } });
     expect(router.replace).toHaveBeenLastCalledWith('/admin/cards?q=ju&status=revoked');
   });
@@ -194,7 +200,10 @@ describe('RegisterCardForm', () => {
 });
 
 describe('revoke', () => {
-  const open = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Revocar tarjeta de ${name}` }));
+  const open = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: `Acciones para ${name}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Revocar tarjeta de ${name}` }));
+  };
 
   test('revoke shows the inside-the-lot consequence for a card with an open stay', async () => {
     stubFetch(page([inside, outside]));
@@ -245,11 +254,69 @@ describe('CardStays', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const link = await screen.findByRole('link', { name: adminStayFixture.id.slice(0, 8) });
     expect(link).toHaveAttribute('href', `/es-DO/admin/stays/${adminStayFixture.id}`);
-    expect(String(fetchMock.mock.calls[1]![0])).toBe(`/api/admin/v1/employee-cards/${inside!.id}/stays`);
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
-    await waitFor(() => expect(String(fetchMock.mock.calls[2]![0])).toContain('cursor=c1'));
+    expect(String(fetchMock.mock.calls[1]![0])).toBe(`/api/admin/v1/employee-cards/${inside!.id}/stays?limit=25`);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Paginación: Estadías de la tarjeta' })).getByRole('button', { name: 'Siguiente' }));
+    await waitFor(() => expect(String(fetchMock.mock.calls[2]![0])).toBe(`/api/admin/v1/employee-cards/${inside!.id}/stays?cursor=c1&limit=25`));
     fireEvent.click(toggle);
     expect(screen.queryByRole('link', { name: adminStayFixture.id.slice(0, 8) })).not.toBeInTheDocument();
+  });
+
+  test('Estadías expands a nested table with its own paging', async () => {
+    const stay = (id: string) => ({ ...adminStayFixture, id, credential_kind: 'employee_card', employee_card_id: inside!.id });
+    const fetchMock = stubFetch(page([inside]), page([stay('aaaaaaaa-0000-7000-8000-000000000001')], 'c1'), page([stay('bbbbbbbb-0000-7000-8000-000000000002')]));
+    renderPage();
+    await screen.findByText('Juan Pérez');
+    const toggle = screen.getByRole('button', { name: 'Ver estadías de Juan Pérez' });
+    fireEvent.click(toggle);
+    const detail = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    expect(detail).not.toBeNull();
+    const nested = within(detail);
+    expect(await nested.findByRole('link', { name: 'aaaaaaaa' })).toBeInTheDocument();
+    expect(nested.getByRole('region', { name: 'Estadías de la tarjeta' })).toBeInTheDocument();
+
+    fireEvent.click(nested.getByRole('button', { name: 'Siguiente' }));
+    expect(await nested.findByRole('link', { name: 'bbbbbbbb' })).toBeInTheDocument();
+    expect(nested.queryByRole('link', { name: 'aaaaaaaa' })).not.toBeInTheDocument();
+    fireEvent.click(nested.getByRole('button', { name: 'Anterior' }));
+    expect(await nested.findByRole('link', { name: 'aaaaaaaa' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  test('two cards can be expanded together', async () => {
+    stubFetch(page([inside, outside]), page([]), page([]));
+    renderPage();
+    await screen.findByText('Carmen Díaz');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver estadías de Juan Pérez' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver estadías de Carmen Díaz' }));
+    expect(screen.getByRole('button', { name: 'Ocultar estadías de Juan Pérez' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Ocultar estadías de Carmen Díaz' })).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(screen.getAllByText('Esta tarjeta no tiene estadías.')).toHaveLength(2));
+    const ids = screen.getAllByLabelText('Filas por página').map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test('the toggle name contains its visible text in both states', async () => {
+    stubFetch(page([outside]), page([]));
+    renderPage();
+    await screen.findByText('Carmen Díaz');
+    const toggle = screen.getByRole('button', { name: 'Ver estadías de Carmen Díaz' });
+    expect(toggle).toHaveTextContent('Ver estadías');
+    expect(toggle.getAttribute('aria-label')).toContain('Ver estadías');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('Ocultar estadías');
+    expect(toggle.getAttribute('aria-label')).toContain('Ocultar estadías');
+    expect(toggle.getAttribute('aria-label')).toContain('Carmen Díaz');
+  });
+
+  test('a card does not reopen expanded after paging back', async () => {
+    stubFetch(page([inside], 'n1'), page([]), page([outside]), page([inside]));
+    renderPage();
+    await screen.findByText('Juan Pérez');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver estadías de Juan Pérez' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Siguiente' }).at(-1)!);
+    await screen.findByText('Carmen Díaz');
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(await screen.findByRole('button', { name: 'Ver estadías de Juan Pérez' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('an empty stays list says so', async () => {

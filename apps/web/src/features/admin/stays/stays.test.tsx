@@ -41,6 +41,7 @@ const renderActions = (stay: AdminStayDetail) =>
 
 beforeEach(() => {
   search = '';
+  window.localStorage.clear();
   usePathname.mockReturnValue('/admin/stays');
 });
 
@@ -51,7 +52,7 @@ afterEach(() => {
 });
 
 describe('StaysList', () => {
-  test('filters come from the URL (dates as lot-time instants), and Cargar más appends the next page', async () => {
+  test('filters come from the URL (dates as lot-time instants), and Siguiente shows the next page', async () => {
     search = 'status=active&credential=ticket&from=2026-12-01&to=2026-12-02&cursor=old';
     const fetchMock = stubFetch(page([row(1)], 'next-1'), page([{ ...row(2), plate_display: 'A000002' }]));
     renderWithProviders(<StaysList />);
@@ -66,14 +67,34 @@ describe('StaysList', () => {
     expect(first.searchParams.has('cursor')).toBe(false);
     expect(screen.getByLabelText('Desde')).toHaveValue('2026-12-01');
     // No plate on a ticket stay: a dash.
-    expect(within(screen.getAllByRole('row')[1]!).getByText('—', { selector: 'td' })).toBeInTheDocument();
+    expect(within(screen.getAllByRole('row')[1]!).getByText('—').closest('td')).not.toBeNull();
     expect(screen.getAllByRole('link', { name: '0191a2b3' })[0]).toHaveAttribute('href', `/es-DO/admin/stays/${row(1).id}`);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
 
     expect(await screen.findByText('A000002')).toBeInTheDocument();
     expect(new URL(String(fetchMock.mock.calls[1]![0]), 'http://x').searchParams.get('cursor')).toBe('next-1');
-    expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+  });
+
+  test('the URL filters seed the first request and survive paging', async () => {
+    search = 'status=active&credential=ticket&from=2026-12-01';
+    const fetchMock = stubFetch(page([row(1)], 'next-1'), page([{ ...row(2), plate_display: 'A000002' }]));
+    renderWithProviders(<StaysList />);
+    await screen.findByText('0191a2b3');
+    const first = new URL(String(fetchMock.mock.calls[0]![0]), 'http://x');
+    expect(first.searchParams.get('status')).toBe('active');
+    expect(first.searchParams.get('from')).toBe('2026-12-01T00:00:00-04:00');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await screen.findByText('A000002');
+
+    const second = new URL(String(fetchMock.mock.calls[1]![0]), 'http://x');
+    expect(second.searchParams.get('status')).toBe('active');
+    expect(second.searchParams.get('credential')).toBe('ticket');
+    expect(second.searchParams.get('from')).toBe('2026-12-01T00:00:00-04:00');
+    expect(second.searchParams.get('cursor')).toBe('next-1');
+    expect(screen.getByLabelText('Desde')).toHaveValue('2026-12-01');
   });
 
   test('picking a status writes it to the URL and refetches', async () => {
@@ -84,7 +105,7 @@ describe('StaysList', () => {
     fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'paid' } });
 
     expect(router.replace).toHaveBeenLastCalledWith('/admin/stays?status=paid');
-    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/admin/v1/stays?status=paid'));
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/admin/v1/stays?status=paid&limit=25'));
   });
 
   test('an unknown status or a malformed date in the URL is ignored', async () => {
@@ -92,7 +113,7 @@ describe('StaysList', () => {
     const fetchMock = stubFetch(page([row(1)]));
     renderWithProviders(<StaysList />);
     await screen.findByText('0191a2b3');
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/stays');
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/stays?limit=25');
   });
 
   test('empty state and error state with retry', async () => {

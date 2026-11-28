@@ -259,3 +259,11 @@ test('M4 monitoring zod types match the OpenAPI types', () => {
   expectTypeOf<AlertAlreadyResolvedDetails>().toEqualTypeOf<Schemas['AlertAlreadyResolvedDetails']>();
   expectTypeOf<AlertSummary>().toEqualTypeOf<Schemas['AlertSummary']>();
 });
+
+test('the admin spaces list takes status, q, limit and cursor', () => {
+  type Query = NonNullable<paths['/v1/admin/spaces']['get']['parameters']['query']>;
+  expectTypeOf<Query>().toHaveProperty('status');
+  expectTypeOf<Query>().toHaveProperty('q');
+  expectTypeOf<Query>().toHaveProperty('limit');
+  expectTypeOf<Query>().toHaveProperty('cursor');
+});

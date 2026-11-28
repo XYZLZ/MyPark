@@ -236,8 +236,6 @@
       "copy": "Copy",
       "copied": "Copied",
       "secretOnce": "It will not be shown again",
-      "loadMore": "Load more",
-      "loadingMore": "Loading…",
       "filters": "Filters",
       "all": "All",
       "status": {
@@ -285,6 +283,19 @@
           "revoked": "Revoked"
         }
       }
+    },
+    "table": {
+      "rowsPerPage": "Rows per page",
+      "range": "Rows {from}–{to}",
+      "previous": "Previous",
+      "next": "Next",
+      "pagination": "Pagination: {caption}",
+      "actions": "Actions",
+      "actionsFor": "Actions for {name}",
+      "loading": "Loading…",
+      "error": "We couldn't load this list.",
+      "nextError": "We couldn't load the next page.",
+      "retry": "Try again"
     },
     "dashboard": {
       "loading": "Loading the dashboard…",
@@ -466,6 +477,12 @@
       "filters": {
         "kind": "Type"
       },
+      "columns": {
+        "type": "Type",
+        "reason": "Reason",
+        "opened": "Opened",
+        "resolved": "Resolved"
+      },
       "groups": {
         "refund_failed": "Failed refunds",
         "reservation_unadmitted": "Reservations not admitted",
@@ -545,7 +562,6 @@
       "loading": "Loading entries…",
       "empty": "No entries match these filters",
       "error": "The audit log could not be loaded.",
-      "retry": "Retry",
       "filters": {
         "actor": "Actor (email or id)",
         "action": "Action",
@@ -707,8 +723,7 @@
           "starts": "Starts",
           "ends": "Ends",
           "reason": "Reason",
-          "status": "Status",
-          "actions": "Actions"
+          "status": "Status"
         },
         "cancel": {
           "open": "Cancel",
@@ -737,17 +752,16 @@
       "title": "Spaces",
       "loading": "Loading the spaces…",
       "error": "We could not load the spaces.",
-      "retry": "Retry",
       "empty": "No space matches the filter.",
       "sensor": "Sensor: {state}",
       "filters": {
+        "q": "Code",
         "status": "Status"
       },
       "columns": {
         "code": "Space",
         "status": "Status",
-        "sensor": "Sensor",
-        "actions": "Actions"
+        "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Out of service {code}",
@@ -854,7 +868,6 @@
       "loading": "Loading administrators…",
       "empty": "There are no administrators yet.",
       "error": "Could not load the administrators.",
-      "retry": "Retry",
       "table": {
         "caption": "Administrators",
         "name": "Name",
@@ -885,7 +898,6 @@
       "loading": "Loading cards…",
       "empty": "No cards match these filters.",
       "error": "Could not load the cards.",
-      "retry": "Retry",
       "filters": {
         "q": "Holder or code",
         "status": "Status"
@@ -898,7 +910,7 @@
         "code": "Code",
         "status": "Status",
         "created": "Registered",
-        "actions": "Actions"
+        "stays": "Stays"
       },
       "register": {
         "title": "Register a card",
@@ -923,13 +935,13 @@
       },
       "stays": {
         "show": "View stays",
+        "hide": "Hide stays",
         "showLabel": "View stays of {name}",
         "hideLabel": "Hide stays of {name}",
         "title": "Stays of {name}",
         "caption": "Card stays",
         "empty": "This card has no stays.",
         "error": "Could not load the stays.",
-        "retry": "Retry",
         "loading": "Loading stays…"
       }
     },
@@ -958,6 +970,7 @@
       },
       "history": {
         "title": "Version history",
+        "state": "State",
         "effectiveFrom": "Effective from",
         "createdBy": "Created by",
         "system": "System",
@@ -967,7 +980,8 @@
         "loading": "Loading versions",
         "error": "We could not load the versions.",
         "retry": "Retry",
-        "empty": "There are no versions yet."
+        "empty": "There are no versions yet.",
+        "comparesNext": "Compared on the next page"
       }
     },
     "tariffs": {
@@ -1022,7 +1036,6 @@
       "loading": "Loading devices…",
       "empty": "There are no devices with these filters.",
       "error": "Could not load the devices.",
-      "retry": "Retry",
       "never": "Never",
       "fleet": "Simulator",
       "kind": {
@@ -1042,8 +1055,7 @@
         "name": "Name",
         "kind": "Type",
         "status": "Status",
-        "lastSeen": "Last seen",
-        "actions": "Actions"
+        "lastSeen": "Last seen"
       },
       "create": {
         "title": "Register a device",

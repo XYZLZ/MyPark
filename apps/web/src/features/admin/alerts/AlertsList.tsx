@@ -1,22 +1,19 @@
 'use client';
 
 import { ALERT_KINDS, type AlertKind, type AlertState, type AlertSummary } from '@mypark/contracts';
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { DataTable, type Column } from '@/components/admin/DataTable';
 import { FilterBar } from '@/components/admin/FilterBar';
-import { LoadMore } from '@/components/admin/LoadMore';
-import { Banner } from '@/components/ui/Banner';
-import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Skeleton } from '@/components/ui/Skeleton';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { formatClock, formatDate } from '@/lib/format/time';
 import { listAlerts, type AlertFilters } from '../api';
 import { adminKeys } from '../keys';
-import { alertTitleKey, groupAlerts } from './alert-copy';
+import { usePagedList } from '../paging/usePagedList';
+import { alertTitleKey } from './alert-copy';
 
 const STATES = ['open', 'resolved'] as const satisfies readonly AlertState[];
 const LINK =
@@ -25,7 +22,6 @@ const LINK =
 const TAB =
   'min-h-11 rounded-control px-4 text-sm font-semibold outline-none ' +
   'focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_5px_var(--color-brand-navy)]';
-const ROW = 'flex flex-col gap-1 border-b border-hairline py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4';
 
 type UiFilters = { state: AlertState; kind?: string };
 
@@ -37,9 +33,11 @@ function filtersFromUrl(params: URLSearchParams): UiFilters {
   };
 }
 
-/** Alertas (§9.4): open alerts grouped by kind, or the resolved history, with the state and kind in the URL. */
+/** Alertas (§9.4): the open alerts or the resolved history in one paged table, with the state and kind in the URL. */
 export function AlertsList() {
   const t = useTranslations('admin.alerts');
+  const tAll = useTranslations();
+  const locale = useLocale() as Locale;
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -53,16 +51,12 @@ export function AlertsList() {
   }
 
   const request: AlertFilters = { state: filters.state, kind: filters.kind as AlertKind | undefined };
-  const query = useInfiniteQuery({
-    queryKey: adminKeys.alerts(request),
-    queryFn: ({ pageParam, signal }) => listAlerts({ ...request, cursor: pageParam, signal }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.page.next_cursor,
+  const list = usePagedList({
+    listId: 'alerts',
+    // Under `adminKeys.alertsAll`, so an `alerts` frame from the admin stream refreshes the shown page.
+    baseKey: adminKeys.alerts(request),
+    fetchPage: ({ cursor, limit, signal }) => listAlerts({ ...request, cursor, limit, signal }),
   });
-  // A refetch of a paged query can return one row on two pages: keep the first.
-  const byId = new Map<string, AlertSummary>();
-  for (const page of query.data?.pages ?? []) for (const item of page.items) if (!byId.has(item.id)) byId.set(item.id, item);
-  const items = [...byId.values()];
 
   function pickState(next: AlertState) {
     const params = new URLSearchParams(urlKey);
@@ -74,24 +68,42 @@ export function AlertsList() {
     setFilters({ ...filters, state: next });
   }
 
-  let body: ReactNode;
-  if (query.status === 'pending') body = <Loading />;
-  else if (query.status === 'error' && items.length === 0) body = <LoadError onRetry={() => void query.refetch()} />;
-  else if (items.length === 0) body = <p className="text-sm text-ink-muted">{t(filters.state === 'open' ? 'emptyOpen' : 'emptyResolved')}</p>;
-  else {
-    body = (
-      <>
-        {query.isFetchNextPageError ? <LoadError onRetry={() => void query.fetchNextPage()} /> : null}
-        {filters.state === 'open' ? <OpenGroups items={items} /> : <ResolvedRows items={items} />}
-        <LoadMore hasMore={query.hasNextPage} loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} />
-      </>
-    );
+  const when = (at: string) => `${formatDate(at, locale)}, ${formatClock(at, locale)}`;
+  const columns: Column<AlertSummary>[] = [
+    { id: 'type', header: t('columns.type'), nowrap: true, cell: (row) => t(`groups.${row.kind}`) },
+    {
+      id: 'reason',
+      header: t('columns.reason'),
+      rowHeader: true,
+      priority: 1,
+      cell: (row) => (
+        <Link href={`/admin/alerts/${row.id}`} className={LINK}>
+          {tAll(alertTitleKey(row.kind, row.reason))}
+        </Link>
+      ),
+    },
+    { id: 'opened', header: t('columns.opened'), nowrap: true, cell: (row) => <span className="tabular-nums">{when(row.opened_at)}</span> },
+  ];
+  if (filters.state === 'resolved') {
+    columns.push({
+      id: 'resolved',
+      header: t('columns.resolved'),
+      cell: (row) =>
+        row.resolved_at ? (
+          <span className="tabular-nums">
+            <span className="break-words [overflow-wrap:anywhere]">
+              {row.resolved_by ? t('resolvedBy', { email: row.resolved_by.email }) : t('resolvedAuto')}
+            </span>
+            {' · '}
+            {when(row.resolved_at)}
+          </span>
+        ) : null,
+    });
   }
 
-  return (
-    <div>
-      <PageHeader title={t('title')} />
-      <div role="group" aria-label={t('state.label')} className="mb-4 flex gap-2">
+  const toolbar = (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div role="group" aria-label={t('state.label')} className="flex gap-2">
         {STATES.map((state) => {
           const active = filters.state === state;
           return (
@@ -114,83 +126,24 @@ export function AlertsList() {
         value={filters}
         onChange={setFilters}
       />
-      <section className="rounded-panel bg-surface p-5 shadow-sm">{body}</section>
     </div>
   );
-}
 
-function OpenGroups({ items }: { items: AlertSummary[] }) {
-  const t = useTranslations('admin.alerts');
   return (
-    <div className="flex flex-col gap-6">
-      {groupAlerts(items).map((group) => (
-        <section key={group.kind} aria-labelledby={`alerts-${group.kind}`}>
-          <h2 id={`alerts-${group.kind}`} className="mb-1 text-base font-bold text-ink">
-            {t(`groups.${group.kind}`)} <span className="font-normal text-ink-muted">({group.rows.length})</span>
-          </h2>
-          <ul>
-            {group.rows.map((row) => (
-              <AlertRow key={row.id} row={row} />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function ResolvedRows({ items }: { items: AlertSummary[] }) {
-  return (
-    <ul>
-      {items.map((row) => (
-        <AlertRow key={row.id} row={row} resolved />
-      ))}
-    </ul>
-  );
-}
-
-function AlertRow({ row, resolved = false }: { row: AlertSummary; resolved?: boolean }) {
-  const t = useTranslations();
-  const tAlerts = useTranslations('admin.alerts');
-  const locale = useLocale() as Locale;
-  const when = (at: string) => `${formatDate(at, locale)}, ${formatClock(at, locale)}`;
-  return (
-    <li className={ROW}>
-      <Link href={`/admin/alerts/${row.id}`} className={LINK}>
-        {t(alertTitleKey(row.kind, row.reason))}
-      </Link>
-      <div className="min-w-0 text-sm text-ink-muted tabular-nums">
-        <p>{tAlerts('opened', { at: when(row.opened_at) })}</p>
-        {resolved && row.resolved_at ? (
-          <p>
-            <span className="break-words [overflow-wrap:anywhere]">{row.resolved_by ? tAlerts('resolvedBy', { email: row.resolved_by.email }) : tAlerts('resolvedAuto')}</span>
-            {' · '}
-            {when(row.resolved_at)}
-          </p>
-        ) : null}
-      </div>
-    </li>
-  );
-}
-
-function Loading() {
-  const t = useTranslations('admin.alerts');
-  return (
-    <div role="status" aria-label={t('loading')} className="flex flex-col gap-3">
-      <Skeleton className="h-6 w-1/2" />
-      <Skeleton className="h-16 w-full" />
-    </div>
-  );
-}
-
-function LoadError({ onRetry }: { onRetry: () => void }) {
-  const t = useTranslations('admin.alerts');
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <Banner tone="error">{t('error')}</Banner>
-      <Button variant="outline" onClick={onRetry}>
-        {t('retry')}
-      </Button>
+    <div>
+      <PageHeader title={t('title')} />
+      <section className="rounded-panel bg-surface p-5 shadow-sm">
+        <DataTable
+          caption={t('title')}
+          columns={columns}
+          rowKey={(row) => row.id}
+          list={list}
+          loadingLabel={t('loading')}
+          errorText={t('error')}
+          empty={<p className="text-sm text-ink-muted">{t(filters.state === 'open' ? 'emptyOpen' : 'emptyResolved')}</p>}
+          toolbar={toolbar}
+        />
+      </section>
     </div>
   );
 }

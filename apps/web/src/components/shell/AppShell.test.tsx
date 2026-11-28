@@ -59,6 +59,7 @@ describe('AppShell', () => {
 
   test('admin shows the section links and the grouped children, never My vehicle', () => {
     renderShell('admin');
+    fireEvent.click(screen.getByRole('button', { name: en.common.nav.monitoring }));
 
     expect(screen.getByRole('link', { name: en.common.nav.adminHome })).toHaveAttribute('href', '/en/admin');
     expect(screen.getByRole('link', { name: en.common.nav.simulator })).toHaveAttribute('href', '/en/admin/simulator');

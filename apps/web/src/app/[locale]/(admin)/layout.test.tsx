@@ -1,5 +1,5 @@
 import { adminFixture } from '@mypark/contracts/fixtures';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { createTranslator } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import en from '@/i18n/messages/en.json';
@@ -42,6 +42,8 @@ describe('AdminLayout', () => {
 
     expect(screen.getByRole('main')).toHaveTextContent('admin content');
     expect(screen.getByRole('link', { name: en.common.nav.adminHome })).toHaveAttribute('href', '/en/admin');
+    // The simulator lives in the collapsed Monitoring group.
+    fireEvent.click(screen.getByRole('button', { name: en.common.nav.monitoring }));
     expect(screen.getByRole('link', { name: en.common.nav.simulator })).toHaveAttribute('href', '/en/admin/simulator');
     expect(screen.queryByRole('link', { name: en.common.nav.vehicle })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: en.common.nav.logout })).toBeInTheDocument();

@@ -236,8 +236,6 @@
       "copy": "Copiar",
       "copied": "Copiado",
       "secretOnce": "No volverá a mostrarse",
-      "loadMore": "Cargar más",
-      "loadingMore": "Cargando…",
       "filters": "Filtros",
       "all": "Todos",
       "status": {
@@ -285,6 +283,19 @@
           "revoked": "Revocado"
         }
       }
+    },
+    "table": {
+      "rowsPerPage": "Filas por página",
+      "range": "Filas {from}–{to}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "pagination": "Paginación: {caption}",
+      "actions": "Acciones",
+      "actionsFor": "Acciones para {name}",
+      "loading": "Cargando…",
+      "error": "No pudimos cargar esta lista.",
+      "nextError": "No pudimos cargar la página siguiente.",
+      "retry": "Reintentar"
     },
     "dashboard": {
       "loading": "Cargando el panel…",
@@ -466,6 +477,12 @@
       "filters": {
         "kind": "Tipo"
       },
+      "columns": {
+        "type": "Tipo",
+        "reason": "Motivo",
+        "opened": "Abierta",
+        "resolved": "Resuelta"
+      },
       "groups": {
         "refund_failed": "Reembolsos fallidos",
         "reservation_unadmitted": "Reservas sin entrada",
@@ -545,7 +562,6 @@
       "loading": "Cargando registros…",
       "empty": "No hay registros con estos filtros",
       "error": "No se pudo cargar el registro de auditoría.",
-      "retry": "Reintentar",
       "filters": {
         "actor": "Actor (correo o id)",
         "action": "Acción",
@@ -707,8 +723,7 @@
           "starts": "Inicio",
           "ends": "Fin",
           "reason": "Motivo",
-          "status": "Estado",
-          "actions": "Acciones"
+          "status": "Estado"
         },
         "cancel": {
           "open": "Cancelar",
@@ -737,17 +752,16 @@
       "title": "Espacios",
       "loading": "Cargando los espacios…",
       "error": "No pudimos cargar los espacios.",
-      "retry": "Reintentar",
       "empty": "Ningún espacio coincide con el filtro.",
       "sensor": "Sensor: {state}",
       "filters": {
+        "q": "Código",
         "status": "Estado"
       },
       "columns": {
         "code": "Espacio",
         "status": "Estado",
-        "sensor": "Sensor",
-        "actions": "Acciones"
+        "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Fuera de servicio {code}",
@@ -854,7 +868,6 @@
       "loading": "Cargando administradores…",
       "empty": "Todavía no hay administradores.",
       "error": "No se pudieron cargar los administradores.",
-      "retry": "Reintentar",
       "table": {
         "caption": "Administradores",
         "name": "Nombre",
@@ -885,7 +898,6 @@
       "loading": "Cargando tarjetas…",
       "empty": "No hay tarjetas con estos filtros.",
       "error": "No se pudieron cargar las tarjetas.",
-      "retry": "Reintentar",
       "filters": {
         "q": "Titular o código",
         "status": "Estado"
@@ -898,7 +910,7 @@
         "code": "Código",
         "status": "Estado",
         "created": "Registrada",
-        "actions": "Acciones"
+        "stays": "Estadías"
       },
       "register": {
         "title": "Registrar tarjeta",
@@ -923,13 +935,13 @@
       },
       "stays": {
         "show": "Ver estadías",
+        "hide": "Ocultar estadías",
         "showLabel": "Ver estadías de {name}",
         "hideLabel": "Ocultar estadías de {name}",
         "title": "Estadías de {name}",
         "caption": "Estadías de la tarjeta",
         "empty": "Esta tarjeta no tiene estadías.",
         "error": "No se pudieron cargar las estadías.",
-        "retry": "Reintentar",
         "loading": "Cargando estadías…"
       }
     },
@@ -958,6 +970,7 @@
       },
       "history": {
         "title": "Historial de versiones",
+        "state": "Estado",
         "effectiveFrom": "Vigente desde",
         "createdBy": "Creada por",
         "system": "Sistema",
@@ -967,7 +980,8 @@
         "loading": "Cargando versiones",
         "error": "No pudimos cargar las versiones.",
         "retry": "Reintentar",
-        "empty": "Aún no hay versiones."
+        "empty": "Aún no hay versiones.",
+        "comparesNext": "Se compara en la página siguiente"
       }
     },
     "tariffs": {
@@ -1022,7 +1036,6 @@
       "loading": "Cargando dispositivos…",
       "empty": "No hay dispositivos con estos filtros.",
       "error": "No se pudieron cargar los dispositivos.",
-      "retry": "Reintentar",
       "never": "Nunca",
       "fleet": "Simulador",
       "kind": {
@@ -1042,8 +1055,7 @@
         "name": "Nombre",
         "kind": "Tipo",
         "status": "Estado",
-        "lastSeen": "Última actividad",
-        "actions": "Acciones"
+        "lastSeen": "Última actividad"
       },
       "create": {
         "title": "Registrar dispositivo",

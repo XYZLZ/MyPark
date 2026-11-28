@@ -160,6 +160,70 @@ describe('VersionHistory', () => {
   });
 });
 
+describe('VersionHistory paging', () => {
+  const base = tariffVersionsFixture[0] as TariffVersion;
+  const v3: TariffVersion = { ...base, id: 3, state: 'current', first_hour_cents: 7000 };
+  const v2: TariffVersion = { ...base, id: 2, state: 'superseded', first_hour_cents: 6000 };
+  const v1: TariffVersion = { ...base, id: 1, state: 'superseded', first_hour_cents: 5000 };
+
+  function stubPaged() {
+    return stubFetch(async (url) => {
+      const target = new URL(url, 'http://x');
+      const cursor = target.searchParams.get('cursor');
+      const items = cursor === null ? [v3, v2] : [v1];
+      return jsonResponse(200, { data: items, meta: { request_id: 'req-1', page: { limit: 2, next_cursor: cursor === null ? 'c1' : null } } });
+    });
+  }
+
+  test('versions: the last row of a non-final page says Se compara en la página siguiente', async () => {
+    stubPaged();
+    renderWithProviders(<TariffsPage />);
+
+    expect(await screen.findByText('Se compara en la página siguiente')).toBeInTheDocument();
+    expect(screen.queryByText('Versión inicial')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(await screen.findByText('Versión inicial')).toBeInTheDocument();
+    expect(screen.queryByText('Se compara en la página siguiente')).not.toBeInTheDocument();
+  });
+
+  test('versions: the form keeps the version in force after Siguiente', async () => {
+    stubPaged();
+    renderWithProviders(<TariffsPage />);
+
+    const field = await screen.findByLabelText('Primera hora (RD$)');
+    expect(field).toHaveValue(70);
+    fireEvent.change(field, { target: { value: '99' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await screen.findByText('Versión inicial');
+    // The superseded v1 is on screen, but the form was not refilled from it and kept the edit.
+    expect(screen.getByLabelText('Primera hora (RD$)')).toHaveValue(99);
+  });
+});
+
+describe('VersionsPage rows per page', () => {
+  test('versions: changing rows per page keeps the form and its unsaved edit', async () => {
+    const base = tariffVersionsFixture[0] as TariffVersion;
+    localStorage.clear();
+    stubFetch(async (url) => {
+      const limit = Number(new URL(url, 'http://x').searchParams.get('limit') ?? 25);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return jsonResponse(200, { data: [{ ...base, state: 'current' as const }], meta: { request_id: 'req-1', page: { limit, next_cursor: null } } });
+    });
+    renderWithProviders(<TariffsPage />);
+
+    const field = await screen.findByLabelText('Primera hora (RD$)');
+    fireEvent.change(field, { target: { value: '99' } });
+    fireEvent.change(screen.getByLabelText('Filas por página'), { target: { value: '50' } });
+
+    expect(screen.queryByRole('status', { name: 'Cargando versiones' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Primera hora (RD$)')).toHaveValue(99);
+    await waitFor(() => expect(screen.getByLabelText('Filas por página')).toHaveValue('50'));
+    expect(screen.getByLabelText('Primera hora (RD$)')).toHaveValue(99);
+  });
+});
+
 describe('AdminStatusPill version', () => {
   test.each([
     ['current', 'Vigente'],

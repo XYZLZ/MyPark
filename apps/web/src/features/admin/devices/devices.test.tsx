@@ -40,6 +40,7 @@ const renderPage = () =>
   );
 
 const rowOf = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
+const openActions = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Acciones para ${name}` }));
 const fillReason = async (button: string) => {
   const dialog = await screen.findByRole('dialog');
   fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'Cambio de equipo' } });
@@ -107,10 +108,33 @@ describe('devices list', () => {
     stubFetch(page([fleet, real, revoked]));
     renderPage();
     await screen.findByText('podium-entry-1');
+    openActions('podium-entry-1');
     expect(within(rowOf('podium-entry-1')).queryByRole('button', { name: /Nueva clave/ })).not.toBeInTheDocument();
     expect(within(rowOf('podium-entry-1')).getByRole('button', { name: /Desactivar/ })).toBeInTheDocument();
+    openActions('paystation-lobby');
     expect(within(rowOf('paystation-lobby')).getByRole('button', { name: 'Nueva clave de paystation-lobby' })).toBeInTheDocument();
     expect(within(rowOf('paystation-old')).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('Acciones para paystation-lobby lists Nueva clave and Desactivar, Acciones para podium-entry-1 only Desactivar; the dialog returns focus to the trigger', async () => {
+    stubFetch(page([fleet, real]));
+    renderPage();
+    await screen.findByText('paystation-lobby');
+    openActions('paystation-lobby');
+    const lobby = within(rowOf('paystation-lobby'));
+    expect(lobby.getByText('Nueva clave')).toBeInTheDocument();
+    expect(lobby.getByText('Desactivar')).toBeInTheDocument();
+    openActions('podium-entry-1');
+    const podium = within(rowOf('podium-entry-1'));
+    expect(podium.getByText('Desactivar')).toBeInTheDocument();
+    expect(podium.queryByText('Nueva clave')).not.toBeInTheDocument();
+
+    const trigger = screen.getByRole('button', { name: 'Acciones para paystation-lobby' });
+    fireEvent.click(within(rowOf('paystation-lobby')).getByRole('button', { name: 'Nueva clave de paystation-lobby' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Volver' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 });
 
@@ -174,6 +198,7 @@ describe('rotate', () => {
     const fetchMock = stubFetch(page([real]), jsonResponse(200, successBody(deviceSecretResultFixture)), page([real]));
     renderPage();
     await screen.findByText('paystation-lobby');
+    openActions('paystation-lobby');
     fireEvent.click(screen.getByRole('button', { name: 'Nueva clave de paystation-lobby' }));
     await fillReason('Generar clave');
     expect(await screen.findByText(SECRET)).toBeInTheDocument();
@@ -189,6 +214,7 @@ describe('rotate', () => {
     stubFetch(page([real]), jsonResponse(409, errorBody('device.revoked')), page([revoked]));
     renderPage();
     await screen.findByText('paystation-lobby');
+    openActions('paystation-lobby');
     fireEvent.click(screen.getByRole('button', { name: 'Nueva clave de paystation-lobby' }));
     await fillReason('Generar clave');
     expect(await screen.findByText('Ese dispositivo está desactivado.')).toBeInTheDocument();
@@ -201,6 +227,7 @@ describe('disable', () => {
     stubFetch(page([fleet]));
     renderPage();
     await screen.findByText('podium-entry-1');
+    openActions('podium-entry-1');
     fireEvent.click(screen.getByRole('button', { name: 'Desactivar podium-entry-1' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('El simulador dejará de funcionar con este dispositivo')).toBeInTheDocument();
@@ -211,6 +238,7 @@ describe('disable', () => {
     const fetchMock = stubFetch(page([real]), jsonResponse(200, successBody(revoked)), page([revoked]));
     renderPage();
     await screen.findByText('paystation-lobby');
+    openActions('paystation-lobby');
     fireEvent.click(screen.getByRole('button', { name: 'Desactivar paystation-lobby' }));
     expect(within(await screen.findByRole('dialog')).getByText('Sus eventos se rechazarán de inmediato')).toBeInTheDocument();
     await fillReason('Desactivar');

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -154,4 +155,33 @@ func DecodeIDField(s string) (time.Time, int64, error) {
 		return time.Time{}, 0, bad
 	}
 	return t, id, nil
+}
+
+// keyPrefix tags a string-key cursor so it cannot be mistaken for another
+// list's cursor.
+const keyPrefix = "k|"
+
+// EncodeKey is the opaque cursor of a list ordered by one string key (the
+// admin spaces, by code): base64url of "k|<key>".
+func EncodeKey(key string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(keyPrefix + key))
+}
+
+// DecodeKeyField reverses EncodeKey. Any malformed or oversized input, a
+// missing "k|" prefix or a key that does not match valid is the 422 a list
+// answers for a bad cursor.
+func DecodeKeyField(s string, valid *regexp.Regexp) (string, error) {
+	bad := FieldError("cursor", "cursor", "")
+	if base64.RawURLEncoding.DecodedLen(len(s)) > maxCursorLen {
+		return "", bad
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return "", bad
+	}
+	key, ok := strings.CutPrefix(string(raw), keyPrefix)
+	if !ok || !valid.MatchString(key) {
+		return "", bad
+	}
+	return key, nil
 }

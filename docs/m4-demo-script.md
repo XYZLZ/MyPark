@@ -162,7 +162,7 @@ Shows the alerts list, detail and resolve, the admin refund that settles a late 
 | # | Where | Do | Expect |
 |---|---|---|---|
 | 1 | Console | Start the `sensor_drift` scenario and wait about 10 real minutes (the drift timer uses the real clock) | The bell count rises by one without a reload |
-| 2 | Bell, then Alertas | Use the bell link. Open the drift alert | The list groups open alerts under a heading per kind. The detail shows the labelled fields (`occupied`, `sensor_occupied`, `since`). Resolver is the only action |
+| 2 | Bell, then Alertas | Use the bell link. Open the drift alert | The list is one flat table (column "Tipo", newest first) with a kind filter and the Abiertas and Resueltas tabs. The detail shows the labelled fields (`occupied`, `sensor_occupied`, `since`). Resolver is the only action |
 | 3 | Alert detail | Use "Resolver" with a note | The dialog label reads "Nota". After confirming, the alert reads resolved with your email and the note, and the bell count drops by one |
 | 4 | Console, then bell | Keep the scenario running | A new drift alert opens no sooner than 10 minutes after the resolve (M4-36) |
 | 5 | Driver web, database, then Alertas | As a driver, start a reservation and pay with the declined test card `4000 0000 0000 0002`, which leaves a `failed` payment. Then insert the alert (below) and open its `refund_failed` alert | The detail shows the reason (`duplicate_charge`), the payment, and "Reembolsar RD$150.00" |
@@ -189,11 +189,40 @@ A full refund settlement needs a real simulator charge, so use the CI test for t
 
 ### Accessibility and device checklist (Monitoring)
 
-- [ ] NVDA on the open alerts list: each kind heading is announced, and the list reads in heading order (`refund_failed` first)
+- [ ] NVDA on the open alerts list: the table is announced with its "Tipo" column, the Abiertas and Resueltas tabs and the kind filter are reachable, and rows read in server order (newest first)
 - [ ] NVDA on the resolve and refund dialogs: the title and consequence are announced on open, the "Nota" or "Motivo" field has a label and its error is announced, and the confirm button names the action
 - [ ] NVDA on Auditoría: "Ver cambios" announces its expanded state, and the filter errors are announced
 - [ ] The bell is a link: reachable with Tab, named "Alertas abiertas: N", and Enter opens the list (it is no longer a live region, so a count change is not announced)
 - [ ] Admin at 360 px wide: Alertas, the alert detail (with a long resolver email) and Auditoría show cards with no horizontal scroll
-- [ ] Admin at 1280 px wide: the grouped list and the audit table with no clipped text
+- [ ] Admin at 1280 px wide: the Alertas table and the audit table with no clipped text
 - [ ] Web at 200 % zoom: a resolve dialog, the alert detail and the audit filters with no horizontal scroll and no clipped controls
-- [ ] Dark and light themes: the kind groups, the resolved state and the refusal banner keep readable contrast
+- [ ] Dark and light themes: the Tipo column, the resolved state and the refusal banner keep readable contrast
+
+## Admin navigation and tables (client items 1 and 2)
+
+Shows the collapsible sidebar groups and the shared data table (rows per page, Previous and Next). It uses the same setup as the Ops section and takes about 10 minutes. Seed the 280 spaces (the default dev seed) so Espacios has more than one page.
+
+**Status:** written, not yet run. Run it once and tick the checklist below only for what you saw.
+
+| # | Where | Do | Expect |
+|---|---|---|---|
+| 1 | Sidebar | Close Usuarios and open Configuración, then reload the page | Each group opens and closes with Enter or Space, and the reload keeps the same open and closed state |
+| 2 | Address bar | With Configuración closed, open `/admin/settings/audit` directly | Configuración opens on its own and the Auditoría link is visible and marked current |
+| 3 | Usuarios > Conductores | Set rows per page to 10, press Siguiente, then Anterior, then type a filter | 10 rows, "Filas 11–20" after Siguiente, "Filas 1–10" after Anterior, and the filter returns to "Filas 1–10" |
+| 4 | Espacios | Type `e01`, then filter by out of service, then take one space out of service through Acciones | `e01` lists E010 to E019, the status filter narrows the list, and the Acciones dialog asks for a reason and updates the row. The map keeps showing all 280 spaces |
+| 5 | Auditoría at 360 px wide | Open the page | One card per row with visible labels (actor, action, entity), and no horizontal scroll |
+
+### Notes (Navigation and tables)
+
+- There are no totals and no page numbers. Siguiente is disabled on the last page.
+- The current page is not in the URL. A reload returns to the first page, and filters stay in the URL.
+- The rows-per-page choice is remembered per list and per browser.
+
+### Accessibility and device checklist (Navigation and tables)
+
+- [ ] NVDA on the group buttons: the name and the expanded state are announced, and focus stays on the button after a toggle
+- [ ] NVDA on paging: the new range ("Filas 11–20") is announced once after Siguiente or Anterior
+- [ ] NVDA on Acciones: the button reads "Acciones para" plus the row name, announces its expanded state, and Escape returns focus to it
+- [ ] 360 px and 1280 px wide: every admin list shows cards or a table with no clipped text and no horizontal page scroll
+- [ ] Web at 200 % zoom: the toolbar, the paging bar and the Acciones panel stay usable
+- [ ] Keyboard only: the groups, the rows-per-page select, Anterior, Siguiente and Acciones are all reachable and operable

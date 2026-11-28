@@ -3,6 +3,7 @@ package keyset_test
 import (
 	"encoding/base64"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +89,32 @@ func TestIDCursor_Tampered(t *testing.T) {
 	} {
 		if _, _, err := keyset.DecodeIDField(in); err == nil || !isInvalid(err) {
 			t.Errorf("%s: DecodeIDField = %v, want a 422", name, err)
+		}
+	}
+}
+
+// The string-key cursor of the lists ordered by a code (the admin spaces).
+func TestEncodeKey_RoundTrip(t *testing.T) {
+	valid := regexp.MustCompile(`^[A-Za-z0-9-]{1,10}$`)
+	for _, key := range []string{"E001", "A-10"} {
+		got, err := keyset.DecodeKeyField(keyset.EncodeKey(key), valid)
+		if err != nil || got != key {
+			t.Errorf("round trip %q = %q, %v", key, got, err)
+		}
+	}
+	enc := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	for name, in := range map[string]string{
+		"empty":       "",
+		"not base64":  "!!",
+		"oversized":   strings.Repeat("A", 4096),
+		"no prefix":   enc("x|E001"),
+		"empty key":   enc("k|"),
+		"bad pattern": enc("k|E_1"),
+		"too long":    enc("k|" + strings.Repeat("E", 11)),
+	} {
+		_, err := keyset.DecodeKeyField(in, valid)
+		if err == nil || !isInvalid(err) {
+			t.Errorf("%s: err = %v, want a 422", name, err)
 		}
 	}
 }

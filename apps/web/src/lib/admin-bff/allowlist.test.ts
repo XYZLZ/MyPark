@@ -78,6 +78,38 @@ describe('admin query patterns', () => {
     expect(query(segments, search)).toEqual({ ok: false, field, rule });
   });
 
+  test('spaces forwards status, q, limit and cursor and refuses a bad status or q', () => {
+    expect(query(['spaces'], 'status=free&q=e0&limit=50&cursor=abc_-1')).toEqual({
+      ok: true,
+      search: 'status=free&q=e0&limit=50&cursor=abc_-1',
+    });
+    expect(query(['spaces'], 'q=E%25')).toEqual({ ok: false, field: 'q', rule: 'pattern' });
+    expect(query(['spaces'], 'status=busy')).toEqual({ ok: false, field: 'status', rule: 'pattern' });
+  });
+
+  test('every paged admin GET list accepts limit and cursor', () => {
+    const paged = [
+      'reservations',
+      'stays',
+      'lot/closures',
+      'spaces',
+      'tariffs',
+      'policies',
+      'devices',
+      'employee-cards',
+      'employee-cards/:id/stays',
+      'users',
+      'admins',
+      'reconciliation',
+      'audit',
+    ];
+    for (const path of paged) {
+      const entry = ADMIN_BFF_ENTRIES.find((e) => e.method === 'GET' && e.path === path);
+      expect(entry, path).toBeDefined();
+      expect(Object.keys(entry!.query ?? {}), path).toEqual(expect.arrayContaining(['limit', 'cursor']));
+    }
+  });
+
   test('drops unknown parameters', () => {
     expect(query(['reservations'], 'user_id=1&status=confirmed')).toEqual({ ok: true, search: 'status=confirmed' });
     expect(query(['users'], 'role=driver&email=a%40b.c')).toEqual({ ok: true, search: 'role=driver' });

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,6 +19,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/audit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database/dbgen"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/keyset"
 )
 
 const statusOutOfService = "out_of_service"
@@ -42,25 +45,72 @@ func adminSpace(code, kind, status string, sensor pgtype.Text, at pgtype.Timesta
 	return s
 }
 
-// ListSpaces returns every space of the pilot lot ordered by code.
-func (a *Admin) ListSpaces(ctx context.Context, p authz.Principal) ([]AdminSpace, error) {
+// SpaceFilter is the query of the admin spaces list. Status and Q are
+// optional; Cursor is the opaque cursor of the previous page.
+type SpaceFilter struct {
+	Status, Q, Cursor string
+	Limit             int
+}
+
+// spaceCodePattern is a code or a code prefix: letters, digits and hyphens.
+var spaceCodePattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,10}$`)
+
+const spaceStatusList = "free occupied " + statusOutOfService
+
+// ListSpaces returns one page of the pilot lot's spaces ordered by code and the
+// cursor of the next page ("" at the end).
+func (a *Admin) ListSpaces(ctx context.Context, p authz.Principal, f SpaceFilter) ([]AdminSpace, string, error) {
 	if err := admin.Require(p); err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	if f.Limit < 1 {
+		return nil, "", keyset.FieldError("limit", "min", "1")
+	}
+	if f.Limit > keyset.AdminMaxLimit {
+		return nil, "", keyset.FieldError("limit", "max", strconv.Itoa(keyset.AdminMaxLimit))
+	}
+	var params dbgen.ListAdminSpacesParams
+	switch f.Status {
+	case "":
+	case "free", "occupied", statusOutOfService:
+		params.Status = pgtype.Text{String: f.Status, Valid: true}
+	default:
+		return nil, "", keyset.FieldError("status", "oneof", spaceStatusList)
+	}
+	if f.Q != "" {
+		if !spaceCodePattern.MatchString(f.Q) {
+			return nil, "", keyset.FieldError("q", "pattern", spaceCodePattern.String())
+		}
+		params.Prefix = pgtype.Text{String: strings.ToUpper(f.Q), Valid: true}
+	}
+	if f.Cursor != "" {
+		after, err := keyset.DecodeKeyField(f.Cursor, spaceCodePattern)
+		if err != nil {
+			return nil, "", err
+		}
+		params.AfterCode = pgtype.Text{String: after, Valid: true}
+	}
+	params.PageSize = int32(f.Limit + 1)
 	q := dbgen.New(database.Conn(ctx, a.pool))
 	pilot, err := admin.PilotLot(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	rows, err := q.ListAdminSpaces(ctx, pilot.ID)
+	params.LotID = pilot.ID
+	rows, err := q.ListAdminSpaces(ctx, params)
 	if err != nil {
-		return nil, fmt.Errorf("lots: list spaces: %w", err)
+		return nil, "", fmt.Errorf("lots: list spaces: %w", err)
+	}
+	next := ""
+	if len(rows) > f.Limit {
+		rows = rows[:f.Limit]
+		next = keyset.EncodeKey(rows[f.Limit-1].Code)
 	}
 	out := make([]AdminSpace, len(rows))
 	for i, r := range rows {
 		out[i] = adminSpace(r.Code, r.Kind, r.Status, r.SensorState, r.SensorUpdatedAt)
 	}
-	return out, nil
+	return out, next, nil
 }
 
 // SetSpaceService takes a space out of service or returns it to service. The

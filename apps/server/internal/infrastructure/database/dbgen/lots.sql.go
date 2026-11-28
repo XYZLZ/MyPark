@@ -427,8 +427,20 @@ const listAdminSpaces = `-- name: ListAdminSpaces :many
 select code, kind, status, sensor_state, sensor_updated_at
 from spaces
 where lot_id = $1
+  and ($2::text is null or status = $2::text)
+  and ($3::text is null or starts_with(code, $3::text))
+  and ($4::text is null or code > $4::text)
 order by code
+limit $5
 `
+
+type ListAdminSpacesParams struct {
+	LotID     int64
+	Status    pgtype.Text
+	Prefix    pgtype.Text
+	AfterCode pgtype.Text
+	PageSize  int32
+}
 
 type ListAdminSpacesRow struct {
 	Code            string
@@ -438,9 +450,17 @@ type ListAdminSpacesRow struct {
 	SensorUpdatedAt pgtype.Timestamptz
 }
 
-// Every space of the lot with the sensor's last reading (admin view).
-func (q *Queries) ListAdminSpaces(ctx context.Context, lotID int64) ([]ListAdminSpacesRow, error) {
-	rows, err := q.db.Query(ctx, listAdminSpaces, lotID)
+// One keyset page of the lot's spaces ordered by code, with the sensor's last
+// reading (admin view). status, prefix and after_code are optional; the prefix
+// uses starts_with, so no LIKE wildcard needs escaping.
+func (q *Queries) ListAdminSpaces(ctx context.Context, arg ListAdminSpacesParams) ([]ListAdminSpacesRow, error) {
+	rows, err := q.db.Query(ctx, listAdminSpaces,
+		arg.LotID,
+		arg.Status,
+		arg.Prefix,
+		arg.AfterCode,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

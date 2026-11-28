@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe('UsersList', () => {
-  test('list filters go to the URL and the request; Cargar más appends', async () => {
+  test('list filters go to the URL and the request; Siguiente shows the next page and Anterior goes back', async () => {
     search = 'q=ana&status=active&role=driver&cursor=old';
     const fetchMock = stubFetch(page([adminUsersFixture[0]], 'next-1'), page([adminUsersFixture[1]]));
     renderWithProviders(<UsersList />);
@@ -46,18 +46,42 @@ describe('UsersList', () => {
     expect(first.searchParams.has('cursor')).toBe(false);
     expect(screen.getByLabelText('Correo, nombre o código')).toHaveValue('ana');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    expect(first.searchParams.get('limit')).toBe('25');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(await screen.findByText('pedro.lora@example.com')).toBeInTheDocument();
+    expect(screen.queryByText(adminUsersFixture[0]!.email!)).not.toBeInTheDocument();
     expect(new URL(String(fetchMock.mock.calls[1]![0]), 'http://x').searchParams.get('cursor')).toBe('next-1');
+    expect(screen.getByText('Filas 26–26')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(await screen.findByText(adminUsersFixture[0]!.email!)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 
     fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'suspended' } });
     expect(router.replace).toHaveBeenLastCalledWith('/admin/users?q=ana&status=suspended&role=driver');
   });
 
+  test('changing a filter on page 2 requests the first page with the filter', async () => {
+    const fetchMock = stubFetch(page([adminUsersFixture[0]], 'next-1'), page([adminUsersFixture[1]]), page([adminUsersFixture[0]]));
+    const view = renderWithProviders(<UsersList />);
+    expect(await screen.findByText(adminUsersFixture[0]!.email!)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(await screen.findByText('pedro.lora@example.com')).toBeInTheDocument();
+
+    search = 'status=suspended';
+    view.rerender(<UsersList />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const url = new URL(String(fetchMock.mock.calls[2]![0]), 'http://x');
+    expect(url.searchParams.get('status')).toBe('suspended');
+    expect(url.searchParams.has('cursor')).toBe(false);
+    expect(await screen.findByText('Filas 1–1')).toBeInTheDocument();
+  });
+
   test('deleted account shows "Cuenta eliminada" instead of an email', async () => {
     stubFetch(page([adminUsersFixture[2]]));
     renderWithProviders(<UsersList />);
-    expect(await screen.findByText('Cuenta eliminada', { selector: 'td' })).toBeInTheDocument();
+    expect((await screen.findByText('Cuenta eliminada')).closest('td')).not.toBeNull();
     expect(within(screen.getAllByRole('row')[1]!).getByText('Eliminada')).toBeInTheDocument();
   });
 

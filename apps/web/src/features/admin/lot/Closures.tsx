@@ -1,23 +1,21 @@
 'use client';
 
 import type { AdminLot, ApiError, LotClosure } from '@mypark/contracts';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { AdminStatusPill } from '@/components/admin/AdminStatusPill';
-import { LoadMore } from '@/components/admin/LoadMore';
+import { DataTable, type Column, type RowAction } from '@/components/admin/DataTable';
 import { ReasonDialog } from '@/components/admin/ReasonDialog';
-import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/Skeleton';
 import type { Locale } from '@/i18n/routing';
 import { formatClock, formatDate } from '@/lib/format/time';
 import { cancelClosure, endClosure, listClosures, type ClosureState } from '../api';
 import { adminKeys } from '../keys';
+import { usePagedList } from '../paging/usePagedList';
 import { ScheduleClosureForm } from './ScheduleClosureForm';
 
 const TABS = ['upcoming', 'active', 'past'] as const satisfies readonly ClosureState[];
-const COLUMNS = ['starts', 'ends', 'reason', 'status', 'actions'] as const;
 
 const when = (at: string, locale: Locale) => `${formatDate(at, locale)}, ${formatClock(at, locale)}`;
 
@@ -86,14 +84,14 @@ function refreshAfterChange(queryClient: ReturnType<typeof useQueryClient>) {
 
 function ClosureList() {
   const t = useTranslations('admin.lot.closures');
+  const locale = useLocale() as Locale;
   const [state, setState] = useState<ClosureState>('upcoming');
   const [cancelling, setCancelling] = useState<LotClosure | null>(null);
   const queryClient = useQueryClient();
-  const query = useInfiniteQuery({
-    queryKey: adminKeys.closures(state),
-    queryFn: ({ pageParam, signal }) => listClosures(state, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.page.next_cursor,
+  const list = usePagedList({
+    listId: 'closures',
+    baseKey: adminKeys.closures(state),
+    fetchPage: ({ cursor, limit, signal }) => listClosures(state, cursor, limit, signal),
   });
   const cancel = useMutation<LotClosure, ApiError, string>({
     mutationFn: (reason) => cancelClosure(cancelling!.id, reason),
@@ -102,10 +100,6 @@ function ClosureList() {
       setCancelling(null);
     },
   });
-
-  const byId = new Map<string, LotClosure>();
-  for (const page of query.data?.pages ?? []) for (const item of page.items) if (!byId.has(item.id)) byId.set(item.id, item);
-  const items = [...byId.values()];
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -116,32 +110,26 @@ function ClosureList() {
     document.getElementById(`closures-tab-${next}`)?.focus();
   }
 
-  let body: ReactNode;
-  if (query.status === 'pending') {
-    body = (
-      <div role="status" aria-label={t('loading')} className="flex flex-col gap-3">
-        <Skeleton className="h-6 w-1/2" />
-        <Skeleton className="h-16 w-full" />
-      </div>
-    );
-  } else if (query.status === 'error' && items.length === 0) {
-    body = (
-      <div className="flex flex-col items-start gap-3">
-        <Banner tone="error">{t('error')}</Banner>
-        <Button variant="outline" onClick={() => void query.refetch()}>
-          {t('retry')}
-        </Button>
-      </div>
-    );
-  } else if (items.length === 0) body = <p className="text-sm text-ink-muted">{t('empty')}</p>;
-  else {
-    body = (
-      <>
-        <ClosuresTable items={items} onCancel={state === 'upcoming' ? setCancelling : undefined} />
-        <LoadMore hasMore={query.hasNextPage} loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} />
-      </>
-    );
-  }
+  const columns: Column<LotClosure>[] = [
+    { id: 'starts', header: t('table.starts'), rowHeader: true, priority: 1, nowrap: true, cell: (closure) => <span className="tabular-nums">{when(closure.starts_at, locale)}</span> },
+    {
+      id: 'ends',
+      header: t('table.ends'),
+      nowrap: true,
+      cell: (closure) => <span className="tabular-nums">{closure.ends_at ? when(closure.ends_at, locale) : t('until')}</span>,
+    },
+    { id: 'reason', header: t('table.reason'), cell: (closure) => <span className="break-words">{closure.reason}</span> },
+    { id: 'status', header: t('table.status'), cell: (closure) => <AdminStatusPill kind="closure" status={closure.state} /> },
+  ];
+
+  // Only an upcoming closure can be cancelled; the other tabs have no actions column.
+  const actionProps =
+    state === 'upcoming'
+      ? {
+          actions: (closure: LotClosure): RowAction[] => [{ id: 'cancel', label: t('cancel.open'), onSelect: () => setCancelling(closure) }],
+          actionsName: (closure: LotClosure) => closure.reason,
+        }
+      : {};
 
   return (
     <div className="rounded-panel bg-surface p-5 shadow-sm">
@@ -165,7 +153,16 @@ function ClosureList() {
         ))}
       </div>
       <div role="tabpanel" id="closures-panel" aria-labelledby={`closures-tab-${state}`}>
-        {body}
+        <DataTable
+          caption={t('table.caption')}
+          columns={columns}
+          rowKey={(closure) => closure.id}
+          list={list}
+          loadingLabel={t('loading')}
+          errorText={t('error')}
+          empty={<p className="text-sm text-ink-muted">{t('empty')}</p>}
+          {...actionProps}
+        />
       </div>
       {cancelling ? (
         <ReasonDialog
@@ -181,52 +178,6 @@ function ClosureList() {
           error={cancel.error}
         />
       ) : null}
-    </div>
-  );
-}
-
-function ClosuresTable({ items, onCancel }: { items: LotClosure[]; onCancel?: (closure: LotClosure) => void }) {
-  const t = useTranslations('admin.lot.closures');
-  const locale = useLocale() as Locale;
-  const columns = onCancel ? COLUMNS : COLUMNS.filter((column) => column !== 'actions');
-  return (
-    <div
-      role="region"
-      aria-label={t('table.caption')}
-      tabIndex={0}
-      className="overflow-x-auto rounded-control outline-none focus-visible:shadow-[0_0_0_3px_var(--color-brand-navy)]"
-    >
-      <table className="w-full min-w-170 border-collapse text-left text-sm">
-        <caption className="sr-only">{t('table.caption')}</caption>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col" className="whitespace-nowrap bg-brand-sky p-2.5 text-xs font-bold uppercase tracking-wider text-brand-navy">
-                {t(`table.${column}`)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((closure) => (
-            <tr key={closure.id} className="border-b border-hairline align-middle">
-              <td className="whitespace-nowrap p-2.5 tabular-nums">{when(closure.starts_at, locale)}</td>
-              <td className="whitespace-nowrap p-2.5 tabular-nums">{closure.ends_at ? when(closure.ends_at, locale) : t('until')}</td>
-              <td className="p-2.5">{closure.reason}</td>
-              <td className="p-2.5">
-                <AdminStatusPill kind="closure" status={closure.state} />
-              </td>
-              {onCancel ? (
-                <td className="p-2.5">
-                  <Button variant="outline" onClick={() => onCancel(closure)}>
-                    {t('cancel.open')}
-                  </Button>
-                </td>
-              ) : null}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }
