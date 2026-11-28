@@ -32,7 +32,7 @@ test('getLot, getSpaces and getTariff parse their envelopes from encoded paths',
   request.mockResolvedValueOnce(reply(200, successBody(lotFixture)));
   await expect(getLot(ID)).resolves.toEqual(lotFixture);
   request.mockResolvedValueOnce(reply(200, successBody(spacesFixture)));
-  await expect(getSpaces('a/b')).resolves.toEqual(spacesFixture.spaces);
+  await expect(getSpaces('a/b')).resolves.toEqual(spacesFixture);
   expect(request).toHaveBeenLastCalledWith({ method: 'GET', path: '/v1/lots/a%2Fb/spaces' });
   request.mockResolvedValueOnce(reply(200, successBody(tariffFixture)));
   await expect(getTariff(ID)).resolves.toEqual(tariffFixture);

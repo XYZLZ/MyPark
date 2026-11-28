@@ -1,6 +1,6 @@
 'use client';
 
-import { availabilityFigures, lotQueryKeys, type Availability, type Lot, type SpaceState, type Tariff } from '@mypark/contracts';
+import { availabilityFigures, lotQueryKeys, type Availability, type Lot, type LotSpaces, type Tariff } from '@mypark/contracts';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -76,13 +76,14 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
     refetchOnWindowFocus: false,
   });
   // The stream writes the sensor map into this key; seeding it keeps the first write a replace.
-  const { data: spaces } = useQuery<SpaceState[]>({
+  const { data: spacesData } = useQuery<LotSpaces>({
     ...seeded,
     queryKey: lotQueryKeys.spaces(lotId),
     initialData: snapshot.spaces,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
+  const spaces = spacesData.spaces;
   const { data: lot } = useQuery<Lot>({
     ...seeded,
     queryKey: lotQueryKeys.lot(lotId),

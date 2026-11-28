@@ -5,6 +5,7 @@ import {
   peaksFixture,
   reservationMetricsFixture,
   revenueSummaryFixture,
+  adminSpacesFixture,
   adminReservationDetailFixture,
   adminReservationFixture,
   adminDevicesFixture,
@@ -94,7 +95,7 @@ describe('admin api', () => {
   });
 
   test('setSpaceService picks the route from inService and sends only the reason', async () => {
-    const space = { code: 'E001', kind: 'standard', status: 'out_of_service', sensor_state: null, sensor_updated_at: null };
+    const space = { ...adminSpacesFixture[0]!, status: 'out_of_service', sensor_state: null, sensor_updated_at: null };
     const fetchMock = stubFetch(jsonResponse(200, successBody(space)));
 
     await setSpaceService('E001', false, 'Pole down');
@@ -105,7 +106,7 @@ describe('admin api', () => {
 
   test('listSpaces sends status, q, limit and cursor and parses the list envelope', async () => {
     const fetchMock = stubFetch(
-      jsonResponse(200, { data: [{ code: 'E010', kind: 'standard', status: 'occupied', sensor_state: 'occupied', sensor_updated_at: null }], meta: { request_id: 'req-1', page: { limit: 25, next_cursor: 'E010' } } }),
+      jsonResponse(200, { data: [{ ...adminSpacesFixture[9]!, kind: 'standard', status: 'occupied', sensor_state: 'occupied', sensor_updated_at: null }], meta: { request_id: 'req-1', page: { limit: 25, next_cursor: 'E010' } } }),
     );
 
     const result = await listSpaces({ status: 'occupied', q: 'E01', cursor: 'E009', limit: 25 });

@@ -8,7 +8,6 @@ import {
   spacesEventSchema,
   systemStatusSchema,
   type AdminDashboard,
-  type SpaceState,
 } from '@mypark/contracts';
 import type { QueryClient } from '@tanstack/react-query';
 import type { z } from 'zod';
@@ -158,11 +157,19 @@ export function createAdminLive(deps: AdminLiveDeps): AdminLive {
       case 'spaces': {
         const data = parse(spacesEventSchema, text);
         if (!data) return;
+        // A full frame replaces the layout and the spaces together.
+        if (data.full) {
+          store.setState({ levels: data.levels, spaces: new Map(data.spaces.map((space) => [space.code, space])) });
+          return;
+        }
         const current = store.getState().spaces;
-        // A delta before the first full snapshot has nothing to apply to.
-        if (!data.full && current.size === 0) return;
-        const spaces = data.full ? new Map<string, SpaceState>() : new Map(current);
-        for (const space of data.spaces) spaces.set(space.code, space);
+        // A delta before the first full snapshot has nothing to apply to, and a code it does not know is skipped.
+        if (current.size === 0) return;
+        const spaces = new Map(current);
+        for (const { code, state } of data.spaces) {
+          const known = spaces.get(code);
+          if (known) spaces.set(code, { ...known, state });
+        }
         store.setState({ spaces });
         return;
       }

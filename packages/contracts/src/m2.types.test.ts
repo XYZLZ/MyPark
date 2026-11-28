@@ -60,7 +60,9 @@ test('Availability has the design 11.1 fields', () => {
 test('SpaceState and the SSE payloads have the design 11.3 shapes', () => {
   expectTypeOf<Schemas['SpaceState']['state']>().toEqualTypeOf<'free' | 'occupied' | 'out_of_service'>();
   expectTypeOf<Schemas['SpacesEvent']['full']>().toEqualTypeOf<boolean>();
-  expectTypeOf<Schemas['SpacesEvent']['spaces']>().toEqualTypeOf<Schemas['SpaceState'][]>();
+  expectTypeOf<Extract<Schemas['SpacesEvent'], { full: true }>['levels']>().toEqualTypeOf<Schemas['SpaceLevelRef'][]>();
+  expectTypeOf<Extract<Schemas['SpacesEvent'], { full: true }>['spaces']>().toEqualTypeOf<Schemas['SpaceState'][]>();
+  expectTypeOf<Extract<Schemas['SpacesEvent'], { full: false }>['spaces']>().toEqualTypeOf<Schemas['SpaceDelta'][]>();
   expectTypeOf<Schemas['HeartbeatEvent']['as_of']>().toEqualTypeOf<string>();
 });
 

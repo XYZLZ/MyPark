@@ -1,8 +1,9 @@
 import { availabilitySchema, heartbeatSchema } from '../m2/availability';
 import { lotSchema, lotSummarySchema } from '../m2/lot';
 import { simulatorEventSchema, simulatorStatusSchema } from '../m2/simulator';
-import { lotSpacesSchema, spaceStateSchema, spacesEventSchema, type SpaceStatus } from '../m2/spaces';
+import { spaceDeltaSchema, spacesEventSchema } from '../m2/spaces';
 import { tariffSchema } from '../m2/tariff';
+import { spacesFixture } from './layout';
 
 /** Typed fixtures for client tests. Each is parsed by its schema at module load, so it cannot drift. Values come from the approved mockup. */
 
@@ -66,21 +67,11 @@ export const availabilityClosedFixture = availabilitySchema.parse({
 
 export const heartbeatFixture = heartbeatSchema.parse({ as_of: '2026-11-15T14:47:15Z' });
 
-function spaceStatus(n: number): SpaceStatus {
-  if (n <= 66) return 'occupied';
-  if (n >= 278) return 'out_of_service';
-  return 'free';
-}
-
-export const spacesFixture = lotSpacesSchema.parse({
-  spaces: Array.from({ length: 280 }, (_, i) => ({ code: `E${String(i + 1).padStart(3, '0')}`, state: spaceStatus(i + 1) })),
-});
-
-export const spacesFullEventFixture = spacesEventSchema.parse({ full: true, spaces: spacesFixture.spaces });
+export const spacesFullEventFixture = spacesEventSchema.parse({ full: true, levels: spacesFixture.levels, spaces: spacesFixture.spaces });
 
 export const spacesDeltaFixture = spacesEventSchema.parse({
   full: false,
-  spaces: [spaceStateSchema.parse({ code: 'E100', state: 'occupied' })],
+  spaces: [spaceDeltaSchema.parse({ code: 'E100', state: 'occupied' })],
 });
 
 export const tariffFixture = tariffSchema.parse({

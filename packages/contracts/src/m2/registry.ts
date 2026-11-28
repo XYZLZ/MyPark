@@ -17,7 +17,7 @@ import {
   type LiveFrame,
   type LiveState,
 } from './live';
-import type { SpaceState } from './spaces';
+import type { LotSpaces } from './spaces';
 
 /** Before the first frame of a connection. A constant, so `useSyncExternalStore` sees stable snapshots. */
 export const CONNECTING: Connection = Object.freeze({ status: 'connecting', lastFrameAt: null, spacesReady: false });
@@ -47,7 +47,7 @@ export type LiveAdapters<End> = {
   classifyEnd(end: End): LiveEndPlan;
   /** May call `onHide` synchronously when the app starts hidden. Returns the unsubscribe. */
   subscribeLifecycle(onHide: () => void, onShow: () => void): () => void;
-  fetchSnapshot(lotId: string): Promise<{ availability: Availability; spaces: SpaceState[] }>;
+  fetchSnapshot(lotId: string): Promise<{ availability: Availability } & LotSpaces>;
   timers: LiveTimers;
   random: () => number;
   now: () => number;
@@ -128,7 +128,7 @@ export function createLiveLotRegistry(): LiveLotRegistry {
     let refs = 0;
     let state: LiveState = initialLiveState({
       availability: cache.getQueryData(lotQueryKeys.availability(lotId)) as Availability | undefined,
-      spaces: cache.getQueryData(lotQueryKeys.spaces(lotId)) as SpaceState[] | undefined,
+      ...(cache.getQueryData(lotQueryKeys.spaces(lotId)) as LotSpaces | undefined),
     });
     let close: (() => void) | null = null;
     /** Which transport may still deliver; 0 when none. */
@@ -154,7 +154,10 @@ export function createLiveLotRegistry(): LiveLotRegistry {
       if (next.availability && next.availability !== state.availability) {
         cache.setQueryData(lotQueryKeys.availability(lotId), next.availability);
       }
-      if (next.spaces && next.spaces !== state.spaces) cache.setQueryData(lotQueryKeys.spaces(lotId), next.spaces);
+      if (next.spaces && (next.spaces !== state.spaces || next.levels !== state.levels)) {
+        // The layout and the spaces travel together: one `LotSpaces` object under the spaces key.
+        cache.setQueryData(lotQueryKeys.spaces(lotId), { levels: next.levels ?? [], spaces: next.spaces } satisfies LotSpaces);
+      }
       state = next;
       store.set({ spacesReady: next.spacesReady });
     }
@@ -250,9 +253,9 @@ export function createLiveLotRegistry(): LiveLotRegistry {
       if (at - lastSnapshotAt < SNAPSHOT_MIN_INTERVAL_MS) return;
       lastSnapshotAt = at;
       deps.fetchSnapshot(lotId).then(
-        ({ availability, spaces }) => {
+        ({ availability, levels, spaces }) => {
           if (stopped) return;
-          apply({ kind: 'snapshot', availability, spaces });
+          apply({ kind: 'snapshot', availability, levels, spaces });
           // Values move, the state stays stale until the stream is back (design §5.4).
           store.set({ lastFrameAt: deps.now() });
         },

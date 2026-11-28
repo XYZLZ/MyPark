@@ -1,5 +1,6 @@
 import type { components } from '../openapi';
 import { availabilityReducedFixture } from './m2';
+import { adminLayoutOf } from './layout';
 
 type Schemas = components['schemas'];
 
@@ -128,7 +129,8 @@ export const adminSpacesFixture: Schemas['AdminSpace'][] = Array.from({ length: 
   const n = i + 1;
   const code = `E${String(n).padStart(3, '0')}`;
   const kind: Schemas['AdminSpace']['kind'] = n % 40 === 1 ? 'accessible' : 'standard';
-  if (n >= 278) return { code, kind, status: 'out_of_service', sensor_state: null, sensor_updated_at: null };
+  const layout = adminLayoutOf(code);
+  if (n >= 278) return { code, kind, status: 'out_of_service', sensor_state: null, sensor_updated_at: null, ...layout, retired_at: null };
   const occupied = n <= 66;
   return {
     code,
@@ -136,6 +138,8 @@ export const adminSpacesFixture: Schemas['AdminSpace'][] = Array.from({ length: 
     status: occupied ? 'occupied' : 'free',
     sensor_state: occupied ? 'occupied' : 'free',
     sensor_updated_at: '2026-11-15T14:47:00Z',
+    ...layout,
+    retired_at: null,
   };
 });
 

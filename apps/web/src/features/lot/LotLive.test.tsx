@@ -42,7 +42,7 @@ afterEach(() => {
 const snapshot = (availability = availabilityReducedFixture): LotSnapshot => ({
   lot: lotFixture,
   availability,
-  spaces: spacesFixture.spaces,
+  spaces: spacesFixture,
   tariff: tariffFixture,
   fetchedAt: NOW,
 });

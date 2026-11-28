@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { adminLayoutRefSchema } from '../spaces/admin';
 import { availabilitySchema } from '../m2/availability';
 import { RESERVATION_STATUSES } from '../m3/reservation';
 import { openingHoursSchema } from './hours';
@@ -158,6 +159,9 @@ export const adminSpaceSchema = z.strictObject({
   status: z.enum(['free', 'occupied', 'out_of_service']),
   sensor_state: z.enum(['free', 'occupied']).nullable(),
   sensor_updated_at: z.string().nullable(),
+  level: adminLayoutRefSchema,
+  block: adminLayoutRefSchema,
+  retired_at: z.string().nullable(),
 });
 
 export const systemHealthSchema = z.strictObject({

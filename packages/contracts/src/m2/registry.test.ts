@@ -5,7 +5,7 @@ import type { SseFrame } from '../sse/parser';
 import type { Availability } from './availability';
 import { lotQueryKeys } from './live';
 import { createLiveLotRegistry, type LiveAdapters, type LiveCache } from './registry';
-import type { SpaceState } from './spaces';
+import type { LotSpaces, SpaceState } from './spaces';
 
 /** Transport-agnostic rules of the live manager (design §5.4–§5.5), shared by web and mobile. */
 
@@ -38,7 +38,7 @@ beforeEach(() => {
     getQueryData: (key) => cacheData.get(JSON.stringify(key)),
     setQueryData: (key, data) => cacheData.set(JSON.stringify(key), data),
   };
-  fetchSnapshot = vi.fn<LiveAdapters<End>['fetchSnapshot']>(async () => ({ availability: v(125, 200), spaces: freeSpaces }));
+  fetchSnapshot = vi.fn<LiveAdapters<End>['fetchSnapshot']>(async () => ({ availability: v(125, 200), levels: spacesFixture.levels, spaces: freeSpaces }));
   onLotGone = vi.fn<() => void>();
   log = vi.fn<LiveAdapters<End>['log']>();
 });
@@ -83,7 +83,7 @@ const adapters = (): LiveAdapters<End> => ({
 const acquire = () => registry.acquire(ORIGIN, LOT, cache, adapters, onLotGone);
 const t = (n: number) => transports[n]!;
 const cachedAvailability = () => cacheData.get(JSON.stringify(lotQueryKeys.availability(LOT))) as Availability | undefined;
-const cachedSpaces = () => cacheData.get(JSON.stringify(lotQueryKeys.spaces(LOT))) as SpaceState[] | undefined;
+const cachedSpaces = () => cacheData.get(JSON.stringify(lotQueryKeys.spaces(LOT))) as LotSpaces | undefined;
 
 describe('frames', () => {
   test('opens the stream url and the first frame makes it live', () => {
@@ -94,7 +94,7 @@ describe('frames', () => {
     expect(store.get()).toMatchObject({ status: 'live', lastFrameAt: Date.now() });
     expect(cachedAvailability()?.version).toBe(121);
     t(0).frame('spaces', spacesFullEventFixture);
-    expect(cachedSpaces()).toEqual(spacesFixture.spaces);
+    expect(cachedSpaces()).toEqual({ levels: spacesFixture.levels, spaces: spacesFixture.spaces });
     expect(store.get().spacesReady).toBe(true);
   });
 
@@ -225,16 +225,16 @@ describe('REST snapshot', () => {
     expect(store.get().spacesReady).toBe(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(cachedAvailability()).toMatchObject({ version: 125, available: 200 });
-    expect(cachedSpaces()).toEqual(freeSpaces);
+    expect(cachedSpaces()).toEqual({ levels: spacesFixture.levels, spaces: freeSpaces });
     expect(store.get()).toMatchObject({ status: 'stale', lastFrameAt: Date.now(), spacesReady: false });
     await vi.advanceTimersByTimeAsync(1_000);
     t(1).frame('spaces', spacesFullEventFixture);
     expect(store.get().spacesReady).toBe(true);
-    expect(cachedSpaces()).toEqual(spacesFixture.spaces);
+    expect(cachedSpaces()).toEqual({ levels: spacesFixture.levels, spaces: spacesFixture.spaces });
   });
 
   test('an older snapshot after a newer stream frame keeps the newer count', async () => {
-    fetchSnapshot.mockResolvedValue({ availability: v(119, 5), spaces: spacesFixture.spaces });
+    fetchSnapshot.mockResolvedValue({ availability: v(119, 5), levels: spacesFixture.levels, spaces: spacesFixture.spaces });
     acquire();
     t(0).frame('availability', v(121));
     t(0).end('drop');

@@ -1,5 +1,5 @@
-import type { SpaceState } from '@mypark/contracts';
-import { adminSpacesFixture, successBody } from '@mypark/contracts/fixtures';
+import type { SpaceState, SpaceStatus } from '@mypark/contracts';
+import { adminSpacesFixture, space, successBody } from '@mypark/contracts/fixtures';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -15,9 +15,9 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(s
 let liveSpaces = new Map<string, SpaceState>();
 let liveStatus: 'connecting' | 'live' = 'connecting';
 const listeners = new Set<() => void>();
-function pushFrame(frame: SpaceState[]) {
+function pushFrame(frame: { code: string; state: SpaceStatus }[]) {
   liveSpaces = new Map(liveSpaces);
-  for (const space of frame) liveSpaces.set(space.code, space);
+  for (const item of frame) liveSpaces.set(item.code, space(item.code, item.state));
   liveStatus = 'live';
   act(() => listeners.forEach((listener) => listener()));
 }

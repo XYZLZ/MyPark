@@ -3,7 +3,7 @@ import {
   HTTP_FAILURE_FLOOR_MS,
   type Availability,
   type LiveAdapters,
-  type SpaceState,
+  type LotSpaces,
 } from '@mypark/contracts';
 import type { QueryClient } from '@tanstack/react-query';
 import { AppState, type AppStateStatus } from 'react-native';
@@ -23,7 +23,7 @@ export type MobileLiveDeps = {
     readonly currentState?: string | null;
     addEventListener(type: 'change', listener: (state: AppStateStatus) => void): { remove(): void };
   };
-  fetchSnapshot: (lotId: string) => Promise<{ availability: Availability; spaces: SpaceState[] }>;
+  fetchSnapshot: (lotId: string) => Promise<{ availability: Availability } & LotSpaces>;
   onLotGone: () => void;
   /** Dev diagnostics, e.g. a dropped frame (design §5.2). A no-op outside development. */
   log: (message: string, detail?: unknown) => void;

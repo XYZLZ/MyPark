@@ -9,7 +9,7 @@ import {
   type Availability,
   type Lot,
   type LotSummary,
-  type SpaceState,
+  type LotSpaces,
   type Tariff,
 } from '@mypark/contracts';
 
@@ -42,8 +42,8 @@ export function getAvailability(id: string): Promise<Availability> {
   return get(`${lotPath(id)}/availability`, parseAvailability);
 }
 
-export async function getSpaces(id: string): Promise<SpaceState[]> {
-  return (await get(`${lotPath(id)}/spaces`, parseSpaces)).spaces;
+export function getSpaces(id: string): Promise<LotSpaces> {
+  return get(`${lotPath(id)}/spaces`, parseSpaces);
 }
 
 export function getTariff(id: string): Promise<Tariff> {
@@ -51,7 +51,7 @@ export function getTariff(id: string): Promise<Tariff> {
 }
 
 /** The REST fallback while the stream is down (M2B-18). */
-export async function fetchLotSnapshot(id: string): Promise<{ availability: Availability; spaces: SpaceState[] }> {
+export async function fetchLotSnapshot(id: string): Promise<{ availability: Availability } & LotSpaces> {
   const [availability, spaces] = await Promise.all([getAvailability(id), getSpaces(id)]);
-  return { availability, spaces };
+  return { availability, ...spaces };
 }

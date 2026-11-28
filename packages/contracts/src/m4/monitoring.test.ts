@@ -137,7 +137,7 @@ test('constants carry the contract values', () => {
   expect(AUDIT_ENTITY_TYPES).toContain('audit_log');
   expect(AUDIT_ENTITY_TYPES).toContain('reconciliation_alert');
   expect([...AUDIT_ENTITY_TYPES]).toEqual([...AUDIT_ENTITY_TYPES].sort());
-  expect(AUDIT_ACTION_PREFIXES).toHaveLength(15);
+  expect(AUDIT_ACTION_PREFIXES).toHaveLength(18);
   expect(AUDIT_ACTION_PREFIXES.every((p) => /^[a-z_]+\.$/.test(p))).toBe(true);
   expect([...AUDIT_ACTION_PREFIXES]).toEqual([...AUDIT_ACTION_PREFIXES].sort());
 });

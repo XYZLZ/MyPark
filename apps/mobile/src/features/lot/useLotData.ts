@@ -68,7 +68,7 @@ export function useLotData(): LotData {
     lotId,
     lot: lot.data,
     availability: availability.data,
-    spaces: spaces.data,
+    spaces: spaces.data?.spaces,
     tariff: tariff.data,
     connection: lotId === null ? CONNECTING : connection,
     mapReady: connection.spacesReady || connection.status === 'connecting' || connection.status === 'unavailable',
