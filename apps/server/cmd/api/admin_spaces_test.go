@@ -278,3 +278,28 @@ func TestAdminSpaces_InServiceOnServingSpaceIsNoop(t *testing.T) {
 		t.Errorf("%d in_service audit rows, want 0", n)
 	}
 }
+
+// A retired space is archived read-only: neither toggle touches it, and the
+// row and the audit trail stay as they were.
+func TestAdminSpaces_ToggleRetired(t *testing.T) {
+	e := newAdminLotEnv(t)
+	if _, err := e.db.Super.Exec(t.Context(),
+		`update spaces set retired_at = $2 where lot_id = $1 and code = 'E003'`, e.lotID, e.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	reason := map[string]any{"reason": "Test reason"}
+	for _, action := range []string{"out-of-service", "in-service"} {
+		status, body := e.spaceCall(e.admin.token, "E003", action, reason)
+		if status != http.StatusConflict || errCode(body) != string(errcodes.SpaceRetired) {
+			t.Errorf("%s: got %d %v, want 409 space.retired", action, status, body)
+		}
+	}
+	var st string
+	if err := e.db.Super.QueryRow(t.Context(),
+		`select status from spaces where lot_id = $1 and code = 'E003'`, e.lotID).Scan(&st); err != nil || st != "free" {
+		t.Errorf("E003 status = %q, %v, want free", st, err)
+	}
+	if n := e.auditCount("space.out_of_service") + e.auditCount("space.in_service"); n != 0 {
+		t.Errorf("audit rows = %d, want 0", n)
+	}
+}

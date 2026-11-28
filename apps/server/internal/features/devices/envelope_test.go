@@ -171,6 +171,7 @@ func TestDecodeEvent_NestedJunk(t *testing.T) {
 	// space_code, occupied, direction, stay_id.
 	wantInvalid(t, evBody("sensor.space_changed", `{"space_code":"e001","occupied":true}`), "payload.space_code", "format")
 	wantInvalid(t, evBody("sensor.space_changed", `{"space_code":"E001"}`), "payload.occupied", "required")
+	wantInvalid(t, evBody("sensor.space_changed", `{"space_code":"TOO-LONG-CODE","occupied":true}`), "payload.space_code", "format")
 	wantInvalid(t, evBody("barrier.passed", `{"direction":"sideways","stay_id":"`+stay+`"}`), "payload.direction", "oneof")
 	wantInvalid(t, evBody("barrier.passed", `{"direction":"entry","stay_id":"nope"}`), "payload.stay_id", "uuid")
 	wantInvalid(t, evBody("paystation.lost_ticket", `{}`), "payload.stay_id", "required")

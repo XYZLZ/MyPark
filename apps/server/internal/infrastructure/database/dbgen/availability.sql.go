@@ -15,7 +15,7 @@ import (
 const getLotSnapshot = `-- name: GetLotSnapshot :one
 select l.public_id, l.capacity, l.status,
        o.occupied, o.version, o.updated_at,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 join lot_occupancy o on o.lot_id = l.id
 where l.id = $1
@@ -51,7 +51,7 @@ func (q *Queries) GetLotSnapshot(ctx context.Context, lotID int64) (GetLotSnapsh
 
 const listSpaceStates = `-- name: ListSpaceStates :many
 select code, status from spaces
-where lot_id = $1
+where lot_id = $1 and retired_at is null
 order by code
 `
 

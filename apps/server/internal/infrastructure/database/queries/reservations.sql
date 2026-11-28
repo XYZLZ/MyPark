@@ -2,7 +2,7 @@
 -- Unlocked read for the create and quote checks: the lot and its effective
 -- capacity inputs (design s8.3).
 select l.id, l.public_id, l.status, l.capacity,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 where l.public_id = @public_id;
 
@@ -12,7 +12,7 @@ where l.public_id = @public_id;
 -- FOR NO KEY UPDATE, so the two serialize; FK inserts (FOR KEY SHARE) are not
 -- blocked by either.
 select l.id, l.public_id, l.status, l.capacity,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 where l.public_id = @public_id
 for share of l;

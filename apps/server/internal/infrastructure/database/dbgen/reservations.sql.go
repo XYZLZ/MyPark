@@ -320,7 +320,7 @@ func (q *Queries) GetLiveReservationOfUser(ctx context.Context, userID int64) (G
 
 const getLotForReservation = `-- name: GetLotForReservation :one
 select l.id, l.public_id, l.status, l.capacity,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 where l.public_id = $1
 `
@@ -1234,7 +1234,7 @@ func (q *Queries) LockDueUnpaid(ctx context.Context, arg LockDueUnpaidParams) (L
 
 const lockLotForBooking = `-- name: LockLotForBooking :one
 select l.id, l.public_id, l.status, l.capacity,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 where l.public_id = $1
 for share of l

@@ -18,7 +18,8 @@ on conflict (lot_id, captured_at) do nothing;
 select count(*)::int from spaces
 where lot_id = @lot_id
   and sensor_state = 'occupied'
-  and status <> 'out_of_service';
+  and status <> 'out_of_service'
+  and retired_at is null;
 
 -- name: GetLotOccupied :one
 -- The stay counter of a lot, read without a lock: the reconciliation job only

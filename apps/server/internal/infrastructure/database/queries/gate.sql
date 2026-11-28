@@ -11,12 +11,13 @@ set sensor_state = sqlc.arg(state)::text,
     status = case when status = 'out_of_service' then status else sqlc.arg(state)::text end
 where lot_id = @lot_id
   and code = @code
+  and retired_at is null
   and (sensor_state is distinct from sqlc.arg(state)::text
        or (status <> 'out_of_service' and status <> sqlc.arg(state)::text))
 returning (old.status <> new.status)::boolean as status_changed;
 
 -- name: SpaceExists :one
-select exists (select 1 from spaces where lot_id = @lot_id and code = @code);
+select exists (select 1 from spaces where lot_id = @lot_id and code = @code and retired_at is null);
 
 -- name: NotifySpaceChanged :exec
 -- Delivered on commit; the payload is lot_id:code:state and never leaves the
@@ -87,7 +88,7 @@ where o.lot_id = @lot_id
 for update of o;
 
 -- name: CountOutOfService :one
-select count(*) from spaces where lot_id = @lot_id and status = 'out_of_service';
+select count(*) from spaces where lot_id = @lot_id and status = 'out_of_service' and retired_at is null;
 
 -- name: CountFreshPending :one
 -- Accepted entries hold their space for 60 s until the barrier pass (M2C-30).

@@ -148,6 +148,9 @@ func (a *Admin) SetSpaceService(ctx context.Context, p authz.Principal, code str
 		if err != nil {
 			return fmt.Errorf("lots: lock space: %w", err)
 		}
+		if row.RetiredAt.Valid {
+			return apperr.Conflict(errcodes.SpaceRetired)
+		}
 		want, action := statusOutOfService, audit.SpaceOutOfService
 		if inService {
 			want, action = "free", audit.SpaceInService

@@ -315,7 +315,7 @@ func (q *Queries) GetPilotLot(ctx context.Context) (GetPilotLotRow, error) {
 }
 
 const getSpaceForUpdate = `-- name: GetSpaceForUpdate :one
-select code, kind, status, sensor_state, sensor_updated_at
+select code, kind, status, sensor_state, sensor_updated_at, retired_at
 from spaces
 where lot_id = $1 and code = $2
 for update
@@ -332,6 +332,7 @@ type GetSpaceForUpdateRow struct {
 	Status          string
 	SensorState     pgtype.Text
 	SensorUpdatedAt pgtype.Timestamptz
+	RetiredAt       pgtype.Timestamptz
 }
 
 // Locks the space row after the lot occupancy row (plan P2 lock order).
@@ -344,6 +345,7 @@ func (q *Queries) GetSpaceForUpdate(ctx context.Context, arg GetSpaceForUpdatePa
 		&i.Status,
 		&i.SensorState,
 		&i.SensorUpdatedAt,
+		&i.RetiredAt,
 	)
 	return i, err
 }

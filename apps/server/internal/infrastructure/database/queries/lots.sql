@@ -153,7 +153,7 @@ limit @page_size;
 
 -- name: GetSpaceForUpdate :one
 -- Locks the space row after the lot occupancy row (plan P2 lock order).
-select code, kind, status, sensor_state, sensor_updated_at
+select code, kind, status, sensor_state, sensor_updated_at, retired_at
 from spaces
 where lot_id = @lot_id and code = @code
 for update;
