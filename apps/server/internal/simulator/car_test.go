@@ -750,6 +750,39 @@ func TestFleetSim_UpdateSpacesAddsAndDrops(t *testing.T) {
 	}
 }
 
+func TestFleetSim_UpdateSpacesEmptyKeepsState(t *testing.T) {
+	r := newRig(t, 24, nil)
+	r.sim.SetSpaces([]string{"E001", "E002"})
+	car := &Car{Cred: CredTicket, Hold: true}
+	r.sim.Arrive(car)
+	r.run(t)
+	taken := car.Space
+	other := "E001"
+	if taken == "E001" {
+		other = "E002"
+	}
+
+	r.sim.UpdateSpaces(nil)
+	r.sim.UpdateSpaces([]string{})
+	if got := r.sim.freeSnapshot(); len(got) != 1 || got[0] != other {
+		t.Fatalf("free after empty refresh = %v, want [%s]", got, other)
+	}
+
+	// A normal refresh after the empty one must not re-free the occupied code
+	// or list a code twice.
+	r.sim.UpdateSpaces([]string{"E001", "E002", "E002", "S001", "S001"})
+	got := r.sim.freeSnapshot()
+	want := map[string]bool{other: true, "S001": true}
+	if len(got) != len(want) {
+		t.Fatalf("free = %v, want exactly %v", got, want)
+	}
+	for _, c := range got {
+		if !want[c] {
+			t.Errorf("free = %v: %s must not be free", got, c)
+		}
+	}
+}
+
 func TestFleetSim_RetiredSpaceStopsReporting(t *testing.T) {
 	r := newRig(t, 22, nil)
 	r.sim.SetSpaces([]string{"E001"})

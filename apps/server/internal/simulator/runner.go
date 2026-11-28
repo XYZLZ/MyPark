@@ -307,6 +307,9 @@ func (r *Runner) RefreshSpaces(ctx context.Context) error {
 		}
 		return err
 	}
+	if len(codes) == 0 && r.d.Logger != nil {
+		r.d.Logger.Debug("simulator: empty space list, keeping the previous spaces")
+	}
 	s.fleet.UpdateSpaces(codes)
 	return nil
 }

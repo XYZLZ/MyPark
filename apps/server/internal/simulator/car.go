@@ -143,8 +143,13 @@ func (f *FleetSim) SetSpaces(codes []string) {
 // joins as free. A code the lot no longer lists leaves the free list, the
 // known set and the faults, and its sensor never reports again, even when a
 // car still sits there. A kept code keeps its state: a free one stays free,
-// an occupied one stays occupied, and its fault stays.
+// an occupied one stays occupied, and its fault stays. An empty list changes
+// nothing, so a later normal refresh can never re-free an occupied code;
+// repeated codes count once, and an occupied code never joins the free list.
 func (f *FleetSim) UpdateSpaces(codes []string) {
+	if len(codes) == 0 {
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	next := make(map[string]bool, len(codes))
@@ -159,8 +164,10 @@ func (f *FleetSim) UpdateSpaces(codes []string) {
 			free = append(free, c)
 		}
 	}
+	added := make(map[string]bool, len(codes))
 	for _, c := range codes {
-		if !f.known[c] && !wasFree[c] {
+		if !f.known[c] && !wasFree[c] && !added[c] {
+			added[c] = true
 			free = append(free, c)
 		}
 	}
