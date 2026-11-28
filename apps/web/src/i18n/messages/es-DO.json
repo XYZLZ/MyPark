@@ -1572,6 +1572,7 @@
       "blocked_no_shows": "No puedes reservar por ahora porque tuviste varias reservas sin llegar.",
       "lot_closed": "El parqueo está cerrado. No se puede reservar por ahora.",
       "no_space_now": "No hay espacios libres para llegar tan pronto.",
+      "no_accessible_space": "No queda un espacio accesible libre para esa hora. Prueba otra hora.",
       "arrival_in_past": "La hora de llegada ya pasó. Elige una hora más tarde.",
       "beyond_horizon": "Puedes reservar hasta 7 días antes.",
       "invalid_state": "Esta reserva no se puede modificar en este estado.",

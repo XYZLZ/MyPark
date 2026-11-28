@@ -1572,6 +1572,7 @@
       "blocked_no_shows": "You cannot reserve right now because you had several reservations you did not arrive for.",
       "lot_closed": "The lot is closed. Reservations are not available right now.",
       "no_space_now": "There are no free spaces for an arrival this soon.",
+      "no_accessible_space": "No accessible space is free at that time. Try another time.",
       "arrival_in_past": "The arrival time has already passed. Pick a later time.",
       "beyond_horizon": "You can reserve up to 7 days ahead.",
       "invalid_state": "This reservation cannot be changed in this state.",

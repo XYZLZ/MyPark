@@ -79,6 +79,7 @@ export const ERROR_CODES = [
   "reservation.facility_closed",
   "reservation.invalid_state",
   "reservation.lot_closed",
+  "reservation.no_accessible_space",
   "reservation.no_space_now",
   "reservation.not_cancellable",
   "reservation.not_found",

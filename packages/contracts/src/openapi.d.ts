@@ -2064,6 +2064,8 @@ export interface components {
             /** @default false */
             hold: boolean;
             dwell_minutes?: number;
+            /** @description The code of the space the car parks in. Without it, the simulator picks the space. */
+            space?: string;
         };
         InjectCarResponse: {
             /** @example car-000001 */
@@ -2390,7 +2392,7 @@ export interface components {
              * @example A
              */
             block: string;
-            /** @description Always false until reservations are assigned a space. */
+            /** @description True while a confirmed reservation assigned to this space has its hold window open. Clients show the reserved state only when `state` is `free`. */
             reserved: boolean;
         };
         SpaceDelta: {
@@ -2712,6 +2714,40 @@ export interface components {
             latest_payment: components["schemas"]["LatestPayment"] | null;
             refund: components["schemas"]["ReservationRefund"] | null;
             stay: components["schemas"]["ReservationStay"] | null;
+            /** @description The space assigned to the reservation. Null while `pending_payment`, while waiting for a space to free up, and on rows that were never assigned one. Terminal rows keep the space they had. */
+            space: components["schemas"]["ReservationSpace"] | null;
+            /** @description True when the driver asked for an accessible space. */
+            accessible: boolean;
+        };
+        /** @description A reservation's assigned space. The level and block names are read live. */
+        ReservationSpace: {
+            /** @example E004 */
+            code: string;
+            /** @enum {string} */
+            kind: "standard" | "accessible";
+            level: {
+                /** @example N1 */
+                code: string;
+                /** @example Nivel 1 */
+                name: string;
+            };
+            block: {
+                /** @example A */
+                code: string;
+                /** @example Bloque A */
+                name: string;
+            };
+        };
+        /** @description One change of a reservation's assigned space. `from` is null on the first assignment; `to` is null when the space was taken away and no other was free. */
+        SpaceHistoryEntry: {
+            /** Format: date-time */
+            at: string;
+            /** @description The previous space code. */
+            from: string | null;
+            /** @description The new space code. */
+            to: string | null;
+            /** @enum {string} */
+            reason: "initial" | "occupied" | "out_of_service" | "retired" | "space_freed" | "kind_changed";
         };
         ReservationList: {
             data: components["schemas"]["Reservation"][];
@@ -2751,6 +2787,8 @@ export interface components {
              * @description Any UTC offset or fraction of a second.
              */
             arrival_at: string;
+            /** @description Ask for an accessible space; omitted means false. The reservation is only ever assigned an accessible space, and the create answers `reservation.no_accessible_space` when none is left for the window. */
+            accessible?: boolean;
         };
         ChangeVehicleRequest: {
             /** Format: uuid */
@@ -2956,6 +2994,12 @@ export interface components {
             refunds: components["schemas"]["AdminRefund"][];
             /** @description Oldest first. */
             timeline: components["schemas"]["TimelineEvent"][];
+            /** @description The assigned space, with the same rules as `Reservation.space`. */
+            space: components["schemas"]["ReservationSpace"] | null;
+            /** @description True when the driver asked for an accessible space. */
+            accessible: boolean;
+            /** @description Every change of the assigned space, oldest first. */
+            space_history: components["schemas"]["SpaceHistoryEntry"][];
         };
         AdminStay: {
             /** Format: uuid */
@@ -3663,7 +3707,7 @@ export interface components {
             reason: "order" | "too_long" | "future";
         };
         /** @enum {string} */
-        AlertKind: "reservation_unadmitted" | "refund_failed" | "sensor_drift" | "stay_overrun";
+        AlertKind: "reservation_unadmitted" | "refund_failed" | "sensor_drift" | "stay_overrun" | "space_unassigned";
         /** @enum {string} */
         AlertState: "open" | "resolved";
         /**
@@ -3675,7 +3719,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["AlertKind"];
-            /** @description The `details.reason` code, or null. */
+            /** @description The `details.reason` code, or null. A `space_unassigned` alert carries `no_space` or `no_accessible_space`. */
             reason: string | null;
             state: components["schemas"]["AlertState"];
             /** Format: date-time */
@@ -3720,7 +3764,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["AlertKind"];
-            /** @description The `details.reason` code, or null. */
+            /** @description The `details.reason` code, or null. A `space_unassigned` alert carries `no_space` or `no_accessible_space`. */
             reason: string | null;
             state: components["schemas"]["AlertState"];
             /** Format: date-time */
@@ -4122,7 +4166,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description The reservation is refused: a no-show block (`details.blocked_until`), a closed lot, an active reservation already held, no free space for an arrival this soon, or the cap reached in the window. */
+        /** @description The reservation is refused: a no-show block (`details.blocked_until`), a closed lot, an active reservation already held, no free space for an arrival this soon, the cap reached in the window, or (create only, for an `accessible` request) no accessible space left for the window (`reservation.no_accessible_space`). */
         ReservationRefused: {
             headers: {
                 [name: string]: unknown;

@@ -281,3 +281,16 @@ test('client spaces and places contract types', () => {
   expectTypeOf<Extract<Schemas['SpacesEvent'], { full: false }>['spaces']>().toEqualTypeOf<Schemas['SpaceDelta'][]>();
   expectTypeOf<Schemas['OverflowPlace']['latitude']>().toEqualTypeOf<number | null>();
 });
+
+test('assigned space admin contract types', () => {
+  expectTypeOf<Schemas['AdminReservationDetail']['space']>().toEqualTypeOf<Schemas['ReservationSpace'] | null>();
+  expectTypeOf<Schemas['AdminReservationDetail']['accessible']>().toEqualTypeOf<boolean>();
+  expectTypeOf<Schemas['AdminReservationDetail']['space_history'][number]['reason']>().toEqualTypeOf<
+    'initial' | 'occupied' | 'out_of_service' | 'retired' | 'space_freed' | 'kind_changed'
+  >();
+  expectTypeOf<Schemas['SpaceHistoryEntry']['from']>().toEqualTypeOf<string | null>();
+  expectTypeOf<Schemas['SpaceHistoryEntry']['to']>().toEqualTypeOf<string | null>();
+  expectTypeOf<Schemas['AlertKind']>().toEqualTypeOf<
+    'reservation_unadmitted' | 'refund_failed' | 'sensor_drift' | 'stay_overrun' | 'space_unassigned'
+  >();
+});

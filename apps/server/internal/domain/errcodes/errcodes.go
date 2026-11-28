@@ -73,6 +73,7 @@ const (
 	ReservationBlockedNoShows      Code = "reservation.blocked_no_shows"
 	ReservationLotClosed           Code = "reservation.lot_closed"
 	ReservationNoSpaceNow          Code = "reservation.no_space_now"
+	ReservationNoAccessibleSpace   Code = "reservation.no_accessible_space"
 	ReservationArrivalInPast       Code = "reservation.arrival_in_past"
 	ReservationBeyondHorizon       Code = "reservation.beyond_horizon"
 	ReservationInvalidState        Code = "reservation.invalid_state"
@@ -197,6 +198,7 @@ var catalog = []Code{
 	ReservationBlockedNoShows,
 	ReservationLotClosed,
 	ReservationNoSpaceNow,
+	ReservationNoAccessibleSpace,
 	ReservationArrivalInPast,
 	ReservationBeyondHorizon,
 	ReservationInvalidState,

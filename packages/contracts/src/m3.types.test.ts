@@ -38,7 +38,7 @@ const M3_CODES = [
 test('ERROR_CODES includes every M3 code', () => {
   expect(M3_CODES).toHaveLength(17);
   expect(ERROR_CODES).toEqual(expect.arrayContaining(M3_CODES));
-  expect(ERROR_CODES).toHaveLength(108);
+  expect(ERROR_CODES).toHaveLength(109);
 });
 
 test('every M3 driver path exists', () => {
@@ -93,4 +93,15 @@ test('fixtures parse as their schema types', () => {
   expect(receiptFixture.receipt_no).not.toBeNull();
   const w = reservationConfirmedFixture.hold_window;
   expect(Date.parse(w.ends_at)).toBeGreaterThan(Date.parse(w.starts_at));
+});
+
+test('assigned space contract types', () => {
+  expectTypeOf<Schemas['Reservation']['space']>().toEqualTypeOf<Schemas['ReservationSpace'] | null>();
+  expectTypeOf<Schemas['Reservation']['accessible']>().toEqualTypeOf<boolean>();
+  expectTypeOf<Schemas['ReservationSpace']['kind']>().toEqualTypeOf<'standard' | 'accessible'>();
+  expectTypeOf<Schemas['ReservationSpace']['level']>().toEqualTypeOf<{ code: string; name: string }>();
+  expectTypeOf<Schemas['ReservationSpace']['block']>().toEqualTypeOf<{ code: string; name: string }>();
+  expectTypeOf<Schemas['CreateReservationRequest']['accessible']>().toEqualTypeOf<boolean | undefined>();
+  expectTypeOf<Schemas['InjectCarRequest']['space']>().toEqualTypeOf<string | undefined>();
+  expect(ERROR_CODES).toContain('reservation.no_accessible_space');
 });
