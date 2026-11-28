@@ -81,6 +81,8 @@ func TestSeed_Idempotent(t *testing.T) {
 	}
 	assertCount(t, pool, "select count(*) from lots", 1)
 	assertCount(t, pool, "select count(*) from spaces", seedCapacity)
+	assertCount(t, pool, "select count(*) from lot_levels", 4)
+	assertCount(t, pool, "select count(*) from lot_blocks", 8)
 	assertCount(t, pool, "select count(*) from lot_occupancy", 1)
 }
 
@@ -184,4 +186,35 @@ func TestSeed_KeepsAdminChanges(t *testing.T) {
 	assertCount(t, pool, "select count(*) from spaces where code = 'S001' and retired_at is null", 1)
 	assertCount(t, pool, "select count(*) from spaces", seedCapacity+1)
 	assertCount(t, pool, "select count(*) from lot_levels where code = 'N1' and name = 'Sótano'", 1)
+	assertCount(t, pool, "select count(*) from lot_levels", 4)
+	assertCount(t, pool, "select count(*) from lot_blocks", 8)
+}
+
+// TestSeed_KeepsCapacityAfterRetire retires one space and nothing else: a seed
+// that reset the capacity to 280 would be caught here (279 expected).
+func TestSeed_KeepsCapacityAfterRetire(t *testing.T) {
+	pool := testsupport.NewDB(t)
+	ctx := t.Context()
+	q := dbgen.New(pool)
+
+	lotID, err := lots.SeedTx(ctx, pool)
+	if err != nil {
+		t.Fatalf("SeedTx: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `update spaces set retired_at = $2 where lot_id = $1 and code = 'E002'`, lotID, time.Now()); err != nil {
+		t.Fatalf("retire E002: %v", err)
+	}
+	got, err := q.SyncLotCapacity(ctx, dbgen.SyncLotCapacityParams{LotID: lotID, Now: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
+	if err != nil || got != seedCapacity-1 {
+		t.Fatalf("SyncLotCapacity = %d (err %v), want %d", got, err, seedCapacity-1)
+	}
+	if _, err := lots.SeedTx(ctx, pool); err != nil {
+		t.Fatalf("second SeedTx: %v", err)
+	}
+	var capacity int32
+	if err := pool.QueryRow(ctx, "select capacity from lots where id = $1", lotID).Scan(&capacity); err != nil || capacity != seedCapacity-1 {
+		t.Errorf("capacity = %d (err %v), want %d", capacity, err, seedCapacity-1)
+	}
+	assertCount(t, pool, "select count(*) from lot_levels", 4)
+	assertCount(t, pool, "select count(*) from lot_blocks", 8)
 }

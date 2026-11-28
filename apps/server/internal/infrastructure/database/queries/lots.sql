@@ -19,7 +19,9 @@ returning id;
 
 -- name: UpsertLevel :one
 -- Seed insert: an existing (lot, code) level is left as it is (an admin may
--- have renamed it) and its id is returned.
+-- have renamed it) and its id is returned. Seed-only, not for admin creates:
+-- under concurrent seeds the insert may lose the race and the select may
+-- return no row.
 with ins as (
     insert into lot_levels (lot_id, code, name, sort)
     values (@lot_id, @code, @name, @sort)
@@ -32,7 +34,8 @@ select id from lot_levels where lot_id = @lot_id and code = @code
 limit 1;
 
 -- name: UpsertBlock :one
--- Seed insert, same rule as UpsertLevel.
+-- Seed insert, same rule as UpsertLevel: seed-only, not for admin creates
+-- (concurrent seeds may return no row).
 with ins as (
     insert into lot_blocks (level_id, code, name, sort)
     values (@level_id, @code, @name, @sort)

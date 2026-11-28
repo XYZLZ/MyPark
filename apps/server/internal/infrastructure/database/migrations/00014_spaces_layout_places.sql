@@ -9,6 +9,9 @@
 -- The previous seed aborts after this migration (block_id is not null);
 -- run the migrate and seed job from the new image.
 --
+-- The backfill covers every lot that has spaces; there is only one lot today
+-- (the pilot lot, per the design).
+--
 -- Backfill (U-14 placeholder layout, design section 2): 4 levels N1..N4 of 70
 -- spaces, each with blocks A (first 35) and B (last 35), numbering continuous:
 -- E001..E070 = N1, E071..E140 = N2, E141..E210 = N3, E211..E280 = N4.

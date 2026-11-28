@@ -860,7 +860,8 @@ type UpsertBlockParams struct {
 	Sort    int32
 }
 
-// Seed insert, same rule as UpsertLevel.
+// Seed insert, same rule as UpsertLevel: seed-only, not for admin creates
+// (concurrent seeds may return no row).
 func (q *Queries) UpsertBlock(ctx context.Context, arg UpsertBlockParams) (int64, error) {
 	row := q.db.QueryRow(ctx, upsertBlock,
 		arg.LevelID,
@@ -894,7 +895,9 @@ type UpsertLevelParams struct {
 }
 
 // Seed insert: an existing (lot, code) level is left as it is (an admin may
-// have renamed it) and its id is returned.
+// have renamed it) and its id is returned. Seed-only, not for admin creates:
+// under concurrent seeds the insert may lose the race and the select may
+// return no row.
 func (q *Queries) UpsertLevel(ctx context.Context, arg UpsertLevelParams) (int64, error) {
 	row := q.db.QueryRow(ctx, upsertLevel,
 		arg.LotID,
