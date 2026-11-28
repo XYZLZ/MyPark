@@ -23,6 +23,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/availability"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/clock"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database/dbgen"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/pubsub"
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/httpserver"
@@ -80,7 +81,8 @@ func newStreamEnv(t *testing.T, mods ...func(*deps)) *streamEnv {
 func (e *streamEnv) listen() {
 	e.t.Helper()
 	l := pubsub.New(e.db.App, e.d.log, pubsub.Handlers{
-		LotChanged: e.hub.LotChanged, SpaceChanged: e.hub.SpaceChanged, Reconnected: e.hub.Resync,
+		LotChanged: e.hub.LotChanged, SpaceChanged: e.hub.SpaceChanged, LayoutChanged: e.hub.LayoutChanged,
+		Reconnected: e.hub.Resync,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -195,8 +197,8 @@ func TestStream_IncludeSpacesFullThenDeltas(t *testing.T) {
 	f := testsupport.NextSSE(t, frames, frameWait)
 	var full availability.SpacesMsg
 	if err := json.Unmarshal([]byte(f.Data), &full); err != nil || f.Event != "spaces" || f.ID != "" ||
-		!full.Full || len(full.Spaces) != 280 {
-		t.Fatalf("frame = %+v (%v), want a full spaces event with 280 spaces and no id", f, err)
+		!full.Full() || len(full.Layout.Spaces) != 280 || len(full.Layout.Levels) != 4 {
+		t.Fatalf("frame = %+v (%v), want a full spaces event with 4 levels, 280 spaces and no id", f, err)
 	}
 
 	gw := e.device(authz.DeviceSensorGateway)
@@ -497,5 +499,33 @@ func TestAvailability_PassToSSELatency(t *testing.T) {
 		passes, clients, p50, p95, lat[len(lat)-1])
 	if p95 >= 2*time.Second {
 		t.Fatalf("p95 = %v, want < 2s", p95)
+	}
+}
+
+// The public stream sends a full frame with the new layout after a layout
+// change, then deltas again.
+func TestStream_LayoutChangeFullFrame(t *testing.T) {
+	e := newStreamEnv(t)
+	e.serve()
+	_, frames := e.openOK(e.streamURL("?include=spaces"), nil)
+	testsupport.NextSSE(t, frames, frameWait) // the first full frame
+
+	if _, err := e.db.Super.Exec(t.Context(), `update spaces set retired_at = $2 where lot_id = $1 and code = 'E280'`, e.lotID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbgen.New(e.db.Super).NotifyLayoutChanged(t.Context(), strconv.FormatInt(e.lotID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	f := testsupport.NextSSE(t, frames, frameWait)
+	var full availability.SpacesMsg
+	if err := json.Unmarshal([]byte(f.Data), &full); err != nil || f.Event != "spaces" || !full.Full() || len(full.Layout.Spaces) != 279 {
+		t.Fatalf("frame = %+v (%v), want a full spaces event without the retired space", f, err)
+	}
+
+	gw := e.device(authz.DeviceSensorGateway)
+	dataOf(t, e.send(gw, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("E117", true))))
+	f = testsupport.NextSSE(t, frames, frameWait)
+	if want := `{"full":false,"spaces":[{"code":"E117","state":"occupied"}]}`; f.Event != "spaces" || f.Data != want {
+		t.Fatalf("frame = %+v, want the delta %s", f, want)
 	}
 }

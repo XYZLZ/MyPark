@@ -5362,7 +5362,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every space, ordered by code. */
+            /** @description The live levels and spaces, ordered by level, block, code. Retired spaces, and levels and blocks without a live space, are not listed. */
             200: {
                 headers: {
                     [name: string]: unknown;

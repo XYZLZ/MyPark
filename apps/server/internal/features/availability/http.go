@@ -82,10 +82,11 @@ func (h *Handler) spaces(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	if spaces == nil {
-		spaces = []SpaceState{}
+	if spaces.Levels == nil {
+		spaces.Levels = []LevelRef{}
 	}
-	response.OK(w, r, http.StatusOK, struct {
-		Spaces []SpaceState `json:"spaces"`
-	}{spaces})
+	if spaces.Spaces == nil {
+		spaces.Spaces = []SpaceState{}
+	}
+	response.OK(w, r, http.StatusOK, spaces)
 }

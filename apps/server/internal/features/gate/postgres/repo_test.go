@@ -191,7 +191,7 @@ func TestCounts_IgnoreRetired(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		states, err := q.ListSpaceStates(ctx, lotID)
+		states, err := q.ListSpaceLayout(ctx, lotID)
 		if err != nil {
 			t.Fatal(err)
 		}

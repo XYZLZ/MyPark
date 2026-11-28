@@ -249,3 +249,8 @@ where lot_id = @lot_id
        or (lower(period), public_id) < (sqlc.narg('after_start')::timestamptz, sqlc.narg('after_id')::uuid))
 order by lower(period) desc, public_id desc
 limit @lim;
+
+-- name: NotifyLayoutChanged :exec
+-- Sent on commit by every level, block or space create, edit or retire. The
+-- payload is the lot id; the hub answers with a full spaces frame.
+select pg_notify('space_layout_changed', @payload::text);

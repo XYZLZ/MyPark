@@ -153,7 +153,7 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	// connection (M4-9).
 	adminHub := ops.NewAdminHub()
 	listener := pubsub.New(pool, log, pubsub.Handlers{
-		LotChanged: hub.LotChanged, SpaceChanged: hub.SpaceChanged,
+		LotChanged: hub.LotChanged, SpaceChanged: hub.SpaceChanged, LayoutChanged: hub.LayoutChanged,
 		AlertChanged: adminHub.AlertChanged, ReservationChanged: adminHub.ReservationChanged,
 		Reconnected: func() { hub.Resync(); adminHub.Resync() },
 	})

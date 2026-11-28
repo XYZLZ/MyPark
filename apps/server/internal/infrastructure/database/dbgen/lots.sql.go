@@ -742,6 +742,17 @@ func (q *Queries) NextClosure(ctx context.Context, arg NextClosureParams) (NextC
 	return i, err
 }
 
+const notifyLayoutChanged = `-- name: NotifyLayoutChanged :exec
+select pg_notify('space_layout_changed', $1::text)
+`
+
+// Sent on commit by every level, block or space create, edit or retire. The
+// payload is the lot id; the hub answers with a full spaces frame.
+func (q *Queries) NotifyLayoutChanged(ctx context.Context, payload string) error {
+	_, err := q.db.Exec(ctx, notifyLayoutChanged, payload)
+	return err
+}
+
 const setLotStatus = `-- name: SetLotStatus :execrows
 update lots
 set status = $1, updated_at = $2
