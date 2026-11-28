@@ -315,7 +315,7 @@ func (a *Admin) UpdateLevel(ctx context.Context, p authz.Principal, id uuid.UUID
 			return false, err
 		}
 		return true, a.recordLayout(ctx, p, audit.LevelUpdated, "level", lv.Code, reason,
-			map[string]any{"changed": changed}, map[string]any{"changed": changed})
+			map[string]any{"name": lv.Name, "sort": lv.Sort}, map[string]any{"name": in.Name, "sort": in.Sort})
 	})
 	if err != nil {
 		return AdminLevel{}, err
@@ -484,7 +484,7 @@ func (a *Admin) UpdateBlock(ctx context.Context, p authz.Principal, id uuid.UUID
 			return false, err
 		}
 		return true, a.recordLayout(ctx, p, audit.BlockUpdated, "block", levelCode+":"+bl.Code, reason,
-			map[string]any{"changed": changed}, map[string]any{"changed": changed})
+			map[string]any{"name": bl.Name, "sort": bl.Sort}, map[string]any{"name": in.Name, "sort": in.Sort})
 	})
 	if err != nil {
 		return AdminBlock{}, err

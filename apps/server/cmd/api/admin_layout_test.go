@@ -176,6 +176,8 @@ func TestAdminLevels_CreateEditRetire(t *testing.T) {
 	}
 	if got := e.layoutAudits("level.updated"); len(got) != 1 || got[0].EntityID != "N5" || got[0].Reason != "Rename the basement" {
 		t.Fatalf("level.updated audit = %+v", got)
+	} else if got[0].Before["name"] != "Sótano" || got[0].Before["sort"] != 0.0 || got[0].After["name"] != "Sótano 2" || got[0].After["sort"] != 0.0 {
+		t.Errorf("level.updated before/after = %v / %v", got[0].Before, got[0].After)
 	}
 	e.layoutOK("PATCH", "/v1/admin/levels/"+id, edit, http.StatusOK)
 	if got := e.layoutAudits("level.updated"); len(got) != 1 {
@@ -294,6 +296,8 @@ func TestAdminBlocks_CreateEditRetire(t *testing.T) {
 	e.layoutOK("PATCH", "/v1/admin/blocks/"+id, edit, http.StatusOK)
 	if got := e.layoutAudits("block.updated"); len(got) != 1 || got[0].EntityID != "N1:C" || got[0].Reason != "Rename block C" {
 		t.Errorf("block.updated audit = %+v", got)
+	} else if got[0].Before["name"] != "Bloque C" || got[0].After["name"] != "Bloque C2" || got[0].After["sort"] != 4.0 {
+		t.Errorf("block.updated before/after = %v / %v", got[0].Before, got[0].After)
 	}
 
 	// A block with live spaces cannot retire; an empty one can, once.
