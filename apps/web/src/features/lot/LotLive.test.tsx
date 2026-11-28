@@ -9,7 +9,7 @@ import {
   spacesFullEventFixture,
   tariffFixture,
 } from '@mypark/contracts/fixtures';
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { resetLiveLotsForTests } from '@/features/lot/live/manager';
 import { FakeEventSource } from '@/testing/event-source';
@@ -145,6 +145,7 @@ describe('LotLive home', () => {
       FakeEventSource.latest().open();
       FakeEventSource.latest().emit('spaces', spacesFullEventFixture);
     });
+    fireEvent.click(screen.getByRole('tab', { name: /^Nivel 2/ }));
     const timers = vi.getTimerCount();
     expect(container.querySelector<HTMLElement>('[data-code="E100"]')!.dataset.state).not.toBe('occupied');
 
@@ -154,7 +155,7 @@ describe('LotLive home', () => {
 
     expect(container.querySelector<HTMLElement>('[data-code="E100"]')!.dataset.state).toBe('occupied');
     expect(vi.getTimerCount()).toBe(timers);
-    expect(screen.getByText('Sensores — libres: 210, ocupados: 67, fuera de servicio: 3.')).toBeInTheDocument();
+    expect(screen.getByText('Sensores — libres: 69, ocupados: 1, fuera de servicio: 0.')).toBeInTheDocument();
   });
 
   test('frame to screen: a pushed availability frame updates the count without a timer (M2B-42)', () => {

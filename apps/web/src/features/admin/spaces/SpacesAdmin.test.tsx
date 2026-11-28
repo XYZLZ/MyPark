@@ -1,8 +1,8 @@
-import type { SpaceState, SpaceStatus } from '@mypark/contracts';
+import { groupLayout, type SpaceState, type SpaceStatus } from '@mypark/contracts';
 import type { AdminSpace } from '@mypark/contracts';
-import { adminLevelsFixture, adminSpacesFixture, errorBody, listBody, space, successBody, validationBody } from '@mypark/contracts/fixtures';
+import { adminLevelsFixture, adminSpacesFixture, errorBody, listBody, space, spacesFixture, successBody, validationBody } from '@mypark/contracts/fixtures';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { jsonResponse, stubFetch } from '@/testing/fetch';
 import { usePathname } from '@/testing/navigation';
@@ -23,16 +23,17 @@ function pushFrame(frame: { code: string; state: SpaceStatus }[]) {
   act(() => listeners.forEach((listener) => listener()));
 }
 vi.mock('../live/useAdminLive', () => ({
-  useAdminLive: () => ({
-    status: liveStatus,
-    spaces: useSyncExternalStore(
+  useAdminLive: () => {
+    const spaces = useSyncExternalStore(
       (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
       () => liveSpaces,
-    ),
-  }),
+    );
+    const layout = useMemo(() => groupLayout(spacesFixture.levels, [...spaces.values()]), [spaces]);
+    return { status: liveStatus, spaces, layout };
+  },
 }));
 
 const BASE = '/api/admin/v1/spaces';
@@ -133,12 +134,12 @@ describe('SpacesAdmin', () => {
 
     // No frame yet: the map waits, the table already has its first page.
     expect(await screen.findByText('E001')).toBeInTheDocument();
-    expect(container.querySelectorAll('[data-skeleton]')).toHaveLength(280);
+    expect(container.querySelectorAll('[data-skeleton]')).toHaveLength(70);
     expect(container.querySelectorAll('[data-code]')).toHaveLength(0);
     expect(dataRows()).toBe(25);
 
     pushFrame(adminSpacesFixture.map((row) => ({ code: row.code, state: row.status })));
-    await waitFor(() => expect(container.querySelectorAll('[data-code]')).toHaveLength(280));
+    await waitFor(() => expect(container.querySelectorAll('[data-code]')).toHaveLength(70));
     expect(container.querySelectorAll('[data-skeleton]')).toHaveLength(0);
     expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument();
     expect(dataRows()).toBe(25);

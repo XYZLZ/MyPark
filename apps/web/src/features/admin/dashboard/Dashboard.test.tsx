@@ -95,13 +95,16 @@ describe('Dashboard', () => {
 
     const map = screen.getByRole('region', { name: /mapa/i });
     const states = new Set(Array.from(map.querySelectorAll('[data-state]'), (cell) => cell.getAttribute('data-state')));
-    expect(map.querySelectorAll('[data-state]')).toHaveLength(280);
-    expect([...states].sort()).toEqual(['free', 'occupied', 'out_of_service']);
+    expect(map.querySelectorAll('[data-state]')).toHaveLength(70);
+    expect([...states].sort()).toEqual(['free', 'occupied']);
+    // The out-of-service spaces E278..E280 are on the last level.
+    fireEvent.click(screen.getByRole('tab', { name: /^Nivel 4/ }));
+    expect(map.querySelectorAll('[data-state="out_of_service"]')).toHaveLength(3);
     expect(map.innerHTML).not.toMatch(/reserved|reservad/i);
 
     const section = screen.getByRole('heading', { name: 'Mapa del parqueo' }).closest('section') as HTMLElement;
     const legend = within(section).getAllByRole('listitem').map((item) => item.textContent?.replace('×', ''));
-    expect(legend).toEqual(['Disponible', 'Ocupado', 'Fuera de servicio']);
+    expect(legend).toEqual(['Disponible', 'Ocupado', 'Fuera de servicio', 'Accesible']);
     expect(within(section).getByText('3 reservados')).toBeInTheDocument();
   });
 

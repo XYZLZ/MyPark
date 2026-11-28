@@ -1,7 +1,7 @@
 import { useTranslations } from 'next-intl';
-import { CarShape } from './SpaceCell';
+import { AccessMark, CarShape } from './SpaceCell';
 
-const SWATCH = 'relative inline-grid aspect-[2/3] w-4 shrink-0 place-items-center rounded-[3px]';
+const SWATCH = 'relative inline-grid aspect-[3/4] w-4 shrink-0 place-items-center rounded-[3px]';
 
 /** One line that repeats each cell shape with its text (design §9.3). Visible to screen readers: it is plain text. */
 export function MapLegend() {
@@ -27,6 +27,10 @@ export function MapLegend() {
           ×
         </i>
         {t('outOfService')}
+      </li>
+      <li className="inline-flex items-center gap-2">
+        <AccessMark className="size-4 shrink-0" />
+        {t('accessible')}
       </li>
     </ul>
   );

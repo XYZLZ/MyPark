@@ -111,7 +111,7 @@ export function SpacesAdmin() {
   }, [liveSpaces, queryClient]);
 
   // The map is the stream's full snapshot of the lot, not the page on screen (D2).
-  const mapSpaces = useMemo(() => (liveSpaces.size > 0 ? [...liveSpaces.values()] : null), [liveSpaces]);
+  const mapLayout = live.layout.length > 0 ? live.layout : null;
   const rows = useMemo(() => withLive(list.rows, liveSpaces), [list.rows, liveSpaces]);
   const shown = useMemo(() => ({ ...list, rows }), [list, rows]);
 
@@ -195,7 +195,7 @@ export function SpacesAdmin() {
         }
       />
       <div className="flex flex-col gap-4">
-        <SpaceMap spaces={mapSpaces} ready={live.status === 'live'} zoom={1} />
+        <SpaceMap layout={mapLayout} ready={live.status === 'live'} zoom={1} />
         <section className="rounded-panel bg-surface p-5 shadow-sm">
           <DataTable
             caption={t('title')}

@@ -1,8 +1,8 @@
 'use client';
 
-import { availabilityFigures, lotQueryKeys, type Availability, type Lot, type LotSpaces, type Tariff } from '@mypark/contracts';
+import { availabilityFigures, groupLayout, lotQueryKeys, type Availability, type Lot, type LotSpaces, type Tariff } from '@mypark/contracts';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useLiveLot } from './live/useLiveLot';
 import { Announcer } from './components/Announcer';
@@ -13,7 +13,7 @@ import { Icon } from './components/icons';
 import { LotInfo } from './components/LotInfo';
 import { MapLegend } from './components/MapLegend';
 import { RatesList } from './components/RatesList';
-import { SpaceMap, type ZoomLevel } from './components/SpaceMap';
+import { resolveLevel, SpaceMap, type ZoomLevel } from './components/SpaceMap';
 import { SpacesSummary } from './components/SpacesSummary';
 import { StatTiles } from './components/StatTiles';
 import { UpcomingLine } from './components/UpcomingLine';
@@ -83,7 +83,10 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
-  const spaces = spacesData.spaces;
+  // Server order is the display order: level sort, block sort, code.
+  const layout = useMemo(() => groupLayout(spacesData.levels, spacesData.spaces), [spacesData]);
+  const [levelCode, setLevelCode] = useState<string>();
+  const level = resolveLevel(layout, levelCode);
   const { data: lot } = useQuery<Lot>({
     ...seeded,
     queryKey: lotQueryKeys.lot(lotId),
@@ -103,8 +106,8 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   const mapDetails = (
     <>
       <MapLegend />
-      <SpacesSummary spaces={spaces} />
-      <FreeSpacesList spaces={spaces} />
+      <SpacesSummary level={level} />
+      <FreeSpacesList level={level} />
     </>
   );
 
@@ -133,7 +136,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
         <div className="mt-3">{freshness}</div>
         {announcer}
         <div className="mt-4">
-          <SpaceMap spaces={spaces} ready={mapReady} zoom={1} />
+          <SpaceMap layout={layout} selected={levelCode} onSelect={setLevelCode} ready={mapReady} zoom={1} />
           {mapDetails}
         </div>
       </section>
@@ -166,7 +169,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
           <span className="ml-auto text-sm text-ink-muted">{tSpaces('sensorsLive')}</span>
         </div>
         <div className="relative">
-          <SpaceMap spaces={spaces} ready={mapReady} zoom={zoom} />
+          <SpaceMap layout={layout} selected={levelCode} onSelect={setLevelCode} ready={mapReady} zoom={zoom} />
           <div className="absolute right-3 bottom-3">
             <ZoomControls zoom={zoom} onZoom={setZoom} />
           </div>

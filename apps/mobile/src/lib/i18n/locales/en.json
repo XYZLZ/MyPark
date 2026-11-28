@@ -445,7 +445,8 @@
     "legend": {
       "free": "Available",
       "occupied": "Occupied",
-      "outOfService": "Out of service"
+      "outOfService": "Out of service",
+      "accessible": "Accessible"
     },
     "summary": "Sensors — free: {{free}}, occupied: {{occupied}}, out of service: {{oos}}.",
     "note": "The map shows sensor readings.",
@@ -454,7 +455,10 @@
     "viewFull": "View full map",
     "previewCount": "{{shown}} of {{total}} spaces",
     "zoomIn": "Zoom in on the map",
-    "zoomOut": "Zoom out of the map"
+    "zoomOut": "Zoom out of the map",
+    "levelTab": "{{name}} · {{first}}–{{last}}",
+    "blockHeading": "{{name}} · {{first}}–{{last}}",
+    "levelSummary": "{{level}}: {{free}} free of {{total}}"
   },
   "tariff": {
     "title": "Rates",
