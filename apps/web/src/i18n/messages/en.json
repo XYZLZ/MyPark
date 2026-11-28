@@ -1457,7 +1457,12 @@
       "not_ticket": "Only a ticket can be marked as lost."
     },
     "space": {
-      "not_found": "We could not find that space."
+      "not_found": "We could not find that space.",
+      "code_taken": "That code already exists (a retired space counts too).",
+      "occupied": "The space is occupied.",
+      "retired": "That space is retired.",
+      "retire_over_cap": "It cannot be retired: the reservations at {slot_start} would exceed the limit.",
+      "last_space": "The last space of the lot cannot be retired."
     },
     "tariff": {
       "effective_from_invalid": "The effective date is not valid."
@@ -1480,6 +1485,26 @@
     },
     "analytics": {
       "range_invalid": "The date range is not valid."
+    },
+    "level": {
+      "not_found": "We could not find that level.",
+      "code_taken": "That level code already exists (a retired level counts too).",
+      "not_empty": "It cannot be retired: the level still has spaces.",
+      "retired": "That level is retired."
+    },
+    "block": {
+      "not_found": "We could not find that block.",
+      "code_taken": "That block code already exists in the level (a retired block counts too).",
+      "not_empty": "It cannot be retired: the block still has spaces.",
+      "retired": "That block is retired."
+    },
+    "layout": {
+      "limit_reached": "The limit of {limit} was reached."
+    },
+    "overflow_place": {
+      "not_found": "We could not find that alternate place.",
+      "name_taken": "An alternate place with that name already exists.",
+      "retired": "That alternate place is retired."
     }
   },
   "validation": {
@@ -1506,7 +1531,8 @@
     "after": "The closing time must be after the opening time.",
     "multiple_of": "Must be a multiple of {param}.",
     "gte_field": "It cannot be less than the other value.",
-    "unknown": "Check this field."
+    "unknown": "Check this field.",
+    "map_url": "Paste an https Google Maps link."
   },
   "lot": {
     "title": "Banreservas Parking",

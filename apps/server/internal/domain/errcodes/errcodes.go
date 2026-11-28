@@ -117,6 +117,25 @@ const (
 	// M4 monitoring: alerts and the admin refund.
 	AlertNotFound        Code = "alert.not_found"
 	AlertAlreadyResolved Code = "alert.already_resolved"
+	// Client changes slice 1: levels, blocks, spaces and overflow places.
+	LevelNotFound          Code = "level.not_found"
+	LevelCodeTaken         Code = "level.code_taken"
+	LevelNotEmpty          Code = "level.not_empty"
+	LevelRetired           Code = "level.retired"
+	BlockNotFound          Code = "block.not_found"
+	BlockCodeTaken         Code = "block.code_taken"
+	BlockNotEmpty          Code = "block.not_empty"
+	BlockRetired           Code = "block.retired"
+	SpaceCodeTaken         Code = "space.code_taken"
+	SpaceOccupied          Code = "space.occupied"
+	SpaceRetired           Code = "space.retired"
+	SpaceRetireOverCap     Code = "space.retire_over_cap"
+	SpaceLastSpace         Code = "space.last_space"
+	LayoutLimitReached     Code = "layout.limit_reached"
+	OverflowPlaceNotFound  Code = "overflow_place.not_found"
+	OverflowPlaceNameTaken Code = "overflow_place.name_taken"
+	OverflowPlaceRetired   Code = "overflow_place.retired"
+
 	PaymentNotRefundable Code = "payment.not_refundable"
 
 	// Returned by the web BFF only.
@@ -215,6 +234,23 @@ var catalog = []Code{
 	AlertNotFound,
 	AlertAlreadyResolved,
 	PaymentNotRefundable,
+	LevelNotFound,
+	LevelCodeTaken,
+	LevelNotEmpty,
+	LevelRetired,
+	BlockNotFound,
+	BlockCodeTaken,
+	BlockNotEmpty,
+	BlockRetired,
+	SpaceCodeTaken,
+	SpaceOccupied,
+	SpaceRetired,
+	SpaceRetireOverCap,
+	SpaceLastSpace,
+	LayoutLimitReached,
+	OverflowPlaceNotFound,
+	OverflowPlaceNameTaken,
+	OverflowPlaceRetired,
 }
 
 // All returns every known code, sorted ascending. The returned slice is a

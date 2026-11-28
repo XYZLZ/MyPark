@@ -950,11 +950,267 @@ export interface paths {
         };
         /**
          * List the spaces of the pilot lot (admin)
-         * @description Every space with its status and its last sensor reading. Ordered by code, keyset-paginated (D1).
+         * @description Every space with its status, its last sensor reading, its level and its block. Ordered by code, keyset-paginated (D1). With no `status` it lists live spaces only. `status=retired` lists retired spaces only. `level` and `block` filter by public id.
          */
         get: operations["listAdminSpaces"];
         put?: never;
+        /**
+         * Create a space
+         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$` (422 `pattern` otherwise). A code that exists, retired or not, is 409 `space.code_taken`. A retired block is 409 `block.retired` and an unknown `block_id` is 404 `block.not_found`. More than 1000 live spaces is 409 `layout.limit_reached`. The lot capacity follows the live space count in the same transaction. Audited as `space.created`.
+         */
+        post: operations["createAdminSpace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/spaces/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Move a space or change its kind
+         * @description Moves the space to another live block and sets its kind. The code never changes. An edit that changes nothing is a `200` with no audit row. A retired space is 409 `space.retired` and a retired target block is 409 `block.retired`. Editing the kind of an out-of-service space is allowed. Audited as `space.updated`.
+         */
+        patch: operations["updateAdminSpace"];
+        trace?: never;
+    };
+    "/v1/admin/spaces/{code}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a space
+         * @description A retired space leaves every count and every sensor path and keeps its history. Its code is never reused. Refused with 409 `space.retired` (already retired), `space.occupied` (occupied now), `space.last_space` (the last live space) or `space.retire_over_cap` (a slot from now on would hold more reservations than the reduced reservation cap; `details` carries `slot_start`, `held` and `cap` for the first such slot). Retiring an out-of-service space never changes the cap. Audited as `space.retired`.
+         */
+        post: operations["retireAdminSpace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/levels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the levels with their blocks (admin)
+         * @description The whole tree, live and retired, ordered by `sort` then `code` (bounded: at most 20 live levels, 20 live blocks per level). Not paginated.
+         */
+        get: operations["listAdminLevels"];
+        put?: never;
+        /**
+         * Create a level
+         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`. A code that exists, retired or not, is 409 `level.code_taken`. More than 20 live levels is 409 `layout.limit_reached`. Audited as `level.created`.
+         */
+        post: operations["createAdminLevel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/levels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Level public id. A malformed or unknown id is answered 404 level.not_found. */
+                id: components["parameters"]["AdminLevelId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename or reorder a level
+         * @description The code never changes. An edit that changes nothing is a `200` with no audit row. A retired level is 409 `level.retired`. Audited as `level.updated`.
+         */
+        patch: operations["updateAdminLevel"];
+        trace?: never;
+    };
+    "/v1/admin/levels/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Level public id. A malformed or unknown id is answered 404 level.not_found. */
+                id: components["parameters"]["AdminLevelId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a level
+         * @description Allowed only when no block of the level holds a live space (409 `level.not_empty`). Its live, empty blocks are retired in the same transaction. A retired level is 409 `level.retired`. Audited once as `level.retired`, with the block codes in the metadata.
+         */
+        post: operations["retireAdminLevel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a block
+         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`, and is unique per level including retired blocks (409 `block.code_taken`). An unknown `level_id` is 404 `level.not_found` and a retired level is 409 `level.retired`. More than 20 live blocks in the level is 409 `layout.limit_reached`. Audited as `block.created`.
+         */
+        post: operations["createAdminBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/blocks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Block public id. A malformed or unknown id is answered 404 block.not_found. */
+                id: components["parameters"]["AdminBlockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename or reorder a block
+         * @description The code and the level never change. An edit that changes nothing is a `200` with no audit row. A retired block is 409 `block.retired`. Audited as `block.updated`.
+         */
+        patch: operations["updateAdminBlock"];
+        trace?: never;
+    };
+    "/v1/admin/blocks/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Block public id. A malformed or unknown id is answered 404 block.not_found. */
+                id: components["parameters"]["AdminBlockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a block
+         * @description Allowed only when the block holds no live space (409 `block.not_empty`). A retired block is 409 `block.retired`. Audited as `block.retired`.
+         */
+        post: operations["retireAdminBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/overflow-places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the overflow places (admin)
+         * @description Newest first, keyset-paginated by `(created_at, id)` with an opaque cursor. `state` defaults to `live`.
+         */
+        get: operations["listOverflowPlaces"];
+        put?: never;
+        /**
+         * Create an overflow place
+         * @description The name is unique among live places, case-insensitive (409 `overflow_place.name_taken`). `maps_url` must be https on a Google Maps host (422 `map_url`). Latitude and longitude come together or not at all. The answer carries a server-built `map_url`. Audited as `overflow_place.created`.
+         */
+        post: operations["createOverflowPlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/overflow-places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace an overflow place
+         * @description A full replacement of the editable fields. An edit that changes nothing is a `200` with no audit row. A retired place is 409 `overflow_place.retired`. Audited as `overflow_place.updated`.
+         */
+        patch: operations["updateOverflowPlace"];
+        trace?: never;
+    };
+    "/v1/admin/overflow-places/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire an overflow place
+         * @description A retired place frees its name and keeps its history. A retired place is 409 `overflow_place.retired`. Audited as `overflow_place.retired`.
+         */
+        post: operations["retireOverflowPlace"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2122,9 +2378,44 @@ export interface components {
             code: string;
             /** @enum {string} */
             state: "free" | "occupied" | "out_of_service";
+            /** @enum {string} */
+            kind: "standard" | "accessible";
+            /**
+             * @description Level code.
+             * @example N1
+             */
+            level: string;
+            /**
+             * @description Block code within the level.
+             * @example A
+             */
+            block: string;
+            /** @description Always false until reservations are assigned a space. */
+            reserved: boolean;
+        };
+        SpaceDelta: {
+            /** @example E001 */
+            code: string;
+            /** @enum {string} */
+            state: "free" | "occupied" | "out_of_service";
+        };
+        SpaceBlockRef: {
+            /** @example A */
+            code: string;
+            /** @example Bloque A */
+            name: string;
+        };
+        SpaceLevelRef: {
+            /** @example N1 */
+            code: string;
+            /** @example Nivel 1 */
+            name: string;
+            blocks: components["schemas"]["SpaceBlockRef"][];
         };
         LotSpaces: {
-            /** @description Every space, ordered by code. */
+            /** @description Live levels and blocks that hold at least one live space, ordered by sort then code. */
+            levels: components["schemas"]["SpaceLevelRef"][];
+            /** @description Every live space, ordered by level, block and code. */
             spaces: components["schemas"]["SpaceState"][];
         };
         Tariff: {
@@ -2145,11 +2436,16 @@ export interface components {
             /** Format: int64 */
             reservation_fee_cents: number;
         };
-        /** @description Payload of the `spaces` SSE event. */
+        /** @description Payload of the `spaces` SSE event: a full snapshot with the layout, or a delta of state changes. */
         SpacesEvent: {
-            /** @description True for a complete snapshot, false for a delta. */
-            full: boolean;
+            /** @enum {boolean} */
+            full: true;
+            levels: components["schemas"]["SpaceLevelRef"][];
             spaces: components["schemas"]["SpaceState"][];
+        } | {
+            /** @enum {boolean} */
+            full: false;
+            spaces: components["schemas"]["SpaceDelta"][];
         };
         /** @description Payload of the `heartbeat` SSE event. */
         HeartbeatEvent: {
@@ -2788,6 +3084,14 @@ export interface components {
             /** @description Pending-payment reservations cancelled. */
             cancelled_pending: number;
         };
+        AdminLayoutRef: {
+            /** Format: uuid */
+            id: string;
+            /** @example N1 */
+            code: string;
+            /** @example Nivel 1 */
+            name: string;
+        };
         AdminSpace: {
             /** @example E001 */
             code: string;
@@ -2802,6 +3106,114 @@ export interface components {
             sensor_state: "free" | "occupied" | null;
             /** Format: date-time */
             sensor_updated_at: string | null;
+            level: components["schemas"]["AdminLayoutRef"];
+            block: components["schemas"]["AdminLayoutRef"];
+            /**
+             * Format: date-time
+             * @description When the space was retired
+             */
+            retired_at: string | null;
+        };
+        AdminBlock: {
+            /** Format: uuid */
+            id: string;
+            /** @example A */
+            code: string;
+            name: string;
+            sort: number;
+            /** Format: date-time */
+            retired_at: string | null;
+            live_spaces: number;
+            /** @description First live space code in order */
+            first_code: string | null;
+            /** @description Last live space code in order */
+            last_code: string | null;
+        };
+        AdminLevel: {
+            /** Format: uuid */
+            id: string;
+            /** @example N1 */
+            code: string;
+            name: string;
+            sort: number;
+            /** Format: date-time */
+            retired_at: string | null;
+            live_spaces: number;
+            /** @description Live and retired blocks, ordered by sort then code. */
+            blocks: components["schemas"]["AdminBlock"][];
+        };
+        CreateLevelRequest: {
+            /** @description Trimmed and upper-cased, then matched against `^[A-Z0-9-]{1,10}$` (422 `pattern`). */
+            code: string;
+            name: string;
+            sort: number;
+            reason: string;
+        };
+        UpdateLevelRequest: {
+            name: string;
+            sort: number;
+            reason: string;
+        };
+        CreateBlockRequest: {
+            /** Format: uuid */
+            level_id: string;
+            /** @description Trimmed and upper-cased, then matched against `^[A-Z0-9-]{1,10}$` (422 `pattern`). */
+            code: string;
+            name: string;
+            sort: number;
+            reason: string;
+        };
+        UpdateBlockRequest: {
+            name: string;
+            sort: number;
+            reason: string;
+        };
+        CreateSpaceRequest: {
+            /** @description Trimmed and upper-cased, then matched against `^[A-Z0-9-]{1,10}$` (422 `pattern`). */
+            code: string;
+            /** Format: uuid */
+            block_id: string;
+            /** @enum {string} */
+            kind: "standard" | "accessible";
+            reason: string;
+        };
+        UpdateSpaceRequest: {
+            /** Format: uuid */
+            block_id: string;
+            /** @enum {string} */
+            kind: "standard" | "accessible";
+            reason: string;
+        };
+        OverflowPlace: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            /** @description The pasted maps link */
+            maps_url: string | null;
+            latitude: number | null;
+            longitude: number | null;
+            /** @description `maps_url` when set, else a link built from the coordinates or the address. */
+            map_url: string;
+            capacity: number;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            retired_at: string | null;
+        };
+        OverflowPlaceRequest: {
+            name: string;
+            address: string;
+            /** @description Optional. https on google.com, www.google.com, maps.google.com, maps.app.goo.gl or goo.gl (422 `map_url` otherwise). */
+            maps_url?: string;
+            latitude?: number;
+            longitude?: number;
+            capacity: number;
+            active: boolean;
+            reason: string;
         };
         SystemHealth: {
             /** @enum {string} */
@@ -3820,6 +4232,69 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description The level does not exist, or the id is malformed. */
+        LevelNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "level.not_found",
+                 *         "message": "level not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The block does not exist, or the id is malformed. */
+        BlockNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "block.not_found",
+                 *         "message": "block not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The overflow place does not exist, or the id is malformed. */
+        OverflowPlaceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "overflow_place.not_found",
+                 *         "message": "overflow place not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description The device does not exist, or the id is malformed. */
         DeviceNotFound: {
             headers: {
@@ -3944,6 +4419,12 @@ export interface components {
         ClosureId: string;
         /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
         SpaceCode: string;
+        /** @description Level public id. A malformed or unknown id is answered 404 level.not_found. */
+        AdminLevelId: string;
+        /** @description Block public id. A malformed or unknown id is answered 404 block.not_found. */
+        AdminBlockId: string;
+        /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+        OverflowPlaceId: string;
         /** @description Device public id. A malformed or unknown id is answered 404 device.not_found. */
         AdminDeviceId: string;
         /** @description Employee card public id. A malformed or unknown id is answered 404 card.not_found. */
@@ -6116,7 +6597,11 @@ export interface operations {
     listAdminSpaces: {
         parameters: {
             query?: {
-                status?: "free" | "occupied" | "out_of_service";
+                status?: "free" | "occupied" | "out_of_service" | "retired";
+                /** @description Level public id. */
+                level?: string;
+                /** @description Block public id. */
+                block?: string;
                 /** @description Code prefix, case-insensitive. */
                 q?: string;
                 limit?: number;
@@ -6144,6 +6629,774 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createAdminSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSpaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The created space. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSpace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["BlockNotFound"];
+            /** @description The code is taken, the block is retired or the lot is at its space limit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "space.code_taken",
+                     *         "message": "space code taken",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateAdminSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSpaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The space. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSpace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SpaceNotFound"];
+            /** @description The space or the target block is retired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "space.retired",
+                     *         "message": "space retired",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    retireAdminSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space code, for example `E001`. An unknown code is answered 404 space.not_found. */
+                code: components["parameters"]["SpaceCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The space. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSpace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["SpaceNotFound"];
+            /** @description The space cannot be retired now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "space.retire_over_cap",
+                     *         "message": "retire would exceed the reservation cap",
+                     *         "details": {
+                     *           "slot_start": "2026-11-30T14:00:00Z",
+                     *           "held": 84,
+                     *           "cap": 83
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAdminLevels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The levels. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLevel"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createAdminLevel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLevelRequest"];
+            };
+        };
+        responses: {
+            /** @description The created level. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLevel"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The code is taken or the lot is at its level limit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "level.code_taken",
+                     *         "message": "level code taken",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateAdminLevel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Level public id. A malformed or unknown id is answered 404 level.not_found. */
+                id: components["parameters"]["AdminLevelId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLevelRequest"];
+            };
+        };
+        responses: {
+            /** @description The level. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLevel"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["LevelNotFound"];
+            /** @description The level is retired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "level.retired",
+                     *         "message": "level retired",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    retireAdminLevel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Level public id. A malformed or unknown id is answered 404 level.not_found. */
+                id: components["parameters"]["AdminLevelId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The level. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLevel"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["LevelNotFound"];
+            /** @description The level still holds live spaces or is already retired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "level.not_empty",
+                     *         "message": "level not empty",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createAdminBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description The created block. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBlock"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["LevelNotFound"];
+            /** @description The code is taken, the level is retired or the level is at its block limit. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "block.code_taken",
+                     *         "message": "block code taken",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateAdminBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Block public id. A malformed or unknown id is answered 404 block.not_found. */
+                id: components["parameters"]["AdminBlockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description The block. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBlock"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["BlockNotFound"];
+            /** @description The block is retired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "block.retired",
+                     *         "message": "block retired",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    retireAdminBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Block public id. A malformed or unknown id is answered 404 block.not_found. */
+                id: components["parameters"]["AdminBlockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The block. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBlock"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["BlockNotFound"];
+            /** @description The block still holds live spaces or is already retired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "block.not_empty",
+                     *         "message": "block not empty",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOverflowPlaces: {
+        parameters: {
+            query?: {
+                state?: "live" | "retired";
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of overflow places. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OverflowPlace"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createOverflowPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverflowPlaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The created overflow place. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OverflowPlace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The name is taken. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "overflow_place.name_taken",
+                     *         "message": "overflow place name taken",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateOverflowPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverflowPlaceRequest"];
+            };
+        };
+        responses: {
+            /** @description The overflow place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OverflowPlace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["OverflowPlaceNotFound"];
+            /** @description The place is retired or the name is taken. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "overflow_place.retired",
+                     *         "message": "overflow place retired",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    retireOverflowPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The overflow place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OverflowPlace"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["OverflowPlaceNotFound"];
+            /** @description The place is already retired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "overflow_place.retired",
+                     *         "message": "overflow place retired",
+                     *         "details": {}
+                     *       },
+                     *       "meta": {
+                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };

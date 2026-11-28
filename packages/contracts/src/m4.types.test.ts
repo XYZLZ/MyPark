@@ -267,3 +267,17 @@ test('the admin spaces list takes status, q, limit and cursor', () => {
   expectTypeOf<Query>().toHaveProperty('limit');
   expectTypeOf<Query>().toHaveProperty('cursor');
 });
+
+test('client spaces and places contract types', () => {
+  expectTypeOf<Schemas['SpaceState']>().toHaveProperty('block');
+  expectTypeOf<Schemas['SpaceState']['kind']>().toEqualTypeOf<'standard' | 'accessible'>();
+  expectTypeOf<Schemas['AdminLevel']['blocks'][number]['first_code']>().toEqualTypeOf<string | null>();
+  expectTypeOf<Schemas['AdminBlock']['last_code']>().toEqualTypeOf<string | null>();
+  expectTypeOf<Schemas['AdminSpace']['retired_at']>().toEqualTypeOf<string | null>();
+  expectTypeOf<NonNullable<paths['/v1/admin/spaces']['get']['parameters']['query']>['status']>().toEqualTypeOf<
+    'free' | 'occupied' | 'out_of_service' | 'retired' | undefined
+  >();
+  expectTypeOf<Extract<Schemas['SpacesEvent'], { full: true }>['levels']>().toEqualTypeOf<Schemas['SpaceLevelRef'][]>();
+  expectTypeOf<Extract<Schemas['SpacesEvent'], { full: false }>['spaces']>().toEqualTypeOf<Schemas['SpaceDelta'][]>();
+  expectTypeOf<Schemas['OverflowPlace']['latitude']>().toEqualTypeOf<number | null>();
+});
