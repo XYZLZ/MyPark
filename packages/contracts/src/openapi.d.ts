@@ -3208,7 +3208,7 @@ export interface components {
         OverflowPlaceRequest: {
             name: string;
             address: string;
-            /** @description Optional. https on google.com, www.google.com, maps.google.com, maps.app.goo.gl or goo.gl (422 `map_url` otherwise). */
+            /** @description Optional. https on google.com, www.google.com, maps.google.com, google.com.do, www.google.com.do, maps.app.goo.gl or goo.gl (422 `map_url` otherwise). */
             maps_url?: string;
             latitude?: number;
             longitude?: number;

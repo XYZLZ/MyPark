@@ -88,6 +88,11 @@ const (
 	SpaceCreated = "space.created"
 	SpaceUpdated = "space.updated"
 	SpaceRetired = "space.retired"
+
+	// Entity type "overflow_place" has EntityID the place public id.
+	OverflowPlaceCreated = "overflow_place.created"
+	OverflowPlaceUpdated = "overflow_place.updated"
+	OverflowPlaceRetired = "overflow_place.retired"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created
