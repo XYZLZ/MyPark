@@ -263,7 +263,7 @@ const hidden = { includeHiddenElements: true } as const;
 test('frame to screen: a spaces delta changes the cell without a timer (M2B-42)', async () => {
   await renderLot();
   await act(async () => stream.push(sseText('spaces', spacesFullEventFixture)));
-  // E100 is past the 40 the preview draws, so the delta frees E010, which is in it.
+  // E010 is on Nivel 1, the level the preview draws.
   expect(within(screen.getByTestId('space-E010', hidden)).getByTestId('shape-car', hidden)).toBeTruthy();
 
   await act(async () => stream.push(sseText('spaces', { full: false, spaces: [{ code: 'E010', state: 'free' }] })));
@@ -271,11 +271,14 @@ test('frame to screen: a spaces delta changes the cell without a timer (M2B-42)'
   expect(within(screen.getByTestId('space-E010', hidden)).getByTestId('shape-free', hidden)).toBeTruthy();
 });
 
-test('the preview shows the first 40 spaces and says 40 de 280 espacios', async () => {
+test('the home preview shows Nivel 1 with its range and no tabs', async () => {
   await renderLot();
-  expect(await screen.findByTestId('space-E040', hidden)).toBeTruthy();
-  expect(screen.queryByTestId('space-E041', hidden)).toBeNull();
-  expect(screen.getByText('40 de 280 espacios')).toBeOnTheScreen();
+  expect(await screen.findByTestId('space-E070', hidden)).toBeTruthy();
+  expect(screen.queryByTestId('space-E071', hidden)).toBeNull();
+  expect(screen.getAllByTestId(/^space-E\d{3}$/, hidden)).toHaveLength(70);
+  expect(screen.getByText('Nivel 1 · E001–E070')).toBeOnTheScreen();
+  expect(screen.getByText('Bloque A · E001–E035')).toBeOnTheScreen();
+  expect(screen.queryByRole('tab')).toBeNull();
 });
 
 test('Ver mapa completo opens the full map', async () => {
@@ -284,17 +287,22 @@ test('Ver mapa completo opens the full map', async () => {
   expect(mockRouter.push).toHaveBeenCalledWith('/home/map');
 });
 
-test('the map is hidden from accessibility and the summary covers all 280', async () => {
+test('the cell grids are hidden from accessibility and the summary says the level and the whole lot', async () => {
   await renderLot();
-  const grid = await screen.findByTestId('space-grid', hidden);
-  expect(grid.props.importantForAccessibility).toBe('no-hide-descendants');
-  expect(grid.props.accessibilityElementsHidden).toBe(true);
-  expect(screen.getByText('Sensores — libres: 211, ocupados: 66, fuera de servicio: 3.')).toBeOnTheScreen();
+  const grids = await screen.findAllByTestId(/^space-grid-[AB]$/, hidden);
+  expect(grids).toHaveLength(2);
+  for (const grid of grids) {
+    expect(grid.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(grid.props.accessibilityElementsHidden).toBe(true);
+  }
+  expect(screen.getByText('Nivel 1: 4 libres de 70')).toBeOnTheScreen();
+  expect(screen.getByText('En todo el parqueo: 211 libres de 280.')).toBeOnTheScreen();
+  expect(screen.getByText('Sensores — libres: 4, ocupados: 66, fuera de servicio: 0.')).toBeOnTheScreen();
 });
 
 test('the preview dims with Actualizando el mapa… when the stream drops, but not on the server data alone', async () => {
   await renderLot();
-  await screen.findByTestId('space-grid', hidden);
+  await screen.findByTestId('space-grid-A', hidden);
   expect(screen.queryByText('Actualizando el mapa…')).toBeNull(); // connecting: the snapshot is all there is
   await act(async () => stream.push(sseText('heartbeat', heartbeatFixture)));
   await act(async () => stream.fail());

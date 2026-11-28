@@ -3,7 +3,8 @@
  * nothing scrolling sideways, and the header clearing the notch. These read computed padding; the device pass is the
  * real overflow and clipping check.
  */
-import { screen } from '@testing-library/react-native';
+import { space } from '@mypark/contracts/fixtures';
+import { screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { WelcomeScreen } from '@/features/auth/WelcomeScreen';
@@ -70,7 +71,7 @@ test('the header keeps the gutter and adds the side insets, and the content belo
 
 test.each(sizes)('the full map at %s keeps the gutter, never scrolls sideways and its cells fit the card', async (size) => {
   await renderAtSize(<LotMapScreen edge="tabBar" />, size, { language: 'es-DO' });
-  await screen.findByTestId('space-E280', { includeHiddenElements: true });
+  await screen.findByTestId('space-E070', { includeHiddenElements: true });
   expect(scrollPadding()).toMatchObject({ left: 16, right: 16, bottom: 24 });
   expect(countHorizontalScrolls()).toBe(0);
 
@@ -79,8 +80,35 @@ test.each(sizes)('the full map at %s keeps the gutter, never scrolls sideways an
   expect(cell.width).toBe(cellSize(width));
   const cardInner = width - 2 * 16 - 2 * MAP_CARD_PADDING;
   expect(MAP_COLUMNS * cell.width + (MAP_COLUMNS - 1) * MAP_GAP).toBeLessThanOrEqual(cardInner);
-  const grid = StyleSheet.flatten(screen.getByTestId('space-grid', { includeHiddenElements: true }).props.style);
+  const grid = StyleSheet.flatten(screen.getByTestId('space-grid-A', { includeHiddenElements: true }).props.style);
   expect(grid.width).toBeLessThanOrEqual(cardInner);
+});
+
+test('cell size fits 7 columns at 360 dp', () => {
+  const size = cellSize(360, 7);
+  expect(size * 7 + 6 * MAP_GAP).toBeLessThanOrEqual(360 - 2 * 16 - 2 * 16);
+});
+
+test.each(sizes)('long codes and level names at %s wrap inside the frame and are never truncated', async (size) => {
+  const longLevel = { code: 'N1', name: 'Nivel de visitantes con un nombre larguisimo', blocks: [{ code: 'A', name: 'Bloque de prueba con nombre largo' }] };
+  const spaces = {
+    levels: [longLevel],
+    spaces: [space('E001', 'free', { level: 'N1', block: 'A' }), space('ZONA-ABCD1', 'free', { level: 'N1', block: 'A' })],
+  };
+  jest.mocked(http.request).mockReset();
+  stubLotApi(jest.mocked(http.request), undefined, undefined, spaces);
+  await renderAtSize(<LotMapScreen edge="tabBar" />, size, { language: 'es-DO' });
+  const hidden = { includeHiddenElements: true } as const;
+  await screen.findByTestId('space-ZONA-ABCD1', hidden);
+
+  expect(countHorizontalScrolls()).toBe(0);
+  expect(screen.getByRole('tab', { name: 'Nivel de visitantes con un nombre larguisimo · E001–ZONA-ABCD1' })).toBeOnTheScreen();
+  // The code is inside a cell of the fixed cell width, and its text has no line limit: it wraps instead of truncating.
+  const cell = screen.getByTestId('space-ZONA-ABCD1', hidden);
+  expect(StyleSheet.flatten(cell.props.style).width).toBe(cellSize(LAYOUT_SIZES[size].width));
+  const code = within(cell).getByText('ZONA-ABCD1', hidden);
+  expect(code.props.numberOfLines).toBeUndefined();
+  expect(screen.getByText(/Nivel de visitantes con un nombre larguisimo · E001–ZONA-ABCD1/)).toBeOnTheScreen();
 });
 
 test('the full map before login adds the bottom inset itself', async () => {

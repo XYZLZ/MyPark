@@ -26,7 +26,7 @@ export function LotLive({
   mapHref: '/map' | '/home/map';
   cardClassName?: string;
 }) {
-  const { lot, availability, spaces, tariff, connection, mapReady, loadError, retry, snapshotAt } = useLotData();
+  const { lot, availability, layout, tariff, connection, mapReady, loadError, retry, snapshotAt } = useLotData();
   const figures = availability ? availabilityFigures(availability) : null;
   useAnnouncer(
     availability ? { available: availability.available, status: availability.status, connection: connection.status } : null,
@@ -56,7 +56,7 @@ export function LotLive({
         </View>
       </View>
       {actions}
-      <MapPreviewCard spaces={spaces ?? null} ready={mapReady} mapHref={mapHref} />
+      <MapPreviewCard layout={layout} ready={mapReady} mapHref={mapHref} />
       {lot ? <LotInfo lot={lot} /> : null}
       {tariff ? <RatesList tariff={tariff} /> : null}
     </>

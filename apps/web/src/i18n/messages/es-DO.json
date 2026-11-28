@@ -1776,7 +1776,7 @@
     "updating": "Actualizando el mapa…",
     "listFree": "Ver espacios libres",
     "viewFull": "Ver mapa completo",
-    "previewCount": "{shown} de {total} espacios",
+    "previewLevel": "{name} · {first}–{last}",
     "zoomIn": "Acercar mapa",
     "zoomOut": "Alejar mapa",
     "levelTab": "{name} · {first}–{last}",

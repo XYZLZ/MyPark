@@ -453,7 +453,7 @@
     "updating": "Updating the map…",
     "listFree": "View free spaces",
     "viewFull": "View full map",
-    "previewCount": "{{shown}} of {{total}} spaces",
+    "previewLevel": "{{name}} · {{first}}–{{last}}",
     "zoomIn": "Zoom in on the map",
     "zoomOut": "Zoom out of the map",
     "levelTab": "{{name}} · {{first}}–{{last}}",

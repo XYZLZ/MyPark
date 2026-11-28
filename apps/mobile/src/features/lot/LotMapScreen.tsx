@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ScreenScroll } from '@/components/ui/ScreenScroll';
@@ -9,19 +10,22 @@ import { MapLegend } from './components/MapLegend';
 import { SpaceMap } from './components/SpaceMap';
 import { SpacesSummary } from './components/SpacesSummary';
 import { StatusPill } from './components/StatusPill';
-import { mapCardStyle } from './map-layout';
+import { mapCardStyle, resolveLevel } from './map-layout';
 import { useLotData } from './useLotData';
 
 /**
- * The whole lot, 280 cells (M2B-49). It sits under a stack header, which owns the title and the way back to the lot screen.
+ * The whole lot, one level at a time (M2B-49, design §7.1): a level switcher, then the blocks of the selected level. It sits
+ * under a stack header, which owns the title and the way back to the lot screen.
  * Status and freshness only, no count (PF19). `edge` is 'tabBar' inside the tabs and 'screen' before login.
  */
 export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
-  const { availability, spaces, connection, mapReady, loadError, retry, snapshotAt } = useLotData();
+  const { availability, layout, connection, mapReady, loadError, retry, snapshotAt } = useLotData();
+  const [levelCode, setLevelCode] = useState<string | undefined>(undefined);
+  const level = resolveLevel(layout, levelCode);
 
   return (
     <ScreenScroll edge={edge} header="stack">
-      {loadError && !spaces ? (
+      {loadError && !layout ? (
         <LotErrorPanel onRetry={retry} />
       ) : (
         <View testID="map-card" style={mapCardStyle} className="gap-3 rounded-panel border border-hairline bg-surface">
@@ -36,9 +40,9 @@ export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
               />
             </View>
           ) : null}
-          <SpaceMap spaces={spaces ?? null} ready={mapReady} />
+          <SpaceMap layout={layout} ready={mapReady} level={levelCode} onLevelChange={setLevelCode} />
           <MapLegend />
-          {spaces ? <SpacesSummary spaces={spaces} /> : null}
+          {layout ? <SpacesSummary level={level} layout={layout} /> : null}
         </View>
       )}
     </ScreenScroll>
