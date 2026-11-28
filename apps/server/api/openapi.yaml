@@ -1938,7 +1938,6 @@ paths:
         same transaction. Audited as `space.created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:
@@ -1990,7 +1989,6 @@ paths:
         `space.updated`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:
@@ -2047,7 +2045,6 @@ paths:
         out-of-service space never changes the cap. Audited as `space.retired`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:

@@ -454,7 +454,11 @@ func lockBlock(ctx context.Context, q *dbgen.Queries, lotID int64, id uuid.UUID)
 	if err != nil {
 		return dbgen.LockBlockByPublicIDRow{}, "", fmt.Errorf("lots: lock block: %w", err)
 	}
-	if bl.RetiredAt.Valid {
+	// A block under a retired level counts as retired: RetireLevel retires its
+	// blocks in the same transaction, and the space endpoints name only
+	// block.retired. Both rows are read after their locks, so a retire that
+	// committed while this writer waited is seen here.
+	if bl.RetiredAt.Valid || lv.RetiredAt.Valid {
 		return bl, lv.Code, apperr.Conflict(errcodes.BlockRetired)
 	}
 	return bl, lv.Code, nil

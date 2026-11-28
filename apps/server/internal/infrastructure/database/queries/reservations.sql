@@ -396,3 +396,13 @@ select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
 from reservations r
 where r.user_id = @user_id and r.status in ('pending_payment', 'confirmed');
+
+-- name: FirstSlotOverCap :one
+-- The first slot from @from_slot on that holds more than @cap reservations: the
+-- space retire's cap check (plan D6). Read under the lot lock, which keeps a
+-- booking (lot FOR SHARE) from adding a hold meanwhile.
+select slot_start, held
+from reservation_slot_loads
+where lot_id = @lot_id and slot_start >= sqlc.arg(from_slot)::timestamptz and held > sqlc.arg(cap)::int
+order by slot_start
+limit 1;

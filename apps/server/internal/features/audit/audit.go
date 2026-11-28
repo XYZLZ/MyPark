@@ -84,6 +84,10 @@ const (
 	BlockCreated = "block.created"
 	BlockUpdated = "block.updated"
 	BlockRetired = "block.retired"
+	// Entity type "space" has EntityID the space code.
+	SpaceCreated = "space.created"
+	SpaceUpdated = "space.updated"
+	SpaceRetired = "space.retired"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created

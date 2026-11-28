@@ -368,6 +368,18 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("POST", "/v1/admin/spaces/E010/in-service", map[string]any{"reason": "Sensor fixed"})
 	}},
+	"POST /v1/admin/spaces": {build: func(f *fixture) *http.Request {
+		block := matrixSeededBlock(f, "N4", "B")
+		return jsonReq("POST", "/v1/admin/spaces", map[string]any{"code": "MZ1", "block_id": block, "kind": "standard", "reason": "Matrix space"})
+	}},
+	"PATCH /v1/admin/spaces/{code}": {build: func(f *fixture) *http.Request {
+		block := matrixSeededBlock(f, "N1", "B")
+		return jsonReq("PATCH", "/v1/admin/spaces/E010", map[string]any{"block_id": block, "kind": "accessible", "reason": "Matrix edit"})
+	}},
+	"POST /v1/admin/spaces/{code}/retire": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/spaces/E020/retire", map[string]any{"reason": "Matrix retire"})
+	}},
 	"GET /v1/admin/levels": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/levels", nil)
@@ -810,6 +822,9 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/spaces":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/spaces/{code}":               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/spaces/{code}/retire":         {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/levels":                        {access: "admin"},
 	"POST /v1/admin/levels":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"PATCH /v1/admin/levels/{id}":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
@@ -1040,6 +1055,21 @@ func matrixAlert(f *fixture, kind string) string {
 		f.env.t.Fatalf("matrix alert: %v", err)
 	}
 	return f.alertID
+}
+
+// matrixSeededBlock returns the public id of a seeded block. The space routes
+// use seeded blocks, so they never fill the matrix block MXB that the block
+// and level retire routes need empty.
+func matrixSeededBlock(f *fixture, level, code string) string {
+	f.env.t.Helper()
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	var id string
+	if err := f.env.db.Super.QueryRow(f.env.t.Context(),
+		`select b.public_id::text from lot_blocks b join lot_levels lv on lv.id = b.level_id
+		 where lv.lot_id = $1 and lv.code = $2 and b.code = $3`, lot, level, code).Scan(&id); err != nil {
+		f.env.t.Fatalf("matrix block %s/%s: %v", level, code, err)
+	}
+	return id
 }
 
 // matrixLayout returns the public ids of an empty level MXL and its empty block
