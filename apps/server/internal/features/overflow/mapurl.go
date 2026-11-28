@@ -31,7 +31,10 @@ var mapsHosts = map[string]bool{
 // Task 11's zod check must mirror these rules.
 func mapsPathOK(host, path string) bool {
 	switch host {
-	case "maps.google.com", "maps.app.goo.gl":
+	case "maps.google.com":
+		// google.com/url is a redirector on this host too.
+		return path != "/url" && !strings.HasPrefix(path, "/url/")
+	case "maps.app.goo.gl":
 		return true
 	case "goo.gl":
 		return strings.HasPrefix(path, "/maps/")
@@ -44,13 +47,13 @@ func mapsPathOK(host, path string) bool {
 // one stored and emitted): https only, at most 500 characters, a host on the
 // allow-list (matched after lower-casing the scheme and host), a path allowed
 // for that host, and no credentials, port, whitespace, control character,
-// backslash, quote, angle bracket, dot segment or encoded CR, LF or NUL.
+// backslash, quote (single or double), angle bracket, dot segment, encoded path or encoded CR, LF or NUL.
 func normalizeMapsURL(raw string) (string, bool) {
 	if raw == "" || utf8.RuneCountInString(raw) > maxMapsURL {
 		return "", false
 	}
 	for _, r := range raw {
-		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("\\\"<>", r) {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("\\\"'<>", r) {
 			return "", false
 		}
 	}
@@ -65,6 +68,10 @@ func normalizeMapsURL(raw string) (string, bool) {
 	u.Scheme = "https"
 	u.Host = strings.ToLower(u.Host)
 	if !mapsHosts[u.Host] {
+		return "", false
+	}
+	// A percent-encoded path is refused so the stored link is the checked one.
+	if u.RawPath != "" {
 		return "", false
 	}
 	for _, seg := range strings.Split(u.Path, "/") {

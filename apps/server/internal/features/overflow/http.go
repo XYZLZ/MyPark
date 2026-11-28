@@ -109,7 +109,7 @@ func (h *Handler) decode(r *http.Request) (PlaceInput, error) {
 		missing = append(missing, validation.FieldError{Field: "latitude", Rule: "required"})
 	}
 	for field, v := range map[string]string{"name": vals.Name, "address": vals.Address} {
-		if strings.ContainsFunc(v, unicode.IsControl) {
+		if strings.ContainsFunc(v, unsafeText) {
 			missing = append(missing, validation.FieldError{Field: field, Rule: "pattern"})
 		}
 	}
@@ -226,4 +226,12 @@ func (h *Handler) retire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.OK(w, r, http.StatusOK, out)
+}
+
+// unsafeText reports a rune that must not reach an email subject or a page:
+// control characters, the Unicode line and paragraph separators and the bidi
+// controls (unicode.IsControl misses these).
+func unsafeText(r rune) bool {
+	return unicode.IsControl(r) || r == ' ' || r == ' ' ||
+		(r >= '‪' && r <= '‮') || (r >= '⁦' && r <= '⁩')
 }
