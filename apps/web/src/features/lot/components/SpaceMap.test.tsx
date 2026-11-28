@@ -15,7 +15,7 @@ const layout = groupLayout(spacesFixture.levels, spacesFixture.spaces);
 const level1 = layout[0]!;
 type MapProps = Parameters<typeof SpaceMap>[0];
 const renderMap = (props: { layout?: MapProps['layout']; ready?: boolean; zoom?: ZoomLevel; initialLevel?: string; selected?: string; onSelect?: (code: string) => void } = {}) =>
-  renderWithProviders(<SpaceMap layout={layout} ready zoom={1} {...(props as Partial<MapProps>)} />, { locale: 'es-DO' });
+  renderWithProviders(<SpaceMap {...({ layout, ready: true, zoom: 1, ...props } as MapProps)} />, { locale: 'es-DO' });
 const cell = (container: HTMLElement, code: string) => container.querySelector<HTMLElement>(`[data-code="${code}"]`)!;
 const tab = (n: number) => screen.getByRole('tab', { name: new RegExp(`^Nivel ${n}`) });
 
