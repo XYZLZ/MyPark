@@ -758,16 +758,24 @@
       "sensor": "Sensor: {state}",
       "filters": {
         "q": "Code",
-        "status": "Status"
+        "status": "Status",
+        "level": "Level",
+        "block": "Block",
+        "retired": "Retired"
       },
       "columns": {
         "code": "Space",
+        "level": "Level",
+        "block": "Block",
+        "kind": "Type",
         "status": "Status",
         "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Out of service {code}",
-        "backIn": "Back in service {code}"
+        "backIn": "Back in service {code}",
+        "edit": "Edit {code}",
+        "retire": "Retire {code}"
       },
       "dialog": {
         "takeOut": {
@@ -780,7 +788,33 @@
           "title": "Back in service: {code}",
           "confirm": "Back in service",
           "consequence": "The space will be free or occupied according to the sensor's last reading."
+        },
+        "create": {
+          "title": "New space",
+          "confirm": "Create space"
+        },
+        "edit": {
+          "title": "Edit {code}",
+          "confirm": "Save"
+        },
+        "retire": {
+          "title": "Retire {code}",
+          "confirm": "Retire",
+          "consequence": "It is hidden from the map and stays in the history. The code cannot be reused."
         }
+      },
+      "kind": {
+        "standard": "Standard",
+        "accessible": "Accessible"
+      },
+      "retired": "Retired",
+      "newSpace": "New space",
+      "form": {
+        "code": "Code",
+        "codeHint": "Capital letters, numbers and hyphens, up to 10.",
+        "block": "Block",
+        "blockPlaceholder": "Choose a block",
+        "kind": "Type"
       }
     },
     "users": {
@@ -1521,7 +1555,7 @@
       "code_taken": "That code already exists (a retired space counts too).",
       "occupied": "The space is occupied.",
       "retired": "That space is retired.",
-      "retire_over_cap": "It cannot be retired: the reservations at {slot_start} would exceed the limit.",
+      "retire_over_cap": "It cannot be retired: reservations in the slot at {slot_start}: {held}; the limit would drop to {cap}.",
       "last_space": "The last space of the lot cannot be retired."
     },
     "tariff": {

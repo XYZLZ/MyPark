@@ -161,7 +161,7 @@
       "code_taken": "Ese código ya existe (también cuenta un espacio retirado).",
       "occupied": "El espacio está ocupado.",
       "retired": "Ese espacio está retirado.",
-      "retire_over_cap": "No se puede retirar: las reservas de {{slot_start}} superarían el límite.",
+      "retire_over_cap": "No se puede retirar: reservas en el tramo de {{slot_start}}: {{held}}; el límite quedaría en {{cap}}.",
       "last_space": "No se puede retirar el último espacio del estacionamiento."
     },
     "tariff": {

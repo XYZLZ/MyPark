@@ -14,9 +14,13 @@ function translateCode(t: Translator, code: string, values?: Record<string, stri
 /** Translates an ApiError by its code. `ApiError.message` is never shown. */
 export function translateError(t: Translator, error: ApiError): string {
   const values: Record<string, string | number> = {};
-  const { retry_after_seconds: seconds, limit } = error.details;
+  const { retry_after_seconds: seconds, limit, held, cap, slot_start: slotStart } = error.details;
   if (typeof seconds === 'number') values.seconds = seconds;
   if (typeof limit === 'number') values.limit = limit;
+  // `space.retire_over_cap`: a caller that shows `slot_start` in the lot time zone replaces it before translating.
+  if (typeof held === 'number') values.held = held;
+  if (typeof cap === 'number') values.cap = cap;
+  if (typeof slotStart === 'string') values.slot_start = slotStart;
   return translateCode(t, error.code, values);
 }
 

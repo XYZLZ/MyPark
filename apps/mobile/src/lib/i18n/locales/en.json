@@ -161,7 +161,7 @@
       "code_taken": "That code already exists (a retired space counts too).",
       "occupied": "The space is occupied.",
       "retired": "That space is retired.",
-      "retire_over_cap": "It cannot be retired: the reservations at {{slot_start}} would exceed the limit.",
+      "retire_over_cap": "It cannot be retired: reservations in the slot at {{slot_start}}: {{held}}; the limit would drop to {{cap}}.",
       "last_space": "The last space of the lot cannot be retired."
     },
     "tariff": {

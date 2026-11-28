@@ -758,16 +758,24 @@
       "sensor": "Sensor: {state}",
       "filters": {
         "q": "Código",
-        "status": "Estado"
+        "status": "Estado",
+        "level": "Nivel",
+        "block": "Bloque",
+        "retired": "Retirado"
       },
       "columns": {
         "code": "Espacio",
+        "level": "Nivel",
+        "block": "Bloque",
+        "kind": "Tipo",
         "status": "Estado",
         "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Fuera de servicio {code}",
-        "backIn": "Volver a servicio {code}"
+        "backIn": "Volver a servicio {code}",
+        "edit": "Editar {code}",
+        "retire": "Retirar {code}"
       },
       "dialog": {
         "takeOut": {
@@ -780,7 +788,33 @@
           "title": "Volver a servicio: {code}",
           "confirm": "Volver a servicio",
           "consequence": "El espacio quedará libre u ocupado según la última lectura del sensor."
+        },
+        "create": {
+          "title": "Nuevo espacio",
+          "confirm": "Crear espacio"
+        },
+        "edit": {
+          "title": "Editar {code}",
+          "confirm": "Guardar"
+        },
+        "retire": {
+          "title": "Retirar {code}",
+          "confirm": "Retirar",
+          "consequence": "Se oculta del mapa y queda en el historial. El código no se puede reutilizar."
         }
+      },
+      "kind": {
+        "standard": "Estándar",
+        "accessible": "Accesible"
+      },
+      "retired": "Retirado",
+      "newSpace": "Nuevo espacio",
+      "form": {
+        "code": "Código",
+        "codeHint": "Letras mayúsculas, números y guiones, hasta 10.",
+        "block": "Bloque",
+        "blockPlaceholder": "Elige un bloque",
+        "kind": "Tipo"
       }
     },
     "users": {
@@ -1521,7 +1555,7 @@
       "code_taken": "Ese código ya existe (también cuenta un espacio retirado).",
       "occupied": "El espacio está ocupado.",
       "retired": "Ese espacio está retirado.",
-      "retire_over_cap": "No se puede retirar: las reservas de {slot_start} superarían el límite.",
+      "retire_over_cap": "No se puede retirar: reservas en el tramo de {slot_start}: {held}; el límite quedaría en {cap}.",
       "last_space": "No se puede retirar el último espacio del estacionamiento."
     },
     "tariff": {
