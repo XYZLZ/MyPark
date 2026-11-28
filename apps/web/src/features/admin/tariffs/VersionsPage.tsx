@@ -1,7 +1,7 @@
 'use client';
 
 import { ApiError, type PolicyVersion, type TariffVersion } from '@mypark/contracts';
-import { useQuery, type QueryKey } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type QueryKey } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Banner } from '@/components/ui/Banner';
@@ -36,6 +36,8 @@ export function VersionsPage<V extends Version>({ title, listId, queryKey, fetch
   const first = useQuery({
     queryKey: [...queryKey, { limit: list.pageSize, cursor: null }],
     queryFn: ({ signal }) => fetchPage({ cursor: null, limit: list.pageSize, signal }),
+    // A new page size must not blank the form: keep the version in force while the new key loads.
+    placeholderData: keepPreviousData,
   });
   const firstItems = first.data?.items;
   const current = firstItems?.find((version) => version.state === 'current') ?? firstItems?.[0];

@@ -24,6 +24,8 @@ const CODE_PREFIX = /^[A-Za-z0-9-]{0,10}$/;
 type Pending = { code: string; inService: boolean; status: AdminSpace['status'] };
 type Filters = { status?: string; q?: string };
 
+const asStatus = (value: string | undefined) => STATUSES.find((status) => status === value);
+
 const filtersFromUrl = (params: URLSearchParams): Filters => {
   const found = filtersFromSearchParams(params, FILTER_NAMES);
   return {
@@ -56,7 +58,7 @@ export function SpacesAdmin() {
     setFilters(filtersFromUrl(new URLSearchParams(urlKey)));
   }
 
-  const request: SpaceFilters = { status: filters.status as SpaceFilters['status'], q: filters.q };
+  const request: SpaceFilters = { status: asStatus(filters.status), q: filters.q };
   const list = usePagedList({
     listId: 'spaces',
     baseKey: adminKeys.spaces(request),

@@ -39,7 +39,8 @@ export function VersionHistory<V extends Version>({ list, fields }: Props<V>) {
       header: t('changes'),
       cell: (version) => {
         const previous = list.rows[list.rows.indexOf(version) + 1];
-        if (!previous) return <span className="text-ink-muted">{list.hasNext ? t('comparesNext') : t('initial')}</span>;
+        // While placeholder rows show, whether a next page exists is not known yet: say nothing rather than the wrong thing.
+        if (!previous) return list.isPlaceholder ? null : <span className="text-ink-muted">{list.hasNext ? t('comparesNext') : t('initial')}</span>;
         const changed = fields.filter((field) => field.read(version) !== field.read(previous));
         if (changed.length === 0) return <span className="text-ink-muted">{t('noChanges')}</span>;
         return (

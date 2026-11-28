@@ -202,6 +202,28 @@ describe('VersionHistory paging', () => {
   });
 });
 
+describe('VersionsPage rows per page', () => {
+  test('versions: changing rows per page keeps the form and its unsaved edit', async () => {
+    const base = tariffVersionsFixture[0] as TariffVersion;
+    localStorage.clear();
+    stubFetch(async (url) => {
+      const limit = Number(new URL(url, 'http://x').searchParams.get('limit') ?? 25);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return jsonResponse(200, { data: [{ ...base, state: 'current' as const }], meta: { request_id: 'req-1', page: { limit, next_cursor: null } } });
+    });
+    renderWithProviders(<TariffsPage />);
+
+    const field = await screen.findByLabelText('Primera hora (RD$)');
+    fireEvent.change(field, { target: { value: '99' } });
+    fireEvent.change(screen.getByLabelText('Filas por página'), { target: { value: '50' } });
+
+    expect(screen.queryByRole('status', { name: 'Cargando versiones' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Primera hora (RD$)')).toHaveValue(99);
+    await waitFor(() => expect(screen.getByLabelText('Filas por página')).toHaveValue('50'));
+    expect(screen.getByLabelText('Primera hora (RD$)')).toHaveValue(99);
+  });
+});
+
 describe('AdminStatusPill version', () => {
   test.each([
     ['current', 'Vigente'],
