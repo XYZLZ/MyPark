@@ -1,6 +1,7 @@
 package overflow
 
 import (
+	"encoding/hex"
 	"net/url"
 	"strings"
 	"unicode"
@@ -51,7 +52,8 @@ func mapsPathOK(host, path string) bool {
 // one stored and emitted): https only, at most 500 characters, a host on the
 // allow-list (matched after lower-casing the scheme and host), a path allowed
 // for that host (an allow-list, empty segments and dot segments refused), and no credentials, port, whitespace, control character,
-// backslash, quote (single or double), angle bracket, dot segment, encoded path or encoded CR, LF or NUL.
+// backslash, quote (single or double), angle bracket, dot segment, encoded unreserved
+// character or slash, lower-case escape, or encoded CR, LF or NUL.
 func normalizeMapsURL(raw string) (string, bool) {
 	if raw == "" || utf8.RuneCountInString(raw) > maxMapsURL {
 		return "", false
@@ -74,8 +76,12 @@ func normalizeMapsURL(raw string) (string, bool) {
 	if !mapsHosts[u.Host] {
 		return "", false
 	}
-	// A percent-encoded path is refused so the stored link is the checked one.
-	if u.RawPath != "" {
+	// An escape Go would not write (an unreserved character or "/", lower-case
+	// hex) is refused, so no encoding hides a slash, a dot or a letter of /maps
+	// from the checks below. A raw character that Go would escape ("!", "(", "*",
+	// "[", non-ASCII ...) is fine: the stored link is the canonical u.String(), which
+	// decodes to the same path that was checked.
+	if !canonicalEscapes(escapedPath(u)) {
 		return "", false
 	}
 	for _, seg := range strings.Split(u.Path, "/") {
@@ -91,6 +97,37 @@ func normalizeMapsURL(raw string) (string, bool) {
 		return "", false
 	}
 	return out, true
+}
+
+// escapedPath is the path as it was pasted: RawPath when Go kept one, else the
+// default encoding (which equals the pasted text then).
+func escapedPath(u *url.URL) string {
+	if u.RawPath != "" {
+		return u.RawPath
+	}
+	return u.EscapedPath()
+}
+
+// canonicalEscapes reports whether every %XX in a path is one Go would write: hex
+// in upper case, and a byte that is not unreserved (letters, digits, -_.~) or "/".
+// url.Parse has already rejected a malformed escape.
+func canonicalEscapes(p string) bool {
+	for i := 0; i+2 < len(p); i++ {
+		if p[i] != '%' {
+			continue
+		}
+		hi, lo := p[i+1], p[i+2]
+		if (hi >= 'a' && hi <= 'f') || (lo >= 'a' && lo <= 'f') {
+			return false
+		}
+		b, err := hex.DecodeString(p[i+1 : i+3])
+		if err != nil || strings.ContainsRune("-_.~/", rune(b[0])) ||
+			(b[0] >= '0' && b[0] <= '9') || (b[0] >= 'A' && b[0] <= 'Z') || (b[0] >= 'a' && b[0] <= 'z') {
+			return false
+		}
+		i += 2
+	}
+	return true
 }
 
 // ValidMapsURL reports whether raw is a link the driver may be sent to.

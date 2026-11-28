@@ -61,13 +61,36 @@ const CASES: ReadonlyArray<readonly [string, boolean]> = [
   ['', false],
   [HOST + 'a'.repeat(500 - HOST.length), true],
   [HOST + 'a'.repeat(501 - HOST.length), false],
+  // The cases added to mapurl_test.go for the canonical-path rule (same order).
+  ['https://www.google.com/maps/place/Parque+Colon/@18.4729,-69.8843,17z/data=!3m1!4b1!4m6!3m5', true],
+  ['https://www.google.com/maps/place/Foo+(Bar)/@18.4,-69.8,17z', true],
+  ['https://www.google.com/maps/dir/Parque+Colon/Zona+Colonial/@18.4,-69.8,15z/data=*21m2', true],
+  ['https://www.google.com/maps/place/a[b]c|d', true],
+  ['https://www.google.com/maps/place/Catedral é', false],
+  ['https://www.google.com/maps/place/Catedral%20%C3%A9', true],
+  ['https://www.google.com/maps/place/Catedralé', true],
+  ['https://www.google.com/maps/a%2Cb%3Fc%25', true],
+  ['https://www.google.com/maps/%6daps', false],
+  ['https://www.google.com/maps/%6Daps/x', false],
+  ['https://www.google.com/maps/%2f', false],
+  ['https://www.google.com/maps%2Fx', false],
+  ['https://www.google.com/maps/%2E%2E/url', false],
+  ['https://www.google.com/maps/%2e', false],
+  ['https://www.google.com/maps/%7E', false],
+  ['https://www.google.com/maps/%zz', false],
+  ['https://www.google.com/maps/(a"b)', false],
+  ["https://www.google.com/maps/(a'b)", false],
+  ['https://www.google.com/maps/(<b)', false],
+  ['https://www.google.com/maps/(a)//b', false],
+  ['https://www.google.com/maps/(a)/../url', false],
+  ['https://www.google.com/maps/dir//Parque/@18.4,-69.8', false],
   // Beyond the Go table: what Go's net/url does that a `new URL` check would get wrong.
   ['https://www.google.com/maps/Zona%20Colonial', true],
   ['https://www.google.com/maps/Zona%20Colonial?x=1#frag', true],
   ['https://www.google.com/maps/%c3%a9', false], // lower-case hex is not canonical
   ['https://www.google.com/maps/%C3%A9', true],
-  ['https://www.google.com/maps/é', false], // raw non-ASCII path is not canonical
-  ['https://www.google.com/maps/Foo(Bar)', false], // '(' is escaped by Go in a path
+  ['https://www.google.com/maps/é', true], // raw non-ASCII: the server stores it escaped
+  ['https://www.google.com/maps/Foo(Bar)', true], // raw '(' is fine: the stored form is escaped
   ['https://www.google.com/maps/a%3Fb', true],
   ['https://www.google.com/maps/%zz', false],
   ['https://www.google.com/maps/a%', false],

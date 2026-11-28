@@ -64,12 +64,25 @@ function escapeBytes(bytes: readonly number[], mode: Mode): string {
   return out;
 }
 
-/** Go's `validEncoded` for a fragment: whether the raw text can be written back unchanged. */
-function validEncodedFragment(raw: string): boolean {
+/** Go's `validEncoded`: whether the raw text can be written back unchanged. */
+function validEncoded(raw: string, mode: Mode): boolean {
   for (const ch of raw) {
-    if ("!$&'()*+,;=:@[]%/?".includes(ch)) continue;
+    if ("!$&'()*+,;=:@[]%".includes(ch)) continue;
     const code = ch.codePointAt(0)!;
-    if (code > 0x7f || shouldEscape(code, 'fragment')) return false;
+    if (code > 0x7f || shouldEscape(code, mode)) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether every %XX of a path is one Go would write: upper-case hex, and not an escape of an
+ * unreserved character or "/". Such an escape could hide a slash, a dot or a letter of /maps from
+ * the checks on the decoded path.
+ */
+function canonicalEscapes(rawPath: string): boolean {
+  for (const [, hex] of rawPath.matchAll(/%([0-9A-Fa-f]{2})/g)) {
+    if (/[a-f]/.test(hex!)) return false;
+    if (/[A-Za-z0-9_.~/-]/.test(String.fromCharCode(parseInt(hex!, 16)))) return false;
   }
   return true;
 }
@@ -106,11 +119,11 @@ export function isValidMapsUrl(raw: string): boolean {
   const host = parts[2]!.toLowerCase();
   if (!HOSTS.has(host)) return false;
 
-  // A percent-encoded path is refused so the stored link is the checked one: the path must be
-  // exactly what Go would write back after decoding it.
+  // Raw characters Go would escape ("!", "(", "[", non-ASCII ...) are fine: the server stores the
+  // canonical form, which decodes to the path checked here. Only an escape Go would not write is refused.
   const rawPath = parts[3]!;
   const decoded = unescape(rawPath);
-  if (!decoded || escapeBytes(decoded, 'path') !== rawPath) return false;
+  if (!decoded || !canonicalEscapes(rawPath)) return false;
   const path = decoder.decode(new Uint8Array(decoded));
   if (path.split('/').some((segment) => segment === '.' || segment === '..')) return false;
   if (!pathAllowed(host, path)) return false;
@@ -121,9 +134,9 @@ export function isValidMapsUrl(raw: string): boolean {
   if (rawFragment !== '') {
     const bytes = unescape(rawFragment);
     if (!bytes) return false;
-    fragment = `#${validEncodedFragment(rawFragment) ? rawFragment : escapeBytes(bytes, 'fragment')}`;
+    fragment = `#${validEncoded(rawFragment, 'fragment') ? rawFragment : escapeBytes(bytes, 'fragment')}`;
   }
-  return length(`https://${host}${rawPath}${parts[4] ?? ''}${fragment}`) <= MAX_MAPS_URL;
+  return length(`https://${host}${validEncoded(rawPath, 'path') ? rawPath : escapeBytes(decoded, 'path')}${parts[4] ?? ''}${fragment}`) <= MAX_MAPS_URL;
 }
 
 /** Control characters, U+2028 and U+2029, and the bidi controls: refused in the name and the address. */
