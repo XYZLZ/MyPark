@@ -198,7 +198,7 @@ func newRig(t *testing.T, seed uint64, script map[string][]string) *rig {
 	})
 	eng := NewEngine(clk, seed)
 	log := NewEventLog(500)
-	return &rig{api: api, clk: clk, eng: eng, log: log, sim: NewFleetSim(eng, client, fleetSecret, log)}
+	return &rig{api: api, clk: clk, eng: eng, log: log, sim: newPilotSim(eng, client, log)}
 }
 
 func (r *rig) run(t *testing.T) {
@@ -675,5 +675,118 @@ func TestCarLifecycle_ReservationQR(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(r.log.After(0)); strings.Contains(string(raw), qr) {
 		t.Error("the event log carries the QR token")
+	}
+}
+
+func newPilotSim(eng *Engine, client *DeviceClient, log *EventLog) *FleetSim {
+	sim := NewFleetSim(eng, client, fleetSecret, log)
+	sim.SetSpaces(PilotCodes())
+	return sim
+}
+
+func (f *FleetSim) freeSnapshot() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.free...)
+}
+
+func TestFleetSim_NoHardcodedSpaces(t *testing.T) {
+	r := newRig(t, 20, nil)
+	r.sim.SetSpaces(nil)
+	if got := r.sim.freeSnapshot(); len(got) != 0 {
+		t.Fatalf("free spaces = %v, want none", got)
+	}
+	bare := NewFleetSim(r.eng, nil, fleetSecret, r.log)
+	if got := bare.freeSnapshot(); len(got) != 0 {
+		t.Errorf("a new fleet offers %d spaces, want none until SetSpaces", len(got))
+	}
+	if err := bare.SetFault("E001", FaultSilent); !errors.Is(err, ErrUnknownSpace) {
+		t.Errorf("SetFault on a new fleet = %v, want ErrUnknownSpace", err)
+	}
+}
+
+func TestFleetSim_UpdateSpacesAddsAndDrops(t *testing.T) {
+	r := newRig(t, 21, nil)
+	r.sim.SetSpaces([]string{"E001", "E002"})
+	car := &Car{Cred: CredTicket, Hold: true}
+	r.sim.Arrive(car)
+	r.run(t)
+	taken := car.Space
+	if taken != "E001" && taken != "E002" {
+		t.Fatalf("car parked in %q", taken)
+	}
+	other := "E001"
+	if taken == "E001" {
+		other = "E002"
+	}
+	if err := r.sim.SetFault(taken, FaultSilent); err != nil {
+		t.Fatal(err)
+	}
+
+	r.sim.UpdateSpaces([]string{taken, "S001"})
+	if got := r.sim.freeSnapshot(); len(got) != 1 || got[0] != "S001" {
+		t.Fatalf("free after update = %v, want [S001] (%s dropped, %s stays occupied)", got, other, taken)
+	}
+	if err := r.sim.SetFault(other, FaultSilent); !errors.Is(err, ErrUnknownSpace) {
+		t.Errorf("SetFault(dropped %s) = %v, want ErrUnknownSpace", other, err)
+	}
+	r.sim.mu.Lock()
+	kept := r.sim.faults[taken]
+	r.sim.mu.Unlock()
+	if kept != FaultSilent {
+		t.Errorf("fault of the kept space = %q, want it kept", kept)
+	}
+
+	// The car on the kept space is unaffected: it leaves and frees its space.
+	if err := r.sim.Leave(car.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	r.run(t)
+	if r.sim.Inside() != 0 {
+		t.Errorf("Inside = %d, want 0", r.sim.Inside())
+	}
+	if got := r.sim.freeSnapshot(); len(got) != 2 {
+		t.Errorf("free after the car left = %v, want S001 and %s", got, taken)
+	}
+}
+
+func TestFleetSim_RetiredSpaceStopsReporting(t *testing.T) {
+	r := newRig(t, 22, nil)
+	r.sim.SetSpaces([]string{"E001"})
+	car := &Car{Cred: CredTicket, Hold: true}
+	r.sim.Arrive(car)
+	r.run(t)
+	r.sim.UpdateSpaces([]string{"S001"}) // E001 retired under the parked car
+	if err := r.sim.Leave(car.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	r.run(t)
+	if got := r.sim.freeSnapshot(); len(got) != 1 || got[0] != "S001" {
+		t.Errorf("free = %v, want only S001 (the retired space must not come back)", got)
+	}
+	sensors := r.api.payloads("sensor.space_changed")
+	if len(sensors) != 1 || sensors[0]["occupied"] != true {
+		t.Errorf("sensor events = %v, want only the occupied event sent before the retirement", sensors)
+	}
+}
+
+func TestFleetSim_RetiredSpaceRejectIsLogged(t *testing.T) {
+	r := newRig(t, 23, map[string][]string{
+		"sensor.space_changed": {`{"result":"rejected","reason":"lot.space_unknown"}`},
+	})
+	car := &Car{Cred: CredTicket, Dwell: 30 * time.Minute}
+	r.sim.Arrive(car)
+	r.run(t)
+	var logged bool
+	for _, e := range r.log.After(0) {
+		if e.Type == "sensor.space_changed" && e.Result == "rejected" && e.Reason == "lot.space_unknown" {
+			logged = true
+		}
+	}
+	if !logged {
+		t.Error("the lot.space_unknown reply was not logged")
+	}
+	if r.sim.Inside() != 0 || r.sim.Active() != 0 {
+		t.Errorf("the car did not carry on and leave: inside=%d active=%d", r.sim.Inside(), r.sim.Active())
 	}
 }

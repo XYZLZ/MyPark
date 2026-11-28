@@ -88,6 +88,7 @@ func TestSimulator_CarLifecycleAgainstAPI(t *testing.T) {
 	eng := simulator.NewEngine(clk, 7)
 	log := simulator.NewEventLog(500)
 	sim := simulator.NewFleetSim(eng, client, simFleet, log)
+	sim.SetSpaces(simulator.PilotCodes())
 
 	held := &simulator.Car{Cred: simulator.CredTicket, Hold: true}
 	grace := &simulator.Car{Cred: simulator.CredTicket, Dwell: 5 * time.Minute}

@@ -100,8 +100,9 @@ type RunnerDeps struct {
 	// Ctx bounds a session that Inject starts by itself (the process
 	// context); nil means context.Background().
 	Ctx context.Context
-	// Spaces reads the lot's space codes at each start (see PublicSpaces); nil
-	// keeps the pilot lot's E001..E280.
+	// Spaces reads the lot's space codes at each start and at each
+	// RefreshSpaces (see PublicSpaces); nil means none is read and none is
+	// simulated.
 	Spaces func(ctx context.Context) ([]string, error)
 	// Drivers returns the driver API for reservation_arrivals and no_show; nil
 	// makes those scenarios unavailable.
@@ -287,6 +288,27 @@ func (r *Runner) newSession(ctx context.Context, p StartParams, codes []string, 
 	r.s = s
 	r.wg.Go(func() { s.loop(runCtx) })
 	return s
+}
+
+// RefreshSpaces re-reads the lot's space codes and applies them to the running
+// session, so a space an admin creates gets a sensor and a retired one stops
+// being simulated. Cars on kept spaces are untouched. It does nothing without
+// a session or a Spaces reader; a reader error is logged and returned, and the
+// fleet stays as it was.
+func (r *Runner) RefreshSpaces(ctx context.Context) error {
+	s := r.current()
+	if s == nil || s.finished() || r.d.Spaces == nil {
+		return nil
+	}
+	codes, err := r.lotSpaces(ctx)
+	if err != nil {
+		if r.d.Logger != nil {
+			r.d.Logger.Warn("simulator: refresh the lot's spaces", "error", err)
+		}
+		return err
+	}
+	s.fleet.UpdateSpaces(codes)
+	return nil
 }
 
 // takeable reports whether Start may take the session over.

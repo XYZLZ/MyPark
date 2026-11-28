@@ -43,8 +43,8 @@ var ErrCarNotFound = errors.New("simulator: car not found")
 var ErrUnknownSpace = errors.New("simulator: unknown space")
 
 const (
-	// defaultSpaces matches the pilot lot's spaces E001..E280.
-	defaultSpaces = 280
+	// pilotSpaces is how many spaces PilotCodes returns (E001..E280).
+	pilotSpaces = 280
 	// maxRepays bounds the pay-and-retry loop at the exit barrier.
 	maxRepays       = 3
 	credentialDelay = 2 * time.Second
@@ -103,22 +103,27 @@ type FleetSim struct {
 	drop   float64 // chance that a sensor event is lost
 }
 
-// NewFleetSim returns a simulator over the fleet manifest, with the pilot
-// lot's spaces E001..E280 free.
+// NewFleetSim returns a simulator over the fleet manifest. It starts with no
+// spaces: call SetSpaces (or UpdateSpaces) with the lot's live codes before
+// cars arrive, or none can park.
 func NewFleetSim(e *Engine, c *DeviceClient, fleetSecret secret.Bytes, log *EventLog) *FleetSim {
-	f := &FleetSim{
+	return &FleetSim{
 		e: e, c: c, fleet: fleetSecret, log: log,
 		podium: devicefleet.ByKind(authz.DevicePodium), dispenser: devicefleet.ByKind(authz.DeviceDispenser),
 		entry: devicefleet.ByKind(authz.DeviceEntryBarrier), exit: devicefleet.ByKind(authz.DeviceExitBarrier),
 		pay: devicefleet.ByKind(authz.DevicePayStation), sensors: devicefleet.ByKind(authz.DeviceSensorGateway),
-		cars: map[string]*carRun{},
+		cars: map[string]*carRun{}, known: map[string]bool{}, faults: map[string]Fault{},
 	}
-	codes := make([]string, defaultSpaces)
+}
+
+// PilotCodes returns the pilot lot's space codes E001..E280. It is a test and
+// demo helper: a real run reads the codes from the API.
+func PilotCodes() []string {
+	codes := make([]string, pilotSpaces)
 	for i := range codes {
 		codes[i] = fmt.Sprintf("E%03d", i+1)
 	}
-	f.SetSpaces(codes)
-	return f
+	return codes
 }
 
 // SetSpaces replaces the lot's space codes, all free, and clears every fault.
@@ -132,6 +137,39 @@ func (f *FleetSim) SetSpaces(codes []string) {
 		f.known[c] = true
 	}
 	f.faults = map[string]Fault{}
+}
+
+// UpdateSpaces follows the lot's live space codes during a run. A new code
+// joins as free. A code the lot no longer lists leaves the free list, the
+// known set and the faults, and its sensor never reports again, even when a
+// car still sits there. A kept code keeps its state: a free one stays free,
+// an occupied one stays occupied, and its fault stays.
+func (f *FleetSim) UpdateSpaces(codes []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	next := make(map[string]bool, len(codes))
+	for _, c := range codes {
+		next[c] = true
+	}
+	wasFree := make(map[string]bool, len(f.free))
+	free := make([]string, 0, len(codes))
+	for _, c := range f.free {
+		wasFree[c] = true
+		if next[c] {
+			free = append(free, c)
+		}
+	}
+	for _, c := range codes {
+		if !f.known[c] && !wasFree[c] {
+			free = append(free, c)
+		}
+	}
+	for c := range f.faults {
+		if !next[c] {
+			delete(f.faults, c)
+		}
+	}
+	f.free, f.known = free, next
 }
 
 // Active returns how many cars are in play: on their way in, inside, or halted
@@ -476,7 +514,7 @@ func (f *FleetSim) exitPass(ctx context.Context, r *carRun) {
 	f.inside--
 	space := r.car.Space
 	var report bool
-	if space != "" {
+	if space != "" && f.known[space] { // a retired space is neither freed nor reported
 		f.free = append(f.free, space)
 		report = f.faults[space] != FaultSilent && f.faults[space] != FaultStuckOccupied && !f.dropped()
 	}

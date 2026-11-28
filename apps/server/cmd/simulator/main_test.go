@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -156,5 +157,36 @@ func TestSimulator_HealthcheckFlag(t *testing.T) {
 		if gotPath != "/healthz" {
 			t.Errorf("status %d: probed %q, want /healthz", tc.status, gotPath)
 		}
+	}
+}
+
+type countingRefresher struct{ calls chan struct{} }
+
+func (c countingRefresher) RefreshSpaces(context.Context) error {
+	c.calls <- struct{}{}
+	return nil
+}
+
+func TestRefreshSpaces_TicksUntilCancelled(t *testing.T) {
+	fc := fakeclock.New(time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC))
+	r := countingRefresher{calls: make(chan struct{}, 4)}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		refreshSpaces(ctx, fc, r, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		close(done)
+	}()
+	for range 2 {
+		for len(r.calls) == 0 {
+			fc.Advance(spacesRefreshEvery)
+			time.Sleep(time.Millisecond)
+		}
+		<-r.calls
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the refresh loop did not stop on shutdown")
 	}
 }
