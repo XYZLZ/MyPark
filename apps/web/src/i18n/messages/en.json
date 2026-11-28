@@ -24,7 +24,9 @@
       "stays": "Stays",
       "settings": "Settings",
       "settingsLot": "Lot",
+      "settingsLevels": "Levels and blocks",
       "settingsSpaces": "Spaces",
+      "settingsPlaces": "Alternate places",
       "logout": "Log out",
       "menu": "Menu",
       "users": "Users",
@@ -1029,6 +1031,64 @@
         "noshow_block_threshold": "No-shows before a block",
         "noshow_window_days": "No-show window (days)",
         "noshow_block_days": "Block length (days)"
+      }
+    },
+    "levels": {
+      "title": "Levels and blocks",
+      "loading": "Loading the levels…",
+      "error": "Could not load the levels.",
+      "retry": "Try again",
+      "empty": "There are no levels to show.",
+      "showRetired": "Show retired",
+      "newLevel": "New level",
+      "newBlock": "New block",
+      "retired": "Retired",
+      "edit": "Edit",
+      "retire": "Retire",
+      "liveSpaces": "{count, plural, one {# live space} other {# live spaces}}",
+      "level": {
+        "heading": "{name} · {code}",
+        "editLabel": "Edit level {name}",
+        "retireLabel": "Retire level {name}",
+        "createTitle": "New level",
+        "editTitle": "Edit level {name}",
+        "create": "Create level",
+        "save": "Save",
+        "retire": {
+          "title": "Retire level",
+          "consequence": "It can only be retired when it has no live spaces. Its blocks without spaces are retired with it.",
+          "confirm": "Retire"
+        }
+      },
+      "block": {
+        "editLabel": "Edit block {name}",
+        "retireLabel": "Retire block {name}",
+        "createTitle": "New block in {level}",
+        "editTitle": "Edit block {name}",
+        "create": "Create block",
+        "save": "Save",
+        "retire": {
+          "title": "Retire block",
+          "consequence": "It can only be retired when it has no live spaces.",
+          "confirm": "Retire"
+        }
+      },
+      "blocks": {
+        "caption": "Blocks of {name}",
+        "empty": "This level has no blocks.",
+        "code": "Code",
+        "name": "Name",
+        "range": "Spaces",
+        "spaces": "Live",
+        "actions": "Actions",
+        "noSpaces": "No spaces"
+      },
+      "form": {
+        "code": "Code",
+        "codeHint": "Letters, digits and hyphens, up to 10. It cannot be changed later. It is saved in upper case.",
+        "name": "Name",
+        "sort": "Order",
+        "sortHint": "A number from 0 to 999. The lowest comes first."
       }
     },
     "devices": {

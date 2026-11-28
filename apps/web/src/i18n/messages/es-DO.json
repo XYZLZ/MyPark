@@ -24,7 +24,9 @@
       "stays": "Estadías",
       "settings": "Configuración",
       "settingsLot": "Parqueo",
+      "settingsLevels": "Niveles y bloques",
       "settingsSpaces": "Espacios",
+      "settingsPlaces": "Lugares alternos",
       "logout": "Cerrar sesión",
       "menu": "Menú",
       "users": "Usuarios",
@@ -1029,6 +1031,64 @@
         "noshow_block_threshold": "Ausencias para bloquear",
         "noshow_window_days": "Ventana de ausencias (días)",
         "noshow_block_days": "Días de bloqueo"
+      }
+    },
+    "levels": {
+      "title": "Niveles y bloques",
+      "loading": "Cargando los niveles…",
+      "error": "No pudimos cargar los niveles.",
+      "retry": "Reintentar",
+      "empty": "No hay niveles para mostrar.",
+      "showRetired": "Mostrar retirados",
+      "newLevel": "Nuevo nivel",
+      "newBlock": "Nuevo bloque",
+      "retired": "Retirado",
+      "edit": "Editar",
+      "retire": "Retirar",
+      "liveSpaces": "{count, plural, one {# espacio activo} other {# espacios activos}}",
+      "level": {
+        "heading": "{name} · {code}",
+        "editLabel": "Editar nivel {name}",
+        "retireLabel": "Retirar nivel {name}",
+        "createTitle": "Nuevo nivel",
+        "editTitle": "Editar nivel {name}",
+        "create": "Crear nivel",
+        "save": "Guardar",
+        "retire": {
+          "title": "Retirar nivel",
+          "consequence": "Solo se puede retirar si no tiene espacios activos. Sus bloques sin espacios se retiran con él.",
+          "confirm": "Retirar"
+        }
+      },
+      "block": {
+        "editLabel": "Editar bloque {name}",
+        "retireLabel": "Retirar bloque {name}",
+        "createTitle": "Nuevo bloque en {level}",
+        "editTitle": "Editar bloque {name}",
+        "create": "Crear bloque",
+        "save": "Guardar",
+        "retire": {
+          "title": "Retirar bloque",
+          "consequence": "Solo se puede retirar si no tiene espacios activos.",
+          "confirm": "Retirar"
+        }
+      },
+      "blocks": {
+        "caption": "Bloques de {name}",
+        "empty": "Este nivel no tiene bloques.",
+        "code": "Código",
+        "name": "Nombre",
+        "range": "Espacios",
+        "spaces": "Activos",
+        "actions": "Acciones",
+        "noSpaces": "Sin espacios"
+      },
+      "form": {
+        "code": "Código",
+        "codeHint": "Letras, números y guiones, hasta 10. No se puede cambiar después. Se guarda en mayúsculas.",
+        "name": "Nombre",
+        "sort": "Orden",
+        "sortHint": "Un número de 0 a 999. El menor aparece primero."
       }
     },
     "devices": {

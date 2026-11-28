@@ -22,7 +22,10 @@ import {
   tariffVersionSchema,
   adminReservationDetailSchema,
   adminReservationSchema,
+  adminLevelSchema,
+  adminBlockSchema,
   adminSpaceSchema,
+  overflowPlaceSchema,
   adminStayDetailSchema,
   adminStaySchema,
   lostTicketResultSchema,
@@ -62,7 +65,11 @@ import {
   type TariffVersion,
   type AdminReservation,
   type AdminReservationDetail,
+  type AdminBlock,
+  type AdminLevel,
   type AdminSpace,
+  type OverflowPlace,
+  type components,
   type AdminStay,
   type AdminStayDetail,
   type LostTicketResult,
@@ -99,7 +106,19 @@ export type StayFilters = {
 };
 
 export type DeviceFilters = { kind?: DeviceKind; status?: 'active' | 'revoked' };
-export type SpaceFilters = { status?: AdminSpace['status']; q?: string };
+export type SpaceFilters = { status?: AdminSpace['status'] | 'retired'; q?: string; level?: string; block?: string };
+/** `live` is the server default. */
+export type PlaceState = 'live' | 'retired';
+
+type Schemas = components['schemas'];
+export type CreateLevelBody = Schemas['CreateLevelRequest'];
+export type UpdateLevelBody = Schemas['UpdateLevelRequest'];
+export type CreateBlockBody = Schemas['CreateBlockRequest'];
+export type UpdateBlockBody = Schemas['UpdateBlockRequest'];
+export type CreateSpaceBody = Schemas['CreateSpaceRequest'];
+export type UpdateSpaceBody = Schemas['UpdateSpaceRequest'];
+/** Create and PATCH share it; PATCH is a full replacement, so an omitted optional field is cleared. */
+export type OverflowPlaceBody = Schemas['OverflowPlaceRequest'];
 export type CardFilters = { status?: 'active' | 'revoked'; q?: string };
 export type UserFilters = {
   q?: string;
@@ -129,6 +148,11 @@ const parseClosure = parseEnvelope(lotClosureSchema);
 const parseScheduled = parseEnvelope(scheduleClosureResultSchema);
 const parseSpaces = parseListEnvelope(adminSpaceSchema);
 const parseSpace = parseEnvelope(adminSpaceSchema);
+const parseLevels = parseListEnvelope(adminLevelSchema);
+const parseLevel = parseEnvelope(adminLevelSchema);
+const parseBlock = parseEnvelope(adminBlockSchema);
+const parsePlaces = parseListEnvelope(overflowPlaceSchema);
+const parsePlace = parseEnvelope(overflowPlaceSchema);
 
 const parseTariffs = parseListEnvelope(tariffVersionSchema);
 const parseTariff = parseEnvelope(tariffVersionSchema);
@@ -230,6 +254,67 @@ export function listSpaces(params: SpaceFilters & Cursor = {}): Promise<Paged<Ad
 export function setSpaceService(code: string, inService: boolean, reason: string): Promise<AdminSpace> {
   const action = inService ? 'in-service' : 'out-of-service';
   return apiFetch(`${idPath('spaces', code)}/${action}`, parseSpace, { method: 'POST', body: { reason } });
+}
+
+/** The whole levels tree, live and retired (unpaged: at most 20 live levels with 20 live blocks each). */
+export async function listLevels(signal?: AbortSignal): Promise<AdminLevel[]> {
+  return (await apiFetch(`${BASE}/levels`, parseLevels, { signal })).items;
+}
+
+export function createLevel(body: CreateLevelBody): Promise<AdminLevel> {
+  return apiFetch(`${BASE}/levels`, parseLevel, { method: 'POST', body });
+}
+
+/** The body never carries the code. */
+export function updateLevel(id: string, body: UpdateLevelBody): Promise<AdminLevel> {
+  return apiFetch(idPath('levels', id), parseLevel, { method: 'PATCH', body });
+}
+
+export function retireLevel(id: string, reason: string): Promise<AdminLevel> {
+  return apiFetch(`${idPath('levels', id)}/retire`, parseLevel, { method: 'POST', body: { reason } });
+}
+
+export function createBlock(body: CreateBlockBody): Promise<AdminBlock> {
+  return apiFetch(`${BASE}/blocks`, parseBlock, { method: 'POST', body });
+}
+
+/** The body never carries the code or the level. */
+export function updateBlock(id: string, body: UpdateBlockBody): Promise<AdminBlock> {
+  return apiFetch(idPath('blocks', id), parseBlock, { method: 'PATCH', body });
+}
+
+export function retireBlock(id: string, reason: string): Promise<AdminBlock> {
+  return apiFetch(`${idPath('blocks', id)}/retire`, parseBlock, { method: 'POST', body: { reason } });
+}
+
+export function createSpace(body: CreateSpaceBody): Promise<AdminSpace> {
+  return apiFetch(`${BASE}/spaces`, parseSpace, { method: 'POST', body });
+}
+
+/** The body never carries the code. */
+export function updateSpace(code: string, body: UpdateSpaceBody): Promise<AdminSpace> {
+  return apiFetch(idPath('spaces', code), parseSpace, { method: 'PATCH', body });
+}
+
+export function retireSpace(code: string, reason: string): Promise<AdminSpace> {
+  return apiFetch(`${idPath('spaces', code)}/retire`, parseSpace, { method: 'POST', body: { reason } });
+}
+
+export function listPlaces(params: { state?: PlaceState } & Cursor = {}): Promise<Paged<OverflowPlace>> {
+  const { signal, cursor, limit, state } = params;
+  return apiFetch(`${BASE}/overflow-places${queryString({ state, cursor, limit: limitParam(limit) })}`, parsePlaces, { signal });
+}
+
+export function createPlace(body: OverflowPlaceBody): Promise<OverflowPlace> {
+  return apiFetch(`${BASE}/overflow-places`, parsePlace, { method: 'POST', body });
+}
+
+export function updatePlace(id: string, body: OverflowPlaceBody): Promise<OverflowPlace> {
+  return apiFetch(idPath('overflow-places', id), parsePlace, { method: 'PATCH', body });
+}
+
+export function retirePlace(id: string, reason: string): Promise<OverflowPlace> {
+  return apiFetch(`${idPath('overflow-places', id)}/retire`, parsePlace, { method: 'POST', body: { reason } });
 }
 
 export function listTariffs(cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<Paged<TariffVersion>> {
