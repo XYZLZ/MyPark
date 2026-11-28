@@ -125,7 +125,7 @@ Requirement IDs are stable; tests and PRs reference them. **Must** means Phase 1
 | ID | Requirement |
 |---|---|
 | FR-RES-1 | A verified driver picks a registered vehicle and a booked arrival time from now (rounded up to the next 5 minutes) up to **7 days** ahead, and sees the flat fee before confirming |
-| FR-RES-2 | A reservation holds **a spot from the pool**, never a specific space |
+| FR-RES-2 | A reservation holds **a spot from the pool**, never a specific space (superseded by item 50 and the client-changes design: pool-based capacity with an assigned space shown to the driver, from slice 2) |
 | FR-RES-3 | A driver can have at most **1 active reservation** (`pending_payment` or `confirmed`) |
 | FR-RES-4 | Reservable cap: the number of reservations whose hold windows overlap must never exceed `floor(30% × effective_capacity)` (84 of 280 with every space in service). The check is enforced atomically (architecture §7). The cap is recomputed when spaces go out of or back into service. Confirmed reservations are **never** auto-cancelled by a cap change. Any overflow is handled by FR-GATE-2 **(our call)** |
 | FR-RES-5 | Creating a reservation sets it to `pending_payment` and starts the fee payment. Unpaid reservations expire after **10 minutes** and release their hold **(our call)** |
@@ -974,6 +974,65 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Mobile is out of scope.
         - Demo: `docs/m4-demo-script.md` "Admin navigation and tables" is written, not yet run.
         - `expo install --check` drift stays deferred to M5.
+50. Client changes slice 1 (Spaces and places), client feedback items 3 and 6 (the map with levels, blocks and codes; admin create, edit and retire of spaces, levels, blocks and overflow places). Design: `docs/superpowers/specs/2026-11-28-client-changes-spaces-assignment-desk-design.md` (U-1 to U-16, approved 2026-11-28). Plan: `docs/superpowers/plans/2026-11-28-client-spaces-and-places.md` (D1 to D20, U1). Branch `feat/client-spaces-places`, not merged (the user decides; no push). Supersedes FR-RES-2 (pool only, no assigned space) from slice 2 on, and M2B-23 and M2B-49 now. How to read this item: sub-item 1 holds the design's developer calls, 2 the plan decisions, 3 the user decisions, 4 the rulings, 5 the map-link rule, 6 the contract additions, 7 the known limits, 8 the carry-overs and deploy notes.
+    1. Developer calls (design §15), as built in this slice: (1) a space code is its identity, immutable, and never reused, so a typo is fixed by retire plus create; (2) a retire is refused while the space is occupied and when it would push held reservations above the 30% cap (`409 space.retire_over_cap` with `details {slot_start, held, cap}` for the first slot over); (9) accessible reservations wait for slice 2; (12) the simulator reads the live spaces (every 30 s) so an admin-created space behaves like a real one. Calls 3 to 8, 10 and 11 belong to slices 2 and 3.
+    2. Plan decisions in effect (D1 to D20), one line each:
+        - D1: the spaces snapshot is `{levels, spaces}`; each space is `{code, state, kind, level, block, reserved}` with `reserved` always `false` (U1); deltas stay `{code, state}`.
+        - D2: any layout write sends `pg_notify('space_layout_changed', lot_id)`; the hub then sends every spaces subscriber a full frame.
+        - D3: retired spaces leave every count and sensor path (seven queries plus the snapshot list gain `retired_at is null`); a sensor event for a retired code is `rejected lot.space_unknown`.
+        - D4: each space create or retire recomputes `lots.capacity` in the same transaction; retiring the last live space is `409 space.last_space`.
+        - D5: layout lock order is `lots` (`FOR NO KEY UPDATE`) then `lot_occupancy`, slot loads (read), `lot_levels`, `lot_blocks`, `spaces`.
+        - D6: retire order is already retired, occupied, last space, then the 30% cap rule (the new cap uses the policy in force now; no policy means 0%, so allowed).
+        - D7: codes match `^[A-Z0-9-]{1,10}$`, are upper-cased server side, immutable and unique including retired rows (`space.code_taken`, `level.code_taken`, `block.code_taken`).
+        - D8: a level or block retires only when it holds no live space (`level.not_empty`, `block.not_empty`); retiring a level retires its empty blocks with one audit row; nothing is ever deleted.
+        - D9: at most 20 live levels per lot, 20 blocks per level and 1000 spaces per lot (`409 layout.limit_reached` with `details.limit`); the levels tree is answered unpaged.
+        - D10: the admin spaces list gains `level`, `block` and `status=retired`; the default lists live spaces only; retired rows show only under the retired filter.
+        - D11: every create, edit and retire takes a reason and writes one audit row; an edit that changes nothing answers 200 with no audit row and no notification.
+        - D12: overflow places (name, address, optional Maps link and coordinates, capacity, active), with a server-built `map_url`; the inside count arrives in slice 3.
+        - D13: migration 00014 backfills the U-14 layout (N1 to N4, blocks A and B) and aborts on any code outside `E001` to `E280`.
+        - D14: the seed creates the layout idempotently, inserts missing `E001` to `E280`, and no longer resets capacity on conflict.
+        - D15: the map has level tabs, one section per block and a code in every cell; the grid is hidden from assistive tech and a text summary and list carry the same facts.
+        - D16: the mobile home preview shows the first level ("Nivel 1 · E001–E070"); `PREVIEW_COUNT` is gone.
+        - D17: the legend is free, occupied, out of service and accessible; "reservado" comes with slice 2.
+        - D18: the simulator starts with no spaces and refreshes them from the API every 30 s.
+        - D19: the sensor and simulator space-code pattern widens to `^[A-Z0-9-]{1,10}$` (an `e001` sensor code is still refused).
+        - D20: level and block names are 1 to 40 characters, `sort` is 0 to 999.
+    3. User decisions: design U-1 to U-16 and developer calls 1 to 12 approved 2026-11-28. Plan U1 approved 2026-11-28: deploy the web right after the API, rebuild the review APK, and add `reserved: false` now so slice 2 changes values, not the shape. The user also decided to merge `feat/client-spaces-places` into local `main` when the final review is clean, with no push.
+    4. Rulings accepted while building (plan preflight F1 to F28 and task rulings):
+        - Preflight: all 28 findings accepted as written. The ones with lasting effect: `levels` travel on the REST, SSR and cache paths too (F13); block audit `entity_id` is `N1:A` and the audit filters know `level`, `block` and `overflow_place` (F14); the pre-migration check uses one regex that lists bad codes and also catches `E000` (F15); `google.com.do` hosts are accepted (F18).
+        - A retire-only re-seed must leave capacity at 279 (T3), and a block must belong to the lot (T7).
+        - Layout writes take the D5 locks and re-read the block's and level's `retired_at` after them, so a space cannot land in a block that was just retired (T6, T7).
+        - Race tests: a booking and a retire at cap minus one cannot both succeed; exactly one answers 409, and the final `held` never exceeds the final cap (F22).
+        - Retiring an out-of-service space leaves effective capacity and the cap unchanged (F10: 279 before and after).
+    5. The map-link rule, as built. The server is the authority (`internal/features/overflow/mapurl.go`); the web zod check (`mapsUrl.ts`) mirrors it for UX and was cross-checked against the Go code on 99 cases.
+        - https only, at most 500 characters, a fail-closed allow-list of hosts and paths on the lower-cased host: `maps.google.com` (`/`, `/maps`, `/maps/…`), `google.com`, `www.google.com`, `google.com.do` and `www.google.com.do` (`/maps`, `/maps/…`), `goo.gl` (`/maps/…`), and `maps.app.goo.gl` (any path; share links are always accepted). The bare `https://maps.google.com` (empty path) is refused.
+        - Desktop place links on the Google hosts are accepted (Task 11 ruling). `/url` redirects are refused.
+        - The stored link is canonical: it is rewritten to `u.String()`. A path is refused for a `%XX` escape that Go would not write (escapes of unreserved characters, lower-case hex) or a bad escape. Raw `! * ( ) [ ]` are accepted and canonicalised.
+        - Refused: `//` in the path, dot segments, whitespace, control characters, `" ' < > \`, and `%0d`, `%0a`, `%00`. Name and address refuse control characters, U+2028 and U+2029, and bidi controls (U+202A to U+202E, U+2066 to U+2069).
+        - An empty `maps_url` is treated as omitted. An unusual link is fixed by re-copying it from the Maps Share button.
+        - Failure is `422 validation.failed` with `{field: maps_url, rule: map_url}`.
+    6. Contract additions, **pending the second developer's approval** (the U2-style list of this slice):
+        - OpenAPI: the 14 new operations (levels list, create, edit, retire; blocks create, edit, retire; spaces create, edit, retire; overflow places list, create, edit, retire), all served; `listAdminSpaces` gains `level`, `block` and `status=retired`; `AdminSpace` gains `level`, `block` and `retired_at`.
+        - Schemas: `SpaceState {code, state, kind, level, block, reserved}`, `SpaceDelta`, `LotSpaces {levels, spaces}`, `SpacesEvent` as a union on `full`, `AdminLevel`, `AdminBlock`, `OverflowPlace` and `OverflowPlaceRequest`, and the create and update requests for levels, blocks and spaces.
+        - Errcodes (17): `level.not_found`, `level.code_taken`, `level.not_empty`, `level.retired`, `block.not_found`, `block.code_taken`, `block.not_empty`, `block.retired`, `space.code_taken`, `space.occupied`, `space.retired`, `space.retire_over_cap`, `space.last_space`, `layout.limit_reached`, `overflow_place.not_found`, `overflow_place.name_taken`, `overflow_place.retired`.
+        - Validation rule `map_url`; `SPACE_CODE_PATTERN` widened to `^[A-Z0-9-]{1,10}$`; the audit entity types and action prefixes `level`, `block` and `overflow_place`; the BFF allow-list entries for levels, blocks, spaces and overflow places; and `@mypark/contracts` exports `groupLayout` and the layout fixtures.
+    7. Known limits:
+        - The overflow place has no "inside" count until slice 3.
+        - `ListAdminSpaces` shows retired rows only under the retired filter.
+        - The REST and SSR snapshot reads spaces and levels in two statements, so a layout change between them can show a torn snapshot; the streams correct themselves with the next full frame.
+        - A gate entry that waits on a retire may read the pre-retire capacity (one space too high, rare).
+        - A void-entry hold restore is not serialized with a retire (D5): it only restores a hold already counted.
+        - After a retire, rolling the API back to a pre-00014 image counts retired spaces again. Roll forward instead.
+        - Old web bundles and the installed review APK fail on the new spaces shape until they are updated (U1).
+        - Font scale 1.3 and 320 px checks are device and demo items, not tests; the web level-tabs wrap test checks classes, because jsdom does no layout.
+        - Space code cells use raw font sizes and may clip at font scale 1.3 (device check).
+        - Invisible characters (`%09`, `%7F`, bidi escapes) are still accepted inside a map link. Slice 3 must not decode the link before showing it.
+        - The place state tabs on Lugares alternos lack Home and End keys; after a retire in Niveles y bloques the opener is gone and focus is not moved (Espacios moves it to the heading).
+    8. Carry-overs and deploy notes:
+        - The `reserved` legend entry and token arrive with slice 2. `feat/pooled-hold-visibility` is obsolete (the pooled-hold text is replaced by the assigned space).
+        - Deploy order: migrate job (00014), worker, API, simulator, web right after the API, then rebuild the review APK. The Railway migrate and seed job must use the new image: the old seed aborts after 00014 (its space insert has no `block_id`).
+        - Before migrating, run `select code from spaces where code !~ '^E(0[0-9][1-9]|0[1-9][0-9]|1[0-9]{2}|2[0-7][0-9]|280)$';`. It must return no row.
+        - Demo: `docs/client-changes-demo-script.md`, "Slice 1 - Spaces and places" (written, not yet run).
 
 ### 10.3 Open questions
 
