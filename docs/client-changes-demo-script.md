@@ -4,7 +4,7 @@
 
 Shows the new driver map (levels, blocks and visible codes) on web and mobile, and the admin screens that change it: Niveles y bloques, Espacios and Lugares alternos. Run it from the repository root. It takes about 30 minutes.
 
-**Status:** written, not yet run. Run it once, then record the date and tick the slice 1 exit criterion in `docs/spec.md` §10.2 item 50 only for what you saw. Tick the checklist at the bottom only for what you saw.
+**Status:** written, not yet run. Run it once, then record the date and replace the "not yet run" Demo line in `docs/spec.md` §10.2 item 50.8 with what you saw. Tick the checklist at the bottom only for what you saw.
 
 Exit criterion (design §11): an admin creates `S001` in a new block, it appears on the driver map under its level, and retiring it hides it and keeps its history.
 
@@ -39,7 +39,7 @@ Keep the driver map open on web and on the phone while you work as admin.
 | 7 | Web admin | Retire `S001` with a reason ("Retirar S001", confirm "Retirar") | `S001` is gone from the table. On both clients it disappears from the map and the Nivel 1 block C section goes away. The totals drop by one |
 | 8 | Web admin | Espacios with the filter "Retirado" on; then "Auditoría" | The filter lists `S001` as "Retirado", read only. Auditoría shows `space.created`, `space.retired` and `block.created` with their reasons. A sensor event for `S001` is now rejected |
 | 9 | Web admin | Try to create `S001` again | "Ese código ya existe (también cuenta un espacio retirado)." Codes are never reused |
-| 10 | Web admin | Retire refusals. (a) Try to retire Bloque A of Nivel 1 in "Niveles y bloques" | Refused: a block with live spaces cannot be retired ("Solo se puede retirar si no tiene espacios activos."). (b) Retire `C` (now empty) | It succeeds. Turn on "Mostrar retirados" to see it |
+| 10 | Web admin | Retire refusals. (a) Try to retire Bloque A of Nivel 1 in "Niveles y bloques" | Refused: a block with live spaces cannot be retired ("No se puede retirar: el bloque todavía tiene espacios."). (b) Retire `C` (now empty) | It succeeds. Turn on "Mostrar retirados" to see it |
 | 11 | Web admin | Retire cap. In Config, set the policy so the reservable percentage is high and book slots until `held` is close to the cap (or use the M3 demo data); then retire a free space | When the new cap would fall below the held count for a future slot, the dialog shows the first slot, held and the new limit ("No se puede retirar: reservas en el tramo de …"). If you cannot reach the cap in the demo, cover it with `TestRetireSpace_OverCap` and say so |
 | 12 | Web admin | Settings, "Lugares alternos", "Nuevo lugar". Name "Parqueo San José", an address, capacity 40, Google Maps link from the Maps Share button (a `maps.app.goo.gl` link), a reason. Confirm "Crear lugar" | The row shows Activo, and an "Abrir en mapas" link that opens the place in a new tab |
 | 13 | Web admin | Edit the place and paste `https://example.com/maps` as the link | The field is refused (server rule `map_url`). A plain `https://maps.google.com` with no path is also refused |

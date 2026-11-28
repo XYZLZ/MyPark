@@ -1029,7 +1029,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Invisible characters (`%09`, `%7F`, bidi escapes) are still accepted inside a map link. Slice 3 must not decode the link before showing it.
         - The place state tabs on Lugares alternos lack Home and End keys; after a retire in Niveles y bloques the opener is gone and focus is not moved (Espacios moves it to the heading).
     8. Carry-overs and deploy notes:
-        - The `reserved` legend entry and token arrive with slice 2. `feat/pooled-hold-visibility` is obsolete (the pooled-hold text is replaced by the assigned space).
+        - The `reserved` legend entry and token arrive with slice 2. `feat/pooled-hold-visibility` is obsolete (the pooled-hold text is replaced by the assigned space), but do not drop it yet: it holds an unmerged fix, a62d6b8 (mobile i18next falls back to the `_other` plural when `_many` is missing, for es-DO), and is stacked on `fix/mobile-tabs-and-contrast`. Cherry-pick or merge both before deleting the branch.
         - Deploy order: migrate job (00014), worker, API, simulator, web right after the API, then rebuild the review APK. The Railway migrate and seed job must use the new image: the old seed aborts after 00014 (its space insert has no `block_id`).
         - Before migrating, run `select code from spaces where code !~ '^E(0[0-9][1-9]|0[1-9][0-9]|1[0-9]{2}|2[0-7][0-9]|280)$';`. It must return no row.
         - Demo: `docs/client-changes-demo-script.md`, "Slice 1 - Spaces and places" (written, not yet run).
