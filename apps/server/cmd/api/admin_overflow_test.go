@@ -123,7 +123,7 @@ func TestAdminOverflow_Refusals(t *testing.T) {
 	e.layoutRefused("POST", placesPath, placeBody("", nil), unprocessable, errcodes.ValidationFailed)
 	e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{"junk": 1}), unprocessable, errcodes.ValidationFailed)
 	for _, field := range []string{"name", "address"} {
-		for _, bad := range []string{"a\u0000b", "a\r\nb", "a b", "a‮b", "a⁦b"} {
+		for _, bad := range []string{"a\u0000b", "a\r\nb", "a b", "a b", "a‮b", "a⁦b"} {
 			e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{field: bad}), unprocessable, errcodes.ValidationFailed)
 		}
 	}

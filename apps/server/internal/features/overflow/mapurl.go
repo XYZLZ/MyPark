@@ -30,23 +30,27 @@ var mapsHosts = map[string]bool{
 // a "map link" land anywhere; the maps hosts below are restricted to map paths.
 // Task 11's zod check must mirror these rules.
 func mapsPathOK(host, path string) bool {
+	path = strings.ToLower(path)
+	if strings.Contains(path, "//") {
+		return false
+	}
+	mapsPath := path == "/maps" || strings.HasPrefix(path, "/maps/")
 	switch host {
-	case "maps.google.com":
-		// google.com/url is a redirector on this host too.
-		return path != "/url" && !strings.HasPrefix(path, "/url/")
 	case "maps.app.goo.gl":
 		return true
+	case "maps.google.com":
+		return path == "/" || mapsPath
 	case "goo.gl":
 		return strings.HasPrefix(path, "/maps/")
 	default: // google.com, www.google.com, google.com.do, www.google.com.do
-		return path == "/maps" || strings.HasPrefix(path, "/maps/")
+		return mapsPath
 	}
 }
 
 // normalizeMapsURL checks a pasted link and returns its normalized form (the
 // one stored and emitted): https only, at most 500 characters, a host on the
 // allow-list (matched after lower-casing the scheme and host), a path allowed
-// for that host, and no credentials, port, whitespace, control character,
+// for that host (an allow-list, empty segments and dot segments refused), and no credentials, port, whitespace, control character,
 // backslash, quote (single or double), angle bracket, dot segment, encoded path or encoded CR, LF or NUL.
 func normalizeMapsURL(raw string) (string, bool) {
 	if raw == "" || utf8.RuneCountInString(raw) > maxMapsURL {
