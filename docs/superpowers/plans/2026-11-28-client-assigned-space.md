@@ -83,6 +83,8 @@ Exit criterion (design §11):
 
 Each U-item is pending until the user answers. The recommendation comes first.
 
+U1 approved by the user as recommended (2026-11-28); the plan itself approved the same day.
+
 - **U1. An accessible booking that loses its space between booking and payment.** D5 makes this rare: an accessible space has to go out of service or be retired, or two payments have to race on a lot whose accessible spaces just shrank. The card has already been charged.
   - Recommended: the U-15 waiting state.
     - The reservation stays confirmed with no space, and the driver gets the waiting copy.
