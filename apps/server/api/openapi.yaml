@@ -1934,7 +1934,7 @@ paths:
         `pattern` otherwise). A code that exists, retired or not, is 409
         `space.code_taken`. A retired block is 409 `block.retired` and an unknown
         `block_id` is 404 `block.not_found`. More than 1000 live spaces is 409
-        `layout.limit_reached`. The lot capacity follows the live space count in the
+        `layout.limit_reached` with `details.limit` 1000. The lot capacity follows the live space count in the
         same transaction. Audited as `space.created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
@@ -1964,7 +1964,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-              example: { error: { code: space.code_taken, message: space code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+              examples:
+                conflict:
+                  value: { error: { code: space.code_taken, message: space code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                limitReached:
+                  summary: The lot already has 1000 live spaces. `details.limit` is the bound.
+                  value: { error: { code: layout.limit_reached, message: layout limit reached, details: { limit: 1000 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
@@ -1980,6 +1985,7 @@ paths:
         Moves the space to another live block and sets its kind. The code never
         changes. An edit that changes nothing is a `200` with no audit row. A retired
         space is 409 `space.retired` and a retired target block is 409 `block.retired`.
+        An unknown `block_id` is 404 `block.not_found`.
         Editing the kind of an out-of-service space is allowed. Audited as
         `space.updated`.
       tags: [admin]
@@ -2004,7 +2010,16 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/SpaceNotFound" }
+        "404":
+          description: The space does not exist (`space.not_found`), or `block_id` names no block (`block.not_found`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                spaceNotFound:
+                  value: { error: { code: space.not_found, message: space not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                blockNotFound:
+                  value: { error: { code: block.not_found, message: block not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "409":
           description: The space or the target block is retired.
           content:
@@ -2097,7 +2112,7 @@ paths:
       description: >-
         The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`. A
         code that exists, retired or not, is 409 `level.code_taken`. More than 20 live
-        levels is 409 `layout.limit_reached`. Audited as `level.created`.
+        levels is 409 `layout.limit_reached` with `details.limit` 20. Audited as `level.created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
       x-mypark-pending: client-spaces-places
@@ -2125,7 +2140,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-              example: { error: { code: level.code_taken, message: level code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+              examples:
+                conflict:
+                  value: { error: { code: level.code_taken, message: level code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                limitReached:
+                  summary: The lot already has 20 live levels. `details.limit` is the bound.
+                  value: { error: { code: layout.limit_reached, message: layout limit reached, details: { limit: 20 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
@@ -2229,7 +2249,7 @@ paths:
         unique per level including retired blocks (409 `block.code_taken`). An unknown
         `level_id` is 404 `level.not_found` and a retired level is 409
         `level.retired`. More than 20 live blocks in the level is 409
-        `layout.limit_reached`. Audited as `block.created`.
+        `layout.limit_reached` with `details.limit` 20. Audited as `block.created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
       x-mypark-pending: client-spaces-places
@@ -2258,7 +2278,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-              example: { error: { code: block.code_taken, message: block code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+              examples:
+                conflict:
+                  value: { error: { code: block.code_taken, message: block code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                limitReached:
+                  summary: The level already has 20 live blocks. `details.limit` is the bound.
+                  value: { error: { code: layout.limit_reached, message: layout limit reached, details: { limit: 20 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
@@ -5692,6 +5717,9 @@ components:
         retired_at: { type: [string, "null"], format: date-time }
     OverflowPlaceRequest:
       type: object
+      description: >-
+        Used by create and by PATCH, which is a full replacement: omitting an
+        optional field (`maps_url`, `latitude`, `longitude`) clears it.
       additionalProperties: false
       required: [name, address, capacity, active, reason]
       properties:

@@ -956,7 +956,7 @@ export interface paths {
         put?: never;
         /**
          * Create a space
-         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$` (422 `pattern` otherwise). A code that exists, retired or not, is 409 `space.code_taken`. A retired block is 409 `block.retired` and an unknown `block_id` is 404 `block.not_found`. More than 1000 live spaces is 409 `layout.limit_reached`. The lot capacity follows the live space count in the same transaction. Audited as `space.created`.
+         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$` (422 `pattern` otherwise). A code that exists, retired or not, is 409 `space.code_taken`. A retired block is 409 `block.retired` and an unknown `block_id` is 404 `block.not_found`. More than 1000 live spaces is 409 `layout.limit_reached` with `details.limit` 1000. The lot capacity follows the live space count in the same transaction. Audited as `space.created`.
          */
         post: operations["createAdminSpace"];
         delete?: never;
@@ -983,7 +983,7 @@ export interface paths {
         head?: never;
         /**
          * Move a space or change its kind
-         * @description Moves the space to another live block and sets its kind. The code never changes. An edit that changes nothing is a `200` with no audit row. A retired space is 409 `space.retired` and a retired target block is 409 `block.retired`. Editing the kind of an out-of-service space is allowed. Audited as `space.updated`.
+         * @description Moves the space to another live block and sets its kind. The code never changes. An edit that changes nothing is a `200` with no audit row. A retired space is 409 `space.retired` and a retired target block is 409 `block.retired`. An unknown `block_id` is 404 `block.not_found`. Editing the kind of an out-of-service space is allowed. Audited as `space.updated`.
          */
         patch: operations["updateAdminSpace"];
         trace?: never;
@@ -1026,7 +1026,7 @@ export interface paths {
         put?: never;
         /**
          * Create a level
-         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`. A code that exists, retired or not, is 409 `level.code_taken`. More than 20 live levels is 409 `layout.limit_reached`. Audited as `level.created`.
+         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`. A code that exists, retired or not, is 409 `level.code_taken`. More than 20 live levels is 409 `layout.limit_reached` with `details.limit` 20. Audited as `level.created`.
          */
         post: operations["createAdminLevel"];
         delete?: never;
@@ -1092,7 +1092,7 @@ export interface paths {
         put?: never;
         /**
          * Create a block
-         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`, and is unique per level including retired blocks (409 `block.code_taken`). An unknown `level_id` is 404 `level.not_found` and a retired level is 409 `level.retired`. More than 20 live blocks in the level is 409 `layout.limit_reached`. Audited as `block.created`.
+         * @description The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`, and is unique per level including retired blocks (409 `block.code_taken`). An unknown `level_id` is 404 `level.not_found` and a retired level is 409 `level.retired`. More than 20 live blocks in the level is 409 `layout.limit_reached` with `details.limit` 20. Audited as `block.created`.
          */
         post: operations["createAdminBlock"];
         delete?: never;
@@ -3204,6 +3204,7 @@ export interface components {
             /** Format: date-time */
             retired_at: string | null;
         };
+        /** @description Used by create and by PATCH, which is a full replacement: omitting an optional field (`maps_url`, `latitude`, `longitude`) clears it. */
         OverflowPlaceRequest: {
             name: string;
             address: string;
@@ -6667,18 +6668,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "error": {
-                     *         "code": "space.code_taken",
-                     *         "message": "space code taken",
-                     *         "details": {}
-                     *       },
-                     *       "meta": {
-                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
@@ -6720,7 +6709,15 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["SpaceNotFound"];
+            /** @description The space does not exist (`space.not_found`), or `block_id` names no block (`block.not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description The space or the target block is retired. */
             409: {
                 headers: {
@@ -6873,18 +6870,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "error": {
-                     *         "code": "level.code_taken",
-                     *         "message": "level code taken",
-                     *         "details": {}
-                     *       },
-                     *       "meta": {
-                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
@@ -7050,18 +7035,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "error": {
-                     *         "code": "block.code_taken",
-                     *         "message": "block code taken",
-                     *         "details": {}
-                     *       },
-                     *       "meta": {
-                     *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
