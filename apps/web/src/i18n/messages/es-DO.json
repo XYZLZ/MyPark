@@ -1781,7 +1781,9 @@
     "zoomOut": "Alejar mapa",
     "levelTab": "{name} · {first}–{last}",
     "blockHeading": "{name} · {first}–{last}",
-    "levelSummary": "{level}: {free} libres de {total}"
+    "levelSummary": "{level}: {free} libres de {total}",
+    "accessibleCode": "{code} (accesible)",
+    "lotSummary": "En todo el parqueo: {free} libres de {total}."
   },
   "tariff": {
     "title": "Tarifas",

@@ -11,8 +11,8 @@ const SKELETON_BLOCKS = 2;
 const SKELETON_CELLS = 35;
 const LAWN =
   'radial-gradient(circle, var(--color-lot-tree) 0 5px, transparent 6px) 0 0 / 20px 20px';
-/** 7 columns on a phone; as many 3 rem columns as fit from `md`. */
-const GRID = 'grid grid-cols-7 gap-x-1 gap-y-1.5 md:grid-cols-[repeat(auto-fill,minmax(3rem,1fr))]';
+/** As many columns of at least 2.5 rem as fit, so a code is never squeezed; a long code wraps inside its cell. Zoom scrolls the region. */
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-x-1 gap-y-1.5';
 
 /** The level to show: the one named by `code`, else the first (a retired or renamed level never leaves the map blank). */
 export function resolveLevel(layout: readonly LevelView[] | null, code: string | undefined): LevelView | null {
@@ -48,16 +48,12 @@ function Skeleton() {
   );
 }
 
-type SpaceMapProps = {
-  layout: LevelView[] | null;
-  ready: boolean;
-  zoom: ZoomLevel;
-  /** The level shown first; an unknown code falls back to the first level. */
-  initialLevel?: string;
-  /** Controlled selection, for a parent that shows the selected level's summary and free list. */
-  selected?: string;
-  onSelect?: (code: string) => void;
-};
+/** Either the map owns the selected level (`initialLevel`), or the parent does (`selected` with `onSelect`, for a parent that shows the level's summary and free list). */
+type Selection =
+  | { initialLevel?: string; selected?: undefined; onSelect?: undefined }
+  | { initialLevel?: undefined; selected: string | undefined; onSelect: (code: string) => void };
+
+type SpaceMapProps = { layout: LevelView[] | null; ready: boolean; zoom: ZoomLevel } & Selection;
 
 /**
  * The illustrated top-down lot (design §9.3, §7.1): concrete pad, lawn and trees from the map tokens,

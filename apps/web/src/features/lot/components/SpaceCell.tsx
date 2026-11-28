@@ -60,7 +60,7 @@ export function SpaceCell({ space }: { space: SpaceState }) {
     <i data-code={space.code} data-state={space.state} data-kind={space.kind} className="relative flex min-w-0 flex-col items-stretch gap-0.5">
       <Bay state={space.state} />
       {space.kind === 'accessible' ? <AccessMark /> : null}
-      <span title={space.code} className="block truncate text-center text-[0.65rem] leading-tight text-ink tabular-nums">
+      <span title={space.code} className="block text-center text-xs leading-tight font-medium break-all text-ink tabular-nums">
         {space.code}
       </span>
     </i>

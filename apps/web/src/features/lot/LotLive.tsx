@@ -51,6 +51,8 @@ type LotLiveProps = {
   actions?: ReactNode;
   /** Home only: the signed-in driver's reservation card, under the live counter. */
   reservationCard?: ReactNode;
+  /** The level shown first (an unknown code falls back to the first level). */
+  initialLevel?: string;
 };
 
 /**
@@ -58,7 +60,7 @@ type LotLiveProps = {
  * writes availability and spaces into the cache, and the figures come only from availability
  * (the gate counter), never from the map (M2B-15).
  */
-export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservationCard }: LotLiveProps) {
+export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservationCard, initialLevel }: LotLiveProps) {
   const t = useTranslations('availability');
   const tSpaces = useTranslations('spaces');
   const [zoom, setZoom] = useState<ZoomLevel>(1);
@@ -85,7 +87,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   });
   // Server order is the display order: level sort, block sort, code.
   const layout = useMemo(() => groupLayout(spacesData.levels, spacesData.spaces), [spacesData]);
-  const [levelCode, setLevelCode] = useState<string>();
+  const [levelCode, setLevelCode] = useState<string | undefined>(initialLevel);
   const level = resolveLevel(layout, levelCode);
   const { data: lot } = useQuery<Lot>({
     ...seeded,
@@ -106,7 +108,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   const mapDetails = (
     <>
       <MapLegend />
-      <SpacesSummary level={level} />
+      <SpacesSummary level={level} layout={layout} />
       <FreeSpacesList level={level} />
     </>
   );

@@ -1781,7 +1781,9 @@
     "zoomOut": "Zoom out of the map",
     "levelTab": "{name} · {first}–{last}",
     "blockHeading": "{name} · {first}–{last}",
-    "levelSummary": "{level}: {free} free of {total}"
+    "levelSummary": "{level}: {free} free of {total}",
+    "accessibleCode": "{code} (accessible)",
+    "lotSummary": "Whole lot: {free} free of {total}."
   },
   "tariff": {
     "title": "Rates",

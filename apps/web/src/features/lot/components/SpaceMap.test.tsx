@@ -13,8 +13,9 @@ import { ZoomControls } from './ZoomControls';
 
 const layout = groupLayout(spacesFixture.levels, spacesFixture.spaces);
 const level1 = layout[0]!;
-const renderMap = (props: Partial<Parameters<typeof SpaceMap>[0]> = {}) =>
-  renderWithProviders(<SpaceMap layout={layout} ready zoom={1} {...props} />, { locale: 'es-DO' });
+type MapProps = Parameters<typeof SpaceMap>[0];
+const renderMap = (props: { layout?: MapProps['layout']; ready?: boolean; zoom?: ZoomLevel; initialLevel?: string; selected?: string; onSelect?: (code: string) => void } = {}) =>
+  renderWithProviders(<SpaceMap layout={layout} ready zoom={1} {...(props as Partial<MapProps>)} />, { locale: 'es-DO' });
 const cell = (container: HTMLElement, code: string) => container.querySelector<HTMLElement>(`[data-code="${code}"]`)!;
 const tab = (n: number) => screen.getByRole('tab', { name: new RegExp(`^Nivel ${n}`) });
 
@@ -25,9 +26,10 @@ describe('SpaceMap', () => {
     expect(container.querySelectorAll('[data-code]')).toHaveLength(70);
     expect(container.querySelectorAll('[data-code][tabindex], button [data-code]')).toHaveLength(0);
 
-    renderWithProviders(<SpacesSummary level={level1} />, { locale: 'es-DO' });
+    renderWithProviders(<SpacesSummary level={level1} layout={layout} />, { locale: 'es-DO' });
     expect(screen.getByText('Sensores — libres: 4, ocupados: 66, fuera de servicio: 0.')).toBeInTheDocument();
     expect(screen.getByText('Nivel 1: 4 libres de 70')).toBeInTheDocument();
+    expect(screen.getByText('En todo el parqueo: 211 libres de 280.')).toBeInTheDocument();
   });
 
   test('each state has its own shape, not only color', () => {
@@ -122,7 +124,7 @@ describe('SpaceMap', () => {
   });
 
   test('the note says the map shows sensor readings', () => {
-    renderWithProviders(<SpacesSummary level={level1} />, { locale: 'es-DO' });
+    renderWithProviders(<SpacesSummary level={level1} layout={layout} />, { locale: 'es-DO' });
     expect(screen.getByText('El mapa muestra lo que leen los sensores.')).toBeInTheDocument();
   });
 
@@ -233,15 +235,18 @@ describe('SpaceMap', () => {
     expect(cell(container, 'S001')).toHaveTextContent('S001');
   });
 
-  test('a code of 10 characters keeps its full text in the title and truncates visually', () => {
+  test('a code of 10 characters stays fully visible: it wraps in its cell, never truncates', () => {
     const long = groupLayout(spacesFixture.levels, [space('ABCDEFGHIJ', 'free', { level: 'N1', block: 'A' })]);
     const { container } = renderMap({ layout: long });
     const span = within(cell(container, 'ABCDEFGHIJ')).getByTitle('ABCDEFGHIJ');
-    expect(span.className).toContain('truncate');
+    expect(span.className).not.toContain('truncate');
+    expect(span.className).toContain('break-all');
     expect(span.className).toContain('tabular-nums');
+    expect(span).toHaveTextContent('ABCDEFGHIJ');
+    expect(span.className).toContain('text-xs');
   });
 
-  test('level tabs wrap at 360 px: wrapping row, no overflow class, long names break inside the tab (F21)', () => {
+  test('level tabs wrap at 360 px: asserts the wrapping classes, since jsdom does no layout (F21); the real check is the demo checklist', () => {
     mockViewport(360);
     const name = 'N'.repeat(40);
     const long = groupLayout(
@@ -259,7 +264,10 @@ describe('SpaceMap', () => {
     }
     // The grid scrolls inside its own labelled region, never the page: 7 columns below md.
     expect(screen.getByRole('region', { name: 'Mapa del parqueo, desplazable' }).className).toContain('overflow-auto');
-    expect(container.querySelector('section > div')!.className).toContain('grid-cols-7');
+    // Cells never shrink below 2.5 rem: the grid reflows and the region scrolls instead of squeezing the codes.
+    const grid = container.querySelector('section > div')!.className;
+    expect(grid).toContain('minmax(2.5rem,1fr)');
+    expect(grid).not.toContain('grid-cols-7');
   });
 
   test('the free list groups by block for the selected level', () => {
@@ -272,6 +280,14 @@ describe('SpaceMap', () => {
     expect(defs[1]).toHaveTextContent('E106');
   });
 
+  test('the free list marks accessible spaces in text, since the grid is hidden from screen readers', () => {
+    renderWithProviders(<FreeSpacesList level={layout[1]!} />, { locale: 'es-DO' });
+    const first = screen.getAllByRole('definition')[0]!;
+    expect(first).toHaveTextContent('E081 (accesible)');
+    expect(first).toHaveTextContent('E082');
+    expect(first).not.toHaveTextContent('E082 (accesible)');
+  });
+
   test('a level with no live space has no tab (the server leaves retired spaces out)', () => {
     const live = groupLayout(
       spacesFixture.levels,
@@ -281,12 +297,14 @@ describe('SpaceMap', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(3);
   });
 
-  test('controlled selection: the parent owns the level', () => {
+  test('controlled selection: the parent owns the level, and an unknown one falls back to the first', () => {
     const picked: string[] = [];
     const { container } = renderMap({ selected: 'N2', onSelect: (code) => picked.push(code) });
     expect(cell(container, 'E071')).not.toBeNull();
     fireEvent.click(tab(4));
     expect(picked).toEqual(['N4']);
     expect(cell(container, 'E071')).not.toBeNull();
+    const stale = renderMap({ selected: 'N9', onSelect: () => {} });
+    expect(within(stale.container).getByRole('tab', { name: /^Nivel 1/ })).toHaveAttribute('aria-selected', 'true');
   });
 });

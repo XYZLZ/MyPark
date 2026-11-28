@@ -139,6 +139,42 @@ describe('LotLive home layout', () => {
 });
 
 describe('LotLive home', () => {
+  test('a full frame keeps the selected level, and one that retires it falls back to the first', () => {
+    const { container } = renderHome();
+    act(() => {
+      FakeEventSource.latest().open();
+      FakeEventSource.latest().emit('spaces', spacesFullEventFixture);
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /^Nivel 2/ }));
+    expect(container.querySelector('[data-code="E100"]')).not.toBeNull();
+
+    act(() => {
+      FakeEventSource.latest().emit('spaces', spacesFullEventFixture);
+    });
+    expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('[data-code="E100"]')).not.toBeNull();
+
+    act(() => {
+      FakeEventSource.latest().emit('spaces', {
+        full: true,
+        levels: spacesFixture.levels.filter((level) => level.code !== 'N2'),
+        spaces: spacesFixture.spaces.filter((space) => space.level !== 'N2'),
+      });
+    });
+    expect(screen.queryByRole('tab', { name: /^Nivel 2/ })).toBeNull();
+    expect(screen.getByRole('tab', { name: /^Nivel 1/ })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('[data-code="E001"]')).not.toBeNull();
+  });
+
+  test('initialLevel preselects a level', () => {
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} initialLevel="N3" />,
+      { locale: 'es-DO' },
+    );
+    expect(screen.getByRole('tab', { name: /^Nivel 3/ })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('[data-code="E141"]')).not.toBeNull();
+  });
+
   test('frame to screen: a spaces delta changes the cell state without a timer (M2B-42)', () => {
     const { container } = renderHome();
     act(() => {
