@@ -943,14 +943,14 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
     2. Plan decisions in effect (D1 to D13), one sentence each:
         - D1: `GET /v1/admin/spaces?status&q&limit&cursor` is a keyset list ordered by `code`. `status` is `free`, `occupied` or `out_of_service`. `q` is a code prefix that the server upper-cases, so `e01` matches `E010` to `E019`. Both answer `422 validation.failed` on a bad value, and `q` is not audited.
         - D2: the Espacios map is fed by the admin stream's full `spaces` frame (`useAdminLive().spaces`), as the dashboard already is. This deviates from the design's first option, which was the public `GET lots/{id}/spaces` snapshot (that endpoint exists). The admin stream already holds the full frame, so the page adds no second polling read. With no full frame yet, the map shows its waiting state while the table works.
-        - D3: `usePagedList` uses `useQuery` keyed by `{limit, cursor}`, not `useInfiniteQuery`. Existing key prefixes still match, so live and mutation invalidations reach the shown page. Next fetches before it moves, and a failure keeps the page and offers a retry. Previous reads the cache, so an audited search writes no extra `admin.searched` row. A filter or page-size change returns to the first page, and a non-first page that comes back empty drops back to the first page.
+        - D3: `usePagedList` uses `useQuery` keyed by `{limit, cursor}`, not `useInfiniteQuery`. Existing key prefixes still match, so live and mutation invalidations reach the shown page. Next fetches before it moves, and a failure keeps the page and offers a retry. Previous reads the cached page without a request, and so without a new audited search row, only while the page is fresh (60 s `staleTime`); after that it refetches, and an email search writes another `admin.searched` row. A filter or page-size change returns to the first page, and a non-first page that comes back empty drops back to the first page.
         - D4: page size options are 10, 25, 50 and 100 (default 25), sent as `limit` and stored per list under `mypark.admin.pageSize.<listId>`. A stored value outside the options is ignored.
         - D5: browser storage goes through `lib/storage/local.ts`, wrapped in try/catch and read with `useSyncExternalStore`, so SSR and hydration match and a failure falls back to the default.
         - D6: the card layout switches at `md` (48rem) with `useMediaQuery`. Only one layout is in the DOM, and the cards keep visible labels. This fixes the audit card-mode label gap carried from item 48.
         - D7: `DataTable` has no search box of its own. A page's server search stays its `FilterBar` `q` field, with its debounce and audit rules.
         - D8: row actions are a disclosure button ("Acciones para {name}"), not an ARIA menu. The panel expands inline, and choosing an item focuses the trigger first, so a dialog returns focus to it.
         - D9: `DataTable` takes `rowDetail(row)` for expandable rows (audit "Ver cambios", card "Estadías").
-        - D10: a version history row diffs against the next row on the same page only. The last row of a non-final page shows "Compara con la página siguiente".
+        - D10: a version history row diffs against the next row on the same page only. The last row of a non-final page shows "Se compara en la página siguiente".
         - D11: Closures keeps its state tabs above the table, and a tab change resets paging.
         - D12: `LoadMore` and its `loadMore` and `loadingMore` keys are deleted.
         - D13: the open alerts view is a flat table in server order with a "Tipo" column and the kind filter (see U1).
@@ -958,7 +958,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - U1 (approved 2026-11-27): a flat Alertas table replaces slice 4's grouping by kind (N14), because one page of 25 rows grouped by kind would show counts that are not totals. Ruling F5: the grouped-heading and 640 px stacking tests are rewritten for the flat table, and `groupAlerts` and its test are deleted. Cost if wrong: grouping returns as a follow-up.
         - U2 (approved 2026-11-27): the spaces contract change in sub-item 4. The second developer's approval is pending.
         - Ruling (Task 8, F7): the tariff and policy forms must survive a rows-per-page change. The version-in-force query keeps its previous data, so the form is never unmounted and edits are not lost.
-    4. Contract change (**second developer's approval pending**): `GET /v1/admin/spaces` now answers 50 rows by default instead of all 280, and gains `status`, `q`, `limit` (1 to 100) and `cursor`, with `meta.page.next_cursor` set. The admin BFF allow-list passes the four parameters. Ship the API and the web together: an old web against the new API shows only the first 50 spaces.
+    4. Contract change (**second developer's approval pending**): `GET /v1/admin/spaces` now answers 50 rows by default instead of all 280, and gains `status`, `q`, `limit` (1 to 100) and `cursor`, with `meta.page.next_cursor` set. The admin BFF allow-list passes the four parameters. Deploy the API, then the web immediately in the same session. Until the web is updated, an old web shows only the first 50 of 280 spaces on Espacios.
     5. Known limits:
         - No totals and no numbered pages.
         - No user-chosen sorting. Each list keeps its server order.
@@ -967,10 +967,10 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - The current page is not in the URL, so a reload or a shared link returns to the first page. Filters stay in the URL.
         - Alertas: switching Abiertas to Resueltas shows the previous rows briefly while the new page loads (`keepPreviousData`).
         - The Espacios map depends on the admin live stream, so it waits while the stream is not live (D2).
-        - Employee cards: the per-card stays list stays a panel, not a table.
+        - Employee cards: the per-card stays list is a nested table inside the card's detail row (it uses the shared table).
         - When more scheduled tariff or policy versions than one page precede the current one, the form falls back to the first row (existing behavior).
     6. Carry-overs:
-        - Deploy: API before web, or together. No migration.
+        - Deploy: the API first, then the web immediately in the same session (see the contract change). No migration.
         - Mobile is out of scope.
         - Demo: `docs/m4-demo-script.md` "Admin navigation and tables" is written, not yet run.
         - `expo install --check` drift stays deferred to M5.
