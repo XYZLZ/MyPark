@@ -377,3 +377,33 @@ func TestAdminLayout_NotifiesLayout(t *testing.T) {
 	call("PATCH", "/v1/admin/blocks/"+blockID, map[string]any{"name": "Otra vez", "sort": 1, "reason": layoutReason})
 	waitFor("Otra vez")
 }
+
+// Each operation accepts only the fields openapi declares for it.
+func TestAdminLayout_RejectsUndeclaredFields(t *testing.T) {
+	e := newAdminLotEnv(t)
+	n1, blockA := e.levelPublicID("N1"), e.blockPublicID("N1", "A")
+	edit := func(extra string, v any) map[string]any {
+		return map[string]any{"name": "Z", "sort": 1, "reason": layoutReason, extra: v}
+	}
+	e.layoutRefused("PATCH", "/v1/admin/levels/"+n1, edit("code", "ZZ"), http.StatusUnprocessableEntity, errcodes.ValidationFailed)
+	e.layoutRefused("PATCH", "/v1/admin/blocks/"+blockA, edit("level_id", n1), http.StatusUnprocessableEntity, errcodes.ValidationFailed)
+	e.layoutRefused("PATCH", "/v1/admin/blocks/"+blockA, edit("code", "ZZ"), http.StatusUnprocessableEntity, errcodes.ValidationFailed)
+	e.layoutRefused("POST", "/v1/admin/levels", map[string]any{"code": "Z1", "name": "Z", "sort": 1, "reason": layoutReason, "level_id": n1},
+		http.StatusUnprocessableEntity, errcodes.ValidationFailed)
+	if n := e.auditCount("level.created") + e.auditCount("level.updated") + e.auditCount("block.updated"); n != 0 {
+		t.Errorf("refused bodies wrote %d audit rows", n)
+	}
+	// A bad path id answers 404 before the body is read.
+	e.layoutRefused("PATCH", "/v1/admin/levels/not-a-uuid", map[string]any{"junk": 1}, http.StatusNotFound, errcodes.LevelNotFound)
+	e.layoutRefused("POST", "/v1/admin/blocks/not-a-uuid/retire", map[string]any{"junk": 1}, http.StatusNotFound, errcodes.BlockNotFound)
+}
+
+func TestAdminLevels_ListIsAnEnvelopeList(t *testing.T) {
+	e := newAdminLotEnv(t)
+	_, body := e.layoutCall("GET", "/v1/admin/levels", nil)
+	meta, _ := body["meta"].(map[string]any)
+	page, _ := meta["page"].(map[string]any)
+	if page == nil || page["limit"] != 4.0 || page["next_cursor"] != nil {
+		t.Errorf("meta = %v, want page.limit 4 and a null next_cursor", meta)
+	}
+}

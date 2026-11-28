@@ -27,9 +27,23 @@ func (h *AdminHandler) registerLayout(r *router.Router) {
 	r.Handle("POST /v1/admin/blocks/{id}/retire", write, h.retireBlock)
 }
 
-// layoutRequest is the body of every level and block create or edit. Sort is
-// a pointer so a missing field is told apart from 0.
-type layoutRequest struct {
+// Per-operation bodies: DecodeJSONStrict rejects a field an operation does
+// not declare (422 unknown_field). Sort is a pointer so a missing field is
+// told apart from 0.
+type createLevelRequest struct {
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	Sort   *int   `json:"sort"`
+	Reason string `json:"reason"`
+}
+
+type updateLayoutRequest struct {
+	Name   string `json:"name"`
+	Sort   *int   `json:"sort"`
+	Reason string `json:"reason"`
+}
+
+type createBlockRequest struct {
 	LevelID string `json:"level_id"`
 	Code    string `json:"code"`
 	Name    string `json:"name"`
@@ -43,37 +57,68 @@ type layoutValues struct {
 	Sort int    `json:"sort" validate:"min=0,max=999"`
 }
 
-// decodeLayout reads a create or edit body. withCode and withLevel say which
-// extra fields the request must carry.
-func (h *AdminHandler) decodeLayout(r *http.Request, withCode, withLevel bool) (BlockInput, error) {
-	req, err := httpx.DecodeJSONStrict[layoutRequest](r)
+// checkLayout reports the missing fields, then validates name and sort.
+func (h *AdminHandler) checkLayout(name string, sort *int, absent ...validation.FieldError) (layoutValues, error) {
+	missing := absent
+	if strings.TrimSpace(name) == "" {
+		missing = append(missing, validation.FieldError{Field: "name", Rule: "required"})
+	}
+	if sort == nil {
+		missing = append(missing, validation.FieldError{Field: "sort", Rule: "required"})
+	}
+	if len(missing) > 0 {
+		return layoutValues{}, httpx.InvalidFields(missing...)
+	}
+	vals := layoutValues{Name: strings.TrimSpace(name), Sort: *sort}
+	return vals, httpx.Validate(h.v, vals)
+}
+
+func required(field string, absent bool) []validation.FieldError {
+	if !absent {
+		return nil
+	}
+	return []validation.FieldError{{Field: field, Rule: "required"}}
+}
+
+func (h *AdminHandler) decodeCreateLevel(r *http.Request) (LevelInput, error) {
+	req, err := httpx.DecodeJSONStrict[createLevelRequest](r)
+	if err != nil {
+		return LevelInput{}, err
+	}
+	vals, err := h.checkLayout(req.Name, req.Sort, required("code", req.Code == "")...)
+	if err != nil {
+		return LevelInput{}, err
+	}
+	return LevelInput{Code: req.Code, Name: vals.Name, Sort: vals.Sort, Reason: req.Reason}, nil
+}
+
+func (h *AdminHandler) decodeEditLayout(r *http.Request) (LevelInput, error) {
+	req, err := httpx.DecodeJSONStrict[updateLayoutRequest](r)
+	if err != nil {
+		return LevelInput{}, err
+	}
+	vals, err := h.checkLayout(req.Name, req.Sort)
+	if err != nil {
+		return LevelInput{}, err
+	}
+	return LevelInput{Name: vals.Name, Sort: vals.Sort, Reason: req.Reason}, nil
+}
+
+func (h *AdminHandler) decodeCreateBlock(r *http.Request) (BlockInput, error) {
+	req, err := httpx.DecodeJSONStrict[createBlockRequest](r)
 	if err != nil {
 		return BlockInput{}, err
 	}
-	var missing []validation.FieldError
-	require := func(field string, absent bool) {
-		if absent {
-			missing = append(missing, validation.FieldError{Field: field, Rule: "required"})
-		}
-	}
-	require("name", strings.TrimSpace(req.Name) == "")
-	require("sort", req.Sort == nil)
-	require("code", withCode && req.Code == "")
-	require("level_id", withLevel && req.LevelID == "")
-	if len(missing) > 0 {
-		return BlockInput{}, httpx.InvalidFields(missing...)
-	}
-	vals := layoutValues{Name: strings.TrimSpace(req.Name), Sort: *req.Sort}
-	if err := httpx.Validate(h.v, vals); err != nil {
+	absent := append(required("level_id", req.LevelID == ""), required("code", req.Code == "")...)
+	vals, err := h.checkLayout(req.Name, req.Sort, absent...)
+	if err != nil {
 		return BlockInput{}, err
 	}
-	in := BlockInput{Code: req.Code, Name: vals.Name, Sort: vals.Sort, Reason: req.Reason}
-	if withLevel {
-		if in.LevelID, err = uuid.Parse(req.LevelID); err != nil {
-			return BlockInput{}, httpx.InvalidFields(validation.FieldError{Field: "level_id", Rule: "uuid"})
-		}
+	levelID, err := uuid.Parse(req.LevelID)
+	if err != nil {
+		return BlockInput{}, httpx.InvalidFields(validation.FieldError{Field: "level_id", Rule: "uuid"})
 	}
-	return in, nil
+	return BlockInput{LevelID: levelID, Code: req.Code, Name: vals.Name, Sort: vals.Sort, Reason: req.Reason}, nil
 }
 
 func (h *AdminHandler) listLevels(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +131,7 @@ func (h *AdminHandler) listLevels(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	response.OK(w, r, http.StatusOK, levels)
+	response.List(w, r, levels, response.Page{Limit: len(levels)})
 }
 
 func (h *AdminHandler) createLevel(w http.ResponseWriter, r *http.Request) {
@@ -94,12 +139,12 @@ func (h *AdminHandler) createLevel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	in, err := h.decodeLayout(r, true, false)
+	in, err := h.decodeCreateLevel(r)
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	level, err := h.svc.CreateLevel(r.Context(), p, LevelInput{Code: in.Code, Name: in.Name, Sort: in.Sort, Reason: in.Reason})
+	level, err := h.svc.CreateLevel(r.Context(), p, in)
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
@@ -112,14 +157,14 @@ func (h *AdminHandler) updateLevel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	in, err := h.decodeLayout(r, false, false)
-	if err != nil {
-		httpx.WriteError(w, r, h.log, err)
-		return
-	}
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, r, h.log, apperr.NotFound(errcodes.LevelNotFound))
+		return
+	}
+	in, err := h.decodeEditLayout(r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
 		return
 	}
 	level, err := h.svc.UpdateLevel(r.Context(), p, id, LevelInput{Name: in.Name, Sort: in.Sort, Reason: in.Reason})
@@ -135,14 +180,14 @@ func (h *AdminHandler) retireLevel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	req, err := httpx.DecodeJSONStrict[reasonRequest](r)
-	if err != nil {
-		httpx.WriteError(w, r, h.log, err)
-		return
-	}
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, r, h.log, apperr.NotFound(errcodes.LevelNotFound))
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[reasonRequest](r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
 		return
 	}
 	level, err := h.svc.RetireLevel(r.Context(), p, id, req.Reason)
@@ -158,7 +203,7 @@ func (h *AdminHandler) createBlock(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	in, err := h.decodeLayout(r, true, true)
+	in, err := h.decodeCreateBlock(r)
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
@@ -176,17 +221,17 @@ func (h *AdminHandler) updateBlock(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	in, err := h.decodeLayout(r, false, false)
-	if err != nil {
-		httpx.WriteError(w, r, h.log, err)
-		return
-	}
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, r, h.log, apperr.NotFound(errcodes.BlockNotFound))
 		return
 	}
-	block, err := h.svc.UpdateBlock(r.Context(), p, id, in)
+	in, err := h.decodeEditLayout(r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	block, err := h.svc.UpdateBlock(r.Context(), p, id, BlockInput{Name: in.Name, Sort: in.Sort, Reason: in.Reason})
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
@@ -199,14 +244,14 @@ func (h *AdminHandler) retireBlock(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	req, err := httpx.DecodeJSONStrict[reasonRequest](r)
-	if err != nil {
-		httpx.WriteError(w, r, h.log, err)
-		return
-	}
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, r, h.log, apperr.NotFound(errcodes.BlockNotFound))
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[reasonRequest](r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
 		return
 	}
 	block, err := h.svc.RetireBlock(r.Context(), p, id, req.Reason)
