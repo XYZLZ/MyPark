@@ -55,7 +55,9 @@ describe('admin nav', () => {
       'reports',
       'settings',
       'settingsLot',
+      'settingsLevels',
       'settingsSpaces',
+      'settingsPlaces',
       'settingsTariffs',
       'settingsPolicies',
       'settingsDevices',
@@ -69,7 +71,9 @@ describe('admin nav', () => {
     const settings = admin.find((i) => i.key === 'settings');
     expect(settings?.children?.map((c) => c.href)).toEqual([
       '/admin/settings/lot',
+      '/admin/settings/levels',
       '/admin/settings/spaces',
+      '/admin/settings/places',
       '/admin/settings/tariffs',
       '/admin/settings/policies',
       '/admin/settings/devices',

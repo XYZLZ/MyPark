@@ -95,7 +95,7 @@ function DashboardView({ data, live, fetchedAt }: { data: AdminDashboard; live: 
   const availability = live.availability && isNewerAvailability(data.availability, live.availability) ? live.availability : data.availability;
   const system = newerSystem(data.system, live.system);
   // The map is the stream's full sensor snapshot; before it arrives the map shows its skeleton.
-  const spaces = live.spaces.size > 0 ? Array.from(live.spaces.values()) : null;
+  const layout = live.layout.length > 0 ? live.layout : null;
   const { lot } = data;
   const effective = availability.effective_capacity;
 
@@ -154,7 +154,7 @@ function DashboardView({ data, live, fetchedAt }: { data: AdminDashboard; live: 
             </span>
           }
         >
-          <SpaceMap spaces={spaces} ready={live.status === 'live'} zoom={1} />
+          <SpaceMap layout={layout} ready={live.status === 'live'} zoom={1} />
           <MapLegend />
         </Panel>
 

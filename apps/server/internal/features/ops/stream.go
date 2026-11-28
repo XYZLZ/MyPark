@@ -299,10 +299,7 @@ func (o *Ops) streamStart(ctx context.Context, lotID int64) (streamStart, error)
 	if err != nil {
 		return s, err
 	}
-	if spaces == nil {
-		spaces = []availability.SpaceState{}
-	}
-	if s.spaces, err = json.Marshal(availability.SpacesMsg{Full: true, Spaces: spaces}); err != nil {
+	if s.spaces, err = json.Marshal(availability.SpacesMsg{Layout: &spaces}); err != nil {
 		return s, err
 	}
 	if s.alerts, err = o.alertsJSON(ctx, lotID); err != nil {

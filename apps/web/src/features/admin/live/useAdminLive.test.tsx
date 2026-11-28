@@ -60,3 +60,26 @@ describe('useAdminLive', () => {
     expect(FakeEventSource.latest().closed).toBe(false);
   });
 });
+
+describe('useAdminLive layout', () => {
+  test('groups the spaces by level and block, memoized between renders', async () => {
+    const { spacesFullEventFixture } = await import('@mypark/contracts/fixtures');
+    const seen: unknown[] = [];
+    function Layout() {
+      const { layout } = useAdminLive();
+      seen.push(layout);
+      return <p data-testid="layout">{layout.map((level) => `${level.code}:${level.counts.total}`).join(',')}</p>;
+    }
+    render(wrap(<Layout />, new QueryClient()));
+    expect(screen.getByTestId('layout').textContent).toBe('');
+    act(() => {
+      FakeEventSource.latest().emit('spaces', spacesFullEventFixture);
+    });
+    expect(screen.getByTestId('layout').textContent).toBe('N1:70,N2:70,N3:70,N4:70');
+    const grouped = seen.at(-1);
+    act(() => {
+      FakeEventSource.latest().emit('alerts', { open_count: 1, latest: null });
+    });
+    expect(seen.at(-1)).toBe(grouped);
+  });
+});

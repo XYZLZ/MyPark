@@ -3,7 +3,7 @@ import {
   HTTP_FAILURE_FLOOR_MS,
   type Availability,
   type LiveAdapters,
-  type SpaceState,
+  type LotSpaces,
 } from '@mypark/contracts';
 import type { QueryClient } from '@tanstack/react-query';
 import { fetchLotSnapshot } from '../api';
@@ -13,7 +13,7 @@ export type EventSourceLike = Pick<EventSource, 'readyState' | 'close' | 'addEve
 
 export type LiveDeps = {
   EventSourceImpl: new (url: string) => EventSourceLike;
-  fetchSnapshot: (lotId: string) => Promise<{ availability: Availability; spaces: SpaceState[] }>;
+  fetchSnapshot: (lotId: string) => Promise<{ availability: Availability } & LotSpaces>;
   random: () => number;
   now: () => number;
   onLotGone: () => void;

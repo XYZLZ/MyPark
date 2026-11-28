@@ -1,5 +1,6 @@
-import { lotQueryKeys, type Availability, type Lot, type SpaceState, type Tariff } from '@mypark/contracts';
+import { groupLayout, lotQueryKeys, type Availability, type LevelView, type Lot, type Tariff } from '@mypark/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import { getAvailability, getLot, getSpaces, getTariff } from './api';
 import { CONNECTING, type Connection } from './live/connection-store';
@@ -13,7 +14,8 @@ export type LotData = {
   lotId: string | null;
   lot?: Lot;
   availability?: Availability;
-  spaces?: SpaceState[];
+  /** Levels, blocks and spaces in server order (D15); null until the first snapshot. */
+  layout: LevelView[] | null;
   tariff?: Tariff;
   connection: Connection;
   /** False between a (re)connect and the first full spaces frame: the map is then dimmed (design §9.3). Server data alone does not dim it. */
@@ -59,6 +61,8 @@ export function useLotData(): LotData {
   });
   const tariff = useQuery({ queryKey: lotQueryKeys.tariff(key), queryFn: () => getTariff(key), enabled, staleTime: SLOW_STALE_MS });
 
+  const layout = useMemo(() => (spaces.data ? groupLayout(spaces.data.levels, spaces.data.spaces) : null), [spaces.data]);
+
   const noLot = id.status === 'error' || (id.status === 'success' && lotId === null);
   const connectionDown = connection.status === 'stale' || connection.status === 'unavailable';
   const noFigures =
@@ -68,7 +72,7 @@ export function useLotData(): LotData {
     lotId,
     lot: lot.data,
     availability: availability.data,
-    spaces: spaces.data,
+    layout,
     tariff: tariff.data,
     connection: lotId === null ? CONNECTING : connection,
     mapReady: connection.spacesReady || connection.status === 'connecting' || connection.status === 'unavailable',

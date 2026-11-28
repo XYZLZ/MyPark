@@ -18,7 +18,9 @@ export type NavKey =
   | 'reports'
   | 'settings'
   | 'settingsLot'
+  | 'settingsLevels'
   | 'settingsSpaces'
+  | 'settingsPlaces'
   | 'settingsTariffs'
   | 'settingsPolicies'
   | 'settingsDevices'
@@ -39,7 +41,9 @@ export type NavHref =
   | '/admin/cards'
   | '/admin/reports'
   | '/admin/settings/lot'
+  | '/admin/settings/levels'
   | '/admin/settings/spaces'
+  | '/admin/settings/places'
   | '/admin/settings/tariffs'
   | '/admin/settings/policies'
   | '/admin/settings/devices'
@@ -79,7 +83,9 @@ const ADMIN_ITEMS: readonly NavItem[] = [
     key: 'settings',
     children: [
       { key: 'settingsLot', href: '/admin/settings/lot' },
+      { key: 'settingsLevels', href: '/admin/settings/levels' },
       { key: 'settingsSpaces', href: '/admin/settings/spaces' },
+      { key: 'settingsPlaces', href: '/admin/settings/places' },
       { key: 'settingsTariffs', href: '/admin/settings/tariffs' },
       { key: 'settingsPolicies', href: '/admin/settings/policies' },
       { key: 'settingsDevices', href: '/admin/settings/devices' },

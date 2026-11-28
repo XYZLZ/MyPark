@@ -1,4 +1,4 @@
-import { lotQueryKeys, type Availability, type SpaceState } from '@mypark/contracts';
+import { lotQueryKeys, type Availability, type LotSpaces } from '@mypark/contracts';
 import { availabilityReducedFixture, spacesFixture, spacesFullEventFixture } from '@mypark/contracts/fixtures';
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   queryClient = new QueryClient();
   target = new EventTarget();
-  fetchSnapshot = vi.fn<LiveDeps['fetchSnapshot']>(async () => ({ availability: v(125, 200), spaces: spacesFixture.spaces }));
+  fetchSnapshot = vi.fn<LiveDeps['fetchSnapshot']>(async () => ({ availability: v(125, 200), ...spacesFixture }));
   onLotGone = vi.fn<() => void>();
   log = vi.fn<LiveDeps['log']>();
 });
@@ -44,7 +44,7 @@ const acquire = () =>
 const instances = () => FakeEventSource.instances;
 const es = (n: number) => instances()[n]!;
 const cachedAvailability = () => queryClient.getQueryData<Availability>(lotQueryKeys.availability(LOT));
-const cachedSpaces = () => queryClient.getQueryData<SpaceState[]>(lotQueryKeys.spaces(LOT));
+const cachedSpaces = () => queryClient.getQueryData<LotSpaces>(lotQueryKeys.spaces(LOT));
 
 describe('acquireLiveLot', () => {
   test('opens one EventSource at the stream url without credentials', () => {
@@ -62,7 +62,7 @@ describe('acquireLiveLot', () => {
     expect(store.get()).toMatchObject({ status: 'live', lastFrameAt: Date.now() });
     expect(cachedAvailability()?.version).toBe(121);
     es(0).emit('spaces', spacesFullEventFixture);
-    expect(cachedSpaces()).toEqual(spacesFixture.spaces);
+    expect(cachedSpaces()).toEqual(spacesFixture);
     expect(store.get().spacesReady).toBe(true);
   });
 

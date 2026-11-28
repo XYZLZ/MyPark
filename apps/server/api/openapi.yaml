@@ -773,7 +773,7 @@ paths:
       security: []
       responses:
         "200":
-          description: Every space, ordered by code.
+          description: The live levels and spaces, ordered by level, block, code. Retired spaces, and levels and blocks without a live space, are not listed.
           content:
             application/json:
               schema:
@@ -1896,12 +1896,16 @@ paths:
       operationId: listAdminSpaces
       summary: List the spaces of the pilot lot (admin)
       description: >-
-        Every space with its status and its last sensor reading. Ordered by
-        code, keyset-paginated (D1).
+        Every space with its status, its last sensor reading, its level and
+        its block. Ordered by code, keyset-paginated (D1). With no `status`
+        it lists live spaces only. `status=retired` lists retired spaces
+        only. `level` and `block` filter by public id.
       tags: [admin]
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: status, in: query, required: false, schema: { type: string, enum: [free, occupied, out_of_service] } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [free, occupied, out_of_service, retired] } }
+        - { name: level, in: query, required: false, description: Level public id., schema: { type: string, format: uuid } }
+        - { name: block, in: query, required: false, description: Block public id., schema: { type: string, format: uuid } }
         - { name: q, in: query, required: false, description: "Code prefix, case-insensitive.", schema: { type: string, pattern: "^[A-Za-z0-9-]{1,10}$" } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
@@ -1921,6 +1925,601 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: createAdminSpace
+      summary: Create a space
+      description: >-
+        The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$` (422
+        `pattern` otherwise). A code that exists, retired or not, is 409
+        `space.code_taken`. A retired block is 409 `block.retired` and an unknown
+        `block_id` is 404 `block.not_found`. More than 1000 live spaces is 409
+        `layout.limit_reached` with `details.limit` 1000. The lot capacity follows the live space count in the
+        same transaction. Audited as `space.created`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSpaceRequest" }
+      responses:
+        "201":
+          description: The created space.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSpace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/BlockNotFound" }
+        "409":
+          description: The code is taken, the block is retired or the lot is at its space limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                conflict:
+                  value: { error: { code: space.code_taken, message: space code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                limitReached:
+                  summary: The lot already has 1000 live spaces. `details.limit` is the bound.
+                  value: { error: { code: layout.limit_reached, message: layout limit reached, details: { limit: 1000 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/spaces/{code}:
+    parameters:
+      - $ref: "#/components/parameters/SpaceCode"
+    patch:
+      operationId: updateAdminSpace
+      summary: Move a space or change its kind
+      description: >-
+        Moves the space to another live block and sets its kind. The code never
+        changes. An edit that changes nothing is a `200` with no audit row. A retired
+        space is 409 `space.retired` and a retired target block is 409 `block.retired`.
+        An unknown `block_id` is 404 `block.not_found`.
+        Editing the kind of an out-of-service space is allowed. Audited as
+        `space.updated`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSpaceRequest" }
+      responses:
+        "200":
+          description: The space.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSpace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: The space does not exist (`space.not_found`), or `block_id` names no block (`block.not_found`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                spaceNotFound:
+                  value: { error: { code: space.not_found, message: space not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                blockNotFound:
+                  value: { error: { code: block.not_found, message: block not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "409":
+          description: The space or the target block is retired.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: space.retired, message: space retired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/spaces/{code}/retire:
+    parameters:
+      - $ref: "#/components/parameters/SpaceCode"
+    post:
+      operationId: retireAdminSpace
+      summary: Retire a space
+      description: >-
+        A retired space leaves every count and every sensor path and keeps its
+        history. Its code is never reused. Refused with 409 `space.retired` (already
+        retired), `space.occupied` (occupied now), `space.last_space` (the last live
+        space) or `space.retire_over_cap` (a slot from now on would hold more
+        reservations than the reduced reservation cap; `details` carries
+        `slot_start`, `held` and `cap` for the first such slot). Retiring an
+        out-of-service space never changes the cap. Audited as `space.retired`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The space.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSpace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/SpaceNotFound" }
+        "409":
+          description: The space cannot be retired now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: space.retire_over_cap, message: retire would exceed the reservation cap, details: { slot_start: "2026-11-30T14:00:00Z", held: 84, cap: 83 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/levels:
+    get:
+      operationId: listAdminLevels
+      summary: List the levels with their blocks (admin)
+      description: >-
+        The whole tree, live and retired, ordered by `sort` then `code`
+        (bounded: at most 20 live levels, 20 live blocks per level). Not
+        paginated.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The levels.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminLevel" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: createAdminLevel
+      summary: Create a level
+      description: >-
+        The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`. A
+        code that exists, retired or not, is 409 `level.code_taken`. More than 20 live
+        levels is 409 `layout.limit_reached` with `details.limit` 20. Audited as `level.created`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateLevelRequest" }
+      responses:
+        "201":
+          description: The created level.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminLevel" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: The code is taken or the lot is at its level limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                conflict:
+                  value: { error: { code: level.code_taken, message: level code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                limitReached:
+                  summary: The lot already has 20 live levels. `details.limit` is the bound.
+                  value: { error: { code: layout.limit_reached, message: layout limit reached, details: { limit: 20 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/levels/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AdminLevelId"
+    patch:
+      operationId: updateAdminLevel
+      summary: Rename or reorder a level
+      description: >-
+        The code never changes. An edit that changes nothing is a `200` with no
+        audit row. A retired level is 409 `level.retired`. Audited as
+        `level.updated`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateLevelRequest" }
+      responses:
+        "200":
+          description: The level.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminLevel" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LevelNotFound" }
+        "409":
+          description: The level is retired.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: level.retired, message: level retired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/levels/{id}/retire:
+    parameters:
+      - $ref: "#/components/parameters/AdminLevelId"
+    post:
+      operationId: retireAdminLevel
+      summary: Retire a level
+      description: >-
+        Allowed only when no block of the level holds a live space (409
+        `level.not_empty`). Its live, empty blocks are retired in the same
+        transaction. A retired level is 409 `level.retired`. Audited once as
+        `level.retired`, with the block codes in the metadata.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The level.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminLevel" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LevelNotFound" }
+        "409":
+          description: The level still holds live spaces or is already retired.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: level.not_empty, message: level not empty, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/blocks:
+    post:
+      operationId: createAdminBlock
+      summary: Create a block
+      description: >-
+        The code is trimmed and upper-cased, then must match `^[A-Z0-9-]{1,10}$`, and is
+        unique per level including retired blocks (409 `block.code_taken`). An unknown
+        `level_id` is 404 `level.not_found` and a retired level is 409
+        `level.retired`. More than 20 live blocks in the level is 409
+        `layout.limit_reached` with `details.limit` 20. Audited as `block.created`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBlockRequest" }
+      responses:
+        "201":
+          description: The created block.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminBlock" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/LevelNotFound" }
+        "409":
+          description: The code is taken, the level is retired or the level is at its block limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                conflict:
+                  value: { error: { code: block.code_taken, message: block code taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                limitReached:
+                  summary: The level already has 20 live blocks. `details.limit` is the bound.
+                  value: { error: { code: layout.limit_reached, message: layout limit reached, details: { limit: 20 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/blocks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AdminBlockId"
+    patch:
+      operationId: updateAdminBlock
+      summary: Rename or reorder a block
+      description: >-
+        The code and the level never change. An edit that changes nothing is a `200`
+        with no audit row. A retired block is 409 `block.retired`. Audited as
+        `block.updated`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateBlockRequest" }
+      responses:
+        "200":
+          description: The block.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminBlock" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/BlockNotFound" }
+        "409":
+          description: The block is retired.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: block.retired, message: block retired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/blocks/{id}/retire:
+    parameters:
+      - $ref: "#/components/parameters/AdminBlockId"
+    post:
+      operationId: retireAdminBlock
+      summary: Retire a block
+      description: >-
+        Allowed only when the block holds no live space (409 `block.not_empty`). A
+        retired block is 409 `block.retired`. Audited as `block.retired`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The block.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminBlock" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/BlockNotFound" }
+        "409":
+          description: The block still holds live spaces or is already retired.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: block.not_empty, message: block not empty, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/overflow-places:
+    get:
+      operationId: listOverflowPlaces
+      summary: List the overflow places (admin)
+      description: >-
+        Newest first, keyset-paginated by `(created_at, id)` with an opaque
+        cursor. `state` defaults to `live`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: state, in: query, required: false, schema: { type: string, enum: [live, retired], default: live } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of overflow places.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/OverflowPlace" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: createOverflowPlace
+      summary: Create an overflow place
+      description: >-
+        The name is unique among live places, case-insensitive (409
+        `overflow_place.name_taken`). `maps_url` must be https on a Google Maps host
+        (422 `map_url`). Latitude and longitude come together or not at all. The answer
+        carries a server-built `map_url`. Audited as `overflow_place.created`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OverflowPlaceRequest" }
+      responses:
+        "201":
+          description: The created overflow place.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/OverflowPlace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: The name is taken.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: overflow_place.name_taken, message: overflow place name taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/overflow-places/{id}:
+    parameters:
+      - $ref: "#/components/parameters/OverflowPlaceId"
+    patch:
+      operationId: updateOverflowPlace
+      summary: Replace an overflow place
+      description: >-
+        A full replacement of the editable fields. An edit that changes nothing is a
+        `200` with no audit row. A retired place is 409 `overflow_place.retired`.
+        Audited as `overflow_place.updated`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OverflowPlaceRequest" }
+      responses:
+        "200":
+          description: The overflow place.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/OverflowPlace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/OverflowPlaceNotFound" }
+        "409":
+          description: The place is retired or the name is taken.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: overflow_place.retired, message: overflow place retired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/overflow-places/{id}/retire:
+    parameters:
+      - $ref: "#/components/parameters/OverflowPlaceId"
+    post:
+      operationId: retireOverflowPlace
+      summary: Retire an overflow place
+      description: >-
+        A retired place frees its name and keeps its history. A retired place is 409
+        `overflow_place.retired`. Audited as `overflow_place.retired`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The overflow place.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/OverflowPlace" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/OverflowPlaceNotFound" }
+        "409":
+          description: The place is already retired.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              example: { error: { code: overflow_place.retired, message: overflow place retired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
   /v1/admin/spaces/{code}/out-of-service:
     parameters:
@@ -4094,20 +4693,56 @@ components:
     SpaceState:
       type: object
       additionalProperties: false
+      required: [code, state, kind, level, block, reserved]
+      properties:
+        code: { type: string, examples: [E001] }
+        state:
+          type: string
+          enum: [free, occupied, out_of_service]
+        kind: { type: string, enum: [standard, accessible] }
+        level: { type: string, description: Level code., examples: [N1] }
+        block: { type: string, description: Block code within the level., examples: [A] }
+        reserved:
+          type: boolean
+          description: Always false until reservations are assigned a space.
+    SpaceDelta:
+      type: object
+      additionalProperties: false
       required: [code, state]
       properties:
         code: { type: string, examples: [E001] }
         state:
           type: string
           enum: [free, occupied, out_of_service]
+    SpaceBlockRef:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string, examples: [A] }
+        name: { type: string, examples: [Bloque A] }
+    SpaceLevelRef:
+      type: object
+      additionalProperties: false
+      required: [code, name, blocks]
+      properties:
+        code: { type: string, examples: [N1] }
+        name: { type: string, examples: [Nivel 1] }
+        blocks:
+          type: array
+          items: { $ref: "#/components/schemas/SpaceBlockRef" }
     LotSpaces:
       type: object
       additionalProperties: false
-      required: [spaces]
+      required: [levels, spaces]
       properties:
+        levels:
+          type: array
+          description: Live levels and blocks that hold at least one live space, ordered by sort then code.
+          items: { $ref: "#/components/schemas/SpaceLevelRef" }
         spaces:
           type: array
-          description: Every space, ordered by code.
+          description: Every live space, ordered by level, block and code.
           items: { $ref: "#/components/schemas/SpaceState" }
     Tariff:
       type: object
@@ -4133,17 +4768,29 @@ components:
         lost_ticket_cents: { type: integer, format: int64 }
         reservation_fee_cents: { type: integer, format: int64 }
     SpacesEvent:
-      type: object
-      additionalProperties: false
-      description: Payload of the `spaces` SSE event.
-      required: [full, spaces]
-      properties:
-        full:
-          type: boolean
-          description: True for a complete snapshot, false for a delta.
-        spaces:
-          type: array
-          items: { $ref: "#/components/schemas/SpaceState" }
+      description: >-
+        Payload of the `spaces` SSE event: a full snapshot with the layout, or
+        a delta of state changes.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [full, levels, spaces]
+          properties:
+            full: { type: boolean, enum: [true] }
+            levels:
+              type: array
+              items: { $ref: "#/components/schemas/SpaceLevelRef" }
+            spaces:
+              type: array
+              items: { $ref: "#/components/schemas/SpaceState" }
+        - type: object
+          additionalProperties: false
+          required: [full, spaces]
+          properties:
+            full: { type: boolean, enum: [false] }
+            spaces:
+              type: array
+              items: { $ref: "#/components/schemas/SpaceDelta" }
     HeartbeatEvent:
       type: object
       additionalProperties: false
@@ -4304,7 +4951,7 @@ components:
           additionalProperties: false
           required: [space_code, occupied]
           properties:
-            space_code: { type: string, pattern: '^E[0-9]{3}$' }
+            space_code: { type: string, pattern: '^[A-Z0-9-]{1,10}$' }
             occupied: { type: boolean }
     DeviceEventHeartbeat:
       type: object
@@ -4936,16 +5583,140 @@ components:
         closure: { $ref: "#/components/schemas/LotClosure" }
         cancelled_confirmed: { type: integer, minimum: 0, description: Confirmed reservations cancelled and queued for a full refund. }
         cancelled_pending: { type: integer, minimum: 0, description: Pending-payment reservations cancelled. }
+    AdminLayoutRef:
+      type: object
+      additionalProperties: false
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, examples: [N1] }
+        name: { type: string, examples: [Nivel 1] }
     AdminSpace:
       type: object
       additionalProperties: false
-      required: [code, kind, status, sensor_state, sensor_updated_at]
+      required: [code, kind, status, sensor_state, sensor_updated_at, level, block, retired_at]
       properties:
         code: { type: string, pattern: '^[A-Z0-9-]{1,10}$', examples: [E001] }
         kind: { type: string, enum: [standard, accessible] }
         status: { type: string, enum: [free, occupied, out_of_service] }
         sensor_state: { type: [string, "null"], enum: [free, occupied, null], description: The last sensor reading, or null before the first one. }
         sensor_updated_at: { type: [string, "null"], format: date-time }
+        level: { $ref: "#/components/schemas/AdminLayoutRef" }
+        block: { $ref: "#/components/schemas/AdminLayoutRef" }
+        retired_at: { type: [string, "null"], format: date-time, description: When the space was retired, or null while it is live. }
+    AdminBlock:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, sort, retired_at, live_spaces, first_code, last_code]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, pattern: '^[A-Z0-9-]{1,10}$', examples: [A] }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        sort: { type: integer, minimum: 0, maximum: 999 }
+        retired_at: { type: [string, "null"], format: date-time }
+        live_spaces: { type: integer, minimum: 0 }
+        first_code: { type: [string, "null"], description: First live space code in order, or null with no live space. }
+        last_code: { type: [string, "null"], description: Last live space code in order, or null with no live space. }
+    AdminLevel:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, sort, retired_at, live_spaces, blocks]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, pattern: '^[A-Z0-9-]{1,10}$', examples: [N1] }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        sort: { type: integer, minimum: 0, maximum: 999 }
+        retired_at: { type: [string, "null"], format: date-time }
+        live_spaces: { type: integer, minimum: 0 }
+        blocks:
+          type: array
+          description: Live and retired blocks, ordered by sort then code.
+          items: { $ref: "#/components/schemas/AdminBlock" }
+    CreateLevelRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, sort, reason]
+      properties:
+        code: { type: string, maxLength: 32, description: "Trimmed and upper-cased, then matched against `^[A-Z0-9-]{1,10}$` (422 `pattern`)." }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        sort: { type: integer, minimum: 0, maximum: 999 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    UpdateLevelRequest:
+      type: object
+      additionalProperties: false
+      required: [name, sort, reason]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+        sort: { type: integer, minimum: 0, maximum: 999 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    CreateBlockRequest:
+      type: object
+      additionalProperties: false
+      required: [level_id, code, name, sort, reason]
+      properties:
+        level_id: { type: string, format: uuid }
+        code: { type: string, maxLength: 32, description: "Trimmed and upper-cased, then matched against `^[A-Z0-9-]{1,10}$` (422 `pattern`)." }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        sort: { type: integer, minimum: 0, maximum: 999 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    UpdateBlockRequest:
+      type: object
+      additionalProperties: false
+      required: [name, sort, reason]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+        sort: { type: integer, minimum: 0, maximum: 999 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    CreateSpaceRequest:
+      type: object
+      additionalProperties: false
+      required: [code, block_id, kind, reason]
+      properties:
+        code: { type: string, maxLength: 32, description: "Trimmed and upper-cased, then matched against `^[A-Z0-9-]{1,10}$` (422 `pattern`)." }
+        block_id: { type: string, format: uuid }
+        kind: { type: string, enum: [standard, accessible] }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    UpdateSpaceRequest:
+      type: object
+      additionalProperties: false
+      required: [block_id, kind, reason]
+      properties:
+        block_id: { type: string, format: uuid }
+        kind: { type: string, enum: [standard, accessible] }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    OverflowPlace:
+      type: object
+      additionalProperties: false
+      required: [id, name, address, maps_url, latitude, longitude, map_url, capacity, active, created_at, updated_at, retired_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        address: { type: string, minLength: 1, maxLength: 200 }
+        maps_url: { type: [string, "null"], maxLength: 500, description: The pasted maps link, or null. }
+        latitude: { type: [number, "null"], minimum: -90, maximum: 90 }
+        longitude: { type: [number, "null"], minimum: -180, maximum: 180 }
+        map_url: { type: string, description: "`maps_url` when set, else a link built from the coordinates or the address." }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        retired_at: { type: [string, "null"], format: date-time }
+    OverflowPlaceRequest:
+      type: object
+      description: >-
+        Used by create and by PATCH, which is a full replacement: omitting an
+        optional field (`maps_url`, `latitude`, `longitude`) clears it.
+      additionalProperties: false
+      required: [name, address, capacity, active, reason]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        address: { type: string, minLength: 1, maxLength: 200 }
+        maps_url: { type: string, maxLength: 500, description: "Optional. https only, at most 500 characters. Hosts and paths: maps.app.goo.gl (any path); maps.google.com (path / , /maps or /maps/...); google.com, www.google.com, google.com.do and www.google.com.do (path /maps or /maps/...); goo.gl (path /maps/...). Anything else, including other Google paths such as /url, is 422 `map_url`. Empty path segments (//), dot segments, quotes, angle brackets, backslashes and whitespace are refused, and so is a percent-escape of a letter, digit, - _ . ~ or / (for example %6D, %2F, %2E) or one written in lower case. Characters such as ! ( ) * [ ] are accepted. The stored link is normalized (lower-case scheme and host, path in canonical encoding)." }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        active: { type: boolean }
+        reason: { type: string, minLength: 3, maxLength: 500 }
     SystemHealth:
       type: object
       additionalProperties: false
@@ -5557,6 +6328,24 @@ components:
       required: true
       description: Space code, for example `E001`. An unknown code is answered 404 space.not_found.
       schema: { type: string, pattern: '^[A-Z0-9-]{1,10}$' }
+    AdminLevelId:
+      name: id
+      in: path
+      required: true
+      description: Level public id. A malformed or unknown id is answered 404 level.not_found.
+      schema: { type: string, format: uuid }
+    AdminBlockId:
+      name: id
+      in: path
+      required: true
+      description: Block public id. A malformed or unknown id is answered 404 block.not_found.
+      schema: { type: string, format: uuid }
+    OverflowPlaceId:
+      name: id
+      in: path
+      required: true
+      description: Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found.
+      schema: { type: string, format: uuid }
     AdminDeviceId:
       name: id
       in: path
@@ -5921,6 +6710,24 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
           example: { error: { code: space.not_found, message: space not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    LevelNotFound:
+      description: The level does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: level.not_found, message: level not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    BlockNotFound:
+      description: The block does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: block.not_found, message: block not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    OverflowPlaceNotFound:
+      description: The overflow place does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: overflow_place.not_found, message: overflow place not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
     DeviceNotFound:
       description: The device does not exist, or the id is malformed.
       content:

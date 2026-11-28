@@ -17,7 +17,7 @@ import {
   simulatorStatusSchema,
   startScenarioSchema,
 } from './simulator';
-import { SPACE_CODE_PATTERN, spaceStateSchema } from './spaces';
+import { SPACE_CODE_PATTERN, layoutCodeSchema, spaceStateSchema, spacesEventSchema } from './spaces';
 
 function messages(result: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) {
   return result.error?.issues.map((i) => [String(i.path[0]), i.message]);
@@ -106,8 +106,26 @@ test('car id and space code patterns', () => {
   expect(CAR_ID_PATTERN.test('car-12')).toBe(false);
   expect(CAR_ID_PATTERN.test('CAR-000123')).toBe(false);
   expect(SPACE_CODE_PATTERN.test('E017')).toBe(true);
-  expect(SPACE_CODE_PATTERN.test('E1000')).toBe(false);
-  expect(SPACE_CODE_PATTERN.test('e017')).toBe(false);
+  expect(SPACE_CODE_PATTERN.test('S001')).toBe(true);
+  expect(SPACE_CODE_PATTERN.test('A-10')).toBe(true);
+  expect(SPACE_CODE_PATTERN.test('E0000000001')).toBe(false);
+  expect(SPACE_CODE_PATTERN.test('e001')).toBe(false);
+  expect(SPACE_CODE_PATTERN.test('')).toBe(false);
+});
+
+test('layoutCodeSchema trims and upper-cases before the pattern', () => {
+  expect(layoutCodeSchema.parse('  s-01 ')).toBe('S-01');
+  expect(layoutCodeSchema.safeParse('ÑA1').success).toBe(false);
+  expect(layoutCodeSchema.safeParse('ABCDEFGHIJK').success).toBe(false);
+});
+
+test('a full spaces event needs levels; a delta refuses level fields', () => {
+  const { spaces, levels } = spacesFixture;
+  expect(spacesEventSchema.safeParse({ full: true, spaces }).success).toBe(false);
+  expect(spacesEventSchema.safeParse({ full: true, levels, spaces }).success).toBe(true);
+  expect(spacesEventSchema.safeParse({ full: false, spaces: [{ code: 'E001', state: 'free' }] }).success).toBe(true);
+  expect(spacesEventSchema.safeParse({ full: false, levels, spaces: [{ code: 'E001', state: 'free' }] }).success).toBe(false);
+  expect(spacesEventSchema.safeParse({ full: false, spaces }).success).toBe(false);
 });
 
 test('spacesFixture is E001..E280 in order with 211 free, 66 occupied, 3 out of service', () => {

@@ -24,6 +24,10 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"auth.refresh_invalid",
 		"auth.session_revoked",
 		"auth.unauthenticated",
+		"block.code_taken",
+		"block.not_empty",
+		"block.not_found",
+		"block.retired",
 		"card.not_found",
 		"card.uid_taken",
 		"device.event_conflict",
@@ -53,8 +57,13 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"http.unsupported_media_type",
 		"idempotency.key_reused",
 		"internal.unexpected",
+		"layout.limit_reached",
 		"legal.acceptance_required",
 		"legal.version_outdated",
+		"level.code_taken",
+		"level.not_empty",
+		"level.not_found",
+		"level.retired",
 		"lot.closure_invalid",
 		"lot.closure_not_active",
 		"lot.closure_not_found",
@@ -62,6 +71,9 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"lot.closure_overlaps",
 		"lot.not_found",
 		"lot.space_unknown",
+		"overflow_place.name_taken",
+		"overflow_place.not_found",
+		"overflow_place.retired",
 		"payment.declined",
 		"payment.in_progress",
 		"payment.not_found",
@@ -88,7 +100,12 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"simulator.not_running",
 		"simulator.scenario_unavailable",
 		"simulator.unauthorized",
+		"space.code_taken",
+		"space.last_space",
 		"space.not_found",
+		"space.occupied",
+		"space.retire_over_cap",
+		"space.retired",
 		"stay.not_closable",
 		"stay.not_found",
 		"stay.not_ticket",
@@ -381,5 +398,52 @@ func TestCatalog_M4Monitoring(t *testing.T) {
 	}
 	if len(slices.Compact(slices.Clone(all))) != len(all) {
 		t.Error("All() holds a duplicate code")
+	}
+}
+
+var clientSpacesPlacesCodes = []struct {
+	c    errcodes.Code
+	want string
+}{
+	{errcodes.LevelNotFound, "level.not_found"},
+	{errcodes.LevelCodeTaken, "level.code_taken"},
+	{errcodes.LevelNotEmpty, "level.not_empty"},
+	{errcodes.LevelRetired, "level.retired"},
+	{errcodes.BlockNotFound, "block.not_found"},
+	{errcodes.BlockCodeTaken, "block.code_taken"},
+	{errcodes.BlockNotEmpty, "block.not_empty"},
+	{errcodes.BlockRetired, "block.retired"},
+	{errcodes.SpaceCodeTaken, "space.code_taken"},
+	{errcodes.SpaceOccupied, "space.occupied"},
+	{errcodes.SpaceRetired, "space.retired"},
+	{errcodes.SpaceRetireOverCap, "space.retire_over_cap"},
+	{errcodes.SpaceLastSpace, "space.last_space"},
+	{errcodes.LayoutLimitReached, "layout.limit_reached"},
+	{errcodes.OverflowPlaceNotFound, "overflow_place.not_found"},
+	{errcodes.OverflowPlaceNameTaken, "overflow_place.name_taken"},
+	{errcodes.OverflowPlaceRetired, "overflow_place.retired"},
+}
+
+func TestCatalog_ClientSpacesPlaces(t *testing.T) {
+	all := errcodes.All()
+	pattern := regexp.MustCompile(`^[a-z]+(_[a-z]+)*.[a-z]+(_[a-z]+)*$`)
+	seen := map[errcodes.Code]bool{}
+	for _, tc := range clientSpacesPlacesCodes {
+		if string(tc.c) != tc.want {
+			t.Errorf("constant = %q, want %q", tc.c, tc.want)
+		}
+		if !pattern.MatchString(tc.want) {
+			t.Errorf("%q is not <domain>.<reason>", tc.want)
+		}
+		if seen[tc.c] {
+			t.Errorf("%q listed twice", tc.c)
+		}
+		seen[tc.c] = true
+		if slices.Index(all, tc.c) < 0 {
+			t.Errorf("%q missing from All()", tc.c)
+		}
+	}
+	if len(clientSpacesPlacesCodes) != 17 {
+		t.Errorf("listed %d codes, want 17", len(clientSpacesPlacesCodes))
 	}
 }

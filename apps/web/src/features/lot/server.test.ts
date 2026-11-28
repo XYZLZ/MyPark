@@ -48,7 +48,7 @@ describe('loadLotSnapshot', () => {
     expect(snapshot).toEqual({
       lot: lotFixture,
       availability: availabilityReducedFixture,
-      spaces: spacesFixture.spaces,
+      spaces: spacesFixture,
       tariff: tariffFixture,
       fetchedAt: 1_700_000_000_000,
     });

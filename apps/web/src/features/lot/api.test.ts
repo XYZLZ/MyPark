@@ -12,7 +12,7 @@ test('fetchLotSnapshot reads availability and spaces through the BFF in parallel
   );
   await expect(fetchLotSnapshot('L 1')).resolves.toEqual({
     availability: availabilityReducedFixture,
-    spaces: spacesFixture.spaces,
+    ...spacesFixture,
   });
   expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([
     '/api/v1/lots/L%201/availability',

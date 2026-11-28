@@ -30,7 +30,7 @@ describe('matchSimulatorRoute', () => {
       'cars/car-1/leave',
       'cars/car-0000001/leave',
       'cars/car-000001%2F..%2Fstatus/leave',
-      'sensors/E1000/fault',
+      'sensors/E0000000001/fault',
       'sensors/e017/fault',
       'sensors/E017 /fault',
     ]) {

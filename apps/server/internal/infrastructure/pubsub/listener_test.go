@@ -287,3 +287,58 @@ func TestParseNewPayloads(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLayoutChanged(t *testing.T) {
+	if lot, ok := parseLayoutChanged("7"); !ok || lot != 7 {
+		t.Errorf("parseLayoutChanged(7) = %d, %v", lot, ok)
+	}
+	for _, p := range []string{"", "x", "7:1", "7 ", "-"} {
+		if _, ok := parseLayoutChanged(p); ok {
+			t.Errorf("parseLayoutChanged(%q) accepted", p)
+		}
+	}
+}
+
+func TestListener_DispatchesLayoutChanged(t *testing.T) {
+	td := testsupport.NewTestDB(t)
+	logs := &syncBuffer{}
+	layoutCh := make(chan int64, 16)
+	l := New(td.App, slog.New(slog.NewTextHandler(logs, nil)), Handlers{
+		LotChanged:    func(int64, int64) {},
+		SpaceChanged:  func(int64, string, string) {},
+		LayoutChanged: func(lot int64) { layoutCh <- lot },
+		Reconnected:   func() {},
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = l.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	eventually(t, "the connection", l.Connected)
+	notify := func(payload string) {
+		t.Helper()
+		if _, err := td.Super.Exec(t.Context(), "select pg_notify('space_layout_changed', $1)", payload); err != nil {
+			t.Fatalf("pg_notify: %v", err)
+		}
+	}
+	notify("7")
+	if got := receive(t, layoutCh, "space_layout_changed"); got != 7 {
+		t.Fatalf("LayoutChanged = %d, want 7", got)
+	}
+	notify("7:1") // malformed, dropped before the next valid one
+	notify("8")
+	if got := receive(t, layoutCh, "space_layout_changed after a malformed one"); got != 8 {
+		t.Fatalf("LayoutChanged = %d, want 8", got)
+	}
+	if n := strings.Count(logs.String(), "malformed notification dropped"); n != 1 {
+		t.Errorf("%d malformed warnings, want 1; logs:\n%s", n, logs.String())
+	}
+}
+
+func TestListener_NilLayoutHandlerDropsSilently(t *testing.T) {
+	logs := &syncBuffer{}
+	l := New(nil, slog.New(slog.NewTextHandler(logs, nil)), Handlers{})
+	l.dispatch(&pgconn.Notification{Channel: "space_layout_changed", Payload: "3"})
+	if logs.String() != "" {
+		t.Errorf("logs = %q, want none", logs.String())
+	}
+}

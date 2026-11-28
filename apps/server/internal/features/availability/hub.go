@@ -26,14 +26,7 @@ const maxRefetches = 3
 // SnapshotSource reads the lot state the hub fans out. *Service implements it.
 type SnapshotSource interface {
 	Snapshot(ctx context.Context, lotID int64) (Snapshot, error)
-	Spaces(ctx context.Context, lotID int64) ([]SpaceState, error)
-}
-
-// SpacesMsg is the payload of an SSE spaces event: the full list, or the
-// spaces that changed.
-type SpacesMsg struct {
-	Full   bool         `json:"full"`
-	Spaces []SpaceState `json:"spaces"`
+	Spaces(ctx context.Context, lotID int64) (Layout, error)
 }
 
 // Subscriber receives the pushes of one lot. Both channels close when the
@@ -99,7 +92,7 @@ type lotState struct {
 	pushing, pushAgain   bool // an availability query is in flight; push again after it
 	fetching, fetchAgain bool // a full spaces query is in flight; its result is stale
 	refetches            int  // immediate refetches since the last delivered full snapshot
-	pending              []SpaceState
+	pending              []SpaceDelta
 }
 
 func (ls *lotState) stopTimers() {
@@ -288,13 +281,13 @@ func (h *Hub) SpaceChanged(lotID int64, code, state string) {
 	if h.closed || ls == nil {
 		return
 	}
-	delta := SpaceState{Code: code, State: state}
+	delta := SpaceDelta{Code: code, State: state}
 	for s := range ls.subs {
 		if !s.withSpaces || s.needFull {
 			continue
 		}
 		select {
-		case s.spaces <- SpacesMsg{Spaces: []SpaceState{delta}}:
+		case s.spaces <- SpacesMsg{Deltas: []SpaceDelta{delta}}:
 		default:
 			s.drainSpaces()
 			s.needFull = true
@@ -343,7 +336,7 @@ func (h *Hub) retryFetch(ls *lotState) {
 func (h *Hub) fetch(ls *lotState) {
 	defer h.wg.Done()
 	ctx, cancel := context.WithTimeout(h.ctx, queryTimeout)
-	spaces, err := h.src.Spaces(ctx, ls.id)
+	layout, err := h.src.Spaces(ctx, ls.id)
 	cancel()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -370,9 +363,9 @@ func (h *Hub) fetch(ls *lotState) {
 				continue
 			}
 			s.drainSpaces()
-			s.spaces <- SpacesMsg{Full: true, Spaces: spaces}
+			s.spaces <- SpacesMsg{Layout: &layout}
 			for _, d := range ls.pending {
-				s.spaces <- SpacesMsg{Spaces: []SpaceState{d}}
+				s.spaces <- SpacesMsg{Deltas: []SpaceDelta{d}}
 			}
 			s.needFull = false
 		}
@@ -396,16 +389,35 @@ func (h *Hub) Resync() {
 	}
 	for _, ls := range h.lots {
 		h.bump(ls)
-		spaces := false
-		for s := range ls.subs {
-			if s.withSpaces {
-				s.drainSpaces()
-				s.needFull, spaces = true, true
-			}
+		h.fullSpaces(ls)
+	}
+}
+
+// LayoutChanged handles a space_layout_changed notification: a level, block
+// or space was created, edited or retired. Clients ignore deltas for codes
+// they do not know, so every subscriber that wants spaces gets a full frame
+// (the Resync path, for one lot).
+func (h *Hub) LayoutChanged(lotID int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if ls := h.lots[lotID]; ls != nil && !h.closed {
+		h.fullSpaces(ls)
+	}
+}
+
+// fullSpaces drops the queued spaces messages of every subscriber of the lot
+// that wants spaces, marks them as needing a full frame and starts the fetch.
+// mu held.
+func (h *Hub) fullSpaces(ls *lotState) {
+	spaces := false
+	for s := range ls.subs {
+		if s.withSpaces {
+			s.drainSpaces()
+			s.needFull, spaces = true, true
 		}
-		if spaces {
-			h.startFetch(ls)
-		}
+	}
+	if spaces {
+		h.startFetch(ls)
 	}
 }
 

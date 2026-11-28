@@ -11,18 +11,11 @@ import (
 // upcomingWindow is how far ahead reservations count as upcoming (FR-AVAIL).
 const upcomingWindow = 2 * time.Hour
 
-// SpaceState is one space of the public spaces payload: code and state only
-// (no device or stay data, M2C-7).
-type SpaceState struct {
-	Code  string `json:"code"`
-	State string `json:"state"`
-}
-
 // Repo reads the lot state. Counts fills every SnapshotInput field except
 // Holds and UpcomingArrivals2h, which come from the reservations port.
 type Repo interface {
 	Counts(ctx context.Context, lotID int64) (SnapshotInput, error)
-	Spaces(ctx context.Context, lotID int64) ([]SpaceState, error)
+	Spaces(ctx context.Context, lotID int64) (Layout, error)
 }
 
 // Service computes the availability of a lot.
@@ -60,7 +53,7 @@ func (s *Service) LotStatus(ctx context.Context, lotID int64) (string, error) {
 	return string(snap.Status), err
 }
 
-// Spaces returns every space of the lot, ordered by code.
-func (s *Service) Spaces(ctx context.Context, lotID int64) ([]SpaceState, error) {
+// Spaces returns the live levels and spaces of the lot, in map order.
+func (s *Service) Spaces(ctx context.Context, lotID int64) (Layout, error) {
 	return s.repo.Spaces(ctx, lotID)
 }

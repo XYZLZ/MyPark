@@ -95,10 +95,7 @@ func NewStreamHandler(d StreamDeps) http.HandlerFunc {
 		if withSpaces {
 			spaces, err := d.Service.Spaces(ctx, lotID)
 			if err == nil {
-				if spaces == nil {
-					spaces = []SpaceState{}
-				}
-				spacesJSON, err = json.Marshal(SpacesMsg{Full: true, Spaces: spaces})
+				spacesJSON, err = json.Marshal(SpacesMsg{Layout: &spaces})
 			}
 			if err != nil {
 				httpx.WriteError(w, r, d.Log, err)

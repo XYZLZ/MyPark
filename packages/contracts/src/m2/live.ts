@@ -1,7 +1,7 @@
 import type { SseFrame } from '../sse/parser';
 import { availabilitySchema, heartbeatSchema, type Availability } from './availability';
 import type { LotStatus } from './lot';
-import { spacesEventSchema, type SpaceState, type SpacesEvent } from './spaces';
+import { spacesEventSchema, type LevelRef, type SpaceDelta, type SpaceState, type SpacesEvent } from './spaces';
 
 /** Shared live-stream rules for web and mobile (design §5.4–§5.5, M2B-10). Pure: time and randomness are injected. */
 
@@ -17,6 +17,7 @@ export type ConnectionStatus = 'connecting' | 'live' | 'stale' | 'unavailable';
 
 export type LiveState = {
   availability: Availability | null;
+  levels: LevelRef[] | null;
   spaces: SpaceState[] | null;
   spacesReady: boolean;
   lastVersion: number;
@@ -29,11 +30,12 @@ export type LiveFrame =
   | { kind: 'availability'; data: Availability }
   | { kind: 'spaces'; data: SpacesEvent }
   | { kind: 'heartbeat' }
-  | { kind: 'snapshot'; availability?: Availability; spaces?: SpaceState[] };
+  | { kind: 'snapshot'; availability?: Availability; levels?: LevelRef[]; spaces?: SpaceState[] };
 
-export function initialLiveState(snapshot?: { availability?: Availability; spaces?: SpaceState[] }): LiveState {
+export function initialLiveState(snapshot?: { availability?: Availability; levels?: LevelRef[]; spaces?: SpaceState[] }): LiveState {
   return {
     availability: snapshot?.availability ?? null,
+    levels: snapshot?.levels ?? null,
     spaces: snapshot?.spaces ?? null,
     spacesReady: false,
     lastVersion: snapshot?.availability?.version ?? -1,
@@ -45,7 +47,7 @@ function applyAvailability(state: LiveState, data: Availability): LiveState {
   return { ...state, availability: data, lastVersion: data.version };
 }
 
-function applyDelta(state: LiveState, delta: SpaceState[]): LiveState {
+function applyDelta(state: LiveState, delta: SpaceDelta[]): LiveState {
   if (!state.spacesReady || state.spaces === null) return state;
   const updates = new Map(delta.map((s) => [s.code, s.state]));
   let changed = false;
@@ -53,7 +55,7 @@ function applyDelta(state: LiveState, delta: SpaceState[]): LiveState {
     const next = updates.get(space.code);
     if (next === undefined || next === space.state) return space;
     changed = true;
-    return { code: space.code, state: next };
+    return { ...space, state: next };
   });
   return changed ? { ...state, spaces } : state;
 }
@@ -68,14 +70,14 @@ export function reduceLive(state: LiveState, frame: LiveFrame): LiveState {
       return applyAvailability(state, frame.data);
     case 'spaces':
       return frame.data.full
-        ? { ...state, spaces: frame.data.spaces, spacesReady: true }
+        ? { ...state, levels: frame.data.levels, spaces: frame.data.spaces, spacesReady: true }
         : applyDelta(state, frame.data.spaces);
     case 'heartbeat':
       return state;
     case 'snapshot': {
       const next = frame.availability ? applyAvailability(state, frame.availability) : state;
       if (!frame.spaces || next.spacesReady) return next;
-      return { ...next, spaces: frame.spaces };
+      return { ...next, levels: frame.levels ?? next.levels, spaces: frame.spaces };
     }
   }
 }

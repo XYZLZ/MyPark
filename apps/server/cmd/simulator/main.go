@@ -57,6 +57,9 @@ const (
 	eventLogSize = 500
 	// spacesTimeout bounds reading the lot's spaces at a start.
 	spacesTimeout = 10 * time.Second
+	// spacesRefreshEvery is how often a running scenario re-reads the lot's
+	// spaces, so a space an admin creates or retires is followed.
+	spacesRefreshEvery = 30 * time.Second
 )
 
 func main() {
@@ -134,6 +137,7 @@ func runWith(ctx context.Context, getenv func(string) string, stdout io.Writer, 
 	var wg sync.WaitGroup
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	wg.Go(func() { ready.poll(pollCtx) })
+	wg.Go(func() { refreshSpaces(pollCtx, timers, runner, log) })
 	defer func() {
 		stopPoll()
 		wg.Wait()
@@ -231,4 +235,26 @@ func (a *apiReadiness) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Error(w, r, http.StatusServiceUnavailable, errcodes.HealthNotReady, "service is not ready", map[string]any{"api": "fail"})
+}
+
+// spacesRefresher is the part of the runner the refresh loop drives.
+type spacesRefresher interface {
+	RefreshSpaces(ctx context.Context) error
+}
+
+// refreshSpaces re-reads the lot's spaces every spacesRefreshEvery until ctx
+// is done. The runner logs a failed read; the next tick tries again.
+func refreshSpaces(ctx context.Context, timers clock.Timers, r spacesRefresher, log *slog.Logger) {
+	t := timers.NewTicker(spacesRefreshEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C():
+			if err := r.RefreshSpaces(ctx); err != nil && ctx.Err() == nil {
+				log.Debug("spaces refresh failed; keeping the current spaces", "error", err)
+			}
+		}
+	}
 }

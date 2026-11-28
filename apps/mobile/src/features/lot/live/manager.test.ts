@@ -1,4 +1,4 @@
-import { lotQueryKeys, type Availability, type SpaceState } from '@mypark/contracts';
+import { lotQueryKeys, type Availability, type LotSpaces, type SpaceState } from '@mypark/contracts';
 import { availabilityReducedFixture, errorBody, spacesFixture, spacesFullEventFixture, sseText } from '@mypark/contracts/fixtures';
 import { QueryClient } from '@tanstack/react-query';
 import type { AppStateStatus } from 'react-native';
@@ -29,7 +29,7 @@ beforeEach(() => {
   stream = controllableStream();
   appStateListeners = new Set();
   currentState = 'active';
-  fetchSnapshot = jest.fn(async (_lotId: string) => ({ availability: v(125, 200), spaces: freeSpaces }));
+  fetchSnapshot = jest.fn(async (_lotId: string) => ({ availability: v(125, 200), levels: spacesFixture.levels, spaces: freeSpaces }));
   onLotGone = jest.fn();
   log = jest.fn();
 });
@@ -69,7 +69,7 @@ const acquire = (fetchImpl: StreamFetch = stream.fetchImpl) =>
 const advance = (ms: number) => jest.advanceTimersByTimeAsync(ms);
 const calls = () => stream.calls.length;
 const cachedAvailability = () => queryClient.getQueryData<Availability>(lotQueryKeys.availability(LOT));
-const cachedSpaces = () => queryClient.getQueryData<SpaceState[]>(lotQueryKeys.spaces(LOT));
+const cachedSpaces = () => queryClient.getQueryData<LotSpaces>(lotQueryKeys.spaces(LOT));
 
 /** Waits the 10 s HTTP floor exactly: no call at 9 999 ms, one at 10 000 ms. */
 async function expectFloorWait() {
@@ -90,7 +90,7 @@ test('the first frame makes it live and writes the cache', async () => {
   expect(cachedAvailability()?.version).toBe(121);
   stream.push(sseText('spaces', spacesFullEventFixture));
   await advance(0);
-  expect(cachedSpaces()).toEqual(spacesFixture.spaces);
+  expect(cachedSpaces()).toEqual(spacesFixture);
   expect(store.get().spacesReady).toBe(true);
 });
 

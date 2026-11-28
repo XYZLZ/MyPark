@@ -21,7 +21,7 @@ const (
 	maxCredentialValue = 512
 )
 
-var spaceCodePattern = regexp.MustCompile(`^E[0-9]{3}$`)
+var spaceCodePattern = regexp.MustCompile(`^[A-Z0-9-]{1,10}$`)
 
 // Rule names the decoder reports beyond the validator's own, in
 // details.fields[].rule. They are only ever read by device firmware.

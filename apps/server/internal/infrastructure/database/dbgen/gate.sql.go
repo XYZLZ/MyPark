@@ -118,7 +118,7 @@ func (q *Queries) CountFreshPending(ctx context.Context, arg CountFreshPendingPa
 }
 
 const countOutOfService = `-- name: CountOutOfService :one
-select count(*) from spaces where lot_id = $1 and status = 'out_of_service'
+select count(*) from spaces where lot_id = $1 and status = 'out_of_service' and retired_at is null
 `
 
 func (q *Queries) CountOutOfService(ctx context.Context, lotID int64) (int64, error) {
@@ -953,7 +953,7 @@ func (q *Queries) SetStayPaid(ctx context.Context, arg SetStayPaidParams) (int64
 }
 
 const spaceExists = `-- name: SpaceExists :one
-select exists (select 1 from spaces where lot_id = $1 and code = $2)
+select exists (select 1 from spaces where lot_id = $1 and code = $2 and retired_at is null)
 `
 
 type SpaceExistsParams struct {
@@ -975,6 +975,7 @@ set sensor_state = $1::text,
     status = case when status = 'out_of_service' then status else $1::text end
 where lot_id = $3
   and code = $4
+  and retired_at is null
   and (sensor_state is distinct from $1::text
        or (status <> 'out_of_service' and status <> $1::text))
 returning (old.status <> new.status)::boolean as status_changed

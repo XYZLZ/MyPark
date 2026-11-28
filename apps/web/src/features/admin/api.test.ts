@@ -5,6 +5,9 @@ import {
   peaksFixture,
   reservationMetricsFixture,
   revenueSummaryFixture,
+  adminSpacesFixture,
+  adminLevelsFixture,
+  overflowPlacesFixture,
   adminReservationDetailFixture,
   adminReservationFixture,
   adminDevicesFixture,
@@ -51,6 +54,20 @@ import {
   registerCard,
   rotateDeviceKey,
   listSpaces,
+  listLevels,
+  createLevel,
+  updateLevel,
+  retireLevel,
+  createBlock,
+  updateBlock,
+  retireBlock,
+  createSpace,
+  updateSpace,
+  retireSpace,
+  listPlaces,
+  createPlace,
+  updatePlace,
+  retirePlace,
   setSpaceService,
   suspendUser,
 } from './api';
@@ -94,7 +111,7 @@ describe('admin api', () => {
   });
 
   test('setSpaceService picks the route from inService and sends only the reason', async () => {
-    const space = { code: 'E001', kind: 'standard', status: 'out_of_service', sensor_state: null, sensor_updated_at: null };
+    const space = { ...adminSpacesFixture[0]!, status: 'out_of_service', sensor_state: null, sensor_updated_at: null };
     const fetchMock = stubFetch(jsonResponse(200, successBody(space)));
 
     await setSpaceService('E001', false, 'Pole down');
@@ -105,7 +122,7 @@ describe('admin api', () => {
 
   test('listSpaces sends status, q, limit and cursor and parses the list envelope', async () => {
     const fetchMock = stubFetch(
-      jsonResponse(200, { data: [{ code: 'E010', kind: 'standard', status: 'occupied', sensor_state: 'occupied', sensor_updated_at: null }], meta: { request_id: 'req-1', page: { limit: 25, next_cursor: 'E010' } } }),
+      jsonResponse(200, { data: [{ ...adminSpacesFixture[9]!, kind: 'standard', status: 'occupied', sensor_state: 'occupied', sensor_updated_at: null }], meta: { request_id: 'req-1', page: { limit: 25, next_cursor: 'E010' } } }),
     );
 
     const result = await listSpaces({ status: 'occupied', q: 'E01', cursor: 'E009', limit: 25 });
@@ -346,5 +363,111 @@ describe('admin api, paging', () => {
       '/api/admin/v1/tariffs?cursor=c2',
       '/api/admin/v1/employee-cards/4f0a3f0e-8b1c-4e6e-9d2a-1c2b3d4e5f60/stays?cursor=c3&limit=50',
     ]);
+  });
+});
+
+describe('admin api, layout and places', () => {
+  const LEVEL = adminLevelsFixture[0]!;
+  const BLOCK = LEVEL.blocks[0]!;
+  const PLACE = overflowPlacesFixture[0]!;
+  const bodyOfCall = (mock: ReturnType<typeof stubFetch>) => JSON.parse(String((mock.mock.calls[0]![1] as RequestInit).body));
+  const methodOfCall = (mock: ReturnType<typeof stubFetch>) => (mock.mock.calls[0]![1] as RequestInit).method;
+
+  test('listLevels reads the unpaged list envelope and returns the tree', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, listBody(adminLevelsFixture, 6)));
+
+    const levels = await listLevels();
+
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/levels');
+    expect(levels.map((level) => level.code)).toEqual(['N1', 'N2', 'N3', 'N4', 'N5']);
+    expect(levels[0]!.blocks[0]!.first_code).toBe('E001');
+  });
+
+  test('createLevel and createBlock POST their body as given', async () => {
+    const level = stubFetch(jsonResponse(201, successBody(LEVEL)));
+    await createLevel({ code: 'n9', name: 'Nivel 9', sort: 9, reason: 'Nuevo nivel' });
+    expect(level.mock.calls[0]![0]).toBe('/api/admin/v1/levels');
+    expect(methodOfCall(level)).toBe('POST');
+    expect(bodyOfCall(level)).toEqual({ code: 'n9', name: 'Nivel 9', sort: 9, reason: 'Nuevo nivel' });
+
+    const block = stubFetch(jsonResponse(201, successBody(BLOCK)));
+    await createBlock({ level_id: LEVEL.id, code: 'c', name: 'Bloque C', sort: 3, reason: 'Nuevo bloque' });
+    expect(block.mock.calls[0]![0]).toBe('/api/admin/v1/blocks');
+    expect(bodyOfCall(block)).toEqual({ level_id: LEVEL.id, code: 'c', name: 'Bloque C', sort: 3, reason: 'Nuevo bloque' });
+  });
+
+  test('updateLevel and updateBlock PATCH by id and send no code', async () => {
+    const level = stubFetch(jsonResponse(200, successBody(LEVEL)));
+    await updateLevel(LEVEL.id, { name: 'Sótano', sort: 2, reason: 'Renombrar' });
+    expect(level.mock.calls[0]![0]).toBe(`/api/admin/v1/levels/${LEVEL.id}`);
+    expect(methodOfCall(level)).toBe('PATCH');
+    expect(Object.keys(bodyOfCall(level)).sort()).toEqual(['name', 'reason', 'sort']);
+
+    const block = stubFetch(jsonResponse(200, successBody(BLOCK)));
+    await updateBlock(BLOCK.id, { name: 'Ala norte', sort: 1, reason: 'Renombrar' });
+    expect(block.mock.calls[0]![0]).toBe(`/api/admin/v1/blocks/${BLOCK.id}`);
+    expect(Object.keys(bodyOfCall(block)).sort()).toEqual(['name', 'reason', 'sort']);
+  });
+
+  test('retire calls POST /retire with only the reason', async () => {
+    const level = stubFetch(jsonResponse(200, successBody(LEVEL)));
+    await retireLevel(LEVEL.id, 'Ya no se usa');
+    expect(level.mock.calls[0]![0]).toBe(`/api/admin/v1/levels/${LEVEL.id}/retire`);
+    expect(bodyOfCall(level)).toEqual({ reason: 'Ya no se usa' });
+
+    const block = stubFetch(jsonResponse(200, successBody(BLOCK)));
+    await retireBlock(BLOCK.id, 'Ya no se usa');
+    expect(block.mock.calls[0]![0]).toBe(`/api/admin/v1/blocks/${BLOCK.id}/retire`);
+
+    const space = stubFetch(jsonResponse(200, successBody({ ...adminSpacesFixture[0]!, retired_at: '2026-11-28T12:00:00Z' })));
+    await retireSpace('E001', 'Ya no se usa');
+    expect(space.mock.calls[0]![0]).toBe('/api/admin/v1/spaces/E001/retire');
+    expect(bodyOfCall(space)).toEqual({ reason: 'Ya no se usa' });
+  });
+
+  test('createSpace and updateSpace send the block and kind, never the code on update', async () => {
+    const create = stubFetch(jsonResponse(201, successBody(adminSpacesFixture[0]!)));
+    await createSpace({ code: 'e281', block_id: BLOCK.id, kind: 'standard', reason: 'Nuevo espacio' });
+    expect(create.mock.calls[0]![0]).toBe('/api/admin/v1/spaces');
+    expect(bodyOfCall(create)).toEqual({ code: 'e281', block_id: BLOCK.id, kind: 'standard', reason: 'Nuevo espacio' });
+
+    const update = stubFetch(jsonResponse(200, successBody(adminSpacesFixture[0]!)));
+    await updateSpace('E001', { block_id: BLOCK.id, kind: 'accessible', reason: 'Mover' });
+    expect(update.mock.calls[0]![0]).toBe('/api/admin/v1/spaces/E001');
+    expect(methodOfCall(update)).toBe('PATCH');
+    expect(Object.keys(bodyOfCall(update)).sort()).toEqual(['block_id', 'kind', 'reason']);
+  });
+
+  test('listSpaces sends level, block and the retired status', async () => {
+    const fetchMock = stubFetch(jsonResponse(200, listBody([], 50)));
+    await listSpaces({ status: 'retired', level: LEVEL.id, block: BLOCK.id, limit: 50 });
+    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/admin/v1/spaces?status=retired&level=${LEVEL.id}&block=${BLOCK.id}&limit=50`);
+  });
+
+  test('the overflow places functions use state, cursor and limit and PATCH a full body', async () => {
+    const list = stubFetch(jsonResponse(200, listBody(overflowPlacesFixture, 25)));
+    const result = await listPlaces({ state: 'retired', cursor: 'c1', limit: 25 });
+    expect(list.mock.calls[0]![0]).toBe('/api/admin/v1/overflow-places?state=retired&cursor=c1&limit=25');
+    expect(result.items).toHaveLength(overflowPlacesFixture.length);
+
+    const body = { name: 'Plaza', address: 'Calle Hostos 120', capacity: 60, active: true, reason: 'Alta' };
+    const create = stubFetch(jsonResponse(201, successBody(PLACE)));
+    await createPlace(body);
+    expect(create.mock.calls[0]![0]).toBe('/api/admin/v1/overflow-places');
+    expect(bodyOfCall(create)).toEqual(body);
+
+    const update = stubFetch(jsonResponse(200, successBody(PLACE)));
+    await updatePlace(PLACE.id, body);
+    expect(update.mock.calls[0]![0]).toBe(`/api/admin/v1/overflow-places/${PLACE.id}`);
+    expect(methodOfCall(update)).toBe('PATCH');
+
+    const retire = stubFetch(jsonResponse(200, successBody(PLACE)));
+    await retirePlace(PLACE.id, 'Cerrado');
+    expect(retire.mock.calls[0]![0]).toBe(`/api/admin/v1/overflow-places/${PLACE.id}/retire`);
+  });
+
+  test('the layout keys', () => {
+    expect(adminKeys.levels).toEqual(['admin', 'levels']);
+    expect(adminKeys.places('retired').slice(0, 2)).toEqual([...adminKeys.placesAll]);
   });
 });

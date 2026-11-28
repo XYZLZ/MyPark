@@ -1,8 +1,9 @@
-import type { SpaceStatus } from '@mypark/contracts';
+import type { SpaceState, SpaceStatus } from '@mypark/contracts';
 import { View } from 'react-native';
 
-/** Cells are 2:3, like a bay seen from above. */
-export const cellHeight = (size: number) => Math.round(size * 1.5);
+import { AppText } from '@/components/ui/AppText';
+
+import { cellHeight } from '../map-layout';
 
 /**
  * The shape of one state, drawn with Views (no icon package) so the state never rests on color alone: free is an empty
@@ -28,19 +29,53 @@ export function SpaceShape({ state, size, testID }: { state: SpaceStatus; size: 
     const bar = { position: 'absolute', width: '80%', height: 2, top: '50%', left: '10%' } as const;
     return (
       <View testID={testID} style={frame} className="overflow-hidden rounded-[3px] border border-ink-muted bg-surface-sunken">
-        <View style={{ ...bar, transform: [{ rotate: '56deg' }] }} className="bg-ink" />
-        <View style={{ ...bar, transform: [{ rotate: '-56deg' }] }} className="bg-ink" />
+        <View style={{ ...bar, transform: [{ rotate: '34deg' }] }} className="bg-ink" />
+        <View style={{ ...bar, transform: [{ rotate: '-34deg' }] }} className="bg-ink" />
       </View>
     );
   }
   return <View testID={testID} style={frame} className="rounded-[3px] border-2 border-status-open bg-surface" />;
 }
 
-/** One bay of the lot. Not interactive; the grid around it is hidden from assistive tech. */
-export function SpaceCell({ code, state, size }: { code: string; state: SpaceStatus; size: number }) {
+/**
+ * The access symbol: a seated figure on a navy disc, so an accessible space reads without color. Drawn with Views like
+ * the shapes. Hidden from assistive tech: the free list and the legend say "accessible" in words.
+ */
+export function AccessMark({ size = 14, testID }: { size?: number; testID?: string }) {
+  const unit = size / 14;
   return (
-    <View testID={`space-${code}`} style={{ width: size, height: cellHeight(size) }}>
-      <SpaceShape state={state} size={size} testID={SHAPE_ID[state]} />
+    <View
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size, borderRadius: size / 2 }}
+      className="items-center justify-center bg-brand-navy"
+    >
+      <View style={{ width: 3 * unit, height: 3 * unit, borderRadius: 2 * unit, marginBottom: unit }} className="bg-brand-primary-contrast" />
+      <View style={{ width: 2 * unit, height: 4 * unit }} className="bg-brand-primary-contrast" />
+      <View style={{ width: 6 * unit, height: 2 * unit, marginTop: -unit, marginLeft: 4 * unit }} className="bg-brand-primary-contrast" />
+    </View>
+  );
+}
+
+/**
+ * One bay of the lot: the shape with its code under it, and the access mark on an accessible space. The code wraps
+ * inside the cell, never truncated. Not interactive; the grid around it is hidden from assistive tech.
+ */
+export function SpaceCell({ space, size }: { space: SpaceState; size: number }) {
+  return (
+    <View testID={`space-${space.code}`} style={{ width: size }} className="gap-0.5">
+      <View>
+        <SpaceShape state={space.state} size={size} testID={SHAPE_ID[space.state]} />
+        {space.kind === 'accessible' ? (
+          <View style={{ position: 'absolute', top: -2, right: -2 }}>
+            <AccessMark testID="access-mark" />
+          </View>
+        ) : null}
+      </View>
+      <AppText weight="medium" style={{ fontSize: 11, lineHeight: 13, textAlign: 'center' }}>
+        {space.code}
+      </AppText>
     </View>
   );
 }

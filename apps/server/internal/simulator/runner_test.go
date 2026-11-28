@@ -50,6 +50,9 @@ type runnerRig struct {
 // after the scenario's start.
 func newRunnerRig(t *testing.T, horizon time.Duration, spaces func(context.Context) ([]string, error)) *runnerRig {
 	t.Helper()
+	if spaces == nil { // the pilot lot, as the runner no longer defaults to it
+		spaces = func(context.Context) ([]string, error) { return PilotCodes(), nil }
+	}
 	rig := &runnerRig{log: NewEventLog(5000), wall: fakeclock.New(t0)}
 	rig.api = &fakeAPI{script: nil, used: map[string]int{}, creds: map[string]int{}}
 	client := NewDeviceClient(ClientConfig{
@@ -847,5 +850,64 @@ func TestRunner_NoShowBooksButNeverArrives(t *testing.T) {
 		if p["kind"] == "reservation_qr" {
 			t.Errorf("a no-show car presented a QR: %v", p)
 		}
+	}
+}
+
+func TestRunner_RefreshSpaces(t *testing.T) {
+	var calls atomic.Int32
+	rig := newRunnerRig(t, time.Hour, func(context.Context) ([]string, error) {
+		if calls.Add(1) == 1 {
+			return []string{"E001"}, nil
+		}
+		return []string{"S001"}, nil
+	})
+	if err := rig.run.RefreshSpaces(t.Context()); err != nil {
+		t.Fatalf("RefreshSpaces without a session = %v, want nil", err)
+	}
+	if calls.Load() != 0 {
+		t.Fatal("RefreshSpaces read the spaces with no session")
+	}
+	if _, err := rig.run.Start(t.Context(), StartParams{Speed: 30, Scenario: ScenarioIdle, Seed: 1, StartAt: monday7}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rig.run.RefreshSpaces(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// E001 is retired and S001 is new: the next car parks in S001.
+	if _, err := rig.run.Inject(InjectParams{Cred: CredTicket, DwellMinutes: 60}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a sensor event for S001", func() bool {
+		for _, p := range rig.api.payloads("sensor.space_changed") {
+			if p["space_code"] == "S001" {
+				return true
+			}
+		}
+		return false
+	})
+	for _, p := range rig.api.payloads("sensor.space_changed") {
+		if p["space_code"] == "E001" {
+			t.Errorf("a retired space still got an event: %v", p)
+		}
+	}
+}
+
+func TestRunner_RefreshSpacesReaderError(t *testing.T) {
+	var fail atomic.Bool
+	rig := newRunnerRig(t, time.Hour, func(context.Context) ([]string, error) {
+		if fail.Load() {
+			return nil, errors.New("api down")
+		}
+		return []string{"E001", "E002"}, nil
+	})
+	if _, err := rig.run.Start(t.Context(), StartParams{Speed: 30, Scenario: ScenarioIdle, Seed: 1, StartAt: monday7}); err != nil {
+		t.Fatal(err)
+	}
+	fail.Store(true)
+	if err := rig.run.RefreshSpaces(t.Context()); err == nil {
+		t.Fatal("RefreshSpaces succeeded although the reader failed")
+	}
+	if got := rig.run.current().fleet.freeSnapshot(); len(got) != 2 {
+		t.Errorf("free after a failed refresh = %v, want the two spaces unchanged", got)
 	}
 }

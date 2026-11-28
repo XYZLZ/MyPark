@@ -387,7 +387,7 @@ func TestDeviceEvents_KindMatrix403StoresNothing(t *testing.T) {
 func TestDeviceEvents_ValidationStoresNothing(t *testing.T) {
 	e := newDeviceEnv(t)
 	d := e.device(authz.DeviceSensorGateway)
-	body := e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("X1", true))
+	body := e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("x1", true))
 
 	first := e.send(d, body)
 	wantError(t, first, http.StatusUnprocessableEntity, "validation.failed")
@@ -608,5 +608,48 @@ func TestSensor_RepeatWritesNothing(t *testing.T) {
 	}
 	if got := l.drain(); len(got) != 0 {
 		t.Errorf("repeat notified %v", got)
+	}
+}
+
+// A sensor event for a retired space is a stored business refusal, like an
+// unknown code, and the row is left alone.
+func TestSensor_RetiredSpaceIsUnknown(t *testing.T) {
+	e := newDeviceEnv(t)
+	d := e.device(authz.DeviceSensorGateway)
+	if _, err := e.db.Super.Exec(t.Context(),
+		`update spaces set retired_at = $2 where lot_id = $1 and code = 'E003'`, e.lotID, e.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	l := e.listenSpaces()
+	rec := e.send(d, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("E003", true)))
+	if got := dataOf(t, rec); got != `{"result":"rejected","reason":"lot.space_unknown"}` {
+		t.Fatalf("data = %s", got)
+	}
+	if state, at := e.sensorColumns("E003"); state != nil || at != nil {
+		t.Errorf("E003 sensor = %v / %v, want untouched", state, at)
+	}
+	if s := e.spaceStatus("E003"); s != "free" {
+		t.Errorf("E003 = %s, want free", s)
+	}
+	if got := l.drain(); len(got) != 0 {
+		t.Errorf("notifications = %v, want none", got)
+	}
+}
+
+// A staff-created code (S001, not the pilot E-series) is a valid sensor code.
+func TestSensor_AcceptsStaffCode(t *testing.T) {
+	e := newDeviceEnv(t)
+	d := e.device(authz.DeviceSensorGateway)
+	if _, err := e.db.Super.Exec(t.Context(), `insert into spaces (lot_id, code, block_id)
+		select $1, 'S001', bl.id from lot_blocks bl join lot_levels lv on lv.id = bl.level_id
+		where lv.lot_id = $1 and lv.code = 'N1' and bl.code = 'A'`, e.lotID); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.send(d, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("S001", true)))
+	if got := dataOf(t, rec); got != `{"result":"ack"}` {
+		t.Fatalf("data = %s", got)
+	}
+	if s := e.spaceStatus("S001"); s != "occupied" {
+		t.Errorf("S001 = %s, want occupied", s)
 	}
 }

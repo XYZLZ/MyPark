@@ -6,9 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
 	gatepg "github.com/XYZLZ/MyPark/apps/server/internal/features/gate/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database/dbgen"
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
 )
 
@@ -137,5 +141,84 @@ func TestRepo_UpdateSpaceFromSensor(t *testing.T) {
 	}
 	if update("E002", "occupied", now.Add(time.Minute)) {
 		t.Error("out of service repeat: changed = true, want false")
+	}
+}
+
+// A retired space leaves every live count: the availability snapshot, the
+// gate's out-of-service count, the booking reads, the sensor total and the
+// public space list. Its row stays readable for history (U-8).
+func TestCounts_IgnoreRetired(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	lotID := testsupport.SeedPilotLot(t, db)
+	ctx := t.Context()
+	q := dbgen.New(db.App)
+	now := time.Date(2026, 12, 1, 14, 0, 0, 0, time.UTC)
+
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Super.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`update spaces set status = 'out_of_service', sensor_state = 'occupied' where lot_id = $1 and code = 'E002'`, lotID)
+	exec(`update spaces set status = 'occupied', sensor_state = 'occupied' where lot_id = $1 and code = 'E003'`, lotID)
+	exec(`update spaces set status = 'occupied', sensor_state = 'occupied' where lot_id = $1 and code = 'E004'`, lotID)
+
+	type counts struct{ capacity, oosSnapshot, oosGate, oosBooking, oosLock, sensors, listed int }
+	read := func() counts {
+		t.Helper()
+		snap, err := q.GetLotSnapshot(ctx, lotID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gateOOS, err := q.CountOutOfService(ctx, lotID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pubID uuid.UUID
+		if err := db.Super.QueryRow(ctx, `select public_id from lots where id = $1`, lotID).Scan(&pubID); err != nil {
+			t.Fatal(err)
+		}
+		booking, err := q.GetLotForReservation(ctx, pubID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lock, err := q.LockLotForBooking(ctx, pubID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sensors, err := q.CountSensorOccupied(ctx, lotID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		states, err := q.ListSpaceLayout(ctx, lotID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return counts{int(snap.Capacity), int(snap.OutOfService), int(gateOOS), int(booking.OutOfService),
+			int(lock.OutOfService), int(sensors), len(states)}
+	}
+
+	if got, want := read(), (counts{280, 1, 1, 1, 1, 2, 280}); got != want {
+		t.Fatalf("before retire = %+v, want %+v", got, want)
+	}
+
+	exec(`update spaces set retired_at = $2 where lot_id = $1 and code in ('E002', 'E003')`, lotID, now)
+	if _, err := q.SyncLotCapacity(ctx, dbgen.SyncLotCapacityParams{LotID: lotID, Now: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := read(), (counts{278, 0, 0, 0, 0, 1, 278}); got != want {
+		t.Errorf("after retire = %+v, want %+v", got, want)
+	}
+	for code, want := range map[string]bool{"E002": false, "E003": false, "E001": true} {
+		ok, err := q.SpaceExists(ctx, dbgen.SpaceExistsParams{LotID: lotID, Code: code})
+		if err != nil || ok != want {
+			t.Errorf("SpaceExists(%s) = %v, %v, want %v", code, ok, err, want)
+		}
+	}
+	// History still resolves the retired row.
+	row, err := q.GetSpaceForUpdate(ctx, dbgen.GetSpaceForUpdateParams{LotID: lotID, Code: "E002"})
+	if err != nil || !row.RetiredAt.Valid {
+		t.Errorf("GetSpaceForUpdate(E002) = %+v, %v, want the retired row", row, err)
 	}
 }

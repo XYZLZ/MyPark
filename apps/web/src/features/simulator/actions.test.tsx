@@ -277,10 +277,10 @@ describe('sensor fault', () => {
     expect(bodyOf(posts(fetchMock, 'sensors/E017/fault')[0]!)).toEqual({ fault: 'none' });
   });
 
-  test('a code that is not E000 shape shows the pattern message and sends nothing', async () => {
+  test('a code outside the space pattern shows the pattern message and sends nothing', async () => {
     const fetchMock = route({ status: [running] });
     await renderConsole();
-    setCode('17');
+    setCode('e_17');
     await submit(S.fault.submit);
     expect(screen.getByText(en.validation.pattern)).toBeInTheDocument();
     expect(fetchMock.mock.calls.every(([url]) => !String(url).includes('/sensors'))).toBe(true);

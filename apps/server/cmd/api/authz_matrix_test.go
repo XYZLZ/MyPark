@@ -368,6 +368,64 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("POST", "/v1/admin/spaces/E010/in-service", map[string]any{"reason": "Sensor fixed"})
 	}},
+	"POST /v1/admin/spaces": {build: func(f *fixture) *http.Request {
+		block := matrixSeededBlock(f, "N4", "B")
+		return jsonReq("POST", "/v1/admin/spaces", map[string]any{"code": "MZ1", "block_id": block, "kind": "standard", "reason": "Matrix space"})
+	}},
+	"PATCH /v1/admin/spaces/{code}": {build: func(f *fixture) *http.Request {
+		block := matrixSeededBlock(f, "N1", "B")
+		return jsonReq("PATCH", "/v1/admin/spaces/E010", map[string]any{"block_id": block, "kind": "accessible", "reason": "Matrix edit"})
+	}},
+	"POST /v1/admin/spaces/{code}/retire": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/spaces/E020/retire", map[string]any{"reason": "Matrix retire"})
+	}},
+	"GET /v1/admin/levels": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/levels", nil)
+	}},
+	"POST /v1/admin/levels": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/levels", map[string]any{"code": "MX", "name": "Matrix", "sort": 9, "reason": "Matrix level"})
+	}},
+	"PATCH /v1/admin/levels/{id}": {build: func(f *fixture) *http.Request {
+		level, _ := matrixLayout(f)
+		return jsonReq("PATCH", "/v1/admin/levels/"+level, map[string]any{"name": "Matrix 2", "sort": 9, "reason": "Matrix edit"})
+	}},
+	"POST /v1/admin/levels/{id}/retire": {build: func(f *fixture) *http.Request {
+		level, _ := matrixLayout(f)
+		return jsonReq("POST", "/v1/admin/levels/"+level+"/retire", map[string]any{"reason": "Matrix retire"})
+	}},
+	"POST /v1/admin/blocks": {build: func(f *fixture) *http.Request {
+		level, _ := matrixLayout(f)
+		return jsonReq("POST", "/v1/admin/blocks", map[string]any{"level_id": level, "code": "MY", "name": "Matrix", "sort": 9, "reason": "Matrix block"})
+	}},
+	"PATCH /v1/admin/blocks/{id}": {build: func(f *fixture) *http.Request {
+		_, block := matrixLayout(f)
+		return jsonReq("PATCH", "/v1/admin/blocks/"+block, map[string]any{"name": "Matrix 2", "sort": 9, "reason": "Matrix edit"})
+	}},
+	"POST /v1/admin/blocks/{id}/retire": {build: func(f *fixture) *http.Request {
+		_, block := matrixLayout(f)
+		return jsonReq("POST", "/v1/admin/blocks/"+block+"/retire", map[string]any{"reason": "Matrix retire"})
+	}},
+	"GET /v1/admin/overflow-places": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/overflow-places", nil)
+	}},
+	"POST /v1/admin/overflow-places": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/overflow-places", map[string]any{
+			"name": "Matrix created", "address": "Calle Matrix 1", "capacity": 10, "active": true, "reason": "Matrix place"})
+	}},
+	"PATCH /v1/admin/overflow-places/{id}": {build: func(f *fixture) *http.Request {
+		id := matrixPlace(f)
+		return jsonReq("PATCH", "/v1/admin/overflow-places/"+id, map[string]any{
+			"name": "Matrix place", "address": "Calle Matrix 2", "capacity": 10, "active": true, "reason": "Matrix edit"})
+	}},
+	"POST /v1/admin/overflow-places/{id}/retire": {build: func(f *fixture) *http.Request {
+		id := matrixPlace(f)
+		return jsonReq("POST", "/v1/admin/overflow-places/"+id+"/retire", map[string]any{"reason": "Matrix retire"})
+	}},
 	"GET /v1/admin/dashboard": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/dashboard", nil)
@@ -782,6 +840,20 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/spaces":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/spaces/{code}":               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/spaces/{code}/retire":         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/levels":                        {access: "admin"},
+	"POST /v1/admin/levels":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/levels/{id}":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/levels/{id}/retire":           {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/blocks":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/blocks/{id}":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/blocks/{id}/retire":           {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/overflow-places":               {access: "admin"},
+	"POST /v1/admin/overflow-places":              {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/overflow-places/{id}":        {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/overflow-places/{id}/retire":  {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/dashboard":                     {access: "admin"},
 	"GET /v1/admin/stream":                        {access: "admin", limit: &ratelimit.AdminStreamUser},
 	"GET /v1/admin/analytics/occupancy":           {access: "admin", limit: &ratelimit.AnalyticsReadUser},
@@ -1005,4 +1077,61 @@ func matrixAlert(f *fixture, kind string) string {
 		f.env.t.Fatalf("matrix alert: %v", err)
 	}
 	return f.alertID
+}
+
+// matrixSeededBlock returns the public id of a seeded block. The space routes
+// use seeded blocks, so they never fill the matrix block MXB that the block
+// and level retire routes need empty.
+func matrixSeededBlock(f *fixture, level, code string) string {
+	f.env.t.Helper()
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	var id string
+	if err := f.env.db.Super.QueryRow(f.env.t.Context(),
+		`select b.public_id::text from lot_blocks b join lot_levels lv on lv.id = b.level_id
+		 where lv.lot_id = $1 and lv.code = $2 and b.code = $3`, lot, level, code).Scan(&id); err != nil {
+		f.env.t.Fatalf("matrix block %s/%s: %v", level, code, err)
+	}
+	return id
+}
+
+// matrixLayout returns the public ids of an empty level MXL and its empty block
+// MXB, creating them once, so the layout routes can edit and retire for real.
+func matrixLayout(f *fixture) (level, block string) {
+	f.env.t.Helper()
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	ctx := f.env.t.Context()
+	if _, err := f.env.db.Super.Exec(ctx,
+		`insert into lot_levels (lot_id, code, name, sort) values ($1, 'MXL', 'Matrix', 9) on conflict do nothing`, lot); err != nil {
+		f.env.t.Fatalf("matrix level: %v", err)
+	}
+	if _, err := f.env.db.Super.Exec(ctx,
+		`insert into lot_blocks (level_id, code, name, sort)
+		 select id, 'MXB', 'Matrix', 9 from lot_levels where lot_id = $1 and code = 'MXL' on conflict do nothing`, lot); err != nil {
+		f.env.t.Fatalf("matrix block: %v", err)
+	}
+	if err := f.env.db.Super.QueryRow(ctx,
+		`select lv.public_id::text, bl.public_id::text from lot_levels lv join lot_blocks bl on bl.level_id = lv.id
+		 where lv.lot_id = $1 and lv.code = 'MXL' and bl.code = 'MXB'`, lot).Scan(&level, &block); err != nil {
+		f.env.t.Fatalf("matrix layout ids: %v", err)
+	}
+	return level, block
+}
+
+// matrixPlace returns the public id of an overflow place, creating it once, so
+// the edit and retire routes act on a real row.
+func matrixPlace(f *fixture) string {
+	f.env.t.Helper()
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	ctx := f.env.t.Context()
+	if _, err := f.env.db.Super.Exec(ctx,
+		`insert into overflow_places (lot_id, name, address, capacity) values ($1, 'Matrix place', 'Calle Matrix 1', 10)
+		 on conflict do nothing`, lot); err != nil {
+		f.env.t.Fatalf("matrix place: %v", err)
+	}
+	var id string
+	if err := f.env.db.Super.QueryRow(ctx,
+		`select public_id::text from overflow_places where lot_id = $1 and name = 'Matrix place' and retired_at is null`, lot).Scan(&id); err != nil {
+		f.env.t.Fatalf("matrix place id: %v", err)
+	}
+	return id
 }

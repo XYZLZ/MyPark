@@ -2,7 +2,8 @@
 // availability hub (design §11.6): lot_changed (payload lot_id:version) and
 // space_changed (payload lot_id:code:state); and the admin hub (M4-9):
 // alert_changed (payload lot_id:public_id) and reservation_changed (payload
-// lot_id:public_id:status). All are sent on commit.
+// lot_id:public_id:status); and space_layout_changed (payload lot_id), which
+// makes the availability hub send full spaces frames. All are sent on commit.
 package pubsub
 
 import (
@@ -41,7 +42,10 @@ type Handlers struct {
 	// included: notifications sent while disconnected (or before the first
 	// connect, if subscribers came first) are lost, so it resyncs. With no
 	// subscribers it is a no-op.
-	Reconnected func()
+	// LayoutChanged runs when a level, block or space was created, edited or
+	// retired (payload lot_id). A nil one drops its notifications silently.
+	LayoutChanged func(lotID int64)
+	Reconnected   func()
 }
 
 // Listener holds one dedicated connection, taken out of the pool, that
@@ -97,7 +101,7 @@ func (l *Listener) session(ctx context.Context, up func()) error {
 		defer cancel()
 		_ = conn.Close(cctx)
 	}()
-	if _, err := conn.Exec(ctx, "listen lot_changed; listen space_changed; listen alert_changed; listen reservation_changed"); err != nil {
+	if _, err := conn.Exec(ctx, "listen lot_changed; listen space_changed; listen alert_changed; listen reservation_changed; listen space_layout_changed"); err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
 	l.connected.Store(true)
@@ -130,6 +134,13 @@ func (l *Listener) dispatch(n *pgconn.Notification) {
 			}
 			return
 		}
+	case "space_layout_changed":
+		if lot, ok := parseLayoutChanged(n.Payload); ok {
+			if l.h.LayoutChanged != nil {
+				l.h.LayoutChanged(lot)
+			}
+			return
+		}
 	case "reservation_changed":
 		if lot, id, status, ok := parseReservationChanged(n.Payload); ok {
 			if l.h.ReservationChanged != nil {
@@ -139,6 +150,12 @@ func (l *Listener) dispatch(n *pgconn.Notification) {
 		}
 	}
 	l.log.Warn("pubsub: malformed notification dropped", "channel", n.Channel, "payload_len", len(n.Payload))
+}
+
+// parseLayoutChanged parses "lot_id".
+func parseLayoutChanged(p string) (lot int64, ok bool) {
+	lot, err := strconv.ParseInt(p, 10, 64)
+	return lot, err == nil
 }
 
 // parseLotChanged parses "lot_id:version".

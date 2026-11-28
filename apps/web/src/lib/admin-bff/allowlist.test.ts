@@ -5,8 +5,8 @@ import { ADMIN_BFF_ENTRIES, matchAdminRoute } from './allowlist';
 const RES = '019a3f00-0000-7000-8000-000000000001';
 
 describe('matchAdminRoute', () => {
-  test('lists the 17 slice-1, 18 slice-2, 10 slice-3 and 5 slice-4 operations and never the stream', () => {
-    expect(ADMIN_BFF_ENTRIES).toHaveLength(50);
+  test('lists the 17 slice-1, 18 slice-2, 10 slice-3, 5 slice-4 and 14 layout and place operations and never the stream', () => {
+    expect(ADMIN_BFF_ENTRIES).toHaveLength(64);
     expect(ADMIN_BFF_ENTRIES.some((entry) => entry.path.startsWith('stream'))).toBe(false);
     expect(matchAdminRoute('GET', ['stream'])).toBeNull();
   });
@@ -16,6 +16,32 @@ describe('matchAdminRoute', () => {
     expect(matchAdminRoute('POST', ['spaces', 'E001', 'out-of-service'])?.upstreamPath).toBe('/v1/admin/spaces/E001/out-of-service');
     expect(matchAdminRoute('POST', ['devices', RES, 'rotate-key'])?.upstreamPath).toBe(`/v1/admin/devices/${RES}/rotate-key`);
     expect(matchAdminRoute('GET', ['employee-cards', RES, 'stays'])?.upstreamPath).toBe(`/v1/admin/employee-cards/${RES}/stays`);
+  });
+
+  test('layout and place routes are allow-listed', () => {
+    const routes: [string, string[], string][] = [
+      ['GET', ['levels'], '/v1/admin/levels'],
+      ['POST', ['levels'], '/v1/admin/levels'],
+      ['PATCH', ['levels', RES], `/v1/admin/levels/${RES}`],
+      ['POST', ['levels', RES, 'retire'], `/v1/admin/levels/${RES}/retire`],
+      ['POST', ['blocks'], '/v1/admin/blocks'],
+      ['PATCH', ['blocks', RES], `/v1/admin/blocks/${RES}`],
+      ['POST', ['blocks', RES, 'retire'], `/v1/admin/blocks/${RES}/retire`],
+      ['POST', ['spaces'], '/v1/admin/spaces'],
+      ['PATCH', ['spaces', 'E001'], '/v1/admin/spaces/E001'],
+      ['POST', ['spaces', 'S-01', 'retire'], '/v1/admin/spaces/S-01/retire'],
+      ['GET', ['overflow-places'], '/v1/admin/overflow-places'],
+      ['POST', ['overflow-places'], '/v1/admin/overflow-places'],
+      ['PATCH', ['overflow-places', RES], `/v1/admin/overflow-places/${RES}`],
+      ['POST', ['overflow-places', RES, 'retire'], `/v1/admin/overflow-places/${RES}/retire`],
+    ];
+    for (const [method, segments, upstream] of routes) {
+      expect(matchAdminRoute(method, segments)?.upstreamPath, `${method} ${upstream}`).toBe(upstream);
+    }
+    expect(matchAdminRoute('PATCH', ['spaces', 'e001'])).toBeNull();
+    expect(matchAdminRoute('PATCH', ['levels', 'N1'])).toBeNull();
+    expect(matchAdminRoute('DELETE', ['levels', RES])).toBeNull();
+    expect(matchAdminRoute('GET', ['blocks'])).toBeNull();
   });
 
   test.each([
@@ -87,12 +113,30 @@ describe('admin query patterns', () => {
     expect(query(['spaces'], 'status=busy')).toEqual({ ok: false, field: 'status', rule: 'pattern' });
   });
 
+  test('spaces list forwards level, block and status=retired', () => {
+    expect(query(['spaces'], `status=retired&level=${RES}&block=${RES}`)).toEqual({
+      ok: true,
+      search: `status=retired&level=${RES}&block=${RES}`,
+    });
+    expect(query(['spaces'], 'level=N1')).toEqual({ ok: false, field: 'level', rule: 'pattern' });
+    expect(query(['spaces'], 'block=B1')).toEqual({ ok: false, field: 'block', rule: 'pattern' });
+  });
+
+  test('overflow places forward state, limit and cursor', () => {
+    expect(query(['overflow-places'], 'state=retired&limit=20&cursor=abc_-1')).toEqual({
+      ok: true,
+      search: 'state=retired&limit=20&cursor=abc_-1',
+    });
+    expect(query(['overflow-places'], 'state=all')).toEqual({ ok: false, field: 'state', rule: 'pattern' });
+  });
+
   test('every paged admin GET list accepts limit and cursor', () => {
     const paged = [
       'reservations',
       'stays',
       'lot/closures',
       'spaces',
+      'overflow-places',
       'tariffs',
       'policies',
       'devices',

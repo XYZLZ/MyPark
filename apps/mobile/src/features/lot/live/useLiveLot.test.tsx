@@ -1,4 +1,4 @@
-import { ApiError, lotQueryKeys, type Availability, type SpaceState } from '@mypark/contracts';
+import { ApiError, lotQueryKeys, type Availability, type LotSpaces } from '@mypark/contracts';
 import {
   availabilityReducedFixture,
   errorBody,
@@ -32,12 +32,12 @@ const LOT = 'L1';
 function Probe() {
   const connection = useLiveLot(LOT);
   const { data: availability } = useQuery<Availability>({ queryKey: lotQueryKeys.availability(LOT), queryFn: skipToken });
-  const { data: spaces } = useQuery<SpaceState[]>({ queryKey: lotQueryKeys.spaces(LOT), queryFn: skipToken });
+  const { data: spaces } = useQuery<LotSpaces>({ queryKey: lotQueryKeys.spaces(LOT), queryFn: skipToken });
   return (
     <>
       <Text testID="count">{availability?.available}</Text>
       <Text testID="status">{connection.status}</Text>
-      <Text testID="E100">{spaces?.find((s) => s.code === 'E100')?.state}</Text>
+      <Text testID="E100">{spaces?.spaces.find((s) => s.code === 'E100')?.state}</Text>
     </>
   );
 }
@@ -55,7 +55,7 @@ describe('useLiveLot', () => {
     restoreNotify = notifyQuerySynchronously();
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     queryClient.setQueryData(lotQueryKeys.availability(LOT), { ...availabilityReducedFixture, version: 120 });
-    queryClient.setQueryData(lotQueryKeys.spaces(LOT), spacesFixture.spaces);
+    queryClient.setQueryData(lotQueryKeys.spaces(LOT), spacesFixture);
     stream = controllableStream();
     // The first acquirer's deps drive the shared connection; the hook then joins it.
     releaseDriver = acquireLiveLot(getApiBaseUrl(), LOT, queryClient, {

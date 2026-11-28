@@ -116,6 +116,18 @@ type Lot struct {
 	UpdatedAt    pgtype.Timestamptz
 }
 
+type LotBlock struct {
+	ID        int64
+	PublicID  uuid.UUID
+	LevelID   int64
+	Code      string
+	Name      string
+	Sort      int32
+	RetiredAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type LotClosure struct {
 	ID          int64
 	PublicID    uuid.UUID
@@ -126,6 +138,18 @@ type LotClosure struct {
 	CreatedAt   pgtype.Timestamptz
 	CancelledAt pgtype.Timestamptz
 	CancelledBy pgtype.Int8
+}
+
+type LotLevel struct {
+	ID        int64
+	PublicID  uuid.UUID
+	LotID     int64
+	Code      string
+	Name      string
+	Sort      int32
+	RetiredAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
 }
 
 type LotOccupancy struct {
@@ -161,6 +185,22 @@ type OutboxMessage struct {
 	AvailableAt pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
 	SentAt      pgtype.Timestamptz
+}
+
+type OverflowPlace struct {
+	ID        int64
+	PublicID  uuid.UUID
+	LotID     int64
+	Name      string
+	Address   string
+	MapsUrl   pgtype.Text
+	Latitude  pgtype.Numeric
+	Longitude pgtype.Numeric
+	Capacity  int32
+	Active    bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	RetiredAt pgtype.Timestamptz
 }
 
 type Payment struct {
@@ -316,6 +356,8 @@ type Space struct {
 	Status          string
 	SensorUpdatedAt pgtype.Timestamptz
 	SensorState     pgtype.Text
+	BlockID         int64
+	RetiredAt       pgtype.Timestamptz
 }
 
 type Stay struct {

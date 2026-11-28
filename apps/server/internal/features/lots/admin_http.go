@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/apperr"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/authz"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
@@ -30,9 +32,13 @@ func NewAdminHandler(svc *Admin, v *validation.Validator, log *slog.Logger) *Adm
 
 // Register adds the admin lot routes to r.
 func (h *AdminHandler) Register(r *router.Router) {
+	h.registerLayout(r)
 	r.Handle("GET /v1/admin/lot", router.Policy{Roles: router.AdminOnly}, h.get)
 	r.Handle("PATCH /v1/admin/lot", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.update)
 	r.Handle("GET /v1/admin/spaces", router.Policy{Roles: router.AdminOnly}, h.listSpaces)
+	r.Handle("POST /v1/admin/spaces", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.createSpace)
+	r.Handle("PATCH /v1/admin/spaces/{code}", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.updateSpace)
+	r.Handle("POST /v1/admin/spaces/{code}/retire", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.retireSpace)
 	r.Handle("POST /v1/admin/spaces/{code}/out-of-service", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.setService(false))
 	r.Handle("POST /v1/admin/spaces/{code}/in-service", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.setService(true))
 }
@@ -148,9 +154,23 @@ func (h *AdminHandler) listSpaces(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	spaces, next, err := h.svc.ListSpaces(r.Context(), p, SpaceFilter{
-		Status: q.Get("status"), Q: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
-	})
+	f := SpaceFilter{Status: q.Get("status"), Q: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit}
+	for _, param := range []struct {
+		name string
+		dst  *uuid.NullUUID
+	}{{"level", &f.Level}, {"block", &f.Block}} {
+		raw := q.Get(param.name)
+		if raw == "" {
+			continue
+		}
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			httpx.WriteError(w, r, h.log, keyset.FieldError(param.name, "uuid", ""))
+			return
+		}
+		*param.dst = uuid.NullUUID{UUID: id, Valid: true}
+	}
+	spaces, next, err := h.svc.ListSpaces(r.Context(), p, f)
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
@@ -180,4 +200,117 @@ func (h *AdminHandler) setService(inService bool) http.HandlerFunc {
 		}
 		response.OK(w, r, http.StatusOK, space)
 	}
+}
+
+// createSpaceRequest and updateSpaceRequest are strict, so PATCH refuses a
+// code (the code never changes).
+type createSpaceRequest struct {
+	Code    string `json:"code"`
+	BlockID string `json:"block_id"`
+	Kind    string `json:"kind"`
+	Reason  string `json:"reason"`
+}
+
+type updateSpaceRequest struct {
+	BlockID string `json:"block_id"`
+	Kind    string `json:"kind"`
+	Reason  string `json:"reason"`
+}
+
+// spaceKinds is the oneof parameter of the kind field.
+const spaceKinds = "standard accessible"
+
+// spaceInput checks the shared fields of a create or edit body. The service
+// normalizes and checks the code and the reason.
+func spaceInput(code, blockID, kind, reason string, withCode bool) (SpaceInput, error) {
+	var bad []validation.FieldError
+	add := func(field, rule, param string) {
+		bad = append(bad, validation.FieldError{Field: field, Rule: rule, Param: param})
+	}
+	if withCode && code == "" {
+		add("code", "required", "")
+	}
+	in := SpaceInput{Code: code, Kind: kind, Reason: reason}
+	if blockID == "" {
+		add("block_id", "required", "")
+	} else if id, err := uuid.Parse(blockID); err != nil {
+		add("block_id", "uuid", "")
+	} else {
+		in.BlockID = id
+	}
+	switch kind {
+	case "":
+		add("kind", "required", "")
+	case "standard", "accessible":
+	default:
+		add("kind", "oneof", spaceKinds)
+	}
+	if len(bad) > 0 {
+		return SpaceInput{}, httpx.InvalidFields(bad...)
+	}
+	return in, nil
+}
+
+func (h *AdminHandler) createSpace(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[createSpaceRequest](r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	in, err := spaceInput(req.Code, req.BlockID, req.Kind, req.Reason, true)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	space, err := h.svc.CreateSpace(r.Context(), p, in)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusCreated, space)
+}
+
+func (h *AdminHandler) updateSpace(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[updateSpaceRequest](r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	in, err := spaceInput("", req.BlockID, req.Kind, req.Reason, false)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	space, err := h.svc.UpdateSpace(r.Context(), p, r.PathValue("code"), in)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusOK, space)
+}
+
+func (h *AdminHandler) retireSpace(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[reasonRequest](r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	space, err := h.svc.RetireSpace(r.Context(), p, r.PathValue("code"), req.Reason)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusOK, space)
 }

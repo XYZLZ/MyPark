@@ -9,6 +9,7 @@ import cardGo from '../../../../apps/server/internal/features/payments/card.go?r
 import payHttp from '../../../../apps/server/internal/features/reservations/pay_http.go?raw';
 import reservationsRead from '../../../../apps/server/internal/features/reservations/read.go?raw';
 import keysetGo from '../../../../apps/server/internal/infrastructure/keyset/keyset.go?raw';
+import overflowMapUrl from '../../../../apps/server/internal/features/overflow/mapurl.go?raw';
 import controlGo from '../../../../apps/server/internal/simulator/control.go?raw';
 import strictGo from '../../../../apps/server/internal/transport/http/httpx/strict.go?raw';
 import validationGo from '../../../../apps/server/internal/infrastructure/validation/validation.go?raw';
@@ -24,7 +25,7 @@ const DEVICE_ONLY_RULES = ['uuid', 'datetime', 'future', 'format'];
 /** Every rule name the Go server can put in `details.fields[].rule`, read from its sources. */
 function serverRules(): string[] {
   const rules = new Set<string>();
-  const sources = [authHttp, adminsHttp, usersHttp, vehiclesHttp, vehiclePlate, validationGo, strictGo, envelopeGo, controlGo, cardGo, payHttp, reservationsRead, keysetGo];
+  const sources = [authHttp, adminsHttp, usersHttp, vehiclesHttp, vehiclePlate, validationGo, strictGo, envelopeGo, controlGo, cardGo, payHttp, reservationsRead, keysetGo, overflowMapUrl];
   for (const src of sources) {
     for (const [, tags] of src.matchAll(/validate:"([^"]+)"/g)) {
       for (const tag of (tags ?? '').split(',')) {

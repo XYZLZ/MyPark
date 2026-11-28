@@ -157,7 +157,12 @@
       "not_ticket": "Solo un ticket puede marcarse como perdido."
     },
     "space": {
-      "not_found": "No encontramos ese espacio."
+      "not_found": "No encontramos ese espacio.",
+      "code_taken": "Ese código ya existe (también cuenta un espacio retirado).",
+      "occupied": "El espacio está ocupado.",
+      "retired": "Ese espacio está retirado.",
+      "retire_over_cap": "No se puede retirar: reservas en el tramo de {{slot_start}}: {{held}}; el límite quedaría en {{cap}}.",
+      "last_space": "No se puede retirar el último espacio del estacionamiento."
     },
     "tariff": {
       "effective_from_invalid": "La fecha de entrada en vigor no es válida."
@@ -180,6 +185,26 @@
     },
     "analytics": {
       "range_invalid": "El rango de fechas no es válido."
+    },
+    "level": {
+      "not_found": "No encontramos ese nivel.",
+      "code_taken": "Ese código de nivel ya existe (también cuenta un nivel retirado).",
+      "not_empty": "No se puede retirar: el nivel todavía tiene espacios.",
+      "retired": "Ese nivel está retirado."
+    },
+    "block": {
+      "not_found": "No encontramos ese bloque.",
+      "code_taken": "Ese código de bloque ya existe en el nivel (también cuenta un bloque retirado).",
+      "not_empty": "No se puede retirar: el bloque todavía tiene espacios.",
+      "retired": "Ese bloque está retirado."
+    },
+    "layout": {
+      "limit_reached": "Se alcanzó el límite de {{limit}}."
+    },
+    "overflow_place": {
+      "not_found": "No encontramos ese lugar alterno.",
+      "name_taken": "Ya hay un lugar alterno con ese nombre.",
+      "retired": "Ese lugar alterno está retirado."
     }
   },
   "validation": {
@@ -206,7 +231,8 @@
     "after": "La hora de cierre debe ser posterior a la de apertura.",
     "multiple_of": "Debe ser múltiplo de {{param}}.",
     "gte_field": "No puede ser menor que el otro valor.",
-    "unknown": "Revisa este campo."
+    "unknown": "Revisa este campo.",
+    "map_url": "Pega un enlace https de Google Maps."
   },
   "session": {
     "ended": "Tu sesión terminó. Inicia sesión de nuevo.",
@@ -419,16 +445,22 @@
     "legend": {
       "free": "Disponible",
       "occupied": "Ocupado",
-      "outOfService": "Fuera de servicio"
+      "outOfService": "Fuera de servicio",
+      "accessible": "Accesible"
     },
     "summary": "Sensores — libres: {{free}}, ocupados: {{occupied}}, fuera de servicio: {{oos}}.",
     "note": "El mapa muestra lo que leen los sensores.",
     "updating": "Actualizando el mapa…",
     "listFree": "Ver espacios libres",
     "viewFull": "Ver mapa completo",
-    "previewCount": "{{shown}} de {{total}} espacios",
+    "previewLevel": "{{name}} · {{first}}–{{last}}",
     "zoomIn": "Acercar mapa",
-    "zoomOut": "Alejar mapa"
+    "zoomOut": "Alejar mapa",
+    "levelTab": "{{name}} · {{first}}–{{last}}",
+    "blockHeading": "{{name}} · {{first}}–{{last}}",
+    "levelSummary": "{{level}}: {{free}} libres de {{total}}",
+    "accessibleCode": "{{code}} (accesible)",
+    "lotSummary": "En todo el parqueo: {{free}} libres de {{total}}."
   },
   "tariff": {
     "title": "Tarifas",

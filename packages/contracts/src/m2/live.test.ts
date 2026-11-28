@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { availabilityReducedFixture, spacesDeltaFixture, spacesFixture, spacesFullEventFixture } from '../fixtures';
+import { availabilityReducedFixture, layoutLevelsFixture, space, spacesDeltaFixture, spacesFixture, spacesFullEventFixture } from '../fixtures';
 import type { Availability } from './availability';
 import {
   availabilityFigures,
@@ -54,6 +54,30 @@ describe('reduceLive', () => {
   test('reduceLive ignores unknown codes in a delta', () => {
     const s = ready();
     expect(reduceLive(s, { kind: 'spaces', data: { full: false, spaces: [{ code: 'E999', state: 'occupied' }] } })).toBe(s);
+  });
+
+  test('applyDelta keeps layout fields and ignores unknown codes', () => {
+    const s = ready();
+    const next = reduceLive(s, { kind: 'spaces', data: { full: false, spaces: [{ code: 'E005', state: 'occupied' }] } });
+    expect(next.spaces?.find((x) => x.code === 'E005')).toMatchObject({ state: 'occupied', level: 'N1', block: 'A', kind: 'standard', reserved: false });
+    expect(next.levels).toBe(s.levels);
+    expect(reduceLive(next, { kind: 'spaces', data: { full: false, spaces: [{ code: 'S999', state: 'free' }] } })).toBe(next);
+  });
+
+  test('a full frame replaces levels and spaces', () => {
+    const s = ready();
+    const levels = [{ code: 'N1', name: 'Nivel 1', blocks: [{ code: 'C', name: 'Bloque C' }] }];
+    const spaces = [space('S001', 'free', { level: 'N1', block: 'C' })];
+    const next = reduceLive(s, { kind: 'spaces', data: { full: true, levels, spaces } });
+    expect(next.levels).toBe(levels);
+    expect(next.spaces).toBe(spaces);
+    expect(next.spacesReady).toBe(true);
+  });
+
+  test('a REST snapshot carries levels with its spaces while the stream is not ready', () => {
+    const s = initialLiveState();
+    const next = reduceLive(s, { kind: 'snapshot', levels: layoutLevelsFixture, spaces: spacesFixture.spaces });
+    expect(next).toMatchObject({ levels: layoutLevelsFixture, spaces: spacesFixture.spaces, spacesReady: false });
   });
 
   test('open resets spacesReady and keeps the last spaces', () => {

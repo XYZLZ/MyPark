@@ -15,7 +15,7 @@ import (
 const getLotSnapshot = `-- name: GetLotSnapshot :one
 select l.public_id, l.capacity, l.status,
        o.occupied, o.version, o.updated_at,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 join lot_occupancy o on o.lot_id = l.id
 where l.id = $1
@@ -49,28 +49,87 @@ func (q *Queries) GetLotSnapshot(ctx context.Context, lotID int64) (GetLotSnapsh
 	return i, err
 }
 
-const listSpaceStates = `-- name: ListSpaceStates :many
-select code, status from spaces
-where lot_id = $1
-order by code
+const listLiveLevelsBlocks = `-- name: ListLiveLevelsBlocks :many
+select lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name
+from lot_blocks b
+join lot_levels lv on lv.id = b.level_id
+where lv.lot_id = $1 and lv.retired_at is null and b.retired_at is null
+  and exists (select 1 from spaces s where s.block_id = b.id and s.retired_at is null)
+order by lv.sort, lv.code, b.sort, b.code
 `
 
-type ListSpaceStatesRow struct {
-	Code   string
-	Status string
+type ListLiveLevelsBlocksRow struct {
+	LevelCode string
+	LevelName string
+	BlockCode string
+	BlockName string
 }
 
-// Code and state only: the public payload has no device or stay data (M2C-7).
-func (q *Queries) ListSpaceStates(ctx context.Context, lotID int64) ([]ListSpaceStatesRow, error) {
-	rows, err := q.db.Query(ctx, listSpaceStates, lotID)
+// One row per live block that holds at least one live space, with its level,
+// ordered by level sort and code, then block sort and code. A level with no
+// such block does not appear.
+func (q *Queries) ListLiveLevelsBlocks(ctx context.Context, lotID int64) ([]ListLiveLevelsBlocksRow, error) {
+	rows, err := q.db.Query(ctx, listLiveLevelsBlocks, lotID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListSpaceStatesRow{}
+	items := []ListLiveLevelsBlocksRow{}
 	for rows.Next() {
-		var i ListSpaceStatesRow
-		if err := rows.Scan(&i.Code, &i.Status); err != nil {
+		var i ListLiveLevelsBlocksRow
+		if err := rows.Scan(
+			&i.LevelCode,
+			&i.LevelName,
+			&i.BlockCode,
+			&i.BlockName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpaceLayout = `-- name: ListSpaceLayout :many
+select s.code, s.status, s.kind, lv.code as level_code, b.code as block_code
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = $1 and s.retired_at is null
+order by lv.sort, lv.code, b.sort, b.code, s.code
+`
+
+type ListSpaceLayoutRow struct {
+	Code      string
+	Status    string
+	Kind      string
+	LevelCode string
+	BlockCode string
+}
+
+// The live spaces of the lot with their level and block codes, in the order
+// the map shows them: level sort and code, block sort and code, then space
+// code. No device or stay data (M2C-7). Retired spaces are left out.
+func (q *Queries) ListSpaceLayout(ctx context.Context, lotID int64) ([]ListSpaceLayoutRow, error) {
+	rows, err := q.db.Query(ctx, listSpaceLayout, lotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSpaceLayoutRow{}
+	for rows.Next() {
+		var i ListSpaceLayoutRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Status,
+			&i.Kind,
+			&i.LevelCode,
+			&i.BlockCode,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

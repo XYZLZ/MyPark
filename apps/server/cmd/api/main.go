@@ -43,6 +43,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/monitoring"
 	notificationspg "github.com/XYZLZ/MyPark/apps/server/internal/features/notifications/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/ops"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/overflow"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/payments"
 	paymentspg "github.com/XYZLZ/MyPark/apps/server/internal/features/payments/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/reservations"
@@ -153,7 +154,7 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	// connection (M4-9).
 	adminHub := ops.NewAdminHub()
 	listener := pubsub.New(pool, log, pubsub.Handlers{
-		LotChanged: hub.LotChanged, SpaceChanged: hub.SpaceChanged,
+		LotChanged: hub.LotChanged, SpaceChanged: hub.SpaceChanged, LayoutChanged: hub.LayoutChanged,
 		AlertChanged: adminHub.AlertChanged, ReservationChanged: adminHub.ReservationChanged,
 		Reconnected: func() { hub.Resync(); adminHub.Resync() },
 	})
@@ -325,6 +326,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	tariffs.NewAdminHandler(tariffs.NewAdmin(tx, d.pool, auditRec, d.clock), d.log).Register(r)
 	devices.NewAdminHandler(devices.NewAdmin(tx, d.pool, d.sealer, auditRec, d.clock, rand.Reader), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
+	overflow.NewHandler(overflow.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
 	gateSvc := gate.NewService(gate.Deps{
 		Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,
 		// Real reservation holds since M3; ticket codes come from crypto/rand.

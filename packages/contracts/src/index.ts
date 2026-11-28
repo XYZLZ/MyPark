@@ -56,3 +56,5 @@ export * from './m4/analytics';
 export * from './m4/config';
 export * from './m4/hours';
 export * from './m4/monitoring';
+export * from './spaces/admin';
+export * from './spaces/layout';

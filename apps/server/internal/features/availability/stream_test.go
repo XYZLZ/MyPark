@@ -43,8 +43,8 @@ func (r *blockingRepo) Counts(ctx context.Context, _ int64) (availability.Snapsh
 	return availability.SnapshotInput{Capacity: 280, Version: r.version}, nil
 }
 
-func (r *blockingRepo) Spaces(context.Context, int64) ([]availability.SpaceState, error) {
-	return []availability.SpaceState{{Code: "E001", State: "free"}}, nil
+func (r *blockingRepo) Spaces(context.Context, int64) (availability.Layout, error) {
+	return availability.Layout{Spaces: []availability.SpaceState{{Code: "E001", State: "free"}}}, nil
 }
 
 type oneLot struct{ id uuid.UUID }

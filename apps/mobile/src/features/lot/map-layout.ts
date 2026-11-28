@@ -1,7 +1,7 @@
-/** How many spaces the Inicio and Welcome preview draws (M2B-49). */
-export const PREVIEW_COUNT = 40;
-/** Columns of the grid, on the preview and on the full map (PF6). */
-export const MAP_COLUMNS = 10;
+import type { LevelView } from '@mypark/contracts';
+
+/** Columns of the grid, on the preview and on the full map (D16: a code under each shape needs the room). */
+export const MAP_COLUMNS = 7;
 /** Gap between cells, in dp. */
 export const MAP_GAP = 4;
 /** The card's padding plus its 1 dp border, on each side. */
@@ -26,4 +26,13 @@ export function cellSize(
 /** The exact width of a full row of cells, so the grid wraps after the last column and never before. */
 export function mapGridWidth(size: number, columns = MAP_COLUMNS, gap = MAP_GAP): number {
   return columns * size + (columns - 1) * gap;
+}
+
+/** The drawing of a bay is wider than tall; its code sits under it (D16). */
+export const cellHeight = (size: number) => Math.round(size * 0.8);
+
+/** The level to show: the one named by `code`, else the first (a retired or renamed level never leaves the map blank). */
+export function resolveLevel(layout: readonly LevelView[] | null, code: string | undefined): LevelView | null {
+  if (!layout || layout.length === 0) return null;
+  return layout.find((level) => level.code === code) ?? layout[0]!;
 }

@@ -1,8 +1,8 @@
 'use client';
 
-import { IDLE_CLOSE_MS } from '@mypark/contracts';
+import { groupLayout, IDLE_CLOSE_MS, type LevelView } from '@mypark/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { getDashboard } from '../api';
 import { createAdminLive, type AdminLive, type AdminLiveDeps } from './manager';
 import { INITIAL_ADMIN_LIVE, type AdminLiveState } from './store';
@@ -50,15 +50,19 @@ export function resetAdminLiveForTests(): void {
   shared = null;
 }
 
+const EMPTY_LAYOUT: LevelView[] = [];
 const getServerSnapshot = () => INITIAL_ADMIN_LIVE;
 const getSnapshot = () => shared?.live.store.getState() ?? INITIAL_ADMIN_LIVE;
 
+export type AdminLiveView = AdminLiveState & { layout: LevelView[] };
+
 /**
  * The admin live state: availability, spaces, open alert count, system status and the connection
- * status. The manager starts with the first subscriber and is shared by every caller in the tab.
+ * status, plus `layout`: the spaces grouped by level and block (empty before the first full frame).
+ * The manager starts with the first subscriber and is shared by every caller in the tab.
  * `overrides` are test seams, read only by the first acquirer.
  */
-export function useAdminLive(overrides: Partial<AdminLiveDeps> = {}): AdminLiveState {
+export function useAdminLive(overrides: Partial<AdminLiveDeps> = {}): AdminLiveView {
   const queryClient = useQueryClient();
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -74,5 +78,8 @@ export function useAdminLive(overrides: Partial<AdminLiveDeps> = {}): AdminLiveS
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [queryClient],
   );
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const { levels, spaces } = state;
+  const layout = useMemo(() => (levels ? groupLayout(levels, [...spaces.values()]) : EMPTY_LAYOUT), [levels, spaces]);
+  return useMemo(() => ({ ...state, layout }), [state, layout]);
 }

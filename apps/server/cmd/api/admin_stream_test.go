@@ -14,6 +14,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/availability"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/ops"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database/dbgen"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/jwt"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/pubsub"
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
@@ -45,7 +46,7 @@ func newAdminStreamEnv(t *testing.T, mods ...func(*deps)) *adminStreamEnv {
 	// Registered after the server's cleanup, so the hubs close the streams
 	// before the server waits on them.
 	l := pubsub.New(e.db.App, e.d.log, pubsub.Handlers{
-		LotChanged: e.hub.LotChanged, SpaceChanged: e.hub.SpaceChanged,
+		LotChanged: e.hub.LotChanged, SpaceChanged: e.hub.SpaceChanged, LayoutChanged: e.hub.LayoutChanged,
 		AlertChanged: e.adminHub.AlertChanged, ReservationChanged: e.adminHub.ReservationChanged,
 		Reconnected: func() { e.hub.Resync(); e.adminHub.Resync() },
 	})
@@ -173,8 +174,8 @@ func TestAdminStream_InitialFrames(t *testing.T) {
 	}
 	f := testsupport.NextSSE(t, frames, frameWait)
 	var spaces availability.SpacesMsg
-	if err := json.Unmarshal([]byte(f.Data), &spaces); err != nil || f.Event != "spaces" || !spaces.Full || len(spaces.Spaces) != 280 {
-		t.Fatalf("frame 3 = %+v (%v), want full spaces with 280", f, err)
+	if err := json.Unmarshal([]byte(f.Data), &spaces); err != nil || f.Event != "spaces" || !spaces.Full() || len(spaces.Layout.Spaces) != 280 || len(spaces.Layout.Levels) != 4 {
+		t.Fatalf("frame 3 = %+v (%v), want full spaces with 4 levels and 280", f, err)
 	}
 	f = testsupport.NextSSE(t, frames, frameWait)
 	var alerts struct {
@@ -261,7 +262,7 @@ func TestAdminStream_PushesChanges(t *testing.T) {
 			if err := json.Unmarshal([]byte(f.Data), &msg); err != nil {
 				t.Fatal(err)
 			}
-			want := availability.SpacesMsg{Spaces: []availability.SpaceState{{Code: "E010", State: "out_of_service"}}}
+			want := availability.SpacesMsg{Deltas: []availability.SpaceDelta{{Code: "E010", State: "out_of_service"}}}
 			gotSpaces = gotSpaces || reflect.DeepEqual(msg, want)
 		}
 	}
@@ -353,4 +354,48 @@ func TestAdminStream_TwoAdminsSameIP(t *testing.T) {
 		t.Fatalf("admin b: %+v", initial[1])
 	}
 	e.refused(a.token, http.StatusTooManyRequests, errcodes.RateLimitExceeded)
+}
+
+// A level, block or space change sends a full spaces frame to the admin
+// stream: a delta for a code the client does not know would be ignored.
+func TestAdminStream_LayoutChangeFullFrame(t *testing.T) {
+	e := newAdminStreamEnv(t)
+	_, frames, _ := e.openOK(e.mint(userSpec{role: authz.RoleAdmin, status: "active"}).token)
+
+	if _, err := e.db.Super.Exec(t.Context(), `insert into spaces (lot_id, code, block_id)
+		select $1, 'S001', bl.id from lot_blocks bl join lot_levels lv on lv.id = bl.level_id
+		where lv.lot_id = $1 and lv.code = 'N1' and bl.code = 'A'`, e.lotID); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbgen.New(e.db.Super).NotifyLayoutChanged(t.Context(), strconv.FormatInt(e.lotID, 10)); err != nil {
+		t.Fatal(err)
+	}
+
+	var msg availability.SpacesMsg
+	deadline := time.After(frameWait)
+	for msg.Layout == nil {
+		select {
+		case f := <-frames:
+			if f.Event != "spaces" {
+				continue
+			}
+			if err := json.Unmarshal([]byte(f.Data), &msg); err != nil {
+				t.Fatal(err)
+			}
+		case <-deadline:
+			t.Fatalf("no full spaces frame within %v of the layout change", frameWait)
+		}
+	}
+	if len(msg.Layout.Spaces) != 281 || len(msg.Layout.Levels) != 4 {
+		t.Fatalf("full frame has %d spaces and %d levels, want 281 and 4", len(msg.Layout.Spaces), len(msg.Layout.Levels))
+	}
+	var s001 *availability.SpaceState
+	for i := range msg.Layout.Spaces {
+		if msg.Layout.Spaces[i].Code == "S001" {
+			s001 = &msg.Layout.Spaces[i]
+		}
+	}
+	if want := (availability.SpaceState{Code: "S001", State: "free", Kind: "standard", Level: "N1", Block: "A"}); s001 == nil || *s001 != want {
+		t.Fatalf("S001 in the full frame = %+v, want %+v", s001, want)
+	}
 }

@@ -16,7 +16,7 @@ import {
   type Lot,
   type LotSummary,
   type Page,
-  type SpaceState,
+  type LotSpaces,
   type Tariff,
   type User,
   type Vehicle,
@@ -116,9 +116,8 @@ export async function getAvailability(id: string): Promise<Availability> {
   return serverFetch(`${lotPath(id)}/availability`, parseEnvelope(availabilitySchema), PUBLIC_LOT_READ);
 }
 
-export async function getSpaces(id: string): Promise<SpaceState[]> {
-  const { spaces } = await serverFetch(`${lotPath(id)}/spaces`, parseEnvelope(lotSpacesSchema), PUBLIC_LOT_READ);
-  return spaces;
+export async function getSpaces(id: string): Promise<LotSpaces> {
+  return serverFetch(`${lotPath(id)}/spaces`, parseEnvelope(lotSpacesSchema), PUBLIC_LOT_READ);
 }
 
 export async function getTariff(id: string): Promise<Tariff> {

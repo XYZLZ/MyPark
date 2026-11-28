@@ -79,6 +79,33 @@ func (q *Queries) CountSpacesByLot(ctx context.Context, lotID int64) (int64, err
 	return count, err
 }
 
+const createSpace = `-- name: CreateSpace :one
+insert into spaces (lot_id, code, block_id, kind)
+values ($1, $2, $3, $4)
+returning id
+`
+
+type CreateSpaceParams struct {
+	LotID   int64
+	Code    string
+	BlockID int64
+	Kind    string
+}
+
+// The admin create (preflight F26): no on conflict, so a taken code, live or
+// retired, fails on spaces_lot_id_code_key and is answered space.code_taken.
+func (q *Queries) CreateSpace(ctx context.Context, arg CreateSpaceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createSpace,
+		arg.LotID,
+		arg.Code,
+		arg.BlockID,
+		arg.Kind,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const endLotClosure = `-- name: EndLotClosure :exec
 update lot_closures
 set period = tstzrange(lower(period), $1::timestamptz, '[)')
@@ -94,6 +121,25 @@ type EndLotClosureParams struct {
 func (q *Queries) EndLotClosure(ctx context.Context, arg EndLotClosureParams) error {
 	_, err := q.db.Exec(ctx, endLotClosure, arg.Now, arg.ID)
 	return err
+}
+
+const findSpace = `-- name: FindSpace :one
+select retired_at from spaces where lot_id = $1 and code = $2
+`
+
+type FindSpaceParams struct {
+	LotID int64
+	Code  string
+}
+
+// A space read without a lock, so a move can refuse an unknown or retired
+// space first, then take the target level and block rows before the space row
+// (D5). GetSpaceForUpdate re-reads it under the lock.
+func (q *Queries) FindSpace(ctx context.Context, arg FindSpaceParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, findSpace, arg.LotID, arg.Code)
+	var retired_at pgtype.Timestamptz
+	err := row.Scan(&retired_at)
+	return retired_at, err
 }
 
 const getAdminLot = `-- name: GetAdminLot :one
@@ -169,6 +215,57 @@ func (q *Queries) GetAdminLotForUpdate(ctx context.Context, id int64) (GetAdminL
 		&i.Capacity,
 		&i.Status,
 		&i.OpeningHours,
+	)
+	return i, err
+}
+
+const getAdminSpace = `-- name: GetAdminSpace :one
+select s.code, s.kind, s.status, s.sensor_state, s.sensor_updated_at, s.retired_at,
+       lv.public_id as level_public_id, lv.code as level_code, lv.name as level_name,
+       b.public_id as block_public_id, b.code as block_code, b.name as block_name
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = $1 and s.code = $2
+`
+
+type GetAdminSpaceParams struct {
+	LotID int64
+	Code  string
+}
+
+type GetAdminSpaceRow struct {
+	Code            string
+	Kind            string
+	Status          string
+	SensorState     pgtype.Text
+	SensorUpdatedAt pgtype.Timestamptz
+	RetiredAt       pgtype.Timestamptz
+	LevelPublicID   uuid.UUID
+	LevelCode       string
+	LevelName       string
+	BlockPublicID   uuid.UUID
+	BlockCode       string
+	BlockName       string
+}
+
+// One space in the ListAdminSpaces shape, live or retired.
+func (q *Queries) GetAdminSpace(ctx context.Context, arg GetAdminSpaceParams) (GetAdminSpaceRow, error) {
+	row := q.db.QueryRow(ctx, getAdminSpace, arg.LotID, arg.Code)
+	var i GetAdminSpaceRow
+	err := row.Scan(
+		&i.Code,
+		&i.Kind,
+		&i.Status,
+		&i.SensorState,
+		&i.SensorUpdatedAt,
+		&i.RetiredAt,
+		&i.LevelPublicID,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockPublicID,
+		&i.BlockCode,
+		&i.BlockName,
 	)
 	return i, err
 }
@@ -314,11 +411,38 @@ func (q *Queries) GetPilotLot(ctx context.Context) (GetPilotLotRow, error) {
 	return i, err
 }
 
+const getSpaceCapacityInputs = `-- name: GetSpaceCapacityInputs :one
+select l.capacity,
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service,
+       (select count(*) from spaces s where s.lot_id = l.id and s.retired_at is null)::int as live
+from lots l
+where l.id = $1
+`
+
+type GetSpaceCapacityInputsRow struct {
+	Capacity     int32
+	OutOfService int32
+	Live         int32
+}
+
+// The cap inputs a booking reads (LockLotForBooking): the lot capacity and the
+// live out-of-service count, plus the live space count. Read under the lot
+// lock by the space writes.
+func (q *Queries) GetSpaceCapacityInputs(ctx context.Context, lotID int64) (GetSpaceCapacityInputsRow, error) {
+	row := q.db.QueryRow(ctx, getSpaceCapacityInputs, lotID)
+	var i GetSpaceCapacityInputsRow
+	err := row.Scan(&i.Capacity, &i.OutOfService, &i.Live)
+	return i, err
+}
+
 const getSpaceForUpdate = `-- name: GetSpaceForUpdate :one
-select code, kind, status, sensor_state, sensor_updated_at
-from spaces
-where lot_id = $1 and code = $2
-for update
+select s.code, s.kind, s.status, s.sensor_state, s.sensor_updated_at, s.retired_at,
+       s.block_id, b.code as block_code, lv.code as level_code
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = $1 and s.code = $2
+for update of s
 `
 
 type GetSpaceForUpdateParams struct {
@@ -332,9 +456,15 @@ type GetSpaceForUpdateRow struct {
 	Status          string
 	SensorState     pgtype.Text
 	SensorUpdatedAt pgtype.Timestamptz
+	RetiredAt       pgtype.Timestamptz
+	BlockID         int64
+	BlockCode       string
+	LevelCode       string
 }
 
-// Locks the space row after the lot occupancy row (plan P2 lock order).
+// Locks the space row after the lot occupancy row and, for a layout write,
+// after the level and block rows (plan P2 and D5 lock order). Only the space
+// row is locked; the block and level codes are read for the audit row.
 func (q *Queries) GetSpaceForUpdate(ctx context.Context, arg GetSpaceForUpdateParams) (GetSpaceForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, getSpaceForUpdate, arg.LotID, arg.Code)
 	var i GetSpaceForUpdateRow
@@ -344,6 +474,10 @@ func (q *Queries) GetSpaceForUpdate(ctx context.Context, arg GetSpaceForUpdatePa
 		&i.Status,
 		&i.SensorState,
 		&i.SensorUpdatedAt,
+		&i.RetiredAt,
+		&i.BlockID,
+		&i.BlockCode,
+		&i.LevelCode,
 	)
 	return i, err
 }
@@ -408,36 +542,49 @@ func (q *Queries) InsertLotClosure(ctx context.Context, arg InsertLotClosurePara
 }
 
 const insertSpace = `-- name: InsertSpace :exec
-insert into spaces (lot_id, code)
-values ($1, $2)
+insert into spaces (lot_id, code, block_id)
+values ($1, $2, $3)
 on conflict (lot_id, code) do nothing
 `
 
 type InsertSpaceParams struct {
-	LotID int64
-	Code  string
+	LotID   int64
+	Code    string
+	BlockID int64
 }
 
+// Seed insert only: it does nothing on a taken code. Admin creates use their
+// own insert so a duplicate code is reported.
 func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error {
-	_, err := q.db.Exec(ctx, insertSpace, arg.LotID, arg.Code)
+	_, err := q.db.Exec(ctx, insertSpace, arg.LotID, arg.Code, arg.BlockID)
 	return err
 }
 
 const listAdminSpaces = `-- name: ListAdminSpaces :many
-select code, kind, status, sensor_state, sensor_updated_at
-from spaces
-where lot_id = $1
-  and ($2::text is null or status = $2::text)
-  and ($3::text is null or starts_with(code, $3::text))
-  and ($4::text is null or code > $4::text)
-order by code
-limit $5
+select s.code, s.kind, s.status, s.sensor_state, s.sensor_updated_at, s.retired_at,
+       lv.public_id as level_public_id, lv.code as level_code, lv.name as level_name,
+       b.public_id as block_public_id, b.code as block_code, b.name as block_name
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = $1
+  and (s.retired_at is not null) = $2::bool
+  and ($3::text is null or s.status = $3::text)
+  and ($4::text is null or starts_with(s.code, $4::text))
+  and ($5::uuid is null or lv.public_id = $5::uuid)
+  and ($6::uuid is null or b.public_id = $6::uuid)
+  and ($7::text is null or s.code > $7::text)
+order by s.code
+limit $8
 `
 
 type ListAdminSpacesParams struct {
 	LotID     int64
+	Retired   bool
 	Status    pgtype.Text
 	Prefix    pgtype.Text
+	LevelID   pgtype.UUID
+	BlockID   pgtype.UUID
 	AfterCode pgtype.Text
 	PageSize  int32
 }
@@ -448,16 +595,28 @@ type ListAdminSpacesRow struct {
 	Status          string
 	SensorState     pgtype.Text
 	SensorUpdatedAt pgtype.Timestamptz
+	RetiredAt       pgtype.Timestamptz
+	LevelPublicID   uuid.UUID
+	LevelCode       string
+	LevelName       string
+	BlockPublicID   uuid.UUID
+	BlockCode       string
+	BlockName       string
 }
 
 // One keyset page of the lot's spaces ordered by code, with the sensor's last
-// reading (admin view). status, prefix and after_code are optional; the prefix
-// uses starts_with, so no LIKE wildcard needs escaping.
+// reading, the level and the block (admin view, D10). retired picks the live
+// or the retired spaces; status, prefix, level_id, block_id and after_code are
+// optional. The prefix uses starts_with, so no LIKE wildcard needs escaping.
+// Retired blocks and levels are joined too, so a retired space still lists.
 func (q *Queries) ListAdminSpaces(ctx context.Context, arg ListAdminSpacesParams) ([]ListAdminSpacesRow, error) {
 	rows, err := q.db.Query(ctx, listAdminSpaces,
 		arg.LotID,
+		arg.Retired,
 		arg.Status,
 		arg.Prefix,
+		arg.LevelID,
+		arg.BlockID,
 		arg.AfterCode,
 		arg.PageSize,
 	)
@@ -474,6 +633,13 @@ func (q *Queries) ListAdminSpaces(ctx context.Context, arg ListAdminSpacesParams
 			&i.Status,
 			&i.SensorState,
 			&i.SensorUpdatedAt,
+			&i.RetiredAt,
+			&i.LevelPublicID,
+			&i.LevelCode,
+			&i.LevelName,
+			&i.BlockPublicID,
+			&i.BlockCode,
+			&i.BlockName,
 		); err != nil {
 			return nil, err
 		}
@@ -737,6 +903,34 @@ func (q *Queries) NextClosure(ctx context.Context, arg NextClosureParams) (NextC
 	return i, err
 }
 
+const notifyLayoutChanged = `-- name: NotifyLayoutChanged :exec
+select pg_notify('space_layout_changed', $1::text)
+`
+
+// Sent on commit by every level, block or space create, edit or retire. The
+// payload is the lot id; the hub answers with a full spaces frame.
+func (q *Queries) NotifyLayoutChanged(ctx context.Context, payload string) error {
+	_, err := q.db.Exec(ctx, notifyLayoutChanged, payload)
+	return err
+}
+
+const retireSpace = `-- name: RetireSpace :exec
+update spaces set retired_at = $1
+where lot_id = $2 and code = $3 and retired_at is null
+`
+
+type RetireSpaceParams struct {
+	Now   pgtype.Timestamptz
+	LotID int64
+	Code  string
+}
+
+// Business time from the caller (@now). The row is kept for its history.
+func (q *Queries) RetireSpace(ctx context.Context, arg RetireSpaceParams) error {
+	_, err := q.db.Exec(ctx, retireSpace, arg.Now, arg.LotID, arg.Code)
+	return err
+}
+
 const setLotStatus = `-- name: SetLotStatus :execrows
 update lots
 set status = $1, updated_at = $2
@@ -776,6 +970,32 @@ func (q *Queries) SetSpaceStatus(ctx context.Context, arg SetSpaceStatusParams) 
 	return err
 }
 
+const syncLotCapacity = `-- name: SyncLotCapacity :one
+update lots
+set capacity = live.n,
+    updated_at = case when lots.capacity is distinct from live.n then $1::timestamptz else lots.updated_at end
+from (
+    select count(*)::int as n from spaces
+    where lot_id = $2 and retired_at is null
+) live
+where lots.id = $2
+returning lots.capacity
+`
+
+type SyncLotCapacityParams struct {
+	Now   pgtype.Timestamptz
+	LotID int64
+}
+
+// The lot capacity is the number of live (not retired) spaces, out-of-service
+// ones included. updated_at moves to @now only when the value changes.
+func (q *Queries) SyncLotCapacity(ctx context.Context, arg SyncLotCapacityParams) (int32, error) {
+	row := q.db.QueryRow(ctx, syncLotCapacity, arg.Now, arg.LotID)
+	var capacity int32
+	err := row.Scan(&capacity)
+	return capacity, err
+}
+
 const updateLotDetails = `-- name: UpdateLotDetails :exec
 update lots
 set name = $1,
@@ -811,16 +1031,108 @@ func (q *Queries) UpdateLotDetails(ctx context.Context, arg UpdateLotDetailsPara
 	return err
 }
 
+const updateSpaceLayout = `-- name: UpdateSpaceLayout :exec
+update spaces set block_id = $1, kind = $2
+where lot_id = $3 and code = $4 and retired_at is null
+`
+
+type UpdateSpaceLayoutParams struct {
+	BlockID int64
+	Kind    string
+	LotID   int64
+	Code    string
+}
+
+// Moves a live space and sets its kind; the code never changes.
+func (q *Queries) UpdateSpaceLayout(ctx context.Context, arg UpdateSpaceLayoutParams) error {
+	_, err := q.db.Exec(ctx, updateSpaceLayout,
+		arg.BlockID,
+		arg.Kind,
+		arg.LotID,
+		arg.Code,
+	)
+	return err
+}
+
+const upsertBlock = `-- name: UpsertBlock :one
+with ins as (
+    insert into lot_blocks (level_id, code, name, sort)
+    values ($1, $2, $3, $4)
+    on conflict (level_id, code) do nothing
+    returning id
+)
+select id from ins
+union all
+select id from lot_blocks where level_id = $1 and code = $2
+limit 1
+`
+
+type UpsertBlockParams struct {
+	LevelID int64
+	Code    string
+	Name    string
+	Sort    int32
+}
+
+// Seed insert, same rule as UpsertLevel: seed-only, not for admin creates
+// (concurrent seeds may return no row).
+func (q *Queries) UpsertBlock(ctx context.Context, arg UpsertBlockParams) (int64, error) {
+	row := q.db.QueryRow(ctx, upsertBlock,
+		arg.LevelID,
+		arg.Code,
+		arg.Name,
+		arg.Sort,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const upsertLevel = `-- name: UpsertLevel :one
+with ins as (
+    insert into lot_levels (lot_id, code, name, sort)
+    values ($1, $2, $3, $4)
+    on conflict (lot_id, code) do nothing
+    returning id
+)
+select id from ins
+union all
+select id from lot_levels where lot_id = $1 and code = $2
+limit 1
+`
+
+type UpsertLevelParams struct {
+	LotID int64
+	Code  string
+	Name  string
+	Sort  int32
+}
+
+// Seed insert: an existing (lot, code) level is left as it is (an admin may
+// have renamed it) and its id is returned. Seed-only, not for admin creates:
+// under concurrent seeds the insert may lose the race and the select may
+// return no row.
+func (q *Queries) UpsertLevel(ctx context.Context, arg UpsertLevelParams) (int64, error) {
+	row := q.db.QueryRow(ctx, upsertLevel,
+		arg.LotID,
+		arg.Code,
+		arg.Name,
+		arg.Sort,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const upsertLotBySlug = `-- name: UpsertLotBySlug :one
 insert into lots (slug, name, address, capacity)
 values ($1, $2, $3, $4)
 on conflict (slug) do update
 set name = excluded.name,
     address = excluded.address,
-    capacity = excluded.capacity,
     updated_at = case
-        when (lots.name, lots.address, lots.capacity)
-            is distinct from (excluded.name, excluded.address, excluded.capacity)
+        when (lots.name, lots.address)
+            is distinct from (excluded.name, excluded.address)
         then now()
         else lots.updated_at
     end
@@ -836,7 +1148,9 @@ type UpsertLotBySlugParams struct {
 
 // Inserts the lot or updates its descriptive fields, and always returns its
 // id (do nothing would return no row on conflict). updated_at changes only
-// when a value actually changed. latitude and longitude are not touched.
+// when a value actually changed. latitude and longitude are not touched, and
+// neither is capacity once the lot exists: it follows the live spaces
+// (SyncLotCapacity), so a seed re-run never undoes an admin change.
 func (q *Queries) UpsertLotBySlug(ctx context.Context, arg UpsertLotBySlugParams) (int64, error) {
 	row := q.db.QueryRow(ctx, upsertLotBySlug,
 		arg.Slug,

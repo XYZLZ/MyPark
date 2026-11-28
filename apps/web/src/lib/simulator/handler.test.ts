@@ -56,7 +56,7 @@ describe('handleSimulator', () => {
     ['POST', 'cars/car-000001%2F..%2Fstatus/leave'],
     ['POST', 'cars/car-000001/../status/leave'],
     ['POST', 'cars/CAR-000001/leave'],
-    ['POST', 'sensors/E1000/fault'],
+    ['POST', 'sensors/E0000000001/fault'],
     ['POST', 'status'],
     ['GET', 'control/status'],
   ])('rejects crafted ids and after values without calling upstream: %s %s', async (method, path) => {

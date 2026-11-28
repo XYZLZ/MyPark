@@ -283,6 +283,35 @@ func (q *Queries) ExpireReservationNoShow(ctx context.Context, arg ExpireReserva
 	return result.RowsAffected(), nil
 }
 
+const firstSlotOverCap = `-- name: FirstSlotOverCap :one
+select slot_start, held
+from reservation_slot_loads
+where lot_id = $1 and slot_start >= $2::timestamptz and held > $3::int
+order by slot_start
+limit 1
+`
+
+type FirstSlotOverCapParams struct {
+	LotID    int64
+	FromSlot pgtype.Timestamptz
+	Cap      int32
+}
+
+type FirstSlotOverCapRow struct {
+	SlotStart pgtype.Timestamptz
+	Held      int32
+}
+
+// The first slot from @from_slot on that holds more than @cap reservations: the
+// space retire's cap check (plan D6). Read under the lot lock, which keeps a
+// booking (lot FOR SHARE) from adding a hold meanwhile.
+func (q *Queries) FirstSlotOverCap(ctx context.Context, arg FirstSlotOverCapParams) (FirstSlotOverCapRow, error) {
+	row := q.db.QueryRow(ctx, firstSlotOverCap, arg.LotID, arg.FromSlot, arg.Cap)
+	var i FirstSlotOverCapRow
+	err := row.Scan(&i.SlotStart, &i.Held)
+	return i, err
+}
+
 const getLiveReservationOfUser = `-- name: GetLiveReservationOfUser :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
@@ -320,7 +349,7 @@ func (q *Queries) GetLiveReservationOfUser(ctx context.Context, userID int64) (G
 
 const getLotForReservation = `-- name: GetLotForReservation :one
 select l.id, l.public_id, l.status, l.capacity,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 where l.public_id = $1
 `
@@ -1234,7 +1263,7 @@ func (q *Queries) LockDueUnpaid(ctx context.Context, arg LockDueUnpaidParams) (L
 
 const lockLotForBooking = `-- name: LockLotForBooking :one
 select l.id, l.public_id, l.status, l.capacity,
-       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service')::int as out_of_service
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
 from lots l
 where l.public_id = $1
 for share of l

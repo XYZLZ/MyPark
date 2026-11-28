@@ -24,7 +24,9 @@
       "stays": "Estadías",
       "settings": "Configuración",
       "settingsLot": "Parqueo",
+      "settingsLevels": "Niveles y bloques",
       "settingsSpaces": "Espacios",
+      "settingsPlaces": "Lugares alternos",
       "logout": "Cerrar sesión",
       "menu": "Menú",
       "users": "Usuarios",
@@ -52,7 +54,8 @@
       "insideSince": "Dentro desde {time}",
       "noneLabel": "Sin reserva activa",
       "noneBody": "Llega con tu espacio asegurado. Tarifa {fee}, reembolsable si cancelas antes de tu hora de llegada."
-    }
+    },
+    "levelsLabel": "Niveles del parqueo"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -756,16 +759,24 @@
       "sensor": "Sensor: {state}",
       "filters": {
         "q": "Código",
-        "status": "Estado"
+        "status": "Estado",
+        "level": "Nivel",
+        "block": "Bloque",
+        "retired": "Retirado"
       },
       "columns": {
         "code": "Espacio",
+        "level": "Nivel",
+        "block": "Bloque",
+        "kind": "Tipo",
         "status": "Estado",
         "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Fuera de servicio {code}",
-        "backIn": "Volver a servicio {code}"
+        "backIn": "Volver a servicio {code}",
+        "edit": "Editar {code}",
+        "retire": "Retirar {code}"
       },
       "dialog": {
         "takeOut": {
@@ -778,7 +789,33 @@
           "title": "Volver a servicio: {code}",
           "confirm": "Volver a servicio",
           "consequence": "El espacio quedará libre u ocupado según la última lectura del sensor."
+        },
+        "create": {
+          "title": "Nuevo espacio",
+          "confirm": "Crear espacio"
+        },
+        "edit": {
+          "title": "Editar {code}",
+          "confirm": "Guardar"
+        },
+        "retire": {
+          "title": "Retirar {code}",
+          "confirm": "Retirar",
+          "consequence": "Se oculta del mapa y queda en el historial. El código no se puede reutilizar."
         }
+      },
+      "kind": {
+        "standard": "Estándar",
+        "accessible": "Accesible"
+      },
+      "retired": "Retirado",
+      "newSpace": "Nuevo espacio",
+      "form": {
+        "code": "Código",
+        "codeHint": "Letras mayúsculas, números y guiones, hasta 10.",
+        "block": "Bloque",
+        "blockPlaceholder": "Elige un bloque",
+        "kind": "Tipo"
       }
     },
     "users": {
@@ -1029,6 +1066,131 @@
         "noshow_block_threshold": "Ausencias para bloquear",
         "noshow_window_days": "Ventana de ausencias (días)",
         "noshow_block_days": "Días de bloqueo"
+      }
+    },
+    "levels": {
+      "title": "Niveles y bloques",
+      "loading": "Cargando los niveles…",
+      "error": "No pudimos cargar los niveles.",
+      "retry": "Reintentar",
+      "empty": "No hay niveles para mostrar.",
+      "showRetired": "Mostrar retirados",
+      "newLevel": "Nuevo nivel",
+      "newBlock": "Nuevo bloque",
+      "retired": "Retirado",
+      "edit": "Editar",
+      "retire": "Retirar",
+      "liveSpaces": "{count, plural, one {# espacio activo} other {# espacios activos}}",
+      "level": {
+        "heading": "{name} · {code}",
+        "editLabel": "Editar nivel {name}",
+        "retireLabel": "Retirar nivel {name}",
+        "createTitle": "Nuevo nivel",
+        "editTitle": "Editar nivel {name}",
+        "create": "Crear nivel",
+        "save": "Guardar",
+        "retire": {
+          "title": "Retirar nivel",
+          "consequence": "Solo se puede retirar si no tiene espacios activos. Sus bloques sin espacios se retiran con él.",
+          "confirm": "Retirar"
+        }
+      },
+      "block": {
+        "editLabel": "Editar bloque {name}",
+        "retireLabel": "Retirar bloque {name}",
+        "createTitle": "Nuevo bloque en {level}",
+        "editTitle": "Editar bloque {name}",
+        "create": "Crear bloque",
+        "save": "Guardar",
+        "retire": {
+          "title": "Retirar bloque",
+          "consequence": "Solo se puede retirar si no tiene espacios activos.",
+          "confirm": "Retirar"
+        }
+      },
+      "blocks": {
+        "caption": "Bloques de {name}",
+        "empty": "Este nivel no tiene bloques.",
+        "code": "Código",
+        "name": "Nombre",
+        "range": "Espacios",
+        "spaces": "Activos",
+        "actions": "Acciones",
+        "noSpaces": "Sin espacios"
+      },
+      "form": {
+        "code": "Código",
+        "codeHint": "Letras, números y guiones, hasta 10. No se puede cambiar después. Se guarda en mayúsculas.",
+        "name": "Nombre",
+        "sort": "Orden",
+        "sortHint": "Un número de 0 a 999. El menor aparece primero."
+      }
+    },
+    "places": {
+      "title": "Lugares alternos",
+      "loading": "Cargando los lugares alternos…",
+      "error": "No pudimos cargar los lugares alternos.",
+      "empty": "No hay lugares alternos activos.",
+      "emptyRetired": "No hay lugares alternos retirados.",
+      "newPlace": "Nuevo lugar",
+      "tabs": {
+        "label": "Estado de los lugares",
+        "live": "Activos",
+        "retired": "Retirados"
+      },
+      "table": {
+        "caption": "Lugares alternos"
+      },
+      "columns": {
+        "name": "Nombre",
+        "address": "Dirección",
+        "capacity": "Capacidad",
+        "status": "Estado",
+        "map": "Mapa"
+      },
+      "status": {
+        "active": "Activo",
+        "inactive": "Inactivo",
+        "retired": "Retirado"
+      },
+      "openMap": "Abrir en mapas",
+      "openMapLabel": "Abrir en mapas: {name} (se abre en una pestaña nueva)",
+      "actions": {
+        "edit": "Editar {name}",
+        "retire": "Retirar {name}"
+      },
+      "dialog": {
+        "create": {
+          "title": "Nuevo lugar alterno",
+          "confirm": "Crear lugar"
+        },
+        "edit": {
+          "title": "Editar {name}",
+          "confirm": "Guardar"
+        },
+        "retire": {
+          "title": "Retirar {name}",
+          "consequence": "El lugar deja de ofrecerse y queda solo de lectura. No se puede volver a activar.",
+          "confirm": "Retirar"
+        }
+      },
+      "form": {
+        "name": "Nombre",
+        "address": "Dirección",
+        "mapsUrl": "Enlace de Google Maps",
+        "mapsUrlHint": "Opcional. Un enlace https de Google Maps. Sin enlace, se arma uno con las coordenadas o la dirección.",
+        "mapsUrlClearing": "El enlace guardado se quitará al guardar. Escribe uno para conservarlo.",
+        "latitude": "Latitud",
+        "longitude": "Longitud",
+        "coordinatesHint": "Opcional. Escribe las dos coordenadas o ninguna. Para borrarlas, vacía ambas.",
+        "capacity": "Capacidad",
+        "capacityHint": "Un número entero de 1 a 10000.",
+        "active": "Activo (se ofrece a los conductores)",
+        "range": {
+          "latitude": "La latitud va de -90 a 90.",
+          "longitude": "La longitud va de -180 a 180.",
+          "capacity": "La capacidad va de 1 a 10000."
+        }
       }
     },
     "devices": {
@@ -1457,7 +1619,12 @@
       "not_ticket": "Solo un ticket puede marcarse como perdido."
     },
     "space": {
-      "not_found": "No encontramos ese espacio."
+      "not_found": "No encontramos ese espacio.",
+      "code_taken": "Ese código ya existe (también cuenta un espacio retirado).",
+      "occupied": "El espacio está ocupado.",
+      "retired": "Ese espacio está retirado.",
+      "retire_over_cap": "No se puede retirar: reservas en el tramo de {slot_start}: {held}; el límite quedaría en {cap}.",
+      "last_space": "No se puede retirar el último espacio del estacionamiento."
     },
     "tariff": {
       "effective_from_invalid": "La fecha de entrada en vigor no es válida."
@@ -1480,6 +1647,26 @@
     },
     "analytics": {
       "range_invalid": "El rango de fechas no es válido."
+    },
+    "level": {
+      "not_found": "No encontramos ese nivel.",
+      "code_taken": "Ese código de nivel ya existe (también cuenta un nivel retirado).",
+      "not_empty": "No se puede retirar: el nivel todavía tiene espacios.",
+      "retired": "Ese nivel está retirado."
+    },
+    "block": {
+      "not_found": "No encontramos ese bloque.",
+      "code_taken": "Ese código de bloque ya existe en el nivel (también cuenta un bloque retirado).",
+      "not_empty": "No se puede retirar: el bloque todavía tiene espacios.",
+      "retired": "Ese bloque está retirado."
+    },
+    "layout": {
+      "limit_reached": "Se alcanzó el límite de {limit}."
+    },
+    "overflow_place": {
+      "not_found": "No encontramos ese lugar alterno.",
+      "name_taken": "Ya hay un lugar alterno con ese nombre.",
+      "retired": "Ese lugar alterno está retirado."
     }
   },
   "validation": {
@@ -1506,7 +1693,8 @@
     "after": "La hora de cierre debe ser posterior a la de apertura.",
     "multiple_of": "Debe ser múltiplo de {param}.",
     "gte_field": "No puede ser menor que el otro valor.",
-    "unknown": "Revisa este campo."
+    "unknown": "Revisa este campo.",
+    "map_url": "Pega un enlace https de Google Maps."
   },
   "lot": {
     "title": "Parqueo Banreservas",
@@ -1580,16 +1768,22 @@
     "legend": {
       "free": "Disponible",
       "occupied": "Ocupado",
-      "outOfService": "Fuera de servicio"
+      "outOfService": "Fuera de servicio",
+      "accessible": "Accesible"
     },
     "summary": "Sensores — libres: {free}, ocupados: {occupied}, fuera de servicio: {oos}.",
     "note": "El mapa muestra lo que leen los sensores.",
     "updating": "Actualizando el mapa…",
     "listFree": "Ver espacios libres",
     "viewFull": "Ver mapa completo",
-    "previewCount": "{shown} de {total} espacios",
+    "previewLevel": "{name} · {first}–{last}",
     "zoomIn": "Acercar mapa",
-    "zoomOut": "Alejar mapa"
+    "zoomOut": "Alejar mapa",
+    "levelTab": "{name} · {first}–{last}",
+    "blockHeading": "{name} · {first}–{last}",
+    "levelSummary": "{level}: {free} libres de {total}",
+    "accessibleCode": "{code} (accesible)",
+    "lotSummary": "En todo el parqueo: {free} libres de {total}."
   },
   "tariff": {
     "title": "Tarifas",

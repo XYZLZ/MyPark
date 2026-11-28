@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 
-import { SpaceShape } from './SpaceCell';
+import { AccessMark, SpaceShape } from './SpaceCell';
 
 const ITEMS = [
   { state: 'free', label: 'spaces.legend.free' },
@@ -11,7 +11,7 @@ const ITEMS = [
   { state: 'out_of_service', label: 'spaces.legend.outOfService' },
 ] as const;
 
-/** Each cell shape next to its name (design §9.3). The swatches are decoration; the words are plain text. */
+/** Each cell shape and the access mark next to its name (design §9.3). The swatches are decoration; the words are plain text. */
 export function MapLegend() {
   const { t } = useTranslation();
   return (
@@ -24,6 +24,10 @@ export function MapLegend() {
           <AppText variant="caption">{t(label)}</AppText>
         </View>
       ))}
+      <View className="flex-row items-center gap-2">
+        <AccessMark size={16} />
+        <AppText variant="caption">{t('spaces.legend.accessible')}</AppText>
+      </View>
     </View>
   );
 }

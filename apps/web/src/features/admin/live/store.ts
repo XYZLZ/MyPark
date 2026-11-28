@@ -1,4 +1,4 @@
-import type { AdminDashboard, Availability, SpaceState, SystemStatus } from '@mypark/contracts';
+import type { AdminDashboard, Availability, LevelRef, SpaceState, SystemStatus } from '@mypark/contracts';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
 export type AdminLiveStatus = 'connecting' | 'live' | 'stale' | 'ended';
@@ -6,6 +6,8 @@ export type AdminLiveStatus = 'connecting' | 'live' | 'stale' | 'ended';
 export type AdminLiveState = {
   status: AdminLiveStatus;
   availability: Availability | null;
+  /** The levels and blocks of the last full `spaces` frame; `null` before it. */
+  levels: LevelRef[] | null;
   /** Keyed by space code. Filled by the first full `spaces` frame. */
   spaces: Map<string, SpaceState>;
   /** `null` until the first `alerts` frame or dashboard poll. */
@@ -20,6 +22,7 @@ export type AdminLiveStore = StoreApi<AdminLiveState>;
 export const INITIAL_ADMIN_LIVE: AdminLiveState = Object.freeze({
   status: 'connecting',
   availability: null,
+  levels: null,
   spaces: new Map<string, SpaceState>(),
   openAlerts: null,
   system: null,

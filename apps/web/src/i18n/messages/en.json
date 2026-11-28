@@ -24,7 +24,9 @@
       "stays": "Stays",
       "settings": "Settings",
       "settingsLot": "Lot",
+      "settingsLevels": "Levels and blocks",
       "settingsSpaces": "Spaces",
+      "settingsPlaces": "Alternate places",
       "logout": "Log out",
       "menu": "Menu",
       "users": "Users",
@@ -52,7 +54,8 @@
       "insideSince": "Inside since {time}",
       "noneLabel": "No active reservation",
       "noneBody": "Arrive with your space secured. Fee {fee}, refundable if you cancel before your arrival time."
-    }
+    },
+    "levelsLabel": "Parking levels"
   },
   "notFound": {
     "title": "Page not found",
@@ -756,16 +759,24 @@
       "sensor": "Sensor: {state}",
       "filters": {
         "q": "Code",
-        "status": "Status"
+        "status": "Status",
+        "level": "Level",
+        "block": "Block",
+        "retired": "Retired"
       },
       "columns": {
         "code": "Space",
+        "level": "Level",
+        "block": "Block",
+        "kind": "Type",
         "status": "Status",
         "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Out of service {code}",
-        "backIn": "Back in service {code}"
+        "backIn": "Back in service {code}",
+        "edit": "Edit {code}",
+        "retire": "Retire {code}"
       },
       "dialog": {
         "takeOut": {
@@ -778,7 +789,33 @@
           "title": "Back in service: {code}",
           "confirm": "Back in service",
           "consequence": "The space will be free or occupied according to the sensor's last reading."
+        },
+        "create": {
+          "title": "New space",
+          "confirm": "Create space"
+        },
+        "edit": {
+          "title": "Edit {code}",
+          "confirm": "Save"
+        },
+        "retire": {
+          "title": "Retire {code}",
+          "confirm": "Retire",
+          "consequence": "It is hidden from the map and stays in the history. The code cannot be reused."
         }
+      },
+      "kind": {
+        "standard": "Standard",
+        "accessible": "Accessible"
+      },
+      "retired": "Retired",
+      "newSpace": "New space",
+      "form": {
+        "code": "Code",
+        "codeHint": "Capital letters, numbers and hyphens, up to 10.",
+        "block": "Block",
+        "blockPlaceholder": "Choose a block",
+        "kind": "Type"
       }
     },
     "users": {
@@ -1029,6 +1066,131 @@
         "noshow_block_threshold": "No-shows before a block",
         "noshow_window_days": "No-show window (days)",
         "noshow_block_days": "Block length (days)"
+      }
+    },
+    "levels": {
+      "title": "Levels and blocks",
+      "loading": "Loading the levels…",
+      "error": "Could not load the levels.",
+      "retry": "Try again",
+      "empty": "There are no levels to show.",
+      "showRetired": "Show retired",
+      "newLevel": "New level",
+      "newBlock": "New block",
+      "retired": "Retired",
+      "edit": "Edit",
+      "retire": "Retire",
+      "liveSpaces": "{count, plural, one {# live space} other {# live spaces}}",
+      "level": {
+        "heading": "{name} · {code}",
+        "editLabel": "Edit level {name}",
+        "retireLabel": "Retire level {name}",
+        "createTitle": "New level",
+        "editTitle": "Edit level {name}",
+        "create": "Create level",
+        "save": "Save",
+        "retire": {
+          "title": "Retire level",
+          "consequence": "It can only be retired when it has no live spaces. Its blocks without spaces are retired with it.",
+          "confirm": "Retire"
+        }
+      },
+      "block": {
+        "editLabel": "Edit block {name}",
+        "retireLabel": "Retire block {name}",
+        "createTitle": "New block in {level}",
+        "editTitle": "Edit block {name}",
+        "create": "Create block",
+        "save": "Save",
+        "retire": {
+          "title": "Retire block",
+          "consequence": "It can only be retired when it has no live spaces.",
+          "confirm": "Retire"
+        }
+      },
+      "blocks": {
+        "caption": "Blocks of {name}",
+        "empty": "This level has no blocks.",
+        "code": "Code",
+        "name": "Name",
+        "range": "Spaces",
+        "spaces": "Live",
+        "actions": "Actions",
+        "noSpaces": "No spaces"
+      },
+      "form": {
+        "code": "Code",
+        "codeHint": "Letters, digits and hyphens, up to 10. It cannot be changed later. It is saved in upper case.",
+        "name": "Name",
+        "sort": "Order",
+        "sortHint": "A number from 0 to 999. The lowest comes first."
+      }
+    },
+    "places": {
+      "title": "Alternate places",
+      "loading": "Loading the alternate places…",
+      "error": "Could not load the alternate places.",
+      "empty": "There are no active alternate places.",
+      "emptyRetired": "There are no retired alternate places.",
+      "newPlace": "New place",
+      "tabs": {
+        "label": "Place status",
+        "live": "Active",
+        "retired": "Retired"
+      },
+      "table": {
+        "caption": "Alternate places"
+      },
+      "columns": {
+        "name": "Name",
+        "address": "Address",
+        "capacity": "Capacity",
+        "status": "Status",
+        "map": "Map"
+      },
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "retired": "Retired"
+      },
+      "openMap": "Open in maps",
+      "openMapLabel": "Open in maps: {name} (opens in a new tab)",
+      "actions": {
+        "edit": "Edit {name}",
+        "retire": "Retire {name}"
+      },
+      "dialog": {
+        "create": {
+          "title": "New alternate place",
+          "confirm": "Create place"
+        },
+        "edit": {
+          "title": "Edit {name}",
+          "confirm": "Save"
+        },
+        "retire": {
+          "title": "Retire {name}",
+          "consequence": "The place stops being offered and becomes read-only. It cannot be activated again.",
+          "confirm": "Retire"
+        }
+      },
+      "form": {
+        "name": "Name",
+        "address": "Address",
+        "mapsUrl": "Google Maps link",
+        "mapsUrlHint": "Optional. An https Google Maps link. Without one, a link is built from the coordinates or the address.",
+        "mapsUrlClearing": "The saved link will be removed when you save. Enter one to keep it.",
+        "latitude": "Latitude",
+        "longitude": "Longitude",
+        "coordinatesHint": "Optional. Enter both coordinates or neither. To remove them, empty both.",
+        "capacity": "Capacity",
+        "capacityHint": "A whole number from 1 to 10000.",
+        "active": "Active (offered to drivers)",
+        "range": {
+          "latitude": "Latitude runs from -90 to 90.",
+          "longitude": "Longitude runs from -180 to 180.",
+          "capacity": "Capacity runs from 1 to 10000."
+        }
       }
     },
     "devices": {
@@ -1457,7 +1619,12 @@
       "not_ticket": "Only a ticket can be marked as lost."
     },
     "space": {
-      "not_found": "We could not find that space."
+      "not_found": "We could not find that space.",
+      "code_taken": "That code already exists (a retired space counts too).",
+      "occupied": "The space is occupied.",
+      "retired": "That space is retired.",
+      "retire_over_cap": "It cannot be retired: reservations in the slot at {slot_start}: {held}; the limit would drop to {cap}.",
+      "last_space": "The last space of the lot cannot be retired."
     },
     "tariff": {
       "effective_from_invalid": "The effective date is not valid."
@@ -1480,6 +1647,26 @@
     },
     "analytics": {
       "range_invalid": "The date range is not valid."
+    },
+    "level": {
+      "not_found": "We could not find that level.",
+      "code_taken": "That level code already exists (a retired level counts too).",
+      "not_empty": "It cannot be retired: the level still has spaces.",
+      "retired": "That level is retired."
+    },
+    "block": {
+      "not_found": "We could not find that block.",
+      "code_taken": "That block code already exists in the level (a retired block counts too).",
+      "not_empty": "It cannot be retired: the block still has spaces.",
+      "retired": "That block is retired."
+    },
+    "layout": {
+      "limit_reached": "The limit of {limit} was reached."
+    },
+    "overflow_place": {
+      "not_found": "We could not find that alternate place.",
+      "name_taken": "An alternate place with that name already exists.",
+      "retired": "That alternate place is retired."
     }
   },
   "validation": {
@@ -1506,7 +1693,8 @@
     "after": "The closing time must be after the opening time.",
     "multiple_of": "Must be a multiple of {param}.",
     "gte_field": "It cannot be less than the other value.",
-    "unknown": "Check this field."
+    "unknown": "Check this field.",
+    "map_url": "Paste an https Google Maps link."
   },
   "lot": {
     "title": "Banreservas Parking",
@@ -1580,16 +1768,22 @@
     "legend": {
       "free": "Available",
       "occupied": "Occupied",
-      "outOfService": "Out of service"
+      "outOfService": "Out of service",
+      "accessible": "Accessible"
     },
     "summary": "Sensors — free: {free}, occupied: {occupied}, out of service: {oos}.",
     "note": "The map shows sensor readings.",
     "updating": "Updating the map…",
     "listFree": "View free spaces",
     "viewFull": "View full map",
-    "previewCount": "{shown} of {total} spaces",
+    "previewLevel": "{name} · {first}–{last}",
     "zoomIn": "Zoom in on the map",
-    "zoomOut": "Zoom out of the map"
+    "zoomOut": "Zoom out of the map",
+    "levelTab": "{name} · {first}–{last}",
+    "blockHeading": "{name} · {first}–{last}",
+    "levelSummary": "{level}: {free} free of {total}",
+    "accessibleCode": "{code} (accessible)",
+    "lotSummary": "Whole lot: {free} free of {total}."
   },
   "tariff": {
     "title": "Rates",

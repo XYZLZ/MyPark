@@ -1,11 +1,12 @@
 import 'server-only';
-import type { Availability, Lot, SpaceState, Tariff } from '@mypark/contracts';
+import type { Availability, Lot, LotSpaces, Tariff } from '@mypark/contracts';
 import { getAvailability, getLot, getSpaces, getTariff, listLots } from '@/lib/api/server';
 
 export type LotSnapshot = {
   lot: Lot;
   availability: Availability;
-  spaces: SpaceState[];
+  /** The layout and the spaces, as the REST route and the stream cache them. */
+  spaces: LotSpaces;
   tariff: Tariff;
   /** When the four reads started: the data is at least this fresh. It seeds `initialDataUpdatedAt`. */
   fetchedAt: number;

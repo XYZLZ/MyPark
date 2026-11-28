@@ -24,7 +24,7 @@ describe('LotSection', () => {
     vi.mocked(loadLotSnapshot).mockResolvedValue({
       lot: lotFixture,
       availability: availabilityReducedFixture,
-      spaces: spacesFixture.spaces,
+      spaces: spacesFixture,
       tariff: tariffFixture,
       fetchedAt: Date.parse('2026-11-15T14:50:00Z'),
     });

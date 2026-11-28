@@ -41,6 +41,7 @@ select count(*)::int from spaces
 where lot_id = $1
   and sensor_state = 'occupied'
   and status <> 'out_of_service'
+  and retired_at is null
 `
 
 // What the sensors report occupied, apart from the stay counter (M4-11). An

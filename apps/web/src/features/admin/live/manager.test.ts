@@ -1,5 +1,5 @@
 import { ApiError, FRESH_WINDOW_MS, HTTP_FAILURE_FLOOR_MS, type AdminDashboard, type Availability } from '@mypark/contracts';
-import { adminDashboardFixture, availabilityReducedFixture, spacesFullEventFixture } from '@mypark/contracts/fixtures';
+import { adminDashboardFixture, availabilityReducedFixture, spacesFixture, spacesFullEventFixture } from '@mypark/contracts/fixtures';
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FakeEventSource } from '@/testing/event-source';
@@ -72,6 +72,43 @@ describe('createAdminLive', () => {
     es(0).emit('system', adminDashboardFixture.system);
     expect(state().system).toEqual(adminDashboardFixture.system);
     expect(state().lastFrameAt).not.toBeNull();
+  });
+
+  test('a full frame replaces levels and spaces', () => {
+    live.start();
+    es(0).emit('spaces', spacesFullEventFixture);
+    expect(state().levels).toEqual(spacesFixture.levels);
+    const levels = [{ code: 'Z9', name: 'Nivel Z', blocks: [{ code: 'Q', name: 'Bloque Q' }] }];
+    const first = spacesFullEventFixture.spaces[0]!;
+    es(0).emit('spaces', { full: true, levels, spaces: [{ ...first, code: 'Z001', level: 'Z9', block: 'Q' }] });
+    expect(state().levels).toEqual(levels);
+    expect([...state().spaces.keys()]).toEqual(['Z001']);
+  });
+
+  test('a delta keeps level and block and ignores unknown codes', () => {
+    live.start();
+    es(0).emit('spaces', spacesFullEventFixture);
+    const before = state().spaces.get('E001')!;
+    const next = before.state === 'free' ? 'occupied' : 'free';
+    const total = state().spaces.size;
+    es(0).emit('spaces', {
+      full: false,
+      spaces: [
+        { code: 'E001', state: next },
+        { code: 'NOPE', state: 'free' },
+      ],
+    });
+    expect(state().spaces.get('E001')).toEqual({ ...before, state: next });
+    expect(state().spaces.has('NOPE')).toBe(false);
+    expect(state().spaces.size).toBe(total);
+    expect(state().levels).toEqual(spacesFixture.levels);
+  });
+
+  test('a delta before the first full frame changes nothing', () => {
+    live.start();
+    es(0).emit('spaces', { full: false, spaces: [{ code: 'E001', state: 'free' }] });
+    expect(state().spaces.size).toBe(0);
+    expect(state().levels).toBeNull();
   });
 
   test('a malformed frame still counts as fresh and changes nothing', () => {

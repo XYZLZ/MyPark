@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/XYZLZ/MyPark/apps/server/internal/domain/capacity"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/tariffs"
 )
@@ -82,11 +83,9 @@ func Slots(w Window) []time.Time {
 }
 
 // Cap is floor(pct * effectiveCapacity / 100), or 0 for a non-positive capacity.
+// The rule lives in domain/capacity so the space retire uses the same one.
 func Cap(maxReservablePct, effectiveCapacity int) int {
-	if effectiveCapacity <= 0 || maxReservablePct <= 0 {
-		return 0
-	}
-	return maxReservablePct * effectiveCapacity / 100
+	return capacity.Cap(maxReservablePct, effectiveCapacity)
 }
 
 // CapReached reports whether any slot already holds cap reservations.

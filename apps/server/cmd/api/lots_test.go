@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -156,38 +157,119 @@ func TestAvailability_PendingDoesNotChangeDisplay(t *testing.T) {
 	}
 }
 
-func TestSpaces_280OrderedNoPrivateData(t *testing.T) {
+func TestLotSpaces_Layout(t *testing.T) {
 	e := newLotEnv(t)
-	if _, err := e.db.App.Exec(t.Context(),
-		`update spaces set status = case code when 'E002' then 'occupied' else 'out_of_service' end where lot_id = $1 and code in ('E002', 'E003')`, e.lotID); err != nil {
-		t.Fatal(err)
+	ctx := t.Context()
+	for _, q := range []string{
+		`update spaces set status = case code when 'E002' then 'occupied' else 'out_of_service' end where lot_id = $1 and code in ('E002', 'E003')`,
+		// A retired space, an empty block of N1 and an empty level are absent.
+		`update spaces set retired_at = now() where lot_id = $1 and code = 'E280'`,
+		`insert into lot_blocks (level_id, code, name, sort) select id, 'C', 'Bloque C', 3 from lot_levels where lot_id = $1 and code = 'N1'`,
+		`insert into lot_levels (lot_id, code, name, sort) values ($1, 'N5', 'Nivel 5', 5)`,
+	} {
+		if _, err := e.db.Super.Exec(ctx, q, e.lotID); err != nil {
+			t.Fatal(err)
+		}
 	}
-	spaces, _ := e.data("/v1/lots/" + e.publicID + "/spaces")["spaces"].([]any)
-	if len(spaces) != 280 {
-		t.Fatalf("spaces = %d, want 280", len(spaces))
+	d := e.data("/v1/lots/" + e.publicID + "/spaces")
+	if keys := sortedKeys(d); !slices.Equal(keys, []string{"levels", "spaces"}) {
+		t.Fatalf("payload keys = %v, want levels and spaces", keys)
+	}
+	levels, _ := d["levels"].([]any)
+	if len(levels) != 4 {
+		t.Fatalf("levels = %d, want 4 (the empty N5 is absent)", len(levels))
+	}
+	for i, l := range levels {
+		m, _ := l.(map[string]any)
+		blocks, _ := m["blocks"].([]any)
+		if want := "N" + strconv.Itoa(i+1); m["code"] != want || len(blocks) != 2 {
+			t.Errorf("level %d = %v, want %s with blocks A and B (the empty C is absent)", i, m, want)
+		}
+	}
+	if l0, _ := levels[0].(map[string]any); !reflect.DeepEqual(l0, map[string]any{
+		"code": "N1", "name": "Nivel 1",
+		"blocks": []any{map[string]any{"code": "A", "name": "Bloque A"}, map[string]any{"code": "B", "name": "Bloque B"}},
+	}) {
+		t.Errorf("level N1 = %v", l0)
+	}
+
+	spaces, _ := d["spaces"].([]any)
+	if len(spaces) != 279 {
+		t.Fatalf("spaces = %d, want 279 (E280 is retired)", len(spaces))
+	}
+	if first, _ := spaces[0].(map[string]any); !reflect.DeepEqual(first, map[string]any{
+		"code": "E001", "state": "free", "kind": "standard", "level": "N1", "block": "A", "reserved": false,
+	}) {
+		t.Errorf("spaces[0] = %v, want E001 free standard N1 A reserved false", first)
 	}
 	codes := make([]string, 0, len(spaces))
 	states := map[string]string{}
 	for _, s := range spaces {
 		m, _ := s.(map[string]any)
-		keys := make([]string, 0, 2)
-		for k := range m {
-			keys = append(keys, k)
+		if keys := sortedKeys(m); !slices.Equal(keys, []string{"block", "code", "kind", "level", "reserved", "state"}) {
+			t.Fatalf("space keys = %v, want code, state, kind, level, block, reserved only", keys)
 		}
-		slices.Sort(keys)
-		if !slices.Equal(keys, []string{"code", "state"}) {
-			t.Fatalf("space keys = %v, want exactly code and state", keys)
+		if m["reserved"] != false {
+			t.Errorf("%v reserved = %v, want false", m["code"], m["reserved"])
 		}
 		code, _ := m["code"].(string)
 		codes = append(codes, code)
 		states[code], _ = m["state"].(string)
 	}
-	if codes[0] != "E001" || codes[279] != "E280" || !slices.IsSorted(codes) {
-		t.Errorf("codes not ordered E001..E280: %v ... %v", codes[0], codes[279])
+	if codes[0] != "E001" || codes[278] != "E279" || !slices.IsSorted(codes) {
+		t.Errorf("codes not ordered E001..E279: %v ... %v", codes[0], codes[278])
 	}
 	if states["E001"] != "free" || states["E002"] != "occupied" || states["E003"] != "out_of_service" {
 		t.Errorf("states = %v %v %v", states["E001"], states["E002"], states["E003"])
 	}
+	for _, c := range []struct{ code, level, block string }{
+		{"E035", "N1", "A"}, {"E036", "N1", "B"}, {"E070", "N1", "B"}, {"E071", "N2", "A"}, {"E279", "N4", "B"},
+	} {
+		i := slices.Index(codes, c.code)
+		if m, _ := spaces[i].(map[string]any); m["level"] != c.level || m["block"] != c.block {
+			t.Errorf("%s is in %v/%v, want %s/%s", c.code, m["level"], m["block"], c.level, c.block)
+		}
+	}
+}
+
+// The order follows level and block sort, not the codes.
+func TestLotSpaces_OrderedBySortThenCode(t *testing.T) {
+	e := newLotEnv(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`update lot_levels set sort = 9 where lot_id = $1 and code = 'N1'`,
+		`update lot_blocks set sort = 5 where code = 'A' and level_id = (select id from lot_levels where lot_id = $1 and code = 'N2')`,
+	} {
+		if _, err := e.db.Super.Exec(ctx, q, e.lotID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := e.data("/v1/lots/" + e.publicID + "/spaces")
+	var got []string
+	for _, l := range d["levels"].([]any) {
+		got = append(got, l.(map[string]any)["code"].(string))
+	}
+	if !slices.Equal(got, []string{"N2", "N3", "N4", "N1"}) {
+		t.Errorf("levels = %v, want N2 N3 N4 N1", got)
+	}
+	spaces := d["spaces"].([]any)
+	first, _ := spaces[0].(map[string]any)
+	if first["code"] != "E106" || first["level"] != "N2" || first["block"] != "B" {
+		t.Errorf("spaces[0] = %v, want E106 in N2/B (block A of N2 sorts after B)", first)
+	}
+	last, _ := spaces[len(spaces)-1].(map[string]any)
+	if last["code"] != "E070" || last["level"] != "N1" {
+		t.Errorf("last space = %v, want E070 of N1", last)
+	}
+}
+
+func sortedKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 // Review focus 4: whatever the id, an unknown lot is one 404 with one body.

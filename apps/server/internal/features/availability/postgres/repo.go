@@ -38,15 +38,38 @@ func (r *Repo) Counts(ctx context.Context, lotID int64) (availability.SnapshotIn
 	}, nil
 }
 
-// Spaces implements availability.Repo.
-func (r *Repo) Spaces(ctx context.Context, lotID int64) ([]availability.SpaceState, error) {
-	rows, err := dbgen.New(database.Conn(ctx, r.pool)).ListSpaceStates(ctx, lotID)
+// Spaces implements availability.Repo: the live spaces in map order, and the
+// live levels with their blocks. The two reads are separate statements, so a
+// layout change between them can leave a space whose level is missing; every
+// layout change sends a full frame afterwards, which corrects it.
+func (r *Repo) Spaces(ctx context.Context, lotID int64) (availability.Layout, error) {
+	q := dbgen.New(database.Conn(ctx, r.pool))
+	rows, err := q.ListSpaceLayout(ctx, lotID)
 	if err != nil {
-		return nil, fmt.Errorf("availability: spaces of lot %d: %w", lotID, err)
+		return availability.Layout{}, fmt.Errorf("availability: spaces of lot %d: %w", lotID, err)
 	}
-	out := make([]availability.SpaceState, len(rows))
+	blocks, err := q.ListLiveLevelsBlocks(ctx, lotID)
+	if err != nil {
+		return availability.Layout{}, fmt.Errorf("availability: levels of lot %d: %w", lotID, err)
+	}
+	out := availability.Layout{
+		Levels: []availability.LevelRef{},
+		Spaces: make([]availability.SpaceState, len(rows)),
+	}
+	for _, b := range blocks {
+		if n := len(out.Levels); n == 0 || out.Levels[n-1].Code != b.LevelCode {
+			out.Levels = append(out.Levels, availability.LevelRef{
+				Code: b.LevelCode, Name: b.LevelName, Blocks: []availability.BlockRef{},
+			})
+		}
+		lv := &out.Levels[len(out.Levels)-1]
+		lv.Blocks = append(lv.Blocks, availability.BlockRef{Code: b.BlockCode, Name: b.BlockName})
+	}
 	for i, row := range rows {
-		out[i] = availability.SpaceState{Code: row.Code, State: row.Status}
+		out.Spaces[i] = availability.SpaceState{
+			Code: row.Code, State: row.Status, Kind: row.Kind,
+			Level: row.LevelCode, Block: row.BlockCode,
+		}
 	}
 	return out, nil
 }

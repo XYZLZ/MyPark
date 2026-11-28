@@ -175,3 +175,16 @@ describe('Sidebar groups', () => {
     expect(within(menu).getAllByRole('link')).toHaveLength(5);
   });
 });
+
+describe('Sidebar settings entries', () => {
+  test('Levels and blocks and Alternate places are links under Settings, and the levels page marks its own link', () => {
+    usePathname.mockReturnValue('/admin/settings/levels');
+    renderSidebar();
+
+    expect(group(nav.settings)).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: nav.settingsLevels })).toHaveAttribute('href', '/en/admin/settings/levels');
+    expect(screen.getByRole('link', { name: nav.settingsLevels })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: nav.settingsPlaces })).toHaveAttribute('href', '/en/admin/settings/places');
+    expect(screen.getByRole('link', { name: nav.settingsSpaces })).not.toHaveAttribute('aria-current');
+  });
+});

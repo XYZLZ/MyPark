@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 	"runtime"
 	"sync"
 	"testing"
@@ -55,7 +56,7 @@ func (s *fakeSource) Snapshot(ctx context.Context, _ int64) (availability.Snapsh
 	return snap, nil
 }
 
-func (s *fakeSource) Spaces(ctx context.Context, _ int64) ([]availability.SpaceState, error) {
+func (s *fakeSource) Spaces(ctx context.Context, _ int64) (availability.Layout, error) {
 	s.mu.Lock()
 	s.spaceCalls++
 	fail, block := s.failSpaces > 0, s.blockSpaces
@@ -67,13 +68,13 @@ func (s *fakeSource) Spaces(ctx context.Context, _ int64) ([]availability.SpaceS
 		s.wait(ctx)
 	}
 	if fail {
-		return nil, errDown
+		return availability.Layout{}, errDown
 	}
 	out := make([]availability.SpaceState, 280)
 	for i := range out {
-		out[i] = availability.SpaceState{Code: fmt.Sprintf("E%03d", i+1), State: "free"}
+		out[i] = availability.SpaceState{Code: fmt.Sprintf("E%03d", i+1), State: "free", Kind: "standard", Level: "N1", Block: "A"}
 	}
-	return out, nil
+	return availability.Layout{Levels: []availability.LevelRef{{Code: "N1", Name: "Nivel 1", Blocks: []availability.BlockRef{{Code: "A", Name: "Bloque A"}}}}, Spaces: out}, nil
 }
 
 // wait signals a blocked query and waits for its release, or for Close.
@@ -244,7 +245,7 @@ func TestHub_SpacesDeltaAndOverflowResync(t *testing.T) {
 	}
 	for _, code := range []string{"E001", "E002", "E117"} {
 		msg := <-sub.Spaces()
-		if msg.Full || len(msg.Spaces) != 1 || msg.Spaces[0] != (availability.SpaceState{Code: code, State: "occupied"}) {
+		if msg.Full() || len(msg.Deltas) != 1 || msg.Deltas[0] != (availability.SpaceDelta{Code: code, State: "occupied"}) {
 			t.Fatalf("delta = %+v, want %s occupied", msg, code)
 		}
 	}
@@ -257,8 +258,8 @@ func TestHub_SpacesDeltaAndOverflowResync(t *testing.T) {
 	}
 	h.WaitIdle()
 	msg := <-sub.Spaces()
-	if !msg.Full || len(msg.Spaces) != 280 {
-		t.Fatalf("after overflow got full=%v with %d spaces, want a full resync of 280", msg.Full, len(msg.Spaces))
+	if !msg.Full() || len(msg.Layout.Spaces) != 280 {
+		t.Fatalf("after overflow got full=%v, want a full resync of 280", msg.Full())
 	}
 	if n := len(sub.Spaces()); n != 0 {
 		t.Fatalf("%d messages queued after the resync", n)
@@ -268,7 +269,7 @@ func TestHub_SpacesDeltaAndOverflowResync(t *testing.T) {
 	}
 
 	h.SpaceChanged(1, "E005", "out_of_service")
-	if msg := <-sub.Spaces(); msg.Full || msg.Spaces[0].Code != "E005" {
+	if msg := <-sub.Spaces(); msg.Full() || msg.Deltas[0].Code != "E005" {
 		t.Fatalf("after resync got %+v, want deltas again", msg)
 	}
 }
@@ -290,8 +291,8 @@ func TestHub_ResyncSendsFreshSnapshots(t *testing.T) {
 		}
 	}
 	msg := <-withSpaces.Spaces()
-	if !msg.Full || len(msg.Spaces) != 280 {
-		t.Fatalf("resync spaces = full %v, %d spaces; want full 280", msg.Full, len(msg.Spaces))
+	if !msg.Full() || len(msg.Layout.Spaces) != 280 {
+		t.Fatalf("resync spaces = full %v; want full 280", msg.Full())
 	}
 	if got := len(src.calls()); got != 2 {
 		t.Errorf("Snapshot calls = %d, want one per lot (2)", got)
@@ -397,8 +398,8 @@ func TestHub_RetriesFailedSpacesFetch(t *testing.T) {
 	advance(h, clk, availability.CoalesceWindow)
 
 	msg := <-sub.Spaces()
-	if !msg.Full || len(msg.Spaces) != 280 {
-		t.Fatalf("after the retry got full=%v with %d spaces, want full 280", msg.Full, len(msg.Spaces))
+	if !msg.Full() || len(msg.Layout.Spaces) != 280 {
+		t.Fatalf("after the retry got full=%v, want full 280", msg.Full())
 	}
 	if n := src.spacesCalls(); n != 2 {
 		t.Fatalf("Spaces calls = %d, want the failure and one retry", n)
@@ -463,11 +464,11 @@ func TestHub_DeltaDuringFullFetchIsReplayed(t *testing.T) {
 	src.release <- struct{}{}
 	h.WaitIdle()
 
-	if msg := nextSpaces(t, sub); !msg.Full || len(msg.Spaces) != 280 {
-		t.Fatalf("first message full=%v with %d spaces, want the full snapshot", msg.Full, len(msg.Spaces))
+	if msg := nextSpaces(t, sub); !msg.Full() || len(msg.Layout.Spaces) != 280 {
+		t.Fatalf("first message full=%v, want the full snapshot", msg.Full())
 	}
 	msg := nextSpaces(t, sub)
-	if msg.Full || len(msg.Spaces) != 1 || msg.Spaces[0] != (availability.SpaceState{Code: "E117", State: "occupied"}) {
+	if msg.Full() || len(msg.Deltas) != 1 || msg.Deltas[0] != (availability.SpaceDelta{Code: "E117", State: "occupied"}) {
 		t.Fatalf("second message %+v, want the replayed E117 delta", msg)
 	}
 }
@@ -495,8 +496,8 @@ func TestHub_RefetchLoopIsBounded(t *testing.T) {
 
 	src.set(func(s *fakeSource) { s.blockSpaces = false })
 	advance(h, clk, availability.CoalesceWindow)
-	if msg := <-sub.Spaces(); !msg.Full || len(msg.Spaces) != 280 {
-		t.Fatalf("scheduled refetch sent full=%v with %d spaces", msg.Full, len(msg.Spaces))
+	if msg := <-sub.Spaces(); !msg.Full() || len(msg.Layout.Spaces) != 280 {
+		t.Fatalf("scheduled refetch sent full=%v", msg.Full())
 	}
 }
 
@@ -575,5 +576,77 @@ func TestHub_SlowQueryDoesNotBlockCaller(t *testing.T) {
 	h.WaitIdle()
 	if v := readVersion(t, slow); v != 0 {
 		t.Fatalf("version %d", v)
+	}
+}
+
+func TestHub_LayoutChangedSendsFull(t *testing.T) {
+	h, src, _ := newTestHub(t)
+	sub, _ := h.Subscribe(1, true)
+	plain, _ := h.Subscribe(1, false)
+	other, _ := h.Subscribe(2, true)
+	h.SpaceChanged(1, "E001", "occupied") // a queued delta the full frame replaces
+
+	h.LayoutChanged(1)
+	h.WaitIdle()
+
+	msg := nextSpaces(t, sub)
+	if !msg.Full() || len(msg.Layout.Spaces) != 280 || len(msg.Layout.Levels) != 1 {
+		t.Fatalf("after LayoutChanged got full=%v, want a full frame with levels and 280 spaces", msg.Full())
+	}
+	if n := len(sub.Spaces()); n != 0 {
+		t.Fatalf("%d messages queued behind the full frame, want the stale delta dropped", n)
+	}
+	if n := len(plain.Spaces()); n != 0 {
+		t.Fatalf("subscriber without spaces got %d messages", n)
+	}
+	if n := len(other.Spaces()); n != 0 {
+		t.Fatalf("subscriber of another lot got %d messages", n)
+	}
+	if n := src.spacesCalls(); n != 1 {
+		t.Fatalf("Spaces calls = %d, want 1", n)
+	}
+	if n := len(plain.Availability()); n != 0 {
+		t.Fatalf("LayoutChanged pushed %d availability payloads", n)
+	}
+	h.LayoutChanged(99) // no subscribers: nothing happens
+}
+
+func TestHub_DeltaShapeUnchanged(t *testing.T) {
+	h, _, _ := newTestHub(t)
+	sub, _ := h.Subscribe(1, true)
+	h.SpaceChanged(1, "E010", "occupied")
+	b, err := json.Marshal(<-sub.Spaces())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"full":false,"spaces":[{"code":"E010","state":"occupied"}]}`; string(b) != want {
+		t.Fatalf("delta = %s, want %s", b, want)
+	}
+}
+
+func TestSpacesMsg_FullJSONRoundTrip(t *testing.T) {
+	layout := availability.Layout{
+		Levels: []availability.LevelRef{{Code: "N1", Name: "Nivel 1", Blocks: []availability.BlockRef{{Code: "A", Name: "Bloque A"}}}},
+		Spaces: []availability.SpaceState{{Code: "E001", State: "free", Kind: "standard", Level: "N1", Block: "A"}},
+	}
+	b, err := json.Marshal(availability.SpacesMsg{Layout: &layout})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"full":true,"levels":[{"code":"N1","name":"Nivel 1","blocks":[{"code":"A","name":"Bloque A"}]}],` +
+		`"spaces":[{"code":"E001","state":"free","kind":"standard","level":"N1","block":"A","reserved":false}]}`
+	if string(b) != want {
+		t.Fatalf("full frame = %s\nwant %s", b, want)
+	}
+	var back availability.SpacesMsg
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back, availability.SpacesMsg{Layout: &layout}) {
+		t.Fatalf("round trip = %+v", back)
+	}
+	empty, _ := json.Marshal(availability.SpacesMsg{Layout: &availability.Layout{}})
+	if string(empty) != `{"full":true,"levels":[],"spaces":[]}` {
+		t.Fatalf("empty full frame = %s", empty)
 	}
 }
