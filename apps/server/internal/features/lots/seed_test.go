@@ -2,7 +2,9 @@ package lots_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/lots"
@@ -111,4 +113,75 @@ func assertCount(t *testing.T, pool *pgxpool.Pool, query string, want int64) {
 	if got != want {
 		t.Errorf("%s = %d, want %d", query, got, want)
 	}
+}
+
+func TestSeed_CreatesLayout(t *testing.T) {
+	pool := testsupport.NewDB(t)
+	ctx := t.Context()
+
+	lotID, err := lots.SeedTx(ctx, pool)
+	if err != nil {
+		t.Fatalf("SeedTx: %v", err)
+	}
+	assertCount(t, pool, "select count(*) from lot_levels", 4)
+	assertCount(t, pool, "select count(*) from lot_blocks", 8)
+	assertCount(t, pool, "select count(*) from spaces where block_id is not null and retired_at is null", seedCapacity)
+
+	for code, want := range map[string]string{
+		"E001": "N1/A", "E035": "N1/A", "E036": "N1/B", "E070": "N1/B",
+		"E071": "N2/A", "E140": "N2/B", "E141": "N3/A", "E210": "N3/B",
+		"E211": "N4/A", "E246": "N4/B", "E280": "N4/B",
+	} {
+		var got string
+		err := pool.QueryRow(ctx, `select lv.code || '/' || bl.code from spaces s
+			join lot_blocks bl on bl.id = s.block_id join lot_levels lv on lv.id = bl.level_id
+			where s.lot_id = $1 and s.code = $2`, lotID, code).Scan(&got)
+		if err != nil || got != want {
+			t.Errorf("%s -> %q (err %v), want %s", code, got, err, want)
+		}
+	}
+	var capacity int32
+	if err := pool.QueryRow(ctx, "select capacity from lots where id = $1", lotID).Scan(&capacity); err != nil || capacity != seedCapacity {
+		t.Errorf("capacity = %d (err %v), want %d", capacity, err, seedCapacity)
+	}
+}
+
+// TestSeed_KeepsAdminChanges covers a compose or deploy re-run after an admin
+// retired and added spaces: the seed must not undo either, nor reset the
+// capacity to 280.
+func TestSeed_KeepsAdminChanges(t *testing.T) {
+	pool := testsupport.NewDB(t)
+	ctx := t.Context()
+	q := dbgen.New(pool)
+
+	lotID, err := lots.SeedTx(ctx, pool)
+	if err != nil {
+		t.Fatalf("SeedTx: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `insert into spaces (lot_id, code, block_id)
+		select $1, 'S001', bl.id from lot_blocks bl join lot_levels lv on lv.id = bl.level_id
+		where lv.lot_id = $1 and lv.code = 'N1' and bl.code = 'A'`, lotID); err != nil {
+		t.Fatalf("insert S001: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `update spaces set retired_at = $2 where lot_id = $1 and code = 'E002'`, lotID, time.Now()); err != nil {
+		t.Fatalf("retire E002: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `update lot_levels set name = 'Sótano' where lot_id = $1 and code = 'N1'`, lotID); err != nil {
+		t.Fatalf("rename N1: %v", err)
+	}
+	if _, err := q.SyncLotCapacity(ctx, dbgen.SyncLotCapacityParams{LotID: lotID, Now: pgtype.Timestamptz{Time: time.Now(), Valid: true}}); err != nil {
+		t.Fatalf("SyncLotCapacity: %v", err)
+	}
+
+	if _, err := lots.SeedTx(ctx, pool); err != nil {
+		t.Fatalf("second SeedTx: %v", err)
+	}
+	var capacity int32
+	if err := pool.QueryRow(ctx, "select capacity from lots where id = $1", lotID).Scan(&capacity); err != nil || capacity != seedCapacity {
+		t.Errorf("capacity = %d (err %v), want %d (280 - 1 + 1)", capacity, err, seedCapacity)
+	}
+	assertCount(t, pool, "select count(*) from spaces where code = 'E002' and retired_at is not null", 1)
+	assertCount(t, pool, "select count(*) from spaces where code = 'S001' and retired_at is null", 1)
+	assertCount(t, pool, "select count(*) from spaces", seedCapacity+1)
+	assertCount(t, pool, "select count(*) from lot_levels where code = 'N1' and name = 'Sótano'", 1)
 }

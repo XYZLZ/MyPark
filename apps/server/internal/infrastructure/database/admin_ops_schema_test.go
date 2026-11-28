@@ -48,8 +48,8 @@ func TestMigration_SensorStateBackfill(t *testing.T) {
 			t.Fatalf("insert space %s: %v", code, err)
 		}
 	}
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("migrate up: %v", err)
+	if _, err := provider.UpTo(ctx, 12); err != nil {
+		t.Fatalf("migrate to 12: %v", err)
 	}
 	rows, err := pool.Query(ctx, `select code, sensor_state from spaces order by code`)
 	if err != nil {

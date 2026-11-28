@@ -1,25 +1,68 @@
 -- name: UpsertLotBySlug :one
 -- Inserts the lot or updates its descriptive fields, and always returns its
 -- id (do nothing would return no row on conflict). updated_at changes only
--- when a value actually changed. latitude and longitude are not touched.
+-- when a value actually changed. latitude and longitude are not touched, and
+-- neither is capacity once the lot exists: it follows the live spaces
+-- (SyncLotCapacity), so a seed re-run never undoes an admin change.
 insert into lots (slug, name, address, capacity)
 values (@slug, @name, @address, @capacity)
 on conflict (slug) do update
 set name = excluded.name,
     address = excluded.address,
-    capacity = excluded.capacity,
     updated_at = case
-        when (lots.name, lots.address, lots.capacity)
-            is distinct from (excluded.name, excluded.address, excluded.capacity)
+        when (lots.name, lots.address)
+            is distinct from (excluded.name, excluded.address)
         then now()
         else lots.updated_at
     end
 returning id;
 
+-- name: UpsertLevel :one
+-- Seed insert: an existing (lot, code) level is left as it is (an admin may
+-- have renamed it) and its id is returned.
+with ins as (
+    insert into lot_levels (lot_id, code, name, sort)
+    values (@lot_id, @code, @name, @sort)
+    on conflict (lot_id, code) do nothing
+    returning id
+)
+select id from ins
+union all
+select id from lot_levels where lot_id = @lot_id and code = @code
+limit 1;
+
+-- name: UpsertBlock :one
+-- Seed insert, same rule as UpsertLevel.
+with ins as (
+    insert into lot_blocks (level_id, code, name, sort)
+    values (@level_id, @code, @name, @sort)
+    on conflict (level_id, code) do nothing
+    returning id
+)
+select id from ins
+union all
+select id from lot_blocks where level_id = @level_id and code = @code
+limit 1;
+
 -- name: InsertSpace :exec
-insert into spaces (lot_id, code)
-values (@lot_id, @code)
+-- Seed insert only: it does nothing on a taken code. Admin creates use their
+-- own insert so a duplicate code is reported.
+insert into spaces (lot_id, code, block_id)
+values (@lot_id, @code, @block_id)
 on conflict (lot_id, code) do nothing;
+
+-- name: SyncLotCapacity :one
+-- The lot capacity is the number of live (not retired) spaces, out-of-service
+-- ones included. updated_at moves to @now only when the value changes.
+update lots
+set capacity = live.n,
+    updated_at = case when lots.capacity is distinct from live.n then @now::timestamptz else lots.updated_at end
+from (
+    select count(*)::int as n from spaces
+    where lot_id = @lot_id and retired_at is null
+) live
+where lots.id = @lot_id
+returning lots.capacity;
 
 -- name: CountSpacesByLot :one
 select count(*) from spaces

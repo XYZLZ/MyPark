@@ -123,7 +123,12 @@ func TestSpaces_StatusCheckRejectsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("insert lot: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `insert into spaces (lot_id, code) values ($1, 'E001')`, lotID); err != nil {
+	var blockID int64
+	if err := pool.QueryRow(ctx, `with lv as (insert into lot_levels (lot_id, code, name, sort) values ($1, 'N1', 'Nivel 1', 1) returning id)
+		insert into lot_blocks (level_id, code, name, sort) select id, 'A', 'Bloque A', 1 from lv returning id`, lotID).Scan(&blockID); err != nil {
+		t.Fatalf("insert level and block: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `insert into spaces (lot_id, code, block_id) values ($1, 'E001', $2)`, lotID, blockID); err != nil {
 		t.Fatalf("insert space: %v", err)
 	}
 

@@ -408,18 +408,21 @@ func (q *Queries) InsertLotClosure(ctx context.Context, arg InsertLotClosurePara
 }
 
 const insertSpace = `-- name: InsertSpace :exec
-insert into spaces (lot_id, code)
-values ($1, $2)
+insert into spaces (lot_id, code, block_id)
+values ($1, $2, $3)
 on conflict (lot_id, code) do nothing
 `
 
 type InsertSpaceParams struct {
-	LotID int64
-	Code  string
+	LotID   int64
+	Code    string
+	BlockID int64
 }
 
+// Seed insert only: it does nothing on a taken code. Admin creates use their
+// own insert so a duplicate code is reported.
 func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error {
-	_, err := q.db.Exec(ctx, insertSpace, arg.LotID, arg.Code)
+	_, err := q.db.Exec(ctx, insertSpace, arg.LotID, arg.Code, arg.BlockID)
 	return err
 }
 
@@ -776,6 +779,32 @@ func (q *Queries) SetSpaceStatus(ctx context.Context, arg SetSpaceStatusParams) 
 	return err
 }
 
+const syncLotCapacity = `-- name: SyncLotCapacity :one
+update lots
+set capacity = live.n,
+    updated_at = case when lots.capacity is distinct from live.n then $1::timestamptz else lots.updated_at end
+from (
+    select count(*)::int as n from spaces
+    where lot_id = $2 and retired_at is null
+) live
+where lots.id = $2
+returning lots.capacity
+`
+
+type SyncLotCapacityParams struct {
+	Now   pgtype.Timestamptz
+	LotID int64
+}
+
+// The lot capacity is the number of live (not retired) spaces, out-of-service
+// ones included. updated_at moves to @now only when the value changes.
+func (q *Queries) SyncLotCapacity(ctx context.Context, arg SyncLotCapacityParams) (int32, error) {
+	row := q.db.QueryRow(ctx, syncLotCapacity, arg.Now, arg.LotID)
+	var capacity int32
+	err := row.Scan(&capacity)
+	return capacity, err
+}
+
 const updateLotDetails = `-- name: UpdateLotDetails :exec
 update lots
 set name = $1,
@@ -811,16 +840,82 @@ func (q *Queries) UpdateLotDetails(ctx context.Context, arg UpdateLotDetailsPara
 	return err
 }
 
+const upsertBlock = `-- name: UpsertBlock :one
+with ins as (
+    insert into lot_blocks (level_id, code, name, sort)
+    values ($1, $2, $3, $4)
+    on conflict (level_id, code) do nothing
+    returning id
+)
+select id from ins
+union all
+select id from lot_blocks where level_id = $1 and code = $2
+limit 1
+`
+
+type UpsertBlockParams struct {
+	LevelID int64
+	Code    string
+	Name    string
+	Sort    int32
+}
+
+// Seed insert, same rule as UpsertLevel.
+func (q *Queries) UpsertBlock(ctx context.Context, arg UpsertBlockParams) (int64, error) {
+	row := q.db.QueryRow(ctx, upsertBlock,
+		arg.LevelID,
+		arg.Code,
+		arg.Name,
+		arg.Sort,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const upsertLevel = `-- name: UpsertLevel :one
+with ins as (
+    insert into lot_levels (lot_id, code, name, sort)
+    values ($1, $2, $3, $4)
+    on conflict (lot_id, code) do nothing
+    returning id
+)
+select id from ins
+union all
+select id from lot_levels where lot_id = $1 and code = $2
+limit 1
+`
+
+type UpsertLevelParams struct {
+	LotID int64
+	Code  string
+	Name  string
+	Sort  int32
+}
+
+// Seed insert: an existing (lot, code) level is left as it is (an admin may
+// have renamed it) and its id is returned.
+func (q *Queries) UpsertLevel(ctx context.Context, arg UpsertLevelParams) (int64, error) {
+	row := q.db.QueryRow(ctx, upsertLevel,
+		arg.LotID,
+		arg.Code,
+		arg.Name,
+		arg.Sort,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const upsertLotBySlug = `-- name: UpsertLotBySlug :one
 insert into lots (slug, name, address, capacity)
 values ($1, $2, $3, $4)
 on conflict (slug) do update
 set name = excluded.name,
     address = excluded.address,
-    capacity = excluded.capacity,
     updated_at = case
-        when (lots.name, lots.address, lots.capacity)
-            is distinct from (excluded.name, excluded.address, excluded.capacity)
+        when (lots.name, lots.address)
+            is distinct from (excluded.name, excluded.address)
         then now()
         else lots.updated_at
     end
@@ -836,7 +931,9 @@ type UpsertLotBySlugParams struct {
 
 // Inserts the lot or updates its descriptive fields, and always returns its
 // id (do nothing would return no row on conflict). updated_at changes only
-// when a value actually changed. latitude and longitude are not touched.
+// when a value actually changed. latitude and longitude are not touched, and
+// neither is capacity once the lot exists: it follows the live spaces
+// (SyncLotCapacity), so a seed re-run never undoes an admin change.
 func (q *Queries) UpsertLotBySlug(ctx context.Context, arg UpsertLotBySlugParams) (int64, error) {
 	row := q.db.QueryRow(ctx, upsertLotBySlug,
 		arg.Slug,
