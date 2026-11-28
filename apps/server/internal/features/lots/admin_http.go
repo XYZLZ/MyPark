@@ -30,6 +30,7 @@ func NewAdminHandler(svc *Admin, v *validation.Validator, log *slog.Logger) *Adm
 
 // Register adds the admin lot routes to r.
 func (h *AdminHandler) Register(r *router.Router) {
+	h.registerLayout(r)
 	r.Handle("GET /v1/admin/lot", router.Policy{Roles: router.AdminOnly}, h.get)
 	r.Handle("PATCH /v1/admin/lot", router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.update)
 	r.Handle("GET /v1/admin/spaces", router.Policy{Roles: router.AdminOnly}, h.listSpaces)

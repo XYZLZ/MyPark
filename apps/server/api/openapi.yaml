@@ -2089,7 +2089,6 @@ paths:
         paginated.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       responses:
         "200":
           description: The levels.
@@ -2115,7 +2114,6 @@ paths:
         levels is 409 `layout.limit_reached` with `details.limit` 20. Audited as `level.created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:
@@ -2163,7 +2161,6 @@ paths:
         `level.updated`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:
@@ -2208,7 +2205,6 @@ paths:
         `level.retired`, with the block codes in the metadata.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:
@@ -2252,7 +2248,6 @@ paths:
         `layout.limit_reached` with `details.limit` 20. Audited as `block.created`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:
@@ -2301,7 +2296,6 @@ paths:
         `block.updated`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:
@@ -2344,7 +2338,6 @@ paths:
         retired block is 409 `block.retired`. Audited as `block.retired`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-spaces-places
       requestBody:
         required: true
         content:

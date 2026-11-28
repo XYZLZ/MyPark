@@ -368,6 +368,34 @@ var matrix = map[string]matrixEntry{
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("POST", "/v1/admin/spaces/E010/in-service", map[string]any{"reason": "Sensor fixed"})
 	}},
+	"GET /v1/admin/levels": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/levels", nil)
+	}},
+	"POST /v1/admin/levels": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/levels", map[string]any{"code": "MX", "name": "Matrix", "sort": 9, "reason": "Matrix level"})
+	}},
+	"PATCH /v1/admin/levels/{id}": {build: func(f *fixture) *http.Request {
+		level, _ := matrixLayout(f)
+		return jsonReq("PATCH", "/v1/admin/levels/"+level, map[string]any{"name": "Matrix 2", "sort": 9, "reason": "Matrix edit"})
+	}},
+	"POST /v1/admin/levels/{id}/retire": {build: func(f *fixture) *http.Request {
+		level, _ := matrixLayout(f)
+		return jsonReq("POST", "/v1/admin/levels/"+level+"/retire", map[string]any{"reason": "Matrix retire"})
+	}},
+	"POST /v1/admin/blocks": {build: func(f *fixture) *http.Request {
+		level, _ := matrixLayout(f)
+		return jsonReq("POST", "/v1/admin/blocks", map[string]any{"level_id": level, "code": "MY", "name": "Matrix", "sort": 9, "reason": "Matrix block"})
+	}},
+	"PATCH /v1/admin/blocks/{id}": {build: func(f *fixture) *http.Request {
+		_, block := matrixLayout(f)
+		return jsonReq("PATCH", "/v1/admin/blocks/"+block, map[string]any{"name": "Matrix 2", "sort": 9, "reason": "Matrix edit"})
+	}},
+	"POST /v1/admin/blocks/{id}/retire": {build: func(f *fixture) *http.Request {
+		_, block := matrixLayout(f)
+		return jsonReq("POST", "/v1/admin/blocks/"+block+"/retire", map[string]any{"reason": "Matrix retire"})
+	}},
 	"GET /v1/admin/dashboard": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/dashboard", nil)
@@ -782,6 +810,13 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/spaces":                        {access: "admin"},
 	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/levels":                        {access: "admin"},
+	"POST /v1/admin/levels":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/levels/{id}":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/levels/{id}/retire":           {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/blocks":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/blocks/{id}":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/blocks/{id}/retire":           {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/dashboard":                     {access: "admin"},
 	"GET /v1/admin/stream":                        {access: "admin", limit: &ratelimit.AdminStreamUser},
 	"GET /v1/admin/analytics/occupancy":           {access: "admin", limit: &ratelimit.AnalyticsReadUser},
@@ -1005,4 +1040,27 @@ func matrixAlert(f *fixture, kind string) string {
 		f.env.t.Fatalf("matrix alert: %v", err)
 	}
 	return f.alertID
+}
+
+// matrixLayout returns the public ids of an empty level MXL and its empty block
+// MXB, creating them once, so the layout routes can edit and retire for real.
+func matrixLayout(f *fixture) (level, block string) {
+	f.env.t.Helper()
+	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
+	ctx := f.env.t.Context()
+	if _, err := f.env.db.Super.Exec(ctx,
+		`insert into lot_levels (lot_id, code, name, sort) values ($1, 'MXL', 'Matrix', 9) on conflict do nothing`, lot); err != nil {
+		f.env.t.Fatalf("matrix level: %v", err)
+	}
+	if _, err := f.env.db.Super.Exec(ctx,
+		`insert into lot_blocks (level_id, code, name, sort)
+		 select id, 'MXB', 'Matrix', 9 from lot_levels where lot_id = $1 and code = 'MXL' on conflict do nothing`, lot); err != nil {
+		f.env.t.Fatalf("matrix block: %v", err)
+	}
+	if err := f.env.db.Super.QueryRow(ctx,
+		`select lv.public_id::text, bl.public_id::text from lot_levels lv join lot_blocks bl on bl.level_id = lv.id
+		 where lv.lot_id = $1 and lv.code = 'MXL' and bl.code = 'MXB'`, lot).Scan(&level, &block); err != nil {
+		f.env.t.Fatalf("matrix layout ids: %v", err)
+	}
+	return level, block
 }

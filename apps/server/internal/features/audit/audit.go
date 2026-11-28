@@ -74,6 +74,16 @@ const (
 	// M4 slice 4: an admin resolves an alert, or refunds a payment by hand.
 	AlertResolved          = "alert.resolved"
 	PaymentRefundedByAdmin = "payment.refunded_by_admin"
+
+	// Client changes slice 1: the layout. Entity type "level" has EntityID the
+	// level code; "block" has "<level code>:<block code>" (the colon passes the
+	// audit filter's entity_id pattern and cannot appear in a code).
+	LevelCreated = "level.created"
+	LevelUpdated = "level.updated"
+	LevelRetired = "level.retired"
+	BlockCreated = "block.created"
+	BlockUpdated = "block.updated"
+	BlockRetired = "block.retired"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created
