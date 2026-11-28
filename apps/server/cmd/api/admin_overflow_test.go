@@ -48,17 +48,29 @@ func TestAdminOverflow_CRUD(t *testing.T) {
 	if rows := e.layoutAudits("overflow_place.updated"); len(rows) != 1 || rows[0].After["active"] != false {
 		t.Fatalf("updated audits = %v", rows)
 	}
+	if rows := e.layoutAudits("overflow_place.updated"); rows[0].Before["active"] != true || rows[0].After["active"] != false {
+		t.Fatalf("update before/after = %v / %v", rows[0].Before, rows[0].After)
+	}
+	// PATCH clears maps_url; an empty one is treated as omitted.
+	e.layoutOK("PATCH", placesPath+"/"+id, placeBody("Parqueo Norte", map[string]any{"active": false, "maps_url": "HTTPS://WWW.GOOGLE.COM/maps/x"}), http.StatusOK)
+	cleared := e.layoutOK("PATCH", placesPath+"/"+id, placeBody("Parqueo Norte", map[string]any{"active": false}), http.StatusOK)
+	if cleared["maps_url"] != nil {
+		t.Fatalf("maps_url not cleared: %v", cleared)
+	}
+	if empty := e.layoutOK("PATCH", placesPath+"/"+id, placeBody("Parqueo Norte", map[string]any{"active": false, "maps_url": "  "}), http.StatusOK); empty["maps_url"] != nil {
+		t.Fatalf("empty maps_url kept: %v", empty)
+	}
 	// An edit that changes nothing writes no audit row.
 	e.layoutOK("PATCH", placesPath+"/"+id, placeBody("Parqueo Norte", map[string]any{"active": false}), http.StatusOK)
-	if rows := e.layoutAudits("overflow_place.updated"); len(rows) != 1 {
-		t.Fatalf("no-op edit audited: %v", rows)
+	if rows := e.layoutAudits("overflow_place.updated"); len(rows) != 3 {
+		t.Fatalf("no-op edit audited or edits missing: %v", rows)
 	}
 
 	r := e.layoutOK("POST", placesPath+"/"+id+"/retire", map[string]any{"reason": "Closed for good"}, http.StatusOK)
 	if r["retired_at"] == nil {
 		t.Fatalf("retired = %v", r)
 	}
-	if rows := e.layoutAudits("overflow_place.retired"); len(rows) != 1 || rows[0].Reason != "Closed for good" {
+	if rows := e.layoutAudits("overflow_place.retired"); len(rows) != 1 || rows[0].Reason != "Closed for good" || rows[0].Before["retired"] != false || rows[0].After["retired"] != true {
 		t.Fatalf("retired audits = %v", rows)
 	}
 	// The name is free again after the retire.
@@ -110,6 +122,13 @@ func TestAdminOverflow_Refusals(t *testing.T) {
 	e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{"latitude": 91, "longitude": 0}), unprocessable, errcodes.ValidationFailed)
 	e.layoutRefused("POST", placesPath, placeBody("", nil), unprocessable, errcodes.ValidationFailed)
 	e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{"junk": 1}), unprocessable, errcodes.ValidationFailed)
+	for _, field := range []string{"name", "address"} {
+		for _, bad := range []string{"a\u0000b", "a\r\nb"} {
+			e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{field: bad}), unprocessable, errcodes.ValidationFailed)
+		}
+	}
+	e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{"maps_url": "https://goo.gl/abc"}), unprocessable, errcodes.ValidationFailed)
+	e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{"maps_url": "https://www.google.com/url?q=https://evil.example"}), unprocessable, errcodes.ValidationFailed)
 	for _, bad := range []string{"ftp://maps.google.com/x", "http://www.google.com/maps", "https://evil.com/maps", "https://google.com.evil.com/"} {
 		resp := e.layoutRefused("POST", placesPath, placeBody("A", map[string]any{"maps_url": bad}), unprocessable, errcodes.ValidationFailed)
 		raw, _ := json.Marshal(resp)

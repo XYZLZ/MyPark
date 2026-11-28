@@ -2,6 +2,7 @@ package overflow
 
 import (
 	"net/url"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -24,23 +25,67 @@ var mapsHosts = map[string]bool{
 	"goo.gl":            true,
 }
 
-// ValidMapsURL reports whether raw is a link the driver may be sent to: an
-// https URL of at most 500 characters whose host is on the allow-list, with no
-// credentials, port, whitespace, control character or backslash.
-func ValidMapsURL(raw string) bool {
+// mapsPathRule is the path a host may serve. Google and goo.gl also host
+// general redirectors (/url?q=..., goo.gl/<id>), so a bare host check would let
+// a "map link" land anywhere; the maps hosts below are restricted to map paths.
+// Task 11's zod check must mirror these rules.
+func mapsPathOK(host, path string) bool {
+	switch host {
+	case "maps.google.com", "maps.app.goo.gl":
+		return true
+	case "goo.gl":
+		return strings.HasPrefix(path, "/maps/")
+	default: // google.com, www.google.com, google.com.do, www.google.com.do
+		return path == "/maps" || strings.HasPrefix(path, "/maps/")
+	}
+}
+
+// normalizeMapsURL checks a pasted link and returns its normalized form (the
+// one stored and emitted): https only, at most 500 characters, a host on the
+// allow-list (matched after lower-casing the scheme and host), a path allowed
+// for that host, and no credentials, port, whitespace, control character,
+// backslash, quote, angle bracket, dot segment or encoded CR, LF or NUL.
+func normalizeMapsURL(raw string) (string, bool) {
 	if raw == "" || utf8.RuneCountInString(raw) > maxMapsURL {
-		return false
+		return "", false
 	}
 	for _, r := range raw {
-		if unicode.IsSpace(r) || unicode.IsControl(r) || r == '\\' {
-			return false
+		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("\\\"<>", r) {
+			return "", false
 		}
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" {
-		return false
+	low := strings.ToLower(raw)
+	if strings.Contains(low, "%0d") || strings.Contains(low, "%0a") || strings.Contains(low, "%00") {
+		return "", false
 	}
-	return mapsHosts[u.Host]
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Opaque != "" || !strings.EqualFold(u.Scheme, "https") {
+		return "", false
+	}
+	u.Scheme = "https"
+	u.Host = strings.ToLower(u.Host)
+	if !mapsHosts[u.Host] {
+		return "", false
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if seg == ".." || seg == "." {
+			return "", false
+		}
+	}
+	if !mapsPathOK(u.Host, u.Path) {
+		return "", false
+	}
+	out := u.String()
+	if utf8.RuneCountInString(out) > maxMapsURL {
+		return "", false
+	}
+	return out, true
+}
+
+// ValidMapsURL reports whether raw is a link the driver may be sent to.
+func ValidMapsURL(raw string) bool {
+	_, ok := normalizeMapsURL(raw)
+	return ok
 }
 
 // mapsURLError is the 422 for a pasted link that fails ValidMapsURL.

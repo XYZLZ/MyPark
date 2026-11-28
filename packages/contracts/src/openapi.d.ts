@@ -3208,7 +3208,7 @@ export interface components {
         OverflowPlaceRequest: {
             name: string;
             address: string;
-            /** @description Optional. https on google.com, www.google.com, maps.google.com, google.com.do, www.google.com.do, maps.app.goo.gl or goo.gl (422 `map_url` otherwise). */
+            /** @description Optional. https only, at most 500 characters. Hosts and paths: maps.google.com and maps.app.goo.gl (any path); google.com, www.google.com, google.com.do and www.google.com.do (path /maps or /maps/...); goo.gl (path /maps/...). Anything else, including other Google paths such as /url, is 422 `map_url`. The stored link is normalized (lower-case scheme and host). */
             maps_url?: string;
             latitude?: number;
             longitude?: number;

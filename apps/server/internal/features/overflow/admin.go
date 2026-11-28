@@ -157,12 +157,17 @@ func (a *Admin) List(ctx context.Context, p authz.Principal, f Filter) ([]Place,
 	return out, next, nil
 }
 
-// checked validates what the handler does not: the maps link host.
-func (in PlaceInput) checked() error {
-	if in.MapsURL != nil && !ValidMapsURL(*in.MapsURL) {
-		return mapsURLError()
+// checked validates what the handler does not, the maps link, and replaces it
+// with its normalized form.
+func (in PlaceInput) checked() (PlaceInput, error) {
+	if in.MapsURL != nil {
+		link, ok := normalizeMapsURL(*in.MapsURL)
+		if !ok {
+			return in, mapsURLError()
+		}
+		in.MapsURL = &link
 	}
-	return nil
+	return in, nil
 }
 
 // stored is the input in column form.
@@ -188,7 +193,7 @@ func values(p Place) map[string]any {
 	return map[string]any{
 		"name": p.Name, "address": p.Address, "maps_url": p.MapsURL,
 		"latitude": p.Latitude, "longitude": p.Longitude,
-		"capacity": p.Capacity, "active": p.Active,
+		"capacity": p.Capacity, "active": p.Active, "retired": p.RetiredAt != nil,
 	}
 }
 
@@ -225,7 +230,8 @@ func (a *Admin) Create(ctx context.Context, p authz.Principal, in PlaceInput) (P
 	if err := admin.Require(p); err != nil {
 		return Place{}, err
 	}
-	if err := in.checked(); err != nil {
+	in, err := in.checked()
+	if err != nil {
 		return Place{}, err
 	}
 	reason, err := admin.ParseReason(in.Reason)
@@ -276,7 +282,8 @@ func (a *Admin) Update(ctx context.Context, p authz.Principal, id uuid.UUID, in 
 	if err := admin.Require(p); err != nil {
 		return Place{}, err
 	}
-	if err := in.checked(); err != nil {
+	in, err := in.checked()
+	if err != nil {
 		return Place{}, err
 	}
 	reason, err := admin.ParseReason(in.Reason)

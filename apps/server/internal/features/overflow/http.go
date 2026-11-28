@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -106,6 +107,11 @@ func (h *Handler) decode(r *http.Request) (PlaceInput, error) {
 	}
 	if req.Longitude != nil && req.Latitude == nil {
 		missing = append(missing, validation.FieldError{Field: "latitude", Rule: "required"})
+	}
+	for field, v := range map[string]string{"name": vals.Name, "address": vals.Address} {
+		if strings.ContainsFunc(v, unicode.IsControl) {
+			missing = append(missing, validation.FieldError{Field: field, Rule: "pattern"})
+		}
 	}
 	if len(missing) > 0 {
 		return PlaceInput{}, httpx.InvalidFields(missing...)

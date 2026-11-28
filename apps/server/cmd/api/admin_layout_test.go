@@ -75,14 +75,14 @@ func (e *adminLotEnv) newBlock(levelID, code string) map[string]any {
 
 type layoutAudit struct {
 	EntityType, EntityID, Reason string
-	After                        map[string]any
+	Before, After                map[string]any
 }
 
 // layoutAudits returns the rows of action, oldest first.
 func (e *adminLotEnv) layoutAudits(action string) []layoutAudit {
 	e.t.Helper()
 	rows, err := e.db.Super.Query(e.t.Context(),
-		`select entity_type, entity_id, coalesce(reason, ''), coalesce(after::text, 'null') from audit_log where action = $1 order by id`, action)
+		`select entity_type, entity_id, coalesce(reason, ''), coalesce(after::text, 'null'), coalesce(before::text, 'null') from audit_log where action = $1 order by id`, action)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -90,11 +90,12 @@ func (e *adminLotEnv) layoutAudits(action string) []layoutAudit {
 	var out []layoutAudit
 	for rows.Next() {
 		var a layoutAudit
-		var after string
-		if err := rows.Scan(&a.EntityType, &a.EntityID, &a.Reason, &after); err != nil {
+		var after, before string
+		if err := rows.Scan(&a.EntityType, &a.EntityID, &a.Reason, &after, &before); err != nil {
 			e.t.Fatal(err)
 		}
 		_ = json.Unmarshal([]byte(after), &a.After)
+		_ = json.Unmarshal([]byte(before), &a.Before)
 		out = append(out, a)
 	}
 	if err := rows.Err(); err != nil {
