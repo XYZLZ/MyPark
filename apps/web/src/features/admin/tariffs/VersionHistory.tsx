@@ -3,8 +3,9 @@
 import type { PolicyVersion, TariffVersion } from '@mypark/contracts';
 import { useLocale, useTranslations } from 'next-intl';
 import { AdminStatusPill } from '@/components/admin/AdminStatusPill';
-import { LoadMore } from '@/components/admin/LoadMore';
+import { DataTable, type Column } from '@/components/admin/DataTable';
 import type { Locale } from '@/i18n/routing';
+import type { PagedList } from '../paging/usePagedList';
 import { formatWhen } from './versionForm';
 
 type Version = TariffVersion | PolicyVersion;
@@ -13,60 +14,61 @@ export type HistoryField<V extends Version> = { label: string; read: (version: V
 
 type Props<V extends Version> = {
   /** Newest saved first, as the server sends them. */
-  items: V[];
+  list: PagedList<V>;
   fields: ReadonlyArray<HistoryField<V>>;
-  hasMore: boolean;
-  loadingMore: boolean;
-  onLoadMore: () => void;
 };
 
-/** The versions of a tariff or policy, each with its state and what changed against the one saved before it (§9.4). */
-export function VersionHistory<V extends Version>({ items, fields, hasMore, loadingMore, onLoadMore }: Props<V>) {
+/**
+ * The versions of a tariff or policy, each with its state and what changed against the one saved before it (§9.4).
+ * The last row of a page compares with the first row of the next one, so it says so instead of showing an empty cell.
+ */
+export function VersionHistory<V extends Version>({ list, fields }: Props<V>) {
   const t = useTranslations('admin.versions.history');
   const locale = useLocale() as Locale;
+
+  const columns: Column<V>[] = [
+    { id: 'state', header: t('state'), nowrap: true, cell: (version) => <AdminStatusPill kind="version" status={version.state} /> },
+    { id: 'effectiveFrom', header: t('effectiveFrom'), rowHeader: true, priority: 1, nowrap: true, cell: (version) => formatWhen(version.effective_from, locale) },
+    {
+      id: 'createdBy',
+      header: t('createdBy'),
+      cell: (version) => (version.created_by ? `${version.created_by.first_name} ${version.created_by.last_name}` : t('system')),
+    },
+    {
+      id: 'changes',
+      header: t('changes'),
+      cell: (version) => {
+        const previous = list.rows[list.rows.indexOf(version) + 1];
+        if (!previous) return <span className="text-ink-muted">{list.hasNext ? t('comparesNext') : t('initial')}</span>;
+        const changed = fields.filter((field) => field.read(version) !== field.read(previous));
+        if (changed.length === 0) return <span className="text-ink-muted">{t('noChanges')}</span>;
+        return (
+          <ul aria-label={t('changes')} className="flex flex-col gap-0.5 text-ink">
+            {changed.map((field) => (
+              <li key={field.label}>
+                <span className="font-medium">{field.label}:</span> {field.format(field.read(previous))} → {field.format(field.read(version))}
+              </li>
+            ))}
+          </ul>
+        );
+      },
+    },
+  ];
 
   return (
     <section aria-labelledby="version-history-heading" className="rounded-panel bg-surface p-5 shadow-sm">
       <h2 id="version-history-heading" className="mb-3 text-lg font-bold text-brand-navy">
         {t('title')}
       </h2>
-      {items.length === 0 ? <p className="text-ink-muted">{t('empty')}</p> : null}
-      <ol className="flex flex-col divide-y divide-hairline">
-        {items.map((version, index) => {
-          const previous = items[index + 1];
-          const changed = previous ? fields.filter((field) => field.read(version) !== field.read(previous)) : [];
-          const author = version.created_by ? `${version.created_by.first_name} ${version.created_by.last_name}` : t('system');
-          return (
-            <li key={version.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <AdminStatusPill kind="version" status={version.state} />
-                <span className="font-medium text-ink">
-                  {t('effectiveFrom')}: {formatWhen(version.effective_from, locale)}
-                </span>
-              </div>
-              <p className="text-sm text-ink-muted">
-                {t('createdBy')}: {author}
-              </p>
-              {previous ? (
-                changed.length > 0 ? (
-                  <ul aria-label={t('changes')} className="flex flex-col gap-0.5 text-sm text-ink">
-                    {changed.map((field) => (
-                      <li key={field.label}>
-                        <span className="font-medium">{field.label}:</span> {field.format(field.read(previous))} → {field.format(field.read(version))}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-ink-muted">{t('noChanges')}</p>
-                )
-              ) : hasMore ? null : (
-                <p className="text-sm text-ink-muted">{t('initial')}</p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <LoadMore hasMore={hasMore} loading={loadingMore} onClick={onLoadMore} />
+      <DataTable
+        caption={t('title')}
+        columns={columns}
+        rowKey={(version) => String(version.id)}
+        list={list}
+        loadingLabel={t('loading')}
+        errorText={t('error')}
+        empty={<p className="text-ink-muted">{t('empty')}</p>}
+      />
     </section>
   );
 }

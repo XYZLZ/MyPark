@@ -50,6 +50,7 @@ import {
   markStayLost,
   registerCard,
   rotateDeviceKey,
+  listSpaces,
   setSpaceService,
   suspendUser,
 } from './api';
@@ -100,6 +101,18 @@ describe('admin api', () => {
 
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/spaces/E001/out-of-service');
     expect(sentBody(fetchMock)).toEqual({ reason: 'Pole down' });
+  });
+
+  test('listSpaces sends status, q, limit and cursor and parses the list envelope', async () => {
+    const fetchMock = stubFetch(
+      jsonResponse(200, { data: [{ code: 'E010', kind: 'standard', status: 'occupied', sensor_state: 'occupied', sensor_updated_at: null }], meta: { request_id: 'req-1', page: { limit: 25, next_cursor: 'E010' } } }),
+    );
+
+    const result = await listSpaces({ status: 'occupied', q: 'E01', cursor: 'E009', limit: 25 });
+
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/spaces?status=occupied&q=E01&cursor=E009&limit=25');
+    expect(result.items.map((space) => space.code)).toEqual(['E010']);
+    expect(result.page.next_cursor).toBe('E010');
   });
 
   test('markStayLost returns the ticket code from the response', async () => {

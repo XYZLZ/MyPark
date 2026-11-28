@@ -236,8 +236,6 @@
       "copy": "Copy",
       "copied": "Copied",
       "secretOnce": "It will not be shown again",
-      "loadMore": "Load more",
-      "loadingMore": "Loading…",
       "filters": "Filters",
       "all": "All",
       "status": {
@@ -725,8 +723,7 @@
           "starts": "Starts",
           "ends": "Ends",
           "reason": "Reason",
-          "status": "Status",
-          "actions": "Actions"
+          "status": "Status"
         },
         "cancel": {
           "open": "Cancel",
@@ -755,17 +752,16 @@
       "title": "Spaces",
       "loading": "Loading the spaces…",
       "error": "We could not load the spaces.",
-      "retry": "Retry",
       "empty": "No space matches the filter.",
       "sensor": "Sensor: {state}",
       "filters": {
+        "q": "Code",
         "status": "Status"
       },
       "columns": {
         "code": "Space",
         "status": "Status",
-        "sensor": "Sensor",
-        "actions": "Actions"
+        "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Out of service {code}",
@@ -974,6 +970,7 @@
       },
       "history": {
         "title": "Version history",
+        "state": "State",
         "effectiveFrom": "Effective from",
         "createdBy": "Created by",
         "system": "System",
@@ -983,7 +980,8 @@
         "loading": "Loading versions",
         "error": "We could not load the versions.",
         "retry": "Retry",
-        "empty": "There are no versions yet."
+        "empty": "There are no versions yet.",
+        "comparesNext": "Compare with the next page"
       }
     },
     "tariffs": {

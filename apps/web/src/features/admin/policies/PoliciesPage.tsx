@@ -36,8 +36,9 @@ export function PoliciesPage() {
   return (
     <VersionsPage<PolicyVersion>
       title={t('title')}
+      listId="policies"
       queryKey={adminKeys.policies}
-      fetchPage={(cursor, signal) => listPolicies(cursor, undefined, signal)}
+      fetchPage={(req) => listPolicies(req.cursor, req.limit, req.signal)}
       fields={fields}
       renderForm={(current) => <PolicyForm current={current} />}
     />

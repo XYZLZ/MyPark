@@ -99,6 +99,7 @@ export type StayFilters = {
 };
 
 export type DeviceFilters = { kind?: DeviceKind; status?: 'active' | 'revoked' };
+export type SpaceFilters = { status?: AdminSpace['status']; q?: string };
 export type CardFilters = { status?: 'active' | 'revoked'; q?: string };
 export type UserFilters = {
   q?: string;
@@ -126,7 +127,7 @@ const parseLot = parseEnvelope(adminLotSchema);
 const parseClosures = parseListEnvelope(lotClosureSchema);
 const parseClosure = parseEnvelope(lotClosureSchema);
 const parseScheduled = parseEnvelope(scheduleClosureResultSchema);
-const parseSpaces = parseEnvelope(z.array(adminSpaceSchema));
+const parseSpaces = parseListEnvelope(adminSpaceSchema);
 const parseSpace = parseEnvelope(adminSpaceSchema);
 
 const parseTariffs = parseListEnvelope(tariffVersionSchema);
@@ -221,8 +222,9 @@ export function cancelClosure(id: string, reason: string): Promise<LotClosure> {
   return apiFetch(`${idPath('lot/closures', id)}/cancel`, parseClosure, { method: 'POST', body: { reason } });
 }
 
-export function listSpaces(signal?: AbortSignal): Promise<AdminSpace[]> {
-  return apiFetch(`${BASE}/spaces`, parseSpaces, { signal });
+export function listSpaces(params: SpaceFilters & Cursor = {}): Promise<Paged<AdminSpace>> {
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/spaces${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseSpaces, { signal });
 }
 
 export function setSpaceService(code: string, inService: boolean, reason: string): Promise<AdminSpace> {

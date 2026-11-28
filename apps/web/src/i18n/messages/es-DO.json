@@ -236,8 +236,6 @@
       "copy": "Copiar",
       "copied": "Copiado",
       "secretOnce": "No volverá a mostrarse",
-      "loadMore": "Cargar más",
-      "loadingMore": "Cargando…",
       "filters": "Filtros",
       "all": "Todos",
       "status": {
@@ -725,8 +723,7 @@
           "starts": "Inicio",
           "ends": "Fin",
           "reason": "Motivo",
-          "status": "Estado",
-          "actions": "Acciones"
+          "status": "Estado"
         },
         "cancel": {
           "open": "Cancelar",
@@ -755,17 +752,16 @@
       "title": "Espacios",
       "loading": "Cargando los espacios…",
       "error": "No pudimos cargar los espacios.",
-      "retry": "Reintentar",
       "empty": "Ningún espacio coincide con el filtro.",
       "sensor": "Sensor: {state}",
       "filters": {
+        "q": "Código",
         "status": "Estado"
       },
       "columns": {
         "code": "Espacio",
         "status": "Estado",
-        "sensor": "Sensor",
-        "actions": "Acciones"
+        "sensor": "Sensor"
       },
       "actions": {
         "takeOut": "Fuera de servicio {code}",
@@ -974,6 +970,7 @@
       },
       "history": {
         "title": "Historial de versiones",
+        "state": "Estado",
         "effectiveFrom": "Vigente desde",
         "createdBy": "Creada por",
         "system": "Sistema",
@@ -983,7 +980,8 @@
         "loading": "Cargando versiones",
         "error": "No pudimos cargar las versiones.",
         "retry": "Reintentar",
-        "empty": "Aún no hay versiones."
+        "empty": "Aún no hay versiones.",
+        "comparesNext": "Compara con la página siguiente"
       }
     },
     "tariffs": {

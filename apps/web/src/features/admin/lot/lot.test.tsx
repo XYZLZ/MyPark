@@ -265,6 +265,7 @@ describe('closures', () => {
 
     expect(await screen.findByText('Mantenimiento del pavimento')).toBeInTheDocument();
     expect(new URL(String(calls(mock, 'GET /api/admin/v1/lot/closures')[0]![0]), 'http://x').searchParams.get('state')).toBe('upcoming');
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones para Mantenimiento del pavimento' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     await confirmWithReason('Cancelar cierre', 'Ya no hace falta');
 
@@ -275,6 +276,37 @@ describe('closures', () => {
     await waitFor(() =>
       expect(calls(mock, 'GET /api/admin/v1/lot/closures').some((call) => new URL(String(call[0]), 'http://x').searchParams.get('state') === 'past')).toBe(true),
     );
+  });
+
+  test('closures: switching tabs resets paging; Cancelar is in the row actions', async () => {
+    const second = { ...lotClosureFixture, id: '9d5f7a52-2f0c-4a43-9a4e-0c3f3b1f6a11', reason: 'Segunda página' };
+    const mock = stubFetch(async (url) => {
+      const target = new URL(url, 'http://x');
+      if (target.pathname === '/api/admin/v1/lot') return jsonResponse(200, successBody(adminLotFixture));
+      const state = target.searchParams.get('state');
+      const cursor = target.searchParams.get('cursor');
+      if (state === 'upcoming' && cursor === null) return page([lotClosureFixture], 'c1');
+      if (state === 'upcoming') return page([second]);
+      return page([{ ...lotClosureFixture, state: 'past', reason: 'Cierre pasado' }]);
+    });
+    renderWithProviders(<LotSettings />);
+
+    expect(await screen.findByText('Mantenimiento del pavimento')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(await screen.findByText('Segunda página')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Pasados' }));
+    expect(await screen.findByText('Cierre pasado')).toBeInTheDocument();
+    // A past closure cannot be cancelled: no actions column.
+    expect(screen.queryByRole('columnheader', { name: 'Acciones' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Acciones para/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Próximos' }));
+    // Back on the first page of the new state, not on page 2.
+    expect(await screen.findByText('Mantenimiento del pavimento')).toBeInTheDocument();
+    expect(screen.queryByText('Segunda página')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Acciones para Mantenimiento del pavimento' })).toBeInTheDocument();
+    expect(mock.mock.calls.some((call) => new URL(String(call[0]), 'http://x').searchParams.get('cursor') === 'c1')).toBe(true);
   });
 
   test('a lot status change from the live stream refetches the lot', async () => {
