@@ -143,6 +143,26 @@ type Repo interface {
 	// for a space, once per reservation (an open one makes it a no-op). reason is
 	// no_space or no_accessible_space.
 	OpenSpaceUnassignedAlert(ctx context.Context, lotID int64, reservationPublicID uuid.UUID, reason string, now time.Time) error
+	// ListGuardCandidates lists, unlocked and ascending after afterID, the ids of
+	// the confirmed reservations the assigned-space guard may act on at now (D7).
+	// The debounce and gap cutoffs come from GuardCutoffs(now).
+	ListGuardCandidates(ctx context.Context, now time.Time, afterID int64, limit int) ([]int64, error)
+	// ListGuardCandidatesForSpace lists that space's (c) to (f) rows plus the
+	// lot's (a) and (b) rows, ascending.
+	ListGuardCandidatesForSpace(ctx context.Context, lotID int64, code string, now time.Time) ([]int64, error)
+	// LockGuardCandidate locks one candidate FOR UPDATE SKIP LOCKED and
+	// re-checks the candidate predicate; ok is false when it is gone, no longer
+	// a candidate, or held by someone else.
+	LockGuardCandidate(ctx context.Context, id int64, now time.Time) (GuardRow, bool, error)
+	// SetSpace writes the three space columns of a confirmed reservation exactly
+	// as given (space, waitingSince, assignedAt; nil stores null). Fenced on confirmed.
+	SetSpace(ctx context.Context, id int64, space *int64, waitingSince, assignedAt *time.Time, now time.Time) error
+	// ResolveSpaceUnassignedAlert resolves the open space_unassigned alert of a
+	// reservation with resolved_by null; ok is false when none was open.
+	ResolveSpaceUnassignedAlert(ctx context.Context, reservationPublicID uuid.UUID, note string, now time.Time) (bool, error)
+	// ResolveStaleSpaceAlerts resolves the open space_unassigned alerts whose
+	// reservation is no longer confirmed, and returns how many.
+	ResolveStaleSpaceAlerts(ctx context.Context, now time.Time) (int, error)
 	// ExpireUnpaidLate moves a pending_payment reservation to expired_unpaid
 	// with the given refund reason (late success, design 9.4); "" stores null.
 	ExpireUnpaidLate(ctx context.Context, id int64, refundReason string, now time.Time) error
@@ -249,6 +269,18 @@ type ApplyRow struct {
 	SpaceID           *int64
 	SpaceAssignedAt   *time.Time
 	SpaceWaitingSince *time.Time
+}
+
+// GuardRow is a candidate of the assigned-space guard, locked: the apply row
+// (with ArrivalAt and the space columns) plus why it is a candidate and the
+// code of the space it holds.
+type GuardRow struct {
+	ApplyRow
+	// Reason is the audit reason of a change: initial, space_freed, retired,
+	// kind_changed, out_of_service or occupied.
+	Reason string
+	// SpaceCode is the held space's code, "" without one.
+	SpaceCode string
 }
 
 // QRData is what a reservation's QR token is built from.

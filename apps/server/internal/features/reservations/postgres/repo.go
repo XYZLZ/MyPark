@@ -924,3 +924,87 @@ func optInt8(v pgtype.Int8) *int64 {
 	}
 	return &v.Int64
 }
+
+// ListGuardCandidates implements reservations.Repo.
+func (r *Repo) ListGuardCandidates(ctx context.Context, now time.Time, afterID int64, limit int) ([]int64, error) {
+	debounce, gap := reservations.GuardCutoffs(now)
+	ids, err := r.q(ctx).ListGuardCandidates(ctx, dbgen.ListGuardCandidatesParams{
+		Now: ts(now), AfterID: afterID, DebounceCutoff: ts(debounce), GapCutoff: ts(gap), RowLimit: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reservations: list guard candidates: %w", err)
+	}
+	return ids, nil
+}
+
+// ListGuardCandidatesForSpace implements reservations.Repo.
+func (r *Repo) ListGuardCandidatesForSpace(ctx context.Context, lotID int64, code string, now time.Time) ([]int64, error) {
+	debounce, gap := reservations.GuardCutoffs(now)
+	ids, err := r.q(ctx).ListGuardCandidatesForSpace(ctx, dbgen.ListGuardCandidatesForSpaceParams{
+		LotID: lotID, Now: ts(now), Code: code, DebounceCutoff: ts(debounce), GapCutoff: ts(gap),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reservations: list guard candidates of space %s: %w", code, err)
+	}
+	return ids, nil
+}
+
+// LockGuardCandidate implements reservations.Repo.
+func (r *Repo) LockGuardCandidate(ctx context.Context, id int64, now time.Time) (reservations.GuardRow, bool, error) {
+	debounce, gap := reservations.GuardCutoffs(now)
+	row, err := r.q(ctx).LockGuardCandidate(ctx, dbgen.LockGuardCandidateParams{
+		ID: id, Now: ts(now), DebounceCutoff: ts(debounce), GapCutoff: ts(gap),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.GuardRow{}, false, nil
+	}
+	if err != nil {
+		return reservations.GuardRow{}, false, fmt.Errorf("reservations: lock guard candidate %d: %w", id, err)
+	}
+	out := withSpaceState(applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd),
+		row.AccessibleRequested, row.SpaceID, row.SpaceAssignedAt, row.SpaceWaitingSince)
+	out.ArrivalAt = row.ArrivalAt.Time.UTC()
+	return reservations.GuardRow{ApplyRow: out, Reason: row.Reason, SpaceCode: row.SpaceCode}, true, nil
+}
+
+// SetSpace implements reservations.Repo.
+func (r *Repo) SetSpace(ctx context.Context, id int64, space *int64, waitingSince, assignedAt *time.Time, now time.Time) error {
+	arg := dbgen.SetReservationSpaceParams{ID: id, Now: ts(now)}
+	if space != nil {
+		arg.SpaceID = pgtype.Int8{Int64: *space, Valid: true}
+	}
+	if waitingSince != nil {
+		arg.WaitingSince = ts(*waitingSince)
+	}
+	if assignedAt != nil {
+		arg.AssignedAt = ts(*assignedAt)
+	}
+	n, err := r.q(ctx).SetReservationSpace(ctx, arg)
+	if err != nil {
+		return fmt.Errorf("reservations: set space of %d: %w", id, err)
+	}
+	if n != 1 {
+		return fmt.Errorf("reservations: set space of %d: not confirmed", id)
+	}
+	return nil
+}
+
+// ResolveSpaceUnassignedAlert implements reservations.Repo.
+func (r *Repo) ResolveSpaceUnassignedAlert(ctx context.Context, reservationPublicID uuid.UUID, note string, now time.Time) (bool, error) {
+	n, err := r.q(ctx).ResolveSpaceUnassignedAlert(ctx, dbgen.ResolveSpaceUnassignedAlertParams{
+		ReservationPublicID: reservationPublicID.String(), Note: pgtype.Text{String: note, Valid: true}, Now: ts(now),
+	})
+	if err != nil {
+		return false, fmt.Errorf("reservations: resolve space_unassigned alert: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ResolveStaleSpaceAlerts implements reservations.Repo.
+func (r *Repo) ResolveStaleSpaceAlerts(ctx context.Context, now time.Time) (int, error) {
+	n, err := r.q(ctx).ResolveStaleSpaceAlerts(ctx, ts(now))
+	if err != nil {
+		return 0, fmt.Errorf("reservations: resolve stale space_unassigned alerts: %w", err)
+	}
+	return int(n), nil
+}

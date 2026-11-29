@@ -93,6 +93,11 @@ const (
 	OverflowPlaceCreated = "overflow_place.created"
 	OverflowPlaceUpdated = "overflow_place.updated"
 	OverflowPlaceRetired = "overflow_place.retired"
+
+	// Client changes slice 2: the system moves a confirmed reservation to another
+	// space (entity type "reservation", the public id). before {space}, after
+	// {space, reason}; a space is a code, or null for none.
+	ReservationSpaceReassigned = "reservation.space_reassigned"
 )
 
 // MetaReplacedPendingDriver is the metadata key set to true on admin.created

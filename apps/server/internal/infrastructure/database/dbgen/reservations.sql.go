@@ -1035,6 +1035,127 @@ func (q *Queries) ListDueUnpaid(ctx context.Context, arg ListDueUnpaidParams) ([
 	return items, nil
 }
 
+const listGuardCandidates = `-- name: ListGuardCandidates :many
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.status = 'confirmed' and upper(r.hold_window) > $1::timestamptz and r.id > $2
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> $1::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> $1::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> $1::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= $3::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= $4::timestamptz))
+  )
+order by r.id
+limit $5::int
+`
+
+type ListGuardCandidatesParams struct {
+	Now            pgtype.Timestamptz
+	AfterID        int64
+	DebounceCutoff pgtype.Timestamptz
+	GapCutoff      pgtype.Timestamptz
+	RowLimit       int32
+}
+
+// The assigned-space guard's candidates (D7, preflight F13): confirmed
+// reservations whose window has not ended and that
+//
+//	(a) have no space and are not waiting, or
+//	(b) wait for a space while the window is open, or
+//	(c) hold a retired space, or
+//	(f) hold a space of the wrong kind, or
+//	(d) hold an out-of-service space while the window is open, or
+//	(e) hold a space occupied since @debounce_cutoff while the window is open and
+//	    were last assigned before @gap_cutoff.
+//
+// LockGuardCandidate and ListGuardCandidatesForSpace repeat this predicate.
+// Keyset by id, unlocked.
+func (q *Queries) ListGuardCandidates(ctx context.Context, arg ListGuardCandidatesParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listGuardCandidates,
+		arg.Now,
+		arg.AfterID,
+		arg.DebounceCutoff,
+		arg.GapCutoff,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGuardCandidatesForSpace = `-- name: ListGuardCandidatesForSpace :many
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.lot_id = $1 and r.status = 'confirmed' and upper(r.hold_window) > $2::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> $2::timestamptz)
+    or (s.code = $3::text and (
+           s.retired_at is not null
+        or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+        or (r.hold_window @> $2::timestamptz and s.status = 'out_of_service')
+        or (r.hold_window @> $2::timestamptz and s.status = 'occupied'
+            and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= $4::timestamptz
+            and (r.space_assigned_at is null or r.space_assigned_at <= $5::timestamptz))))
+  )
+order by r.id
+`
+
+type ListGuardCandidatesForSpaceParams struct {
+	LotID          int64
+	Now            pgtype.Timestamptz
+	Code           string
+	DebounceCutoff pgtype.Timestamptz
+	GapCutoff      pgtype.Timestamptz
+}
+
+// The sensor and admin hooks' candidates (D12): the rows of ListGuardCandidates
+// that concern one space (c to f) plus the lot's unassigned and waiting rows (a, b).
+func (q *Queries) ListGuardCandidatesForSpace(ctx context.Context, arg ListGuardCandidatesForSpaceParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listGuardCandidatesForSpace,
+		arg.LotID,
+		arg.Now,
+		arg.Code,
+		arg.DebounceCutoff,
+		arg.GapCutoff,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOverlappingLive = `-- name: ListOverlappingLive :many
 select id from reservations
 where lot_id = $1 and status in ('pending_payment', 'confirmed')
@@ -1369,6 +1490,90 @@ func (q *Queries) LockDueUnpaid(ctx context.Context, arg LockDueUnpaidParams) (L
 		&i.WindowEnd,
 		&i.ArrivalAt,
 		&i.FeeCents,
+	)
+	return i, err
+}
+
+const lockGuardCandidate = `-- name: LockGuardCandidate :one
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since,
+       (case
+            when r.space_id is null and r.space_waiting_since is null then 'initial'
+            when r.space_id is null then 'space_freed'
+            when s.retired_at is not null then 'retired'
+            when s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end then 'kind_changed'
+            when s.status = 'out_of_service' then 'out_of_service'
+            else 'occupied'
+        end)::text as reason,
+       coalesce(s.code, '')::text as space_code
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.id = $1 and r.status = 'confirmed' and upper(r.hold_window) > $2::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> $2::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> $2::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> $2::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= $3::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= $4::timestamptz))
+  )
+for update of r skip locked
+`
+
+type LockGuardCandidateParams struct {
+	ID             int64
+	Now            pgtype.Timestamptz
+	DebounceCutoff pgtype.Timestamptz
+	GapCutoff      pgtype.Timestamptz
+}
+
+type LockGuardCandidateRow struct {
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	LotID               int64
+	Status              string
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	ArrivalAt           pgtype.Timestamptz
+	AccessibleRequested bool
+	SpaceID             pgtype.Int8
+	SpaceAssignedAt     pgtype.Timestamptz
+	SpaceWaitingSince   pgtype.Timestamptz
+	Reason              string
+	SpaceCode           string
+}
+
+// Locks one candidate and re-checks the ListGuardCandidates predicate, with the
+// reason the guard acts (preflight F12): only the reservation row is locked
+// (for update of r), and a row another transaction holds is skipped, to be
+// retried on the next tick. The left join keeps (a) and (b) rows, which have no space.
+func (q *Queries) LockGuardCandidate(ctx context.Context, arg LockGuardCandidateParams) (LockGuardCandidateRow, error) {
+	row := q.db.QueryRow(ctx, lockGuardCandidate,
+		arg.ID,
+		arg.Now,
+		arg.DebounceCutoff,
+		arg.GapCutoff,
+	)
+	var i LockGuardCandidateRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.UserID,
+		&i.LotID,
+		&i.Status,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.ArrivalAt,
+		&i.AccessibleRequested,
+		&i.SpaceID,
+		&i.SpaceAssignedAt,
+		&i.SpaceWaitingSince,
+		&i.Reason,
+		&i.SpaceCode,
 	)
 	return i, err
 }
@@ -1859,6 +2064,39 @@ type SetClosureRefundReasonParams struct {
 // the reservation records the same reason (P13).
 func (q *Queries) SetClosureRefundReason(ctx context.Context, arg SetClosureRefundReasonParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setClosureRefundReason, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setReservationSpace = `-- name: SetReservationSpace :execrows
+update reservations
+set space_id = $1::bigint,
+    space_waiting_since = $2::timestamptz,
+    space_assigned_at = $3::timestamptz,
+    updated_at = $4
+where id = $5 and status = 'confirmed'
+`
+
+type SetReservationSpaceParams struct {
+	SpaceID      pgtype.Int8
+	WaitingSince pgtype.Timestamptz
+	AssignedAt   pgtype.Timestamptz
+	Now          pgtype.Timestamptz
+	ID           int64
+}
+
+// The guard's write: the three space columns exactly as given (the check
+// space_waiting_since is null or space_id is null stays the caller's duty).
+func (q *Queries) SetReservationSpace(ctx context.Context, arg SetReservationSpaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setReservationSpace,
+		arg.SpaceID,
+		arg.WaitingSince,
+		arg.AssignedAt,
+		arg.Now,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

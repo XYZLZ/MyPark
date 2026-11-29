@@ -492,3 +492,94 @@ where s.lot_id = @lot_id
         and o.hold_window && tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)'))
 order by lv.sort, lv.code, b.sort, b.code, s.code
 limit 1;
+
+-- name: ListGuardCandidates :many
+-- The assigned-space guard's candidates (D7, preflight F13): confirmed
+-- reservations whose window has not ended and that
+--   (a) have no space and are not waiting, or
+--   (b) wait for a space while the window is open, or
+--   (c) hold a retired space, or
+--   (f) hold a space of the wrong kind, or
+--   (d) hold an out-of-service space while the window is open, or
+--   (e) hold a space occupied since @debounce_cutoff while the window is open and
+--       were last assigned before @gap_cutoff.
+-- LockGuardCandidate and ListGuardCandidatesForSpace repeat this predicate.
+-- Keyset by id, unlocked.
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.status = 'confirmed' and upper(r.hold_window) > @now::timestamptz and r.id > @after_id
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> @now::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> @now::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> @now::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= @debounce_cutoff::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= @gap_cutoff::timestamptz))
+  )
+order by r.id
+limit @row_limit::int;
+
+-- name: ListGuardCandidatesForSpace :many
+-- The sensor and admin hooks' candidates (D12): the rows of ListGuardCandidates
+-- that concern one space (c to f) plus the lot's unassigned and waiting rows (a, b).
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.lot_id = @lot_id and r.status = 'confirmed' and upper(r.hold_window) > @now::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> @now::timestamptz)
+    or (s.code = @code::text and (
+           s.retired_at is not null
+        or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+        or (r.hold_window @> @now::timestamptz and s.status = 'out_of_service')
+        or (r.hold_window @> @now::timestamptz and s.status = 'occupied'
+            and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= @debounce_cutoff::timestamptz
+            and (r.space_assigned_at is null or r.space_assigned_at <= @gap_cutoff::timestamptz))))
+  )
+order by r.id;
+
+-- name: LockGuardCandidate :one
+-- Locks one candidate and re-checks the ListGuardCandidates predicate, with the
+-- reason the guard acts (preflight F12): only the reservation row is locked
+-- (for update of r), and a row another transaction holds is skipped, to be
+-- retried on the next tick. The left join keeps (a) and (b) rows, which have no space.
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since,
+       (case
+            when r.space_id is null and r.space_waiting_since is null then 'initial'
+            when r.space_id is null then 'space_freed'
+            when s.retired_at is not null then 'retired'
+            when s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end then 'kind_changed'
+            when s.status = 'out_of_service' then 'out_of_service'
+            else 'occupied'
+        end)::text as reason,
+       coalesce(s.code, '')::text as space_code
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.id = @id and r.status = 'confirmed' and upper(r.hold_window) > @now::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> @now::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> @now::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> @now::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= @debounce_cutoff::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= @gap_cutoff::timestamptz))
+  )
+for update of r skip locked;
+
+-- name: SetReservationSpace :execrows
+-- The guard's write: the three space columns exactly as given (the check
+-- space_waiting_since is null or space_id is null stays the caller's duty).
+update reservations
+set space_id = sqlc.narg('space_id')::bigint,
+    space_waiting_since = sqlc.narg('waiting_since')::timestamptz,
+    space_assigned_at = sqlc.narg('assigned_at')::timestamptz,
+    updated_at = @now
+where id = @id and status = 'confirmed';

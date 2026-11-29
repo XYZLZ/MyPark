@@ -159,3 +159,44 @@ func (q *Queries) OpenStayOverrunAlerts(ctx context.Context, arg OpenStayOverrun
 	}
 	return result.RowsAffected(), nil
 }
+
+const resolveSpaceUnassignedAlert = `-- name: ResolveSpaceUnassignedAlert :execrows
+update reconciliation_alerts
+set resolved_at = $1, resolution_note = $2
+where kind = 'space_unassigned' and resolved_at is null
+  and details->>'reservation_id' = $3::text
+`
+
+type ResolveSpaceUnassignedAlertParams struct {
+	Now                 pgtype.Timestamptz
+	Note                pgtype.Text
+	ReservationPublicID string
+}
+
+// The assignment that ends a wait resolves its alert (D10): resolved_by stays
+// null, which the admin UI reads as automatic. The business time is passed in.
+func (q *Queries) ResolveSpaceUnassignedAlert(ctx context.Context, arg ResolveSpaceUnassignedAlertParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolveSpaceUnassignedAlert, arg.Now, arg.Note, arg.ReservationPublicID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolveStaleSpaceAlerts = `-- name: ResolveStaleSpaceAlerts :execrows
+update reconciliation_alerts a
+set resolved_at = $1, resolution_note = 'reservation_closed'
+where a.kind = 'space_unassigned' and a.resolved_at is null
+  and not exists (select 1 from reservations r
+                  where r.public_id::text = a.details->>'reservation_id' and r.status = 'confirmed')
+`
+
+// Every guard tick: an open alert whose reservation is no longer confirmed
+// (checked in, cancelled, no-show, closure) needs no hook of its own (D10).
+func (q *Queries) ResolveStaleSpaceAlerts(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, resolveStaleSpaceAlerts, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

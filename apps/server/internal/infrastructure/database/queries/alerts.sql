@@ -58,3 +58,20 @@ values (@lot_id, 'space_unassigned',
         jsonb_build_object('reservation_id', @reservation_public_id::text, 'reason', @reason::text),
         @now)
 on conflict ((details->>'reservation_id')) where resolved_at is null and kind = 'space_unassigned' do nothing;
+
+-- name: ResolveSpaceUnassignedAlert :execrows
+-- The assignment that ends a wait resolves its alert (D10): resolved_by stays
+-- null, which the admin UI reads as automatic. The business time is passed in.
+update reconciliation_alerts
+set resolved_at = @now, resolution_note = @note
+where kind = 'space_unassigned' and resolved_at is null
+  and details->>'reservation_id' = @reservation_public_id::text;
+
+-- name: ResolveStaleSpaceAlerts :execrows
+-- Every guard tick: an open alert whose reservation is no longer confirmed
+-- (checked in, cancelled, no-show, closure) needs no hook of its own (D10).
+update reconciliation_alerts a
+set resolved_at = @now, resolution_note = 'reservation_closed'
+where a.kind = 'space_unassigned' and a.resolved_at is null
+  and not exists (select 1 from reservations r
+                  where r.public_id::text = a.details->>'reservation_id' and r.status = 'confirmed');
