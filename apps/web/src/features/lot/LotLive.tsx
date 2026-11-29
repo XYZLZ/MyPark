@@ -1,9 +1,10 @@
 'use client';
 
-import { availabilityFigures, groupLayout, lotQueryKeys, type Availability, type Lot, type LotSpaces, type Tariff } from '@mypark/contracts';
+import { assignedSpace, availabilityFigures, groupLayout, lotQueryKeys, type Availability, type Lot, type LotSpaces, type Tariff } from '@mypark/contracts';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { useActiveReservations } from '@/features/reservations/useActiveReservations';
 import { useLiveLot } from './live/useLiveLot';
 import { Announcer } from './components/Announcer';
 import { CountCard } from './components/CountCard';
@@ -53,6 +54,10 @@ type LotLiveProps = {
   reservationCard?: ReactNode;
   /** The level shown first (an unknown code falls back to the first level). */
   initialLevel?: string;
+  /** The code of the driver's own space (`?space=`); an unknown code is ignored. Without it, a signed-in driver's assigned space is used. */
+  highlight?: string;
+  /** Home only: a session hint exists, so the driver's reservations are read for the assigned space. */
+  signedIn?: boolean;
 };
 
 /**
@@ -60,7 +65,7 @@ type LotLiveProps = {
  * writes availability and spaces into the cache, and the figures come only from availability
  * (the gate counter), never from the map (M2B-15).
  */
-export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservationCard, initialLevel }: LotLiveProps) {
+export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservationCard, initialLevel, highlight, signedIn = false }: LotLiveProps) {
   const t = useTranslations('availability');
   const tSpaces = useTranslations('spaces');
   const [zoom, setZoom] = useState<ZoomLevel>(1);
@@ -88,7 +93,13 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   // Server order is the display order: level sort, block sort, code.
   const layout = useMemo(() => groupLayout(spacesData.levels, spacesData.spaces), [spacesData]);
   const [levelCode, setLevelCode] = useState<string | undefined>(initialLevel);
-  const level = resolveLevel(layout, levelCode);
+  const reservations = useActiveReservations({ lotId, origin: apiOrigin, enabled: signedIn });
+  const assigned = reservations.list.map(assignedSpace).find((s) => s?.state === 'assigned');
+  const wanted = highlight ?? (assigned?.state === 'assigned' ? assigned.space.code : undefined);
+  // The driver's space is highlighted only when this map has it; its level opens first unless the driver picked one.
+  const ownLevel = wanted === undefined ? undefined : layout?.find((l) => l.blocks.some((b) => b.spaces.some((s) => s.code === wanted)));
+  const own = ownLevel ? wanted : undefined;
+  const level = resolveLevel(layout, levelCode ?? ownLevel?.code);
   const { data: lot } = useQuery<Lot>({
     ...seeded,
     queryKey: lotQueryKeys.lot(lotId),
@@ -107,8 +118,8 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   const mapReady = connection.spacesReady || connection.status === 'connecting' || connection.status === 'unavailable';
   const mapDetails = (
     <>
-      <MapLegend />
-      <SpacesSummary level={level} layout={layout} />
+      <MapLegend showYours={own !== undefined} />
+      <SpacesSummary level={level} layout={layout} highlight={own} />
       <FreeSpacesList level={level} />
     </>
   );
@@ -138,7 +149,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
         <div className="mt-3">{freshness}</div>
         {announcer}
         <div className="mt-4">
-          <SpaceMap layout={layout} selected={levelCode} onSelect={setLevelCode} ready={mapReady} zoom={1} />
+          <SpaceMap layout={layout} selected={level?.code} onSelect={setLevelCode} highlight={own} ready={mapReady} zoom={1} />
           {mapDetails}
         </div>
       </section>
@@ -171,7 +182,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
           <span className="ml-auto text-sm text-ink-muted">{tSpaces('sensorsLive')}</span>
         </div>
         <div className="relative">
-          <SpaceMap layout={layout} selected={levelCode} onSelect={setLevelCode} ready={mapReady} zoom={zoom} />
+          <SpaceMap layout={layout} selected={level?.code} onSelect={setLevelCode} highlight={own} ready={mapReady} zoom={zoom} />
           <div className="absolute right-3 bottom-3">
             <ZoomControls zoom={zoom} onZoom={setZoom} />
           </div>

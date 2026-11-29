@@ -64,6 +64,8 @@ export const REQUIRED_TOKENS = [
   'on-navy-muted',
   'space-occupied',
   'space-occupied-tint',
+  'space-reserved',
+  'space-reserved-tint',
   'lot-concrete',
   'lot-lawn',
   'lot-tree',
@@ -124,6 +126,8 @@ export const MUST_PASS = [
   ['space-occupied', 'lot-concrete', 3],
   ['space-occupied', 'surface', 3],
   ['space-occupied', 'space-occupied-tint', 3],
+  ['space-reserved', 'surface', 3],
+  ['space-reserved', 'space-reserved-tint', 3],
   ['status-open', 'lot-concrete', 3],
   ['ink-muted', 'lot-concrete', 3],
 ];

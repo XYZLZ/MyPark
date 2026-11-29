@@ -84,7 +84,7 @@ describe('Dashboard', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  test('map has no reserved color; badge reads "3 reservados"', async () => {
+  test('map draws no reserved bay without reserved spaces; badge reads "3 reservados"', async () => {
     stubFetch(jsonResponse(200, successBody(dashboard())));
     renderWithProviders(<Dashboard />);
     await screen.findByRole('heading', { level: 1 });
@@ -104,7 +104,7 @@ describe('Dashboard', () => {
 
     const section = screen.getByRole('heading', { name: 'Mapa del parqueo' }).closest('section') as HTMLElement;
     const legend = within(section).getAllByRole('listitem').map((item) => item.textContent?.replace('×', ''));
-    expect(legend).toEqual(['Disponible', 'Ocupado', 'Fuera de servicio', 'Accesible']);
+    expect(legend).toEqual(['Disponible', 'Ocupado', 'Reservado', 'Fuera de servicio', 'Accesible']);
     expect(within(section).getByText('3 reservados')).toBeInTheDocument();
   });
 

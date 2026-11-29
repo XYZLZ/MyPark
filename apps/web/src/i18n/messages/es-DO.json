@@ -1772,9 +1772,13 @@
       "free": "Disponible",
       "occupied": "Ocupado",
       "outOfService": "Fuera de servicio",
-      "accessible": "Accesible"
+      "accessible": "Accesible",
+      "reserved": "Reservado",
+      "yours": "Tu espacio"
     },
     "summary": "Sensores — libres: {free}, ocupados: {occupied}, fuera de servicio: {oos}.",
+    "summaryReserved": "Sensores — libres: {free}, reservados: {reserved}, ocupados: {occupied}, fuera de servicio: {oos}.",
+    "yourSpace": "Tu espacio: {code}",
     "note": "El mapa muestra lo que leen los sensores.",
     "updating": "Actualizando el mapa…",
     "listFree": "Ver espacios libres",
@@ -1785,6 +1789,7 @@
     "levelTab": "{name} · {first}–{last}",
     "blockHeading": "{name} · {first}–{last}",
     "levelSummary": "{level}: {free} libres de {total}",
+    "levelSummaryReserved": "{level}: {free} libres · {reserved} reservados de {total}",
     "accessibleCode": "{code} (accesible)",
     "lotSummary": "En todo el parqueo: {free} libres de {total}."
   },

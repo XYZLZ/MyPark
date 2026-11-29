@@ -447,9 +447,13 @@
       "free": "Available",
       "occupied": "Occupied",
       "outOfService": "Out of service",
-      "accessible": "Accessible"
+      "accessible": "Accessible",
+      "reserved": "Reserved",
+      "yours": "Your space"
     },
     "summary": "Sensors — free: {{free}}, occupied: {{occupied}}, out of service: {{oos}}.",
+    "summaryReserved": "Sensors — free: {{free}}, reserved: {{reserved}}, occupied: {{occupied}}, out of service: {{oos}}.",
+    "yourSpace": "Your space: {{code}}",
     "note": "The map shows sensor readings.",
     "updating": "Updating the map…",
     "listFree": "View free spaces",
@@ -460,6 +464,7 @@
     "levelTab": "{{name}} · {{first}}–{{last}}",
     "blockHeading": "{{name}} · {{first}}–{{last}}",
     "levelSummary": "{{level}}: {{free}} free of {{total}}",
+    "levelSummaryReserved": "{{level}}: {{free}} free · {{reserved}} reserved of {{total}}",
     "accessibleCode": "{{code}} (accessible)",
     "lotSummary": "Whole lot: {{free}} free of {{total}}."
   },

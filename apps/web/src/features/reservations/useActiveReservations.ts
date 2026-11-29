@@ -15,6 +15,8 @@ type ActiveOptions = {
   lotId?: string;
   origin?: string | null;
   now?: () => number;
+  /** False while no session exists: nothing is fetched and the list stays empty. */
+  enabled?: boolean;
 };
 
 const selectOrdered = (data: { items: Reservation[] }) => orderActive(data.items);
@@ -28,7 +30,7 @@ const isForbidden = (error: unknown): boolean => error instanceof ApiError && er
  * While a confirmed reservation's window is open the availability `version` joins the key, so a space
  * reassignment (which changes no count) refreshes the card too (D17). A 403 (an admin session) is `forbidden`, not an error to retry (M3C-46).
  */
-export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveOptions = {}) {
+export function useActiveReservations({ lotId, origin, now = Date.now, enabled = true }: ActiveOptions = {}) {
   const queryClient = useQueryClient();
   const live = lotId !== undefined && Boolean(origin);
   // The clock lives in a ref: an inline `now` must not rebuild the subscription or the timers (it would drop the throttle).
@@ -44,6 +46,7 @@ export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveO
     queryKey: reservationKeys.active,
     queryFn: ({ signal }) => listReservations('active', { signal }),
     select: selectOrdered,
+    enabled,
     retry: (count, error) => !isForbidden(error) && shouldRetry(count, error),
   });
   const list = query.data ?? [];

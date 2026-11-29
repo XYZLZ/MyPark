@@ -1,5 +1,8 @@
 import {
   availabilityClosedFixture,
+  listBody,
+  reservationAssigningFixture,
+  reservationConfirmedFixture,
   availabilityFullFixture,
   availabilityReducedFixture,
   heartbeatFixture,
@@ -173,6 +176,47 @@ describe('LotLive home', () => {
     );
     expect(screen.getByRole('tab', { name: /^Nivel 3/ })).toHaveAttribute('aria-selected', 'true');
     expect(container.querySelector('[data-code="E141"]')).not.toBeNull();
+  });
+
+  test('?level=N2&space=E087 opens Nivel 2 and highlights E087', () => {
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} initialLevel="N2" highlight="E087" />,
+      { locale: 'es-DO' },
+    );
+    expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('[data-code="E087"]')).toHaveAttribute('data-yours');
+    expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+    expect(document.getElementById('lot-map')).not.toBeNull();
+  });
+
+  test('signed-in driver with an assigned space sees it highlighted without params', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} signedIn />,
+      { locale: 'es-DO' },
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('[data-code="E087"]')).toHaveAttribute('data-yours');
+  });
+
+  test('a driver still assigning highlights nothing', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationAssigningFixture], 5)));
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} signedIn />,
+      { locale: 'es-DO' },
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(container.querySelector('[data-yours]')).toBeNull();
+  });
+
+  test('a highlight that is not in the map is ignored', () => {
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} highlight="ZZZ" />,
+      { locale: 'es-DO' },
+    );
+    expect(container.querySelector('[data-yours]')).toBeNull();
+    expect(screen.queryByText('Tu espacio')).toBeNull();
   });
 
   test('frame to screen: a spaces delta changes the cell state without a timer (M2B-42)', () => {

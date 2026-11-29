@@ -80,6 +80,10 @@ export const tokens = {
   /* TODO(brand): replace with official Banreservas value */
   spaceOccupiedTint: '#fdeedd',
   /* TODO(brand): replace with official Banreservas value */
+  spaceReserved: '#6d3fb2',
+  /* TODO(brand): replace with official Banreservas value */
+  spaceReservedTint: '#f1eafb',
+  /* TODO(brand): replace with official Banreservas value */
   lotConcrete: '#e3e8ef',
   /* TODO(brand): replace with official Banreservas value */
   lotLawn: '#d3e9c8',
