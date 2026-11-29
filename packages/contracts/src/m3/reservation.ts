@@ -50,6 +50,13 @@ export const reservationStaySchema = z.strictObject({
   parking_paid_cents: z.number(),
 });
 
+export const reservationSpaceSchema = z.strictObject({
+  code: z.string(),
+  kind: z.enum(['standard', 'accessible']),
+  level: z.strictObject({ code: z.string(), name: z.string() }),
+  block: z.strictObject({ code: z.string(), name: z.string() }),
+});
+
 export const reservationSchema = z.strictObject({
   id: z.string(),
   lot_id: z.string(),
@@ -72,11 +79,16 @@ export const reservationSchema = z.strictObject({
   latest_payment: latestPaymentSchema.nullable(),
   refund: reservationRefundSchema.nullable(),
   stay: reservationStaySchema.nullable(),
+  /** The assigned space; null until one is assigned (and after the stay ends). */
+  space: reservationSpaceSchema.nullable(),
+  /** True when the driver asked for an accessible space. */
+  accessible: z.boolean(),
 });
 
 export type Reservation = z.output<typeof reservationSchema>;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 export type ReservationVehicle = z.output<typeof reservationVehicleSchema>;
+export type ReservationSpace = z.output<typeof reservationSpaceSchema>;
 export type HoldWindow = z.output<typeof holdWindowSchema>;
 export type LatestPayment = z.output<typeof latestPaymentSchema>;
 export type FailureCode = z.output<typeof failureCodeSchema>;

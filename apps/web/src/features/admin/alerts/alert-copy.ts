@@ -15,6 +15,7 @@ const KIND_KEYS: Record<AlertKind, string> = {
   reservation_unadmitted: 'reservationUnadmitted',
   stay_overrun: 'stayOverrun',
   sensor_drift: 'sensorDrift',
+  space_unassigned: 'spaceUnassigned',
 };
 
 /** The `admin.alerts.kinds.*` key of an alert's title. An unknown reason falls back to the kind's title. */

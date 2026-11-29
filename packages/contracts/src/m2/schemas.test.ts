@@ -67,6 +67,13 @@ describe('request schemas', () => {
     expect(startScenarioSchema.safeParse({ scenario: 'no_show' }).success).toBe(true);
   });
 
+  test('injectCarSchema upper-cases space e087 and refuses 11 characters', () => {
+    const ok = injectCarSchema.safeParse({ credential: 'ticket', space: ' e087 ' });
+    expect(ok.success && ok.data.space).toBe('E087');
+    expect(injectCarSchema.safeParse({ credential: 'ticket' }).success).toBe(true);
+    expect(messages(injectCarSchema.safeParse({ credential: 'ticket', space: 'E0000000001' }))).toEqual([['space', 'pattern']]);
+  });
+
   test('injectCarSchema requires an 86-character qr for reservation_qr', () => {
     expect(messages(injectCarSchema.safeParse({ credential: 'reservation_qr' }))).toEqual([['qr', 'required']]);
     expect(messages(injectCarSchema.safeParse({ credential: 'reservation_qr', qr: 'a'.repeat(85) }))).toEqual([['qr', 'pattern']]);

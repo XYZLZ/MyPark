@@ -64,6 +64,9 @@ export const adminReservationDetailFixture = {
   status: 'cancelled',
   cancelled_by: 'admin',
   refund_reason: 'admin_override',
+  space: null,
+  accessible: false,
+  space_history: [{ at: '2026-11-30T14:00:00Z', from: 'E117', to: 'E121', reason: 'occupied' }],
   payments: [payment],
   refunds: [refund],
   timeline: [
@@ -399,6 +402,7 @@ const ALERT_REFUND_ID = '0191a2b3-1111-7a00-8a00-000000000a01';
 const ALERT_UNADMITTED_ID = '0191a2b3-1111-7a00-8a00-000000000a02';
 const ALERT_OVERRUN_ID = '0191a2b3-1111-7a00-8a00-000000000a03';
 const ALERT_DRIFT_ID = '0191a2b3-1111-7a00-8a00-000000000a04';
+const ALERT_UNASSIGNED_ID = '0191a2b3-1111-7a00-8a00-000000000a06';
 const ALERT_FINALIZE_ID = '0191a2b3-1111-7a00-8a00-000000000a05';
 const ALERT_RESOLVED_ID = '0191a2b3-1111-7a00-8a00-000000000a06';
 const ALERT_AUTO_ID = '0191a2b3-1111-7a00-8a00-000000000a07';
@@ -456,8 +460,19 @@ const alertDrift = {
   ...alertOpen,
 } satisfies Schemas['AlertSummary'];
 
+const alertSpaceUnassigned = {
+  id: ALERT_UNASSIGNED_ID,
+  kind: 'space_unassigned',
+  reason: 'no_space',
+  opened_at: '2026-11-27T11:00:00Z',
+  reservation_id: RESERVATION_ID,
+  stay_id: null,
+  payment_id: null,
+  ...alertOpen,
+} satisfies Schemas['AlertSummary'];
+
 /** One open alert per kind, in the server order (newest first). The `refund_failed` one is a duplicate charge. */
-export const alertListFixture = [alertRefundFailed, alertUnadmitted, alertOverrun, alertDrift] satisfies Schemas['AlertSummary'][];
+export const alertListFixture = [alertRefundFailed, alertUnadmitted, alertOverrun, alertDrift, alertSpaceUnassigned] satisfies Schemas['AlertSummary'][];
 
 /** A duplicate charge on a failed payment: refundable for the full amount. */
 export const alertDetailDuplicateChargeFixture = {

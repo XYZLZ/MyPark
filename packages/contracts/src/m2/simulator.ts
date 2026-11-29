@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { QR_TOKEN_PATTERN } from '../m3/qr';
+import { SPACE_CODE_PATTERN } from './spaces';
 
 export const SIMULATOR_SCENARIOS = ['idle', 'weekday', 'weekend_peak', 'fill_to_full', 'sensor_drift', 'reservation_arrivals', 'no_show'] as const;
 /** The scenarios the console offers: all of them since M3 (M3C-33 closes M2B-34). */
@@ -57,6 +58,8 @@ export const injectCarSchema = z
     /** The gate credential of a reservation: sent only in the request body, never logged or stored. */
     qr: z.string().trim().regex(QR_TOKEN_PATTERN, { error: 'pattern' }).optional(),
     card: z.string().trim().max(32, { error: 'max:32' }).regex(/^EMP-\d{3}$/, { error: 'pattern' }).optional(),
+    /** Park in this space (a code) instead of a server-picked one. */
+    space: z.string().trim().toUpperCase().regex(SPACE_CODE_PATTERN, { error: 'pattern' }).optional(),
     hold: z.boolean().default(false),
     dwell_minutes: z.number().int({ error: 'integer' }).min(1, { error: 'min:1' }).max(600, { error: 'max:600' }).optional(),
   })
@@ -68,7 +71,7 @@ export const injectCarSchema = z
       ctx.addIssue({ code: 'custom', path: ['qr'], message: 'required' });
     }
   })
-  .transform((value): { credential: 'ticket' | 'employee_card' | 'reservation_qr'; card?: string; qr?: string; hold: boolean; dwell_minutes?: number } => {
+  .transform((value): { credential: 'ticket' | 'employee_card' | 'reservation_qr'; card?: string; qr?: string; space?: string; hold: boolean; dwell_minutes?: number } => {
     const { card, qr, ...rest } = value;
     if (value.credential === 'employee_card' && card) return { ...rest, card };
     if (value.credential === 'reservation_qr' && qr) return { ...rest, qr };

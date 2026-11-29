@@ -490,7 +490,8 @@
         "refund_failed": "Reembolsos fallidos",
         "reservation_unadmitted": "Reservas sin entrada",
         "stay_overrun": "Estadías excedidas",
-        "sensor_drift": "Desvío de sensores"
+        "sensor_drift": "Desvío de sensores",
+        "space_unassigned": "Reservas sin espacio"
       },
       "kinds": {
         "refundFailed": "Un reembolso no se pudo completar",
@@ -501,7 +502,8 @@
         "refundGatewayInconsistent": "La pasarela contradijo un rechazo",
         "reservationUnadmitted": "Reserva que no pudo entrar",
         "sensorDrift": "Los sensores no coinciden con el conteo",
-        "stayOverrun": "Estadía que excedió el tiempo"
+        "stayOverrun": "Estadía que excedió el tiempo",
+        "spaceUnassigned": "Reserva sin espacio"
       },
       "detailTitle": "Detalle de la alerta",
       "back": "Volver a alertas",

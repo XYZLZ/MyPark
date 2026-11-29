@@ -8,7 +8,7 @@ import { reasonSchema } from './admin';
  * uses in `details.fields[].rule`.
  */
 
-export const ALERT_KINDS = ['reservation_unadmitted', 'refund_failed', 'sensor_drift', 'stay_overrun'] as const;
+export const ALERT_KINDS = ['reservation_unadmitted', 'refund_failed', 'sensor_drift', 'stay_overrun', 'space_unassigned'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
 export const ALERT_STATES = ['open', 'resolved'] as const;

@@ -27,8 +27,19 @@ describe('groupLayout', () => {
     ];
     const levels = groupLayout(layoutLevelsFixture, spaces);
     expect(levels).toHaveLength(1);
-    expect(levels[0]!.counts).toEqual({ free: 1, occupied: 1, outOfService: 1, total: 3 });
+    expect(levels[0]!.counts).toEqual({ free: 1, reserved: 0, occupied: 1, outOfService: 1, total: 3 });
     expect(levels[0]!.blocks).toHaveLength(1);
+  });
+
+  test('counts a free reserved space as reserved, not free; an occupied reserved space as occupied', () => {
+    const spaces = [
+      space('E001', 'free'),
+      space('E002', 'free', { reserved: true }),
+      space('E003', 'occupied', { reserved: true }),
+      space('E004', 'out_of_service', { reserved: true }),
+    ];
+    const [n1] = groupLayout(layoutLevelsFixture, spaces);
+    expect(n1!.counts).toEqual({ free: 1, reserved: 1, occupied: 1, outOfService: 1, total: 4 });
   });
 
   test('keeps server order for staff-typed codes', () => {

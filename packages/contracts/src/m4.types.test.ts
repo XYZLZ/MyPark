@@ -240,7 +240,7 @@ test('M4 monitoring enum types equal the generated unions', () => {
   expectTypeOf<AlertState>().toEqualTypeOf<Schemas['AlertState']>();
   expectTypeOf<NotRefundableReason>().toEqualTypeOf<Schemas['NotRefundableReason']>();
   const kinds: readonly Schemas['AlertKind'][] = ALERT_KINDS;
-  expect(kinds).toHaveLength(4);
+  expect(kinds).toHaveLength(5);
 });
 
 test('M4 monitoring key sets match the zod output', () => {

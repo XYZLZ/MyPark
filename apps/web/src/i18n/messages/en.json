@@ -490,7 +490,8 @@
         "refund_failed": "Failed refunds",
         "reservation_unadmitted": "Reservations not admitted",
         "stay_overrun": "Stays over time",
-        "sensor_drift": "Sensor drift"
+        "sensor_drift": "Sensor drift",
+        "space_unassigned": "Reservations without a space"
       },
       "kinds": {
         "refundFailed": "A refund could not be completed",
@@ -501,7 +502,8 @@
         "refundGatewayInconsistent": "The gateway contradicted a decline",
         "reservationUnadmitted": "Reservation that could not enter",
         "sensorDrift": "Sensors do not match the count",
-        "stayOverrun": "Stay that went over time"
+        "stayOverrun": "Stay that went over time",
+        "spaceUnassigned": "Reservation without a space"
       },
       "detailTitle": "Alert detail",
       "back": "Back to alerts",

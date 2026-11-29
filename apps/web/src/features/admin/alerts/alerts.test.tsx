@@ -70,7 +70,7 @@ describe('AlertsList', () => {
     expect(headers).toEqual(['Tipo', 'Motivo', 'Abierta']);
     // One flat table: no group headings, and the rows keep the order the server sent.
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
-    const kinds = ['Reembolsos fallidos', 'Reservas sin entrada', 'Estadías excedidas', 'Desvío de sensores'];
+    const kinds = ['Reembolsos fallidos', 'Reservas sin entrada', 'Estadías excedidas', 'Desvío de sensores', 'Reservas sin espacio'];
     expect(dataRows().map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual(kinds);
     expect(screen.getByText('Reserva que no pudo entrar')).toBeInTheDocument();
     expect(screen.queryByText(/Resuelta (por|automáticamente)/)).not.toBeInTheDocument();

@@ -154,3 +154,12 @@ test('lotSchema still parses an M2 lot without weekly, and a weekly one', () => 
   expect(lotSchema.safeParse({ ...lotFixture, opening_hours: { always_open: false, weekly } }).success).toBe(true);
   expect(lotSchema.safeParse({ ...lotFixture, opening_hours: { always_open: true, extra: 1 } }).success).toBe(false);
 });
+
+test('adminReservationDetailSchema carries the space, accessible and a space history with a closed reason', () => {
+  expect(adminReservationDetailFixture.space_history[0]).toMatchObject({ from: 'E117', to: 'E121', reason: 'occupied' });
+  expect(adminReservationDetailSchema.safeParse(adminReservationDetailFixture).success).toBe(true);
+  const entry = adminReservationDetailFixture.space_history[0]!;
+  expect(adminReservationDetailSchema.safeParse({ ...adminReservationDetailFixture, space_history: [{ ...entry, reason: 'kind_changed' }] }).success).toBe(true);
+  expect(adminReservationDetailSchema.safeParse({ ...adminReservationDetailFixture, space_history: [{ ...entry, reason: 'bored' }] }).success).toBe(false);
+  expect(adminReservationDetailSchema.safeParse({ ...adminReservationDetailFixture, space_history: [{ ...entry, from: null }] }).success).toBe(true);
+});

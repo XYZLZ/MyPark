@@ -7,7 +7,7 @@ export type LevelView = {
   first: string;
   last: string;
   blocks: BlockView[];
-  counts: { free: number; occupied: number; outOfService: number; total: number };
+  counts: { free: number; reserved: number; occupied: number; outOfService: number; total: number };
 };
 
 /**
@@ -25,12 +25,12 @@ export function groupLayout(levels: readonly LevelRef[], spaces: readonly SpaceS
   const result: LevelView[] = [];
   for (const level of levels) {
     const blocks: BlockView[] = [];
-    const counts = { free: 0, occupied: 0, outOfService: 0, total: 0 };
+    const counts = { free: 0, reserved: 0, occupied: 0, outOfService: 0, total: 0 };
     for (const block of level.blocks) {
       const list = byBlock.get(`${level.code}\u0000${block.code}`);
       if (!list) continue;
-      for (const { state } of list) {
-        if (state === 'free') counts.free++;
+      for (const { state, reserved } of list) {
+        if (state === 'free') counts[reserved ? 'reserved' : 'free']++;
         else if (state === 'occupied') counts.occupied++;
         else counts.outOfService++;
       }
