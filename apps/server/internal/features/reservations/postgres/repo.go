@@ -214,7 +214,7 @@ func (r *Repo) Insert(ctx context.Context, n reservations.NewReservation) (reser
 		UserID: n.UserID, VehicleID: n.VehicleID, LotID: n.LotID,
 		ArrivalAt: ts(n.Arrival), WindowStart: ts(n.Window.Start), WindowEnd: ts(n.Window.End),
 		FeeCents: n.FeeCents, TariffVersionID: n.TariffVersionID, PolicyVersionID: n.PolicyVersionID,
-		PaymentDueAt: ts(n.PaymentDueAt), Now: ts(n.Now),
+		PaymentDueAt: ts(n.PaymentDueAt), Now: ts(n.Now), AccessibleRequested: n.Accessible,
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" && pgErr.ConstraintName == activeKey {
 		return reservations.Row{}, reservations.ErrActiveExists
@@ -243,6 +243,17 @@ func (r *Repo) EnsureAndLockSlots(ctx context.Context, lotID int64, w reservatio
 		return nil, fmt.Errorf("reservations: lock slot loads: %w", err)
 	}
 	return ints(held), nil
+}
+
+// AccessibleShortfall implements reservations.Repo.
+func (r *Repo) AccessibleShortfall(ctx context.Context, lotID, reservationID int64, w reservations.Window, now time.Time) (int, error) {
+	free, err := r.q(ctx).CountAccessibleFree(ctx, dbgen.CountAccessibleFreeParams{
+		LotID: lotID, ReservationID: reservationID, WindowStart: ts(w.Start), WindowEnd: ts(w.End), Now: ts(now),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("reservations: count free accessible spaces: %w", err)
+	}
+	return int(free), nil
 }
 
 // IncSlots implements reservations.Repo.
@@ -288,6 +299,14 @@ func record(r dbgen.GetReservationForUserRow) reservations.Record {
 		}
 		return &t.String
 	}
+	var space *reservations.SpaceRef
+	if r.SpaceCode.Valid {
+		space = &reservations.SpaceRef{
+			Code: r.SpaceCode.String, Kind: r.SpaceKind.String,
+			Level: reservations.NameRef{Code: r.LevelCode.String, Name: r.LevelName.String},
+			Block: reservations.NameRef{Code: r.BlockCode.String, Name: r.BlockName.String},
+		}
+	}
 	return reservations.Record{
 		RowID: r.ID, VehicleID: r.VehicleID,
 		View: reservations.View{
@@ -300,6 +319,7 @@ func record(r dbgen.GetReservationForUserRow) reservations.Record {
 			Window:    reservations.Window{Start: r.WindowStart.Time.UTC(), End: r.WindowEnd.Time.UTC()},
 			Status:    reservations.Status(r.Status), FeeCents: r.FeeCents,
 			PaymentDueAt: r.PaymentDueAt.Time.UTC(), CreatedAt: r.CreatedAt.Time.UTC(),
+			Accessible: r.AccessibleRequested, Space: space,
 			ConfirmedAt: opt(r.ConfirmedAt), CancelledAt: opt(r.CancelledAt), CancelledBy: optText(r.CancelledBy),
 			RefundReason: optText(r.RefundReason), CheckedInAt: opt(r.CheckedInAt),
 			CompletedAt: opt(r.CompletedAt), ExpiredAt: opt(r.ExpiredAt),

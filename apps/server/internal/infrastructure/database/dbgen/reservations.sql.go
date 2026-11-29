@@ -148,6 +148,42 @@ func (q *Queries) ConfirmReservation(ctx context.Context, arg ConfirmReservation
 	return result.RowsAffected(), nil
 }
 
+const countAccessibleFree = `-- name: CountAccessibleFree :one
+select (
+    (select count(*) from spaces sp
+      where sp.lot_id = $1::bigint and sp.kind = 'accessible' and sp.status <> 'out_of_service' and sp.retired_at is null)
+    - (select count(*) from reservations rv
+        where rv.lot_id = $1::bigint and rv.accessible_requested and rv.id <> $2::bigint
+          and rv.hold_window && tstzrange($3::timestamptz, $4::timestamptz, '[)')
+          and (rv.status in ('confirmed', 'checked_in')
+               or (rv.status = 'pending_payment' and rv.payment_due_at > $5::timestamptz)))
+)::int as free
+`
+
+type CountAccessibleFreeParams struct {
+	LotID         int64
+	ReservationID int64
+	WindowStart   pgtype.Timestamptz
+	WindowEnd     pgtype.Timestamptz
+	Now           pgtype.Timestamptz
+}
+
+// Live, in-service accessible spaces of the lot minus the accessible demand
+// overlapping the window (design D5): confirmed, checked-in and unexpired
+// pending_payment reservations, excluding @reservation_id (the one being booked).
+func (q *Queries) CountAccessibleFree(ctx context.Context, arg CountAccessibleFreeParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAccessibleFree,
+		arg.LotID,
+		arg.ReservationID,
+		arg.WindowStart,
+		arg.WindowEnd,
+		arg.Now,
+	)
+	var free int32
+	err := row.Scan(&free)
+	return free, err
+}
+
 const countEffectiveHolds = `-- name: CountEffectiveHolds :one
 select count(*)::int from reservations
 where lot_id = $1 and status = 'confirmed' and hold_window @> $2::timestamptz
@@ -541,10 +577,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = $1 and r.user_id = $2
 `
 
@@ -554,29 +595,36 @@ type GetReservationForUserParams struct {
 }
 
 type GetReservationForUserRow struct {
-	ID              int64
-	PublicID        uuid.UUID
-	VehicleID       int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	Status          string
-	FeeCents        int64
-	PaymentDueAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
-	LotPublicID     uuid.UUID
-	VehiclePublicID uuid.UUID
-	PlateDisplay    string
-	Make            string
-	Model           string
-	Color           string
+	ID                  int64
+	PublicID            uuid.UUID
+	VehicleID           int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	Status              string
+	FeeCents            int64
+	PaymentDueAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	LotPublicID         uuid.UUID
+	VehiclePublicID     uuid.UUID
+	PlateDisplay        string
+	Make                string
+	Model               string
+	Color               string
+	SpaceCode           pgtype.Text
+	SpaceKind           pgtype.Text
+	LevelCode           pgtype.Text
+	LevelName           pgtype.Text
+	BlockCode           pgtype.Text
+	BlockName           pgtype.Text
+	AccessibleRequested bool
 }
 
 // One reservation of the user with its vehicle (live or deleted) and lot.
@@ -608,6 +656,13 @@ func (q *Queries) GetReservationForUser(ctx context.Context, arg GetReservationF
 		&i.Make,
 		&i.Model,
 		&i.Color,
+		&i.SpaceCode,
+		&i.SpaceKind,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockCode,
+		&i.BlockName,
+		&i.AccessibleRequested,
 	)
 	return i, err
 }
@@ -755,27 +810,28 @@ func (q *Queries) IncSlotLoads(ctx context.Context, arg IncSlotLoadsParams) erro
 const insertReservation = `-- name: InsertReservation :one
 insert into reservations (
     user_id, vehicle_id, lot_id, arrival_at, hold_window, status, fee_cents,
-    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at
+    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at, accessible_requested
 )
 values (
     $1, $2, $3, $4, tstzrange($5::timestamptz, $6::timestamptz, '[)'),
-    'pending_payment', $7, $8, $9, $10, $11, $11
+    'pending_payment', $7, $8, $9, $10, $11, $11, $12::boolean
 )
 returning id, public_id, arrival_at, status, fee_cents, payment_due_at, created_at
 `
 
 type InsertReservationParams struct {
-	UserID          int64
-	VehicleID       int64
-	LotID           int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	FeeCents        int64
-	TariffVersionID int64
-	PolicyVersionID int64
-	PaymentDueAt    pgtype.Timestamptz
-	Now             pgtype.Timestamptz
+	UserID              int64
+	VehicleID           int64
+	LotID               int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	FeeCents            int64
+	TariffVersionID     int64
+	PolicyVersionID     int64
+	PaymentDueAt        pgtype.Timestamptz
+	Now                 pgtype.Timestamptz
+	AccessibleRequested bool
 }
 
 type InsertReservationRow struct {
@@ -801,6 +857,7 @@ func (q *Queries) InsertReservation(ctx context.Context, arg InsertReservationPa
 		arg.PolicyVersionID,
 		arg.PaymentDueAt,
 		arg.Now,
+		arg.AccessibleRequested,
 	)
 	var i InsertReservationRow
 	err := row.Scan(
@@ -983,10 +1040,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.user_id = $1
   and ($2::text = ''
        or (r.status in ('pending_payment', 'confirmed', 'checked_in')) = ($2::text = 'active'))
@@ -1008,29 +1070,36 @@ type ListReservationsForUserParams struct {
 }
 
 type ListReservationsForUserRow struct {
-	ID              int64
-	PublicID        uuid.UUID
-	VehicleID       int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	Status          string
-	FeeCents        int64
-	PaymentDueAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
-	LotPublicID     uuid.UUID
-	VehiclePublicID uuid.UUID
-	PlateDisplay    string
-	Make            string
-	Model           string
-	Color           string
+	ID                  int64
+	PublicID            uuid.UUID
+	VehicleID           int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	Status              string
+	FeeCents            int64
+	PaymentDueAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	LotPublicID         uuid.UUID
+	VehiclePublicID     uuid.UUID
+	PlateDisplay        string
+	Make                string
+	Model               string
+	Color               string
+	SpaceCode           pgtype.Text
+	SpaceKind           pgtype.Text
+	LevelCode           pgtype.Text
+	LevelName           pgtype.Text
+	BlockCode           pgtype.Text
+	BlockName           pgtype.Text
+	AccessibleRequested bool
 }
 
 // Keyset page, newest arrival first (M3B-36). @scope is ” (all), 'active' or
@@ -1075,6 +1144,13 @@ func (q *Queries) ListReservationsForUser(ctx context.Context, arg ListReservati
 			&i.Make,
 			&i.Model,
 			&i.Color,
+			&i.SpaceCode,
+			&i.SpaceKind,
+			&i.LevelCode,
+			&i.LevelName,
+			&i.BlockCode,
+			&i.BlockName,
+			&i.AccessibleRequested,
 		); err != nil {
 			return nil, err
 		}
@@ -1387,10 +1463,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = $1 and r.user_id = $2
 for update of r
 `
@@ -1401,29 +1482,36 @@ type LockReservationForUserParams struct {
 }
 
 type LockReservationForUserRow struct {
-	ID              int64
-	PublicID        uuid.UUID
-	VehicleID       int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	Status          string
-	FeeCents        int64
-	PaymentDueAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
-	LotPublicID     uuid.UUID
-	VehiclePublicID uuid.UUID
-	PlateDisplay    string
-	Make            string
-	Model           string
-	Color           string
+	ID                  int64
+	PublicID            uuid.UUID
+	VehicleID           int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	Status              string
+	FeeCents            int64
+	PaymentDueAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	LotPublicID         uuid.UUID
+	VehiclePublicID     uuid.UUID
+	PlateDisplay        string
+	Make                string
+	Model               string
+	Color               string
+	SpaceCode           pgtype.Text
+	SpaceKind           pgtype.Text
+	LevelCode           pgtype.Text
+	LevelName           pgtype.Text
+	BlockCode           pgtype.Text
+	BlockName           pgtype.Text
+	AccessibleRequested bool
 }
 
 // The same row as GetReservationForUser, with the reservation locked for
@@ -1455,6 +1543,13 @@ func (q *Queries) LockReservationForUser(ctx context.Context, arg LockReservatio
 		&i.Make,
 		&i.Model,
 		&i.Color,
+		&i.SpaceCode,
+		&i.SpaceKind,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockCode,
+		&i.BlockName,
+		&i.AccessibleRequested,
 	)
 	return i, err
 }

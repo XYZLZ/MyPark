@@ -72,11 +72,11 @@ select exists (
 -- name: InsertReservation :one
 insert into reservations (
     user_id, vehicle_id, lot_id, arrival_at, hold_window, status, fee_cents,
-    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at
+    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at, accessible_requested
 )
 values (
     @user_id, @vehicle_id, @lot_id, @arrival_at, tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)'),
-    'pending_payment', @fee_cents, @tariff_version_id, @policy_version_id, @payment_due_at, @now, @now
+    'pending_payment', @fee_cents, @tariff_version_id, @policy_version_id, @payment_due_at, @now, @now, @accessible_requested::boolean
 )
 returning id, public_id, arrival_at, status, fee_cents, payment_due_at, created_at;
 
@@ -136,10 +136,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = @public_id and r.user_id = @user_id;
 
 
@@ -151,10 +156,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.user_id = @user_id
   and (@scope::text = ''
        or (r.status in ('pending_payment', 'confirmed', 'checked_in')) = (@scope::text = 'active'))
@@ -174,10 +184,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = @public_id and r.user_id = @user_id
 for update of r;
 
@@ -406,3 +421,17 @@ from reservation_slot_loads
 where lot_id = @lot_id and slot_start >= sqlc.arg(from_slot)::timestamptz and held > sqlc.arg(cap)::int
 order by slot_start
 limit 1;
+
+-- name: CountAccessibleFree :one
+-- Live, in-service accessible spaces of the lot minus the accessible demand
+-- overlapping the window (design D5): confirmed, checked-in and unexpired
+-- pending_payment reservations, excluding @reservation_id (the one being booked).
+select (
+    (select count(*) from spaces sp
+      where sp.lot_id = @lot_id::bigint and sp.kind = 'accessible' and sp.status <> 'out_of_service' and sp.retired_at is null)
+    - (select count(*) from reservations rv
+        where rv.lot_id = @lot_id::bigint and rv.accessible_requested and rv.id <> @reservation_id::bigint
+          and rv.hold_window && tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)')
+          and (rv.status in ('confirmed', 'checked_in')
+               or (rv.status = 'pending_payment' and rv.payment_due_at > @now::timestamptz)))
+)::int as free;

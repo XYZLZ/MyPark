@@ -53,6 +53,8 @@ type NewReservation struct {
 	FeeCents                         int64
 	TariffVersionID, PolicyVersionID int64
 	PaymentDueAt, Now                time.Time
+	// Accessible is stored as accessible_requested.
+	Accessible bool
 }
 
 // Row is a stored reservation as the insert returns it.
@@ -110,6 +112,11 @@ type Repo interface {
 	// locks them in ascending slot_start order (design 8.3, M3B-14). It
 	// returns each slot's held count.
 	EnsureAndLockSlots(ctx context.Context, lotID int64, w Window) ([]int, error)
+	// AccessibleShortfall returns the live, in-service accessible spaces of the
+	// lot minus the accessible demand overlapping w (confirmed, checked-in and
+	// unexpired pending_payment reservations), excluding reservationID. The
+	// caller refuses the booking when free <= 0 (design D5).
+	AccessibleShortfall(ctx context.Context, lotID, reservationID int64, w Window, now time.Time) (free int, err error)
 	// IncSlots and DecSlots move held by one over the window's slots.
 	IncSlots(ctx context.Context, lotID int64, w Window) error
 	DecSlots(ctx context.Context, lotID int64, w Window) error

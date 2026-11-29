@@ -94,6 +94,8 @@ type QuoteResult struct {
 type CreateInput struct {
 	LotID, VehicleID uuid.UUID
 	ArrivalAt        time.Time
+	// Accessible asks for an accessible space (absent in the request means false).
+	Accessible bool
 }
 
 // View is the reservation representation of design 7.1 without the payment,
@@ -110,6 +112,11 @@ type View struct {
 	PaymentDueAt time.Time
 	CreatedAt    time.Time
 
+	// Accessible is the driver's accessible request; Space is the assigned
+	// space, nil until one is assigned.
+	Accessible bool
+	Space      *SpaceRef
+
 	ConfirmedAt  *time.Time
 	CancelledAt  *time.Time
 	CancelledBy  *string
@@ -123,6 +130,15 @@ type View struct {
 	LatestPayment *PaymentRef
 	// Refund is the newest refund of that payment, nil when none was queued.
 	Refund *RefundRef
+}
+
+// NameRef is a level or block as the API shows it.
+type NameRef struct{ Code, Name string }
+
+// SpaceRef is the space a reservation holds (design D15).
+type SpaceRef struct {
+	Code, Kind   string
+	Level, Block NameRef
 }
 
 // checked is the outcome of the checks the quote and the create share.
