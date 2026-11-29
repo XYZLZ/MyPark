@@ -546,9 +546,9 @@ func TestHoldBoundary_ReservedDigest(t *testing.T) {
 	conn := e.listenLayout()
 	job := newBoundary(e)
 
-	e.tick(job, first.Add(-time.Hour), 1) // nothing reserved yet: the first look sends no layout frame
-	if e.layoutNotified(conn, 300*time.Millisecond) {
-		t.Error("layout notified with no reserved space")
+	e.tick(job, first.Add(-time.Hour), 1) // first look: the layout is sent once, whatever the digest
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification on the first tick")
 	}
 	e.tick(job, first.Add(-36*time.Minute), 0)
 	e.tick(job, first.Add(-35*time.Minute), 1) // A opens: the digest goes from "" to E001, the hold count 0 to 1
@@ -563,5 +563,9 @@ func TestHoldBoundary_ReservedDigest(t *testing.T) {
 	e.tick(job, first.Add(time.Minute), 0)
 	if e.layoutNotified(conn, 300*time.Millisecond) {
 		t.Error("layout notified with no change")
+	}
+	e.tick(job, first.Add(35*time.Minute), 1) // B closes: the digest goes from E002 to "" with the count 1 to 0
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification when the last reserved space was released")
 	}
 }

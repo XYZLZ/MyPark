@@ -219,16 +219,18 @@ func (j *Jobs) remind(ctx context.Context, row ReminderRow) error {
 // version themselves (M3B-13).
 //
 // It remembers, per lot, the effective-hold count and the digest of the
-// reserved spaces it last published, in memory. On its first tick for a lot after the process starts, or when the
-// count or the digest differs, it bumps lot_occupancy.version and NOTIFYs in a short
-// transaction that locks only lot_occupancy. Comparing counts alone skips a tick
-// where one window ends as another starts, which is why the digest is also
-// compared: it changes when the reserved spaces do, and then the job sends a
-// full spaces frame too (a reserved change is not a delta). A lot nobody has
-// reserved a space on sends no frame on its first tick. Worker replicas each keep their
-// own memory, so two of them may both bump for one change: the second push is
-// a newer snapshot with the same content, which the stream contract allows.
-// A HoldBoundary is for one goroutine, as the job runner calls it.
+// reserved spaces it last published, in memory. On its first tick for a lot
+// after the process starts, or when the count or the digest differs, it bumps
+// lot_occupancy.version and NOTIFYs in a short transaction that locks only
+// lot_occupancy. Comparing counts alone skips a tick where one window ends as
+// another starts, which is why the digest is also compared: it changes when
+// the reserved spaces do. On the first tick and on a digest change the job
+// also sends a full spaces frame (a reserved change is not a delta; a window
+// that closed while the worker was down must not leave a stale mark). Worker
+// replicas each keep their own memory, so two of them may both bump for one
+// change: the second push is a newer snapshot with the same content, which
+// the stream contract allows. A HoldBoundary is for one goroutine, as the job
+// runner calls it.
 type HoldBoundary struct {
 	pool  *pgxpool.Pool
 	holds Holds
@@ -277,7 +279,7 @@ func (b *HoldBoundary) Tick(ctx context.Context, now time.Time) (bumped int, err
 			if seen && prev.holds == n && prev.reserved == digest && prev.version == row.Version {
 				continue
 			}
-			version, err = b.publish(ctx, id, now, digest != prev.reserved)
+			version, err = b.publish(ctx, id, now, !seen || digest != prev.reserved)
 		}
 		if err != nil {
 			b.log.ErrorContext(ctx, "reservations: hold boundary notify failed", "lot_row", id, "err", err)
