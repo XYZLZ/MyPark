@@ -10,6 +10,7 @@ import { formatMoney } from '@/lib/format/money';
 import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
 import type { AppLanguage } from '@/lib/i18n';
 
+import { AssignedSpace } from './components/AssignedSpace';
 import { CancelledByLotLine } from './components/CancelledByLotLine';
 import { RefundLine } from './components/RefundLine';
 import { ReservationStatusPill } from './components/ReservationStatusPill';
@@ -65,6 +66,7 @@ export function ReservationCard({ reservation, now, actions }: { reservation: Re
           {t('reservations.window', { from: formatClockAt(window.starts_at, language), to: formatClockAt(window.ends_at, language) })}
         </AppText>
       ) : null}
+      <AssignedSpace reservation={reservation} />
       <CancelledByLotLine reservation={reservation} />
       <RefundLine reservation={reservation} />
       {reservation.stay ? <StaySummary stay={reservation.stay} /> : null}

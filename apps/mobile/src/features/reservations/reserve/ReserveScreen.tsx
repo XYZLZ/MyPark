@@ -19,6 +19,7 @@ import { View } from 'react-native';
 import { AppText } from '@/components/ui/AppText';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { ScreenScroll } from '@/components/ui/ScreenScroll';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { listVehicles, VEHICLES_QUERY_KEY } from '@/features/vehicles/api';
@@ -32,7 +33,7 @@ import { createReservation, listReservations } from '../api';
 import { reservationKeys } from '../keys';
 import { VehicleRow } from '../components/VehicleRow';
 import { ArrivalPicker } from './ArrivalPicker';
-import { asApiError, isBlockingRefusal, refusalNotice } from './reserve-errors';
+import { asApiError, isAccessibleRefusal, isBlockingRefusal, refusalNotice } from './reserve-errors';
 import { ReserveNotice } from './ReserveNotice';
 import { ReserveSteps } from './ReserveSteps';
 import { useQuote } from './useQuote';
@@ -88,6 +89,7 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
   const [clock, setClock] = useState(() => now());
   const [picked, setPicked] = useState(() => defaultArrival(clock));
   const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [accessible, setAccessible] = useState(false);
   const [pastNote, setPastNote] = useState(false);
   // The server said the arrival is in the past but the picker is already at the earliest time: show the refusal.
   const [pastStuck, setPastStuck] = useState(false);
@@ -135,11 +137,12 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
   }
 
   const create = useMutation({
-    mutationFn: (body: { quote: Quote; vehicleId: string }) =>
+    mutationFn: (body: { quote: Quote; vehicleId: string; accessible: boolean }) =>
       createReservation({
         lot_id: body.quote.lot_id,
         vehicle_id: body.vehicleId,
         arrival_at: toArrivalIso(Date.parse(body.quote.arrival_at)),
+        accessible: body.accessible,
       }),
     onSuccess: (reservation) => {
       leaving.current = true;
@@ -282,7 +285,8 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
   const shown = quote ? Date.parse(quote.arrival_at) : picked;
   const adjusted = quote !== null && shown !== picked;
   const blocked = isBlockingRefusal(createError) || isBlockingRefusal(failure);
-  const refusal = failure ? refusalNotice(failure, i18n) : null;
+  const noAccessible = isAccessibleRefusal(failure);
+  const refusal = failure && !noAccessible ? refusalNotice(failure, i18n) : null;
   const suggestion = suggestNoSpaceArrival(now());
 
   return (
@@ -299,6 +303,14 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
             <VehicleRow key={v.id} vehicle={v} checked={v.id === vehicle?.id} onPress={() => change(() => setVehicleId(v.id))} />
           ))}
         </View>
+      </View>
+      <View className={CARD}>
+        <Checkbox
+          label={t('reserve.accessible')}
+          checked={accessible}
+          onChange={(next) => change(() => setAccessible(next))}
+          error={noAccessible && failure ? translateError(i18n, failure) : undefined}
+        />
       </View>
       <QuoteSummary quote={quote} pending={pending} adjusted={adjusted} />
       {failure && refusal && !(failure.code === 'reservation.arrival_in_past' && !pastStuck) ? (
@@ -323,7 +335,7 @@ export function ReserveScreen({ now = Date.now }: { now?: () => number }) {
         disabled={!quote || blocked}
         loading={create.isPending}
         onPress={() => {
-          if (quote && vehicle && !blocked && !create.isPending) create.mutate({ quote, vehicleId: vehicle.id });
+          if (quote && vehicle && !blocked && !create.isPending) create.mutate({ quote, vehicleId: vehicle.id, accessible });
         }}
       />
     </ScreenScroll>

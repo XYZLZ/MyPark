@@ -254,6 +254,7 @@ describe('create', () => {
       lot_id: lotSummaryFixture.id,
       vehicle_id: vehicleFixture.id,
       arrival_at: toArrivalIso(Date.parse('2026-11-30T13:35:00Z')),
+      accessible: false,
     });
     // Replace, not push: back from step 2 goes to Inicio, never to a step 1 that would bounce the driver to pay again.
     expect(mockRouter.replace).toHaveBeenCalledTimes(1);
@@ -450,5 +451,44 @@ describe('active reservation and vehicles', () => {
     await fireEvent.press(rows[1]!);
     await advance(400);
     expect((quoteCalls.at(-1)!.body as { vehicle_id: string }).vehicle_id).toBe('b0b0b0b0-0000-4000-8000-000000000002');
+  });
+});
+
+describe('accessible request', () => {
+  test('reserve screen sends accessible and shows the no-accessible-space error', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    api({
+      create: (body) => {
+        bodies.push(body);
+        return bodies.length === 1 ? reply(409, errorBody('reservation.no_accessible_space')) : reply(201, successBody(reservationPendingFixture));
+      },
+    });
+    await ready();
+    const box = () => screen.getByRole('checkbox', { name: new RegExp(esDO.reserve.accessible) });
+    expect(box().props.accessibilityState).toMatchObject({ checked: false });
+
+    await fireEvent.press(next());
+    await settle();
+    expect(bodies[0]).toEqual(expect.objectContaining({ accessible: false }));
+
+    await fireEvent.press(box());
+    await fireEvent.press(next());
+    await settle();
+    expect(bodies[1]).toEqual(expect.objectContaining({ accessible: true }));
+  });
+
+  test('the refusal shows next to the checkbox, keeps the time and clears when unchecked', async () => {
+    api({ create: () => reply(409, errorBody('reservation.no_accessible_space')) });
+    await ready();
+    await fireEvent.press(screen.getByRole('checkbox', { name: R.accessible }));
+    await fireEvent.press(next());
+    await settle();
+
+    const message = esDO.errors.reservation.no_accessible_space;
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: `${R.accessible}, ${message}` })).toBeTruthy();
+    expect(next().props.accessibilityState).toMatchObject({ disabled: false });
+    await fireEvent.press(screen.getByRole('checkbox', { name: `${R.accessible}, ${message}` }));
+    expect(screen.queryByText(message)).toBeNull();
   });
 });

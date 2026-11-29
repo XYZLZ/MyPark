@@ -1,4 +1,4 @@
-import { ApiError, lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
+import { ApiError, holdWindowOpen, lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -53,7 +53,8 @@ export function useActiveList(enabled = true) {
 /**
  * The driver's active reservations, kept fresh by the rules in design 6.4 (M3C-21): a refetch when the app returns to the
  * foreground (the root `focusManager`) and when this tab gains focus, one when the lot's availability changes (at most once
- * per 10 s), and one at each hold window edge. The cache holds the raw `{items, page}` (ruling C6); ordering is in `select`.
+ * per 10 s), and one at each hold window edge. While a confirmed reservation's window is open the availability `version` joins
+ * the watched value, so a space reassignment (which changes no count) refreshes the card too (D17). The cache holds the raw `{items, page}` (ruling C6); ordering is in `select`.
  * `list` is the ordered list (a stable reference once loaded, so `useProactiveQrSave` can take it).
  */
 export function useActiveReservations({
@@ -73,6 +74,11 @@ export function useActiveReservations({
 
   const active = useActiveList(enabled);
   const { list } = active;
+  // Read at event time: the list and the clock move without rebuilding the subscription.
+  const listRef = useRef(list);
+  useEffect(() => {
+    listRef.current = list;
+  });
 
   // Gaining focus again (the tab, or back from the pay step) refetches; the first focus is the mount, which already fetches.
   const focusedBefore = useRef(false);
@@ -86,7 +92,11 @@ export function useActiveReservations({
   useEffect(() => {
     if (!enabled || lotId === null) return;
     const key = lotQueryKeys.availability(lotId);
-    const read = (a: Availability | undefined) => (a ? `${a.available}:${a.effective_holds}` : null);
+    // The value changes shape when a window opens or closes, so the first frame after each edge differs once and costs one
+    // extra refetch (the edge timer refetches too); harmless and throttled.
+    const windowOpen = () => listRef.current.some((r) => r.status === 'confirmed' && holdWindowOpen(r, nowRef.current()));
+    const read = (a: Availability | undefined) =>
+      a ? `${a.available}:${a.effective_holds}${windowOpen() ? `:${a.version}` : ''}` : null;
     let seen = read(queryClient.getQueryData<Availability>(key));
     let lastRun = Number.NEGATIVE_INFINITY;
     let trailing: ReturnType<typeof setTimeout> | undefined;
