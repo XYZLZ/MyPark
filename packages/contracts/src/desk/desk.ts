@@ -40,6 +40,7 @@ function requireEmail(value: { delivery: DeskDelivery; email?: string | undefine
   }
 }
 
+/** With `delivery = print` the email is ignored by the server, but a malformed one is still refused here: forms must omit it. */
 export const deskTicketRequestSchema = z.strictObject(deliveryShape).superRefine(requireEmail);
 
 export const overflowPassRequestSchema = z
@@ -92,7 +93,7 @@ export function groupCode(code: string): string {
   return code.match(/.{4}/g)!.join('-');
 }
 
-/** The QR payload of a pass. */
+/** The QR payload of a pass. Expects a bare or grouped 16-character server code; it does not uppercase, validate or strip an existing `MPPASS:` prefix. */
 export function passQrPayload(code: string): string {
   return `MPPASS:${code.replaceAll('-', '')}`;
 }

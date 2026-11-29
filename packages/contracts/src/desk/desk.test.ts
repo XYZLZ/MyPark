@@ -39,6 +39,14 @@ test('groupCode groups 16 characters by four and leaves other input alone', () =
   expect(groupCode('')).toBe('');
 });
 
+test('groupCode leaves 15 and 17 characters and separators or spaces inside 16 alone, and keeps case', () => {
+  expect(groupCode('ABCDEFGHJKMNPQR')).toBe('ABCDEFGHJKMNPQR');
+  expect(groupCode('ABCDEFGHJKMNPQRST')).toBe('ABCDEFGHJKMNPQRST');
+  expect(groupCode('ABCD EFGH JKMN PQRS')).toBe('ABCD EFGH JKMN PQRS');
+  expect(groupCode('ABCDEFGH-JKMNPQRS')).toBe('ABCDEFGH-JKMNPQRS');
+  expect(groupCode('abcdefghjkmnpqrs')).toBe('abcd-efgh-jkmn-pqrs');
+});
+
 test('passQrPayload strips dashes and prefixes MPPASS:', () => {
   expect(passQrPayload('ABCD-EFGH-JKMN-PQRS')).toBe('MPPASS:ABCDEFGHJKMNPQRS');
   expect(passQrPayload('ABCDEFGHJKMNPQRS')).toBe('MPPASS:ABCDEFGHJKMNPQRS');
@@ -49,6 +57,11 @@ describe('deskTicketRequestSchema', () => {
     expect(deskTicketRequestSchema.safeParse(ticket).success).toBe(true);
     expect(issues(deskTicketRequestSchema.safeParse({ ...ticket, delivery: 'email' }))).toEqual(['email:required']);
     expect(deskTicketRequestSchema.safeParse({ ...ticket, delivery: 'email', email: 'a@b.do', locale: 'en' }).success).toBe(true);
+  });
+
+  test('print delivery still validates an email that is present', () => {
+    expect(deskTicketRequestSchema.safeParse({ ...ticket, email: 'nope' }).success).toBe(false);
+    expect(deskTicketRequestSchema.safeParse({ ...ticket, email: 'a@b.do' }).success).toBe(true);
   });
 
   test('refuses a 16-character plate and a 2-character reason', () => {
