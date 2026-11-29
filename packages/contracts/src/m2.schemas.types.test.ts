@@ -47,6 +47,7 @@ test('M2 response schemas match the OpenAPI types', () => {
 test('M2 request schemas produce valid OpenAPI request bodies', () => {
   expectTypeOf<z.output<typeof startScenarioSchema>>().toExtend<Schemas['StartScenarioRequest']>();
   expectTypeOf<z.output<typeof injectCarSchema>>().toExtend<Schemas['InjectCarRequest']>();
+  expectTypeOf<z.output<typeof injectCarSchema>['space']>().toEqualTypeOf<string | undefined>();
 });
 
 test('admin layout and overflow place schemas match the OpenAPI types', () => {

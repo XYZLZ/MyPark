@@ -13,6 +13,7 @@ import type {
   Reservation,
   ReservationQr,
   ReservationRefund,
+  ReservationSpace,
   ReservationStay,
   ReservationVehicle,
 } from './index';
@@ -21,6 +22,7 @@ type Schemas = components['schemas'];
 
 test('M3 schema types match the OpenAPI types', () => {
   expectTypeOf<Reservation>().toEqualTypeOf<Schemas['Reservation']>();
+  expectTypeOf<ReservationSpace>().toEqualTypeOf<Schemas['ReservationSpace']>();
   expectTypeOf<ReservationVehicle>().toEqualTypeOf<Schemas['ReservationVehicle']>();
   expectTypeOf<HoldWindow>().toEqualTypeOf<Schemas['HoldWindow']>();
   expectTypeOf<LatestPayment>().toEqualTypeOf<Schemas['LatestPayment']>();

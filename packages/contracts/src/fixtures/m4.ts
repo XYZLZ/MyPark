@@ -64,7 +64,7 @@ export const adminReservationDetailFixture = {
   status: 'cancelled',
   cancelled_by: 'admin',
   refund_reason: 'admin_override',
-  space: null,
+  space: { code: 'E121', kind: 'standard', level: { code: 'N2', name: 'Nivel 2' }, block: { code: 'B', name: 'Bloque B' } },
   accessible: false,
   space_history: [{ at: '2026-11-30T14:00:00Z', from: 'E117', to: 'E121', reason: 'occupied' }],
   payments: [payment],
@@ -402,7 +402,7 @@ const ALERT_REFUND_ID = '0191a2b3-1111-7a00-8a00-000000000a01';
 const ALERT_UNADMITTED_ID = '0191a2b3-1111-7a00-8a00-000000000a02';
 const ALERT_OVERRUN_ID = '0191a2b3-1111-7a00-8a00-000000000a03';
 const ALERT_DRIFT_ID = '0191a2b3-1111-7a00-8a00-000000000a04';
-const ALERT_UNASSIGNED_ID = '0191a2b3-1111-7a00-8a00-000000000a06';
+const ALERT_UNASSIGNED_ID = '0191a2b3-1111-7a00-8a00-000000000a08';
 const ALERT_FINALIZE_ID = '0191a2b3-1111-7a00-8a00-000000000a05';
 const ALERT_RESOLVED_ID = '0191a2b3-1111-7a00-8a00-000000000a06';
 const ALERT_AUTO_ID = '0191a2b3-1111-7a00-8a00-000000000a07';

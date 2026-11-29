@@ -79,7 +79,7 @@ export const reservationSchema = z.strictObject({
   latest_payment: latestPaymentSchema.nullable(),
   refund: reservationRefundSchema.nullable(),
   stay: reservationStaySchema.nullable(),
-  /** The assigned space; null until one is assigned (and after the stay ends). */
+  /** The assigned space. Null while pending_payment, while waiting for a space, and on rows from before this slice; terminal rows keep their space. */
   space: reservationSpaceSchema.nullable(),
   /** True when the driver asked for an accessible space. */
   accessible: z.boolean(),

@@ -22,6 +22,7 @@ import type {
   AdminLot,
   AdminReservation,
   AdminReservationDetail,
+  SpaceHistoryEntry,
   AdminReservationEvent,
   AdminSpace,
   AdminStay,
@@ -83,6 +84,7 @@ test('M4 schema types match the OpenAPI types', () => {
   expectTypeOf<AdminDashboard>().toEqualTypeOf<Schemas['AdminDashboard']>();
   expectTypeOf<AdminReservation>().toEqualTypeOf<Schemas['AdminReservation']>();
   expectTypeOf<AdminReservationDetail>().toEqualTypeOf<Schemas['AdminReservationDetail']>();
+  expectTypeOf<SpaceHistoryEntry>().toEqualTypeOf<Schemas['SpaceHistoryEntry']>();
   expectTypeOf<AdminStay>().toEqualTypeOf<Schemas['AdminStay']>();
   expectTypeOf<AdminStayDetail>().toEqualTypeOf<Schemas['AdminStayDetail']>();
   expectTypeOf<LostTicketResult>().toEqualTypeOf<Schemas['LostTicketResult']>();
