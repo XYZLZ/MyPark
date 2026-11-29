@@ -1390,7 +1390,7 @@ export interface paths {
         put?: never;
         /**
          * Invite an attendant to an overflow place
-         * @description Sends an invitation email (48 hours) like an admin invitation. A pending attendant of the same place is re-issued (200). Any other existing account answers 409 `user.email_taken`, and a retired place 409 `overflow_place.retired`. Audited as `attendant.invited` or `attendant.invitation_reissued`.
+         * @description Sends an invitation email (48 hours) like an admin invitation. A pending attendant of the same place is re-issued (200). Any other existing account answers 409 `user.email_taken`, and a retired or inactive place 409 `overflow_pass.place_unavailable`. A pending driver registration is refused too (no takeover, unlike an admin invitation). Audited as `attendant.invited` or `attendant.invitation_reissued`.
          */
         post: operations["inviteAttendant"];
         delete?: never;
@@ -8349,7 +8349,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["OverflowPlaceNotFound"];
-            /** @description The email belongs to another account, or the place is retired. */
+            /** @description The email belongs to another account, or the place is retired or inactive. */
             409: {
                 headers: {
                     [name: string]: unknown;

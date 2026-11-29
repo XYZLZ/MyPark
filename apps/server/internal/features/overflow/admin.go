@@ -73,11 +73,14 @@ type Admin struct {
 	pool  *pgxpool.Pool
 	audit audit.Recorder
 	clk   clock.Clock
+	// inviter creates and revokes attendant accounts through auth.
+	inviter AttendantInviter
 }
 
-// NewAdmin returns an Admin that reads through pool and writes in tx.
-func NewAdmin(tx database.TxRunnerPort, pool *pgxpool.Pool, rec audit.Recorder, clk clock.Clock) *Admin {
-	return &Admin{tx: tx, pool: pool, audit: rec, clk: clk}
+// NewAdmin returns an Admin that reads through pool and writes in tx. inviter
+// serves the attendant invite and revoke.
+func NewAdmin(tx database.TxRunnerPort, pool *pgxpool.Pool, rec audit.Recorder, clk clock.Clock, inviter AttendantInviter) *Admin {
+	return &Admin{tx: tx, pool: pool, audit: rec, clk: clk, inviter: inviter}
 }
 
 func notFound() error { return apperr.NotFound(errcodes.OverflowPlaceNotFound) }
@@ -401,3 +404,5 @@ func numeric(f *float64) (pgtype.Numeric, error) {
 	}
 	return n, nil
 }
+
+func pgInt8(v int64) pgtype.Int8 { return pgtype.Int8{Int64: v, Valid: true} }

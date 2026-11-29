@@ -2840,7 +2840,6 @@ paths:
       description: Every attendant bound to the place, newest first.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       responses:
         "200":
           description: The attendants.
@@ -2864,11 +2863,11 @@ paths:
       description: >-
         Sends an invitation email (48 hours) like an admin invitation. A pending attendant of the
         same place is re-issued (200). Any other existing account answers 409 `user.email_taken`,
-        and a retired place 409 `overflow_place.retired`. Audited as `attendant.invited` or
+        and a retired or inactive place 409 `overflow_pass.place_unavailable`. A pending driver
+        registration is refused too (no takeover, unlike an admin invitation). Audited as `attendant.invited` or
         `attendant.invitation_reissued`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       requestBody:
         required: true
         content:
@@ -2900,15 +2899,15 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/OverflowPlaceNotFound" }
         "409":
-          description: The email belongs to another account, or the place is retired.
+          description: The email belongs to another account, or the place is retired or inactive.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
               examples:
                 emailTaken:
                   value: { error: { code: user.email_taken, message: email taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
-                retired:
-                  value: { error: { code: overflow_place.retired, message: overflow place retired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                unavailable:
+                  value: { error: { code: overflow_pass.place_unavailable, message: overflow place unavailable, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
@@ -2925,7 +2924,6 @@ paths:
         call is a `200`. Audited as `attendant.revoked`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       requestBody:
         required: true
         content:

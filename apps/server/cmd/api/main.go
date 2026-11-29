@@ -339,7 +339,6 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	tariffs.NewAdminHandler(tariffs.NewAdmin(tx, d.pool, auditRec, d.clock), d.log).Register(r)
 	devices.NewAdminHandler(devices.NewAdmin(tx, d.pool, d.sealer, auditRec, d.clock, rand.Reader), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
-	overflow.NewHandler(overflow.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
 	gateSvc := gate.NewService(gate.Deps{
 		Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,
 		// Real reservation holds since M3; ticket codes come from crypto/rand.
@@ -404,6 +403,8 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	})
 	users.NewHandler(usersSvc, validation.New(), d.log).Register(r)
 	users.NewDirectoryHandler(users.NewDirectory(tx, d.pool, reservationSvc, auth.NewAccounts(authSvc), auditRec, d.clock), pilot, d.log).Register(r)
+	// The overflow attendant invite and revoke reach auth through a port.
+	overflow.NewHandler(overflow.NewAdmin(tx, d.pool, auditRec, d.clock, auth.NewAccounts(authSvc)), validation.New(), d.log).Register(r)
 
 	return httpserver.NewHandler(d.log, mux, d.cfg.CORSAllowedOrigins()), r.Routes()
 }

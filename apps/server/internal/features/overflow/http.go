@@ -38,6 +38,9 @@ func (h *Handler) Register(r *router.Router) {
 	r.Handle("POST /v1/admin/overflow-places", write, h.create)
 	r.Handle("PATCH /v1/admin/overflow-places/{id}", write, h.update)
 	r.Handle("POST /v1/admin/overflow-places/{id}/retire", write, h.retire)
+	r.Handle("GET /v1/admin/overflow-places/{id}/attendants", router.Policy{Roles: router.AdminOnly}, h.listAttendants)
+	r.Handle("POST /v1/admin/overflow-places/{id}/attendants", write, h.inviteAttendant)
+	r.Handle("POST /v1/admin/attendants/{id}/revoke", write, h.revokeAttendant)
 }
 
 // placeRequest is the create and PATCH body (PATCH is a full replacement).
