@@ -18,7 +18,7 @@ var templateFS embed.FS
 
 var (
 	locales  = []string{"es-DO", "en"}
-	allNames = []Template{TplVerifyEmail, TplPasswordReset, TplPasswordChanged, TplAccountExists, TplAdminInvite, TplReservationConfirmed, TplReservationCancelled, TplRefundSucceeded, TplReservationNoShow, TplReservationReminder, TplReservationSpaceChanged, TplReservationSpacePending}
+	allNames = []Template{TplVerifyEmail, TplPasswordReset, TplPasswordChanged, TplAccountExists, TplAdminInvite, TplReservationConfirmed, TplReservationCancelled, TplRefundSucceeded, TplReservationNoShow, TplReservationReminder, TplReservationSpaceChanged, TplReservationSpacePending, TplReservationReopened, TplDeskTicket, TplOverflowPass, TplAttendantInvite}
 )
 
 // Render renders template t for locale (es-DO or en) with data. subject is a

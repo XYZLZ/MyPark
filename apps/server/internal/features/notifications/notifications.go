@@ -23,6 +23,12 @@ const (
 	TplReservationReminder     Template = "reservation_reminder"
 	TplReservationSpaceChanged Template = "reservation_space_changed"
 	TplReservationSpacePending Template = "reservation_space_pending"
+
+	// Staff desk templates.
+	TplReservationReopened Template = "reservation_reopened"
+	TplDeskTicket          Template = "desk_ticket"
+	TplOverflowPass        Template = "overflow_pass"
+	TplAttendantInvite     Template = "attendant_invite"
 )
 
 // Email is one message to enqueue. Locale is the users.locale of the

@@ -1,0 +1,6 @@
+Tu ticket: {{.code}} — paga en la estación de pago antes de salir.
+
+Placa: {{.plate_display}} · Entrada: {{.entered_at}}
+
+-- 
+{{template "brand"}}

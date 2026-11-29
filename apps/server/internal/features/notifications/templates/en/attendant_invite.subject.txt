@@ -1,0 +1,1 @@
+You were invited as the attendant of {{.place_name}}

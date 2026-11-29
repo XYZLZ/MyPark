@@ -167,7 +167,7 @@ func (d *Dispatcher) sendRow(ctx context.Context, row dbgen.ClaimOutboxBatchRow)
 	}
 	// qr_attached is set here only; a payload never chooses the wording.
 	delete(data, "qr_attached")
-	if d.qrAttached && Template(row.Template) == TplReservationConfirmed && data != nil {
+	if d.qrAttached && carriesQR(Template(row.Template)) && data != nil {
 		data["qr_attached"] = "true"
 	}
 	// map_url is built here only (preflight F4): a payload never supplies a link.
@@ -183,7 +183,7 @@ func (d *Dispatcher) sendRow(ctx context.Context, row dbgen.ClaimOutboxBatchRow)
 		From: d.from, To: row.ToAddress, Subject: subject, Text: text, HTML: html,
 		MessageID: email.MessageID(row.DedupeKey),
 	}
-	if Template(row.Template) == TplReservationConfirmed {
+	if carriesQR(Template(row.Template)) {
 		// The QR is generated at send time from the token, which the outbox
 		// drops once the message is sent. Its errors are fixed strings: the
 		// token is a credential and last_error is stored and logged.
@@ -228,3 +228,7 @@ func mapURL(origin, locale string, data map[string]string) string {
 	q := url.Values{"level": {level}, "space": {space}}
 	return strings.TrimRight(origin, "/") + "/" + url.PathEscape(locale) + "?" + q.Encode() + "#lot-map"
 }
+
+// carriesQR reports whether the template embeds the QR image built from
+// qr_token (the reservation confirmation and the overflow pass).
+func carriesQR(t Template) bool { return t == TplReservationConfirmed || t == TplOverflowPass }

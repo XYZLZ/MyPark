@@ -1,0 +1,10 @@
+Hola{{with .first_name}} {{.}}{{end}},
+
+Registramos una excepción de llegada para tu reserva. Tu código QR vuelve a funcionar en la entrada hasta las {{.window_end}}.
+
+{{if .space_code}}Tu espacio: {{.space_code}} · {{.level_name}} · {{.block_name}}
+{{else if .space_pending}}Tu espacio se asignará al liberarse uno.
+{{end}}{{if .map_url}}Ver en el mapa: {{.map_url}}
+{{end}}
+-- 
+{{template "brand"}}

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es-DO">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#ffffff;font:16px/1.5 Arial,Helvetica,sans-serif;color:#111827">
+{{template "brand_header"}}
+<div style="padding:24px">
+<p>Tu ticket:</p>
+{{template "code_box" .}}
+<p>Paga en la estación de pago antes de salir.</p>
+<p>Placa: <strong>{{.plate_display}}</strong> · Entrada: <strong>{{.entered_at}}</strong></p>
+{{template "brand_footer"}}
+</div>
+</body>
+</html>
