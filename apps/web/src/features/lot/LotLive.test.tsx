@@ -369,3 +369,51 @@ describe('LotLive home', () => {
     });
   });
 });
+
+describe('LotLive map arrival and own space', () => {
+  const home = (props: Partial<Parameters<typeof LotLive>[0]> = {}) =>
+    renderWithProviders(<LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} {...props} />, { locale: 'es-DO' });
+
+  test('arriving with #lot-map scrolls the map into view once on mount, without moving focus', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    window.location.hash = '#lot-map';
+    const before = document.activeElement;
+    home();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.instances[0]).toBe(document.getElementById('lot-map'));
+    expect(document.activeElement).toBe(before);
+    window.location.hash = '';
+  });
+
+  test('without the hash nothing scrolls', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    window.location.hash = '';
+    home();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  test('a signed-out visitor makes no fetch', async () => {
+    const mock = stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    home();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  test('?level=N9&space=E087 opens the level of the space', () => {
+    home({ initialLevel: 'N9', highlight: 'E087' });
+    expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('the Tu espacio legend entry follows the selected level', () => {
+    home({ highlight: 'E087' });
+    expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /^Nivel 1/ }));
+    expect(screen.queryByText('Tu espacio')).toBeNull();
+    expect(screen.queryByText(/^Tu espacio:/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^Nivel 2/ }));
+    expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+    expect(screen.getByText('Tu espacio: E087')).toBeInTheDocument();
+  });
+});

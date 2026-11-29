@@ -1,9 +1,9 @@
-import { SPACE_CODE_PATTERN } from '@mypark/contracts';
 import { cookies } from 'next/headers';
 import { Suspense } from 'react';
 import { PublicHome } from '@/features/home/PublicHome';
 import { LotSkeleton } from '@/features/lot/components/LotSkeleton';
 import { LotSection } from '@/features/lot/LotSection';
+import { codeParam } from '@/features/lot/spaceParam';
 import { LOGOUT_ALL_FAILED_NOTICE } from '@/lib/bff/logout-all';
 import { hasSessionHint } from '@/lib/session/hint';
 
@@ -16,7 +16,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
 
   const signedIn = hasSessionHint(store);
   // A link from a reservation (`?level=N2&space=E087`): a value that is not a code is ignored.
-  const code = (value: string | string[] | undefined) => (typeof value === 'string' && SPACE_CODE_PATTERN.test(value.toUpperCase()) ? value.toUpperCase() : undefined);
 
   // Only the one known notice is shown; anything else in the URL is ignored.
   return (
@@ -34,7 +33,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             </>
           }
         >
-          <LotSection variant="home" signedIn={signedIn} initialLevel={code(level)} highlight={code(space)} actions={actions} className="lg:col-start-2 lg:row-start-1" />
+          <LotSection variant="home" signedIn={signedIn} initialLevel={codeParam(level)} highlight={codeParam(space)} actions={actions} className="lg:col-start-2 lg:row-start-1" />
         </Suspense>
       )}
     />

@@ -127,6 +127,7 @@ export const MUST_PASS = [
   ['space-occupied', 'surface', 3],
   ['space-occupied', 'space-occupied-tint', 3],
   ['space-reserved', 'surface', 3],
+  ['space-reserved', 'lot-concrete', 3],
   ['space-reserved', 'space-reserved-tint', 3],
   ['status-open', 'lot-concrete', 3],
   ['ink-muted', 'lot-concrete', 3],

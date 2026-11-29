@@ -2,7 +2,7 @@
 
 import { assignedSpace, availabilityFigures, groupLayout, lotQueryKeys, type Availability, type Lot, type LotSpaces, type Tariff } from '@mypark/contracts';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useActiveReservations } from '@/features/reservations/useActiveReservations';
 import { useLiveLot } from './live/useLiveLot';
@@ -99,7 +99,16 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   // The driver's space is highlighted only when this map has it; its level opens first unless the driver picked one.
   const ownLevel = wanted === undefined ? undefined : layout?.find((l) => l.blocks.some((b) => b.spaces.some((s) => s.code === wanted)));
   const own = ownLevel ? wanted : undefined;
-  const level = resolveLevel(layout, levelCode ?? ownLevel?.code);
+  // A stale or unknown level (?level=N9) never beats the level that holds the driver's space.
+  const pickedLevel = layout?.some((l) => l.code === levelCode) ? levelCode : undefined;
+  const level = resolveLevel(layout, pickedLevel ?? ownLevel?.code);
+  const ownOnLevel = own !== undefined && level?.blocks.some((b) => b.spaces.some((s) => s.code === own)) === true;
+  // The lot streams inside Suspense, so the browser's own hash scroll may have run before #lot-map existed.
+  useEffect(() => {
+    if (window.location.hash !== '#lot-map') return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    document.getElementById('lot-map')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+  }, []);
   const { data: lot } = useQuery<Lot>({
     ...seeded,
     queryKey: lotQueryKeys.lot(lotId),
@@ -118,7 +127,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   const mapReady = connection.spacesReady || connection.status === 'connecting' || connection.status === 'unavailable';
   const mapDetails = (
     <>
-      <MapLegend showYours={own !== undefined} />
+      <MapLegend showYours={ownOnLevel} />
       <SpacesSummary level={level} layout={layout} highlight={own} />
       <FreeSpacesList level={level} />
     </>
