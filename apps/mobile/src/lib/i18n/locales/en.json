@@ -571,7 +571,14 @@
     "changeVehicleHint": "You can change it until the arrival time.",
     "changeVehicleNoteBody": "The fee and the window do not change.",
     "cancelledByLot": "Cancelled by the lot",
-    "cancelledLotClosed": "Cancelled because the lot closed"
+    "cancelledLotClosed": "Cancelled because the lot closed",
+    "space": {
+      "line": "Your space: {{code}} · {{level}} · {{block}}",
+      "map": "See on the map",
+      "note": "If someone takes it, we assign you another and let you know",
+      "assigning": "Assigning a space…",
+      "waiting": "Your space will be assigned as soon as one frees up"
+    }
   },
   "reserve": {
     "title": "Reserve a space",
@@ -636,7 +643,8 @@
     },
     "when": "When are you arriving?",
     "summary": "Summary",
-    "activeBody": "{{when}} · {{plate}}. You can only have one at a time."
+    "activeBody": "{{when}} · {{plate}}. You can only have one at a time.",
+    "accessible": "I need an accessible space"
   },
   "pay": {
     "title": "Pay for your reservation",

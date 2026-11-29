@@ -12,6 +12,9 @@ const BLOCKING = new Set([
 
 export const asApiError = (error: unknown): ApiError | null => (error instanceof ApiError ? error : null);
 
+/** The accessible request found no space: shown next to the checkbox, and the chosen time stays (U-5). */
+export const isAccessibleRefusal = (error: ApiError | null): boolean => error?.code === 'reservation.no_accessible_space';
+
 export const isBlockingRefusal = (error: ApiError | null): boolean => error !== null && BLOCKING.has(error.code);
 
 export type Refusal = { tone: 'danger' | 'stale'; title: string; body: string | null };

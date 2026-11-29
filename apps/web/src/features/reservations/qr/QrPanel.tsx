@@ -9,6 +9,7 @@ import { shouldRetry } from '@/providers/query-provider';
 import { formatClockAt } from '@/lib/format/time';
 import { getReservationQr } from '../api';
 import { reservationKeys } from '../keys';
+import { AssignedSpace } from '../components/AssignedSpace';
 import { DevCopyButton } from './DevCopyButton';
 import { QrCode } from './QrCode';
 
@@ -90,6 +91,7 @@ export function QrPanel({ reservation, now }: { reservation: Reservation; now: n
         ) : null}
       </div>
       {phase === 'open' ? <p className="text-sm text-ink-muted">{t('openUntil', { time: formatClockAt(validUntil, locale) })}</p> : null}
+      <AssignedSpace reservation={reservation} compact />
       {qr.data ? <DevCopyButton token={qr.data.token} /> : null}
     </div>
   );

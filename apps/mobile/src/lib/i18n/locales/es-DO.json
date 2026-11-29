@@ -571,7 +571,14 @@
     "changeVehicleHint": "Puedes cambiarlo hasta la hora de llegada.",
     "changeVehicleNoteBody": "La tarifa y la ventana no cambian.",
     "cancelledByLot": "Cancelada por el parqueo",
-    "cancelledLotClosed": "Cancelada por cierre del parqueo"
+    "cancelledLotClosed": "Cancelada por cierre del parqueo",
+    "space": {
+      "line": "Tu espacio: {{code}} · {{level}} · {{block}}",
+      "map": "Ver en el mapa",
+      "note": "Si alguien lo ocupa, te asignamos otro y te avisamos",
+      "assigning": "Asignando espacio…",
+      "waiting": "Tu espacio se asignará al liberarse uno"
+    }
   },
   "reserve": {
     "title": "Reservar espacio",
@@ -636,7 +643,8 @@
     },
     "when": "¿Cuándo llegas?",
     "summary": "Resumen",
-    "activeBody": "{{when}} · {{plate}}. Solo puedes tener una a la vez."
+    "activeBody": "{{when}} · {{plate}}. Solo puedes tener una a la vez.",
+    "accessible": "Necesito un espacio accesible"
   },
   "pay": {
     "title": "Pagar reserva",

@@ -13,6 +13,7 @@ import { formatMoney } from '@/lib/format/money';
 import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
 import { CountdownCard } from './pay/CountdownCard';
 import { useCountdown } from './pay/useCountdown';
+import { AssignedSpace } from './components/AssignedSpace';
 import { ReservationStatusPill } from './components/ReservationStatusPill';
 import { reservationKeys } from './keys';
 import { useActiveReservations } from './useActiveReservations';
@@ -159,6 +160,7 @@ function ReservationCard({ reservation, later, now }: { reservation: Reservation
   if (phase === 'open') {
     return (
       <CardShell icon="qr" label={tHome('windowOpen')} title={t('windowUntil', { time: formatClockAt(window.ends_at, locale) })} pill={pill}>
+        <AssignedSpace reservation={reservation} />
         {qrLink}
       </CardShell>
     );
@@ -170,6 +172,7 @@ function ReservationCard({ reservation, later, now }: { reservation: Reservation
           {t('window', { from: formatClockAt(window.starts_at, locale), to: formatClockAt(window.ends_at, locale) })}
         </p>
       ) : null}
+      <AssignedSpace reservation={reservation} />
       <Link href="/reservations" className={CTA}>
         {tReserve('activeLink')}
       </Link>

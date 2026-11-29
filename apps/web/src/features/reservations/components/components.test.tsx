@@ -5,11 +5,14 @@ import {
   reservationCancelledRefundPendingFixture,
   reservationCancelledRefundedFixture,
   reservationCompletedFixture,
+  reservationAssigningFixture,
+  reservationCheckedInFixture,
   reservationConfirmedFixture,
 } from '@mypark/contracts/fixtures';
 import { describe, expect, test } from 'vitest';
 import esDO from '@/i18n/messages/es-DO.json';
 import { renderWithProviders } from '@/testing/render';
+import { AssignedSpace } from './AssignedSpace';
 import { RefundLine } from './RefundLine';
 import { ReservationStatusPill } from './ReservationStatusPill';
 import { StaySummary } from './StaySummary';
@@ -64,6 +67,27 @@ describe('StaySummary', () => {
     const { container } = renderWithProviders(
       <StaySummary stay={{ entered_at: '2026-12-01T15:02:00Z', exited_at: null, parking_paid_cents: 0 }} />,
     );
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('AssignedSpace', () => {
+  test('assigned: the space line, the map link and the note', () => {
+    renderWithProviders(<AssignedSpace reservation={reservationConfirmedFixture} />);
+    expect(normalize(screen.getByText(/Tu espacio:/).textContent)).toBe('Tu espacio: E087 · Nivel 2 · Bloque A');
+    expect(screen.getByRole('link', { name: 'Ver en el mapa' })).toHaveAttribute('href', '/es-DO?level=N2&space=E087#lot-map');
+    expect(screen.getByText('Si alguien lo ocupa, te asignamos otro y te avisamos')).toBeInTheDocument();
+  });
+
+  test('assigning: the waiting copy and no link', () => {
+    renderWithProviders(<AssignedSpace reservation={reservationAssigningFixture} />);
+    expect(screen.getByText('Asignando espacio…')).toBeInTheDocument();
+    expect(screen.getByText('Tu espacio se asignará al liberarse uno')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  test('renders nothing once the car is inside', () => {
+    const { container } = renderWithProviders(<AssignedSpace reservation={reservationCheckedInFixture} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

@@ -13,21 +13,22 @@ import {
 } from '@mypark/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button, buttonClass } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
-import type { Translator } from '@/lib/i18n/translate-error';
+import { translateError, type Translator } from '@/lib/i18n/translate-error';
 import { fetchVehicles, VEHICLES_QUERY_KEY } from '@/features/vehicles/api';
 import { createReservation, listReservations } from '../api';
 import { reservationKeys } from '../keys';
 import { ArrivalPicker } from './ArrivalPicker';
 import { QuoteSummary } from './QuoteSummary';
 import { ReserveBlocked } from './ReserveBlocked';
-import { asApiError, isBlockingRefusal, refusalNotice } from './reserve-errors';
+import { asApiError, isAccessibleRefusal, isBlockingRefusal, refusalNotice } from './reserve-errors';
 import { ReserveNotice } from './ReserveNotice';
 import { ReserveSteps } from './ReserveSteps';
 import { useQuote } from './useQuote';
@@ -48,6 +49,8 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
   const [clock, setClock] = useState(() => now());
   const [picked, setPicked] = useState(() => defaultArrival(clock));
   const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [accessible, setAccessible] = useState(false);
+  const accessibleErrorId = useId();
   const [pastNote, setPastNote] = useState(false);
   const [handledPast, setHandledPast] = useState<ApiError | null>(null);
   const refreshed = useRef(false);
@@ -86,11 +89,12 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
   }
 
   const create = useMutation({
-    mutationFn: (body: { quote: Quote; vehicleId: string }) =>
+    mutationFn: (body: { quote: Quote; vehicleId: string; accessible: boolean }) =>
       createReservation({
         lot_id: lotId,
         vehicle_id: body.vehicleId,
         arrival_at: toArrivalIso(Date.parse(body.quote.arrival_at)),
+        accessible: body.accessible,
       }),
     onSuccess: (reservation) => {
       leaving.current = true;
@@ -214,7 +218,8 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
   const shown = quote ? Date.parse(quote.arrival_at) : picked;
   const adjusted = quote !== null && shown !== picked;
   const blocked = isBlockingRefusal(createError);
-  const refusal = failure ? refusalNotice(failure, t, translate) : null;
+  const noAccessible = isAccessibleRefusal(failure);
+  const refusal = failure && !noAccessible ? refusalNotice(failure, t, translate) : null;
 
   return (
     <div>
@@ -223,7 +228,7 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
         aria-label={t('step1.title')}
         onSubmit={(event) => {
           event.preventDefault();
-          if (quote && vehicle && !blocked && !create.isPending) create.mutate({ quote, vehicleId: vehicle.id });
+          if (quote && vehicle && !blocked && !create.isPending) create.mutate({ quote, vehicleId: vehicle.id, accessible });
         }}
         className="grid gap-4 md:grid-cols-2 md:items-start"
       >
@@ -235,6 +240,20 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
           </section>
           <section className={CARD}>
             <VehicleChoice vehicles={items} value={vehicle!.id} onChange={(id) => change(() => setVehicleId(id))} />
+          </section>
+          <section className={CARD}>
+            <Checkbox
+              label={t('accessible')}
+              checked={accessible}
+              onChange={(event) => change(() => setAccessible(event.target.checked))}
+              aria-describedby={noAccessible ? accessibleErrorId : undefined}
+            />
+            {noAccessible && failure ? (
+              <p id={accessibleErrorId} role="alert" className="mt-1 flex gap-2 text-sm font-semibold text-danger">
+                <span aria-hidden="true">!</span>
+                {translateError(translate, failure)}
+              </p>
+            ) : null}
           </section>
         </div>
 

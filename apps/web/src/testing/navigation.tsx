@@ -11,9 +11,12 @@ export function Link({
   href,
   locale,
   ...rest
-}: Omit<ComponentProps<'a'>, 'href'> & { href: string; locale?: string }) {
+}: Omit<ComponentProps<'a'>, 'href'> & { href: string | { pathname: string; query?: Record<string, string>; hash?: string }; locale?: string }) {
   const current = useLocale();
-  return <a href={`/${locale ?? current}${href === '/' ? '' : href}`} {...rest} />;
+  const target = typeof href === 'string' ? { pathname: href } : href;
+  const query = target.query ? `?${new URLSearchParams(target.query).toString()}` : '';
+  const hash = target.hash ? `#${target.hash}` : '';
+  return <a href={`/${locale ?? current}${target.pathname === '/' ? '' : target.pathname}${query}${hash}`} {...rest} />;
 }
 
 /** The one router every `useRouter()` call returns, so a test can assert on `push` and `refresh`. */

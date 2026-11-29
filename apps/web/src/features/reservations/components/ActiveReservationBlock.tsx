@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format/money';
 import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
+import { AssignedSpace } from './AssignedSpace';
 import { CancelledByLotLine } from './CancelledByLotLine';
 import { RefundLine } from './RefundLine';
 import { ReservationStatusPill } from './ReservationStatusPill';
@@ -58,6 +59,11 @@ export function ActiveReservationBlock({
         <p className="mt-2 text-sm text-ink-muted">
           {t('window', { from: formatClockAt(window.starts_at, locale), to: formatClockAt(window.ends_at, locale) })}
         </p>
+      ) : null}
+      {status === 'confirmed' ? (
+        <div className="mt-3">
+          <AssignedSpace reservation={reservation} />
+        </div>
       ) : null}
       <div className="mt-2 flex flex-col gap-1">
         <CancelledByLotLine reservation={reservation} />
