@@ -170,6 +170,7 @@ describe('ReserveForm quote', () => {
       lot_id: LOT_ID,
       vehicle_id: vehicleFixture.id,
       arrival_at: toArrivalIso(Date.parse('2026-11-30T13:35:00Z')),
+      accessible: false,
     });
     expect(router.push).toHaveBeenCalledWith(`/reservations/${reservationPendingFixture.id}/pay`);
     expect(router.replace).not.toHaveBeenCalled();
@@ -233,5 +234,58 @@ describe('ReserveForm quote', () => {
     expect(hourSelect().value).toBe('9');
     expect(minuteSelect().value).toBe('5');
     expect(screen.getByText(R.arrivalInPast)).toBeInTheDocument();
+  });
+});
+
+describe('ReserveForm accessible request', () => {
+  test('reserve form sends accessible false by default', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    api({
+      create: (body) => {
+        bodies.push(body);
+        return jsonResponse(201, successBody(reservationPendingFixture));
+      },
+    });
+    await ready();
+    expect(screen.getByRole('checkbox', { name: R.accessible })).not.toBeChecked();
+    fireEvent.click(next());
+    await advance(0);
+    expect(bodies[0]).toEqual(expect.objectContaining({ accessible: false }));
+  });
+
+  test('reserve form sends accessible true when the checkbox is checked', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    api({
+      create: (body) => {
+        bodies.push(body);
+        return jsonResponse(201, successBody(reservationPendingFixture));
+      },
+    });
+    await ready();
+    fireEvent.click(screen.getByRole('checkbox', { name: R.accessible }));
+    fireEvent.click(next());
+    await advance(0);
+    expect(bodies[0]).toEqual(expect.objectContaining({ accessible: true }));
+  });
+
+  test('reserve form shows the no-accessible-space message next to the checkbox and keeps the time', async () => {
+    api({ create: () => jsonResponse(409, errorBody('reservation.no_accessible_space')) });
+    await ready();
+    fireEvent.change(minuteSelect(), { target: { value: '45' } });
+    await advance(400);
+    fireEvent.click(screen.getByRole('checkbox', { name: R.accessible }));
+    fireEvent.click(next());
+    await advance(0);
+    await advance(0);
+
+    const message = esDO.errors.reservation.no_accessible_space;
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: R.accessible })).toHaveAccessibleDescription(message);
+    expect(screen.getByRole('checkbox', { name: R.accessible })).toBeInvalid();
+    expect(minuteSelect().value).toBe('45');
+    expect(next()).toBeEnabled();
+    // Unchecking clears the refusal.
+    fireEvent.click(screen.getByRole('checkbox', { name: R.accessible }));
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 });

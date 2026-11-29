@@ -100,7 +100,7 @@ func TestM1BackendAcceptance(t *testing.T) {
 
 	host, port := testsupport.SplitHostPort(t, smtpAddr)
 	dispatcher := notifications.NewDispatcher(e.db.App, email.NewSMTP(email.SMTPConfig{Host: host, Port: port}),
-		e.clk, "MyPark <no-reply@mypark.local>", e.d.log)
+		e.clk, "MyPark <no-reply@mypark.local>", e.d.log, "")
 	if n, err := dispatcher.Tick(t.Context()); err != nil || n != 1 {
 		t.Fatalf("dispatch = %d, %v; want 1 email", n, err)
 	}

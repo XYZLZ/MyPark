@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -270,5 +271,105 @@ func TestAdminReservations_DeletedDriver(t *testing.T) {
 	code, body = c.get("/v1/admin/reservations/" + a)
 	if code != http.StatusOK || field(body, "data.driver") != nil {
 		t.Errorf("detail = %d driver %v, want 200 and null", code, field(body, "data.driver"))
+	}
+}
+
+// F22: no response validation exists, so the detail keys are asserted by hand.
+// F27: space_history.at is the DB clock, so only order and fields are asserted.
+func TestAdminReservationDetail_SpaceAndHistory(t *testing.T) {
+	e := newQREnv(t)
+	guard := e.workerGuard()
+	sensor := e.dev.device(authz.DeviceSensorGateway)
+	d := testsupport.SeedDrivers(t, e.db, 1)[0]
+	id, tok := e.reserve(d, arrivalInWindow), e.token(d)
+	e.wantPay(tok, id, "key-admin-detail-001")
+	detail := func() map[string]any {
+		t.Helper()
+		rec := e.serve(jsonReq(http.MethodGet, "/v1/admin/reservations/"+id, nil), e.adminToken())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("detail = %d %s, want 200", rec.Code, rec.Body)
+		}
+		data, _ := decodeBody(t, rec)["data"].(map[string]any)
+		return data
+	}
+	history := func(data map[string]any) []map[string]any {
+		t.Helper()
+		raw, ok := data["space_history"].([]any)
+		if !ok {
+			t.Fatalf("space_history = %v, want an array", data["space_history"])
+		}
+		out := make([]map[string]any, len(raw))
+		for i, r := range raw {
+			out[i], _ = r.(map[string]any)
+		}
+		return out
+	}
+
+	// Assigned and never moved: the space is there and the history is an empty array.
+	data := detail()
+	if v, ok := data["accessible"]; !ok || v != false {
+		t.Errorf("accessible = %v (present %v), want false", v, ok)
+	}
+	if field(data, "space.code") != "E001" || field(data, "space.kind") != "standard" ||
+		field(data, "space.level.name") != "Nivel 1" || field(data, "space.block.name") != "Bloque A" {
+		t.Errorf("space = %v, want E001 standard Nivel 1 Bloque A", data["space"])
+	}
+	if h := history(data); len(h) != 0 {
+		t.Errorf("space_history = %v, want empty", h)
+	}
+
+	// One guard reassignment: E001 is taken, the booking moves to E002.
+	e.sensorEvent(sensor, "E001", true)
+	e.clk.Advance(61 * time.Second)
+	e.tick(guard)
+	data = detail()
+	if field(data, "space.code") != "E002" {
+		t.Fatalf("space after the guard = %v, want E002", data["space"])
+	}
+	h := history(data)
+	if len(h) != 1 || h[0]["from"] != "E001" || h[0]["to"] != "E002" || h[0]["reason"] != "occupied" {
+		t.Fatalf("space_history = %v, want [E001 -> E002 occupied]", h)
+	}
+	if at, _ := h[0]["at"].(string); at == "" {
+		t.Errorf("space_history[0].at = %v, want a timestamp", h[0]["at"])
+	}
+
+	// Nothing left to move to: space is an explicit null and the entry maps to null.
+	if _, err := e.db.Super.Exec(t.Context(),
+		`update spaces set status = 'occupied', sensor_updated_at = $2
+		 where lot_id = $1 and kind = 'standard' and status = 'free' and code <> 'E002'`, e.lotID, e.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	e.sensorEvent(sensor, "E002", true)
+	e.clk.Advance(61 * time.Second)
+	e.tick(guard)
+	data = detail()
+	if v, ok := data["space"]; !ok || v != nil {
+		t.Errorf("space = %v (present %v), want an explicit null", v, ok)
+	}
+	h = history(data)
+	if len(h) != 2 || h[0]["to"] != "E002" || h[1]["from"] != "E002" || h[1]["to"] != nil || h[1]["reason"] != "occupied" {
+		t.Errorf("space_history = %v, want [.. -> E002, E002 -> null occupied] oldest first", h)
+	}
+	if _, ok := h[1]["to"]; !ok {
+		t.Error("space_history[1] must carry the key to, as null")
+	}
+}
+
+func TestAdminReservationDetail_Accessible(t *testing.T) {
+	e := newQREnv(t)
+	testsupport.SetSpaceKind(t, e.db, e.lotID, "E001", "accessible")
+	d := testsupport.SeedDrivers(t, e.db, 1)[0]
+	code, body := (&rsvEnv{lotEnv: e.lotEnv}).post(e.token(d), "/v1/reservations",
+		map[string]any{"lot_id": e.publicID, "vehicle_id": d.VehicleID.String(), "arrival_at": arrivalInWindow, "accessible": true})
+	if code != http.StatusCreated {
+		t.Fatalf("reserve = %d %v", code, body)
+	}
+	id := field(body, "data.id").(string)
+	e.wantPay(e.token(d), id, "key-admin-detail-acc")
+	rec := e.serve(jsonReq(http.MethodGet, "/v1/admin/reservations/"+id, nil), e.adminToken())
+	got := decodeBody(t, rec)
+	if rec.Code != http.StatusOK || field(got, "data.accessible") != true || field(got, "data.space.kind") != "accessible" {
+		t.Errorf("detail = %d %v, want accessible true on an accessible space", rec.Code, got["data"])
 	}
 }

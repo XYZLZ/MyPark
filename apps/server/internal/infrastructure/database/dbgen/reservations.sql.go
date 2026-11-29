@@ -129,23 +129,73 @@ func (q *Queries) CompleteReservation(ctx context.Context, arg CompleteReservati
 
 const confirmReservation = `-- name: ConfirmReservation :execrows
 update reservations
-set status = 'confirmed', confirmed_at = $1, qr_nonce = $2, updated_at = $1
-where id = $3 and status = 'pending_payment'
+set status = 'confirmed', confirmed_at = $1, qr_nonce = $2, updated_at = $1,
+    space_id = $3::bigint,
+    space_assigned_at = case when $3::bigint is null then null else $1::timestamptz end,
+    space_waiting_since = $4::timestamptz
+where id = $5 and status = 'pending_payment'
 `
 
 type ConfirmReservationParams struct {
-	Now     pgtype.Timestamptz
-	QrNonce []byte
-	ID      int64
+	Now          pgtype.Timestamptz
+	QrNonce      []byte
+	SpaceID      pgtype.Int8
+	WaitingSince pgtype.Timestamptz
+	ID           int64
 }
 
 // The pay confirm (design 9.4 step 3): a fresh qr_nonce invalidates any older token.
+// It also sets the chosen space (null when none was free) and, with no space and
+// the window open, the waiting state (D4). The caller passes at most one of the
+// two, which the check space_waiting_since is null or space_id is null enforces.
 func (q *Queries) ConfirmReservation(ctx context.Context, arg ConfirmReservationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmReservation, arg.Now, arg.QrNonce, arg.ID)
+	result, err := q.db.Exec(ctx, confirmReservation,
+		arg.Now,
+		arg.QrNonce,
+		arg.SpaceID,
+		arg.WaitingSince,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const countAccessibleFree = `-- name: CountAccessibleFree :one
+select (
+    (select count(*) from spaces sp
+      where sp.lot_id = $1::bigint and sp.kind = 'accessible' and sp.status <> 'out_of_service' and sp.retired_at is null)
+    - (select count(*) from reservations rv
+        where rv.lot_id = $1::bigint and rv.accessible_requested and rv.id <> $2::bigint
+          and rv.hold_window && tstzrange($3::timestamptz, $4::timestamptz, '[)')
+          and (rv.status in ('confirmed', 'checked_in')
+               or (rv.status = 'pending_payment' and rv.payment_due_at > $5::timestamptz)))
+)::int as free
+`
+
+type CountAccessibleFreeParams struct {
+	LotID         int64
+	ReservationID int64
+	WindowStart   pgtype.Timestamptz
+	WindowEnd     pgtype.Timestamptz
+	Now           pgtype.Timestamptz
+}
+
+// Live, in-service accessible spaces of the lot minus the accessible demand
+// overlapping the window (design D5): confirmed, checked-in and unexpired
+// pending_payment reservations, excluding @reservation_id (the one being booked).
+func (q *Queries) CountAccessibleFree(ctx context.Context, arg CountAccessibleFreeParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAccessibleFree,
+		arg.LotID,
+		arg.ReservationID,
+		arg.WindowStart,
+		arg.WindowEnd,
+		arg.Now,
+	)
+	var free int32
+	err := row.Scan(&free)
+	return free, err
 }
 
 const countEffectiveHolds = `-- name: CountEffectiveHolds :one
@@ -477,19 +527,24 @@ func (q *Queries) GetReservationContact(ctx context.Context, id int64) (GetReser
 
 const getReservationForApply = `-- name: GetReservationForApply :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 where r.id = $1
 `
 
 type GetReservationForApplyRow struct {
-	ID          int64
-	PublicID    uuid.UUID
-	UserID      int64
-	LotID       int64
-	Status      string
-	WindowStart pgtype.Timestamptz
-	WindowEnd   pgtype.Timestamptz
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	LotID               int64
+	Status              string
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	AccessibleRequested bool
+	SpaceID             pgtype.Int8
+	SpaceAssignedAt     pgtype.Timestamptz
+	SpaceWaitingSince   pgtype.Timestamptz
 }
 
 // Unlocked, by internal id: Apply decides from the window whether it takes the
@@ -505,6 +560,10 @@ func (q *Queries) GetReservationForApply(ctx context.Context, id int64) (GetRese
 		&i.Status,
 		&i.WindowStart,
 		&i.WindowEnd,
+		&i.AccessibleRequested,
+		&i.SpaceID,
+		&i.SpaceAssignedAt,
+		&i.SpaceWaitingSince,
 	)
 	return i, err
 }
@@ -541,10 +600,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = $1 and r.user_id = $2
 `
 
@@ -554,29 +618,36 @@ type GetReservationForUserParams struct {
 }
 
 type GetReservationForUserRow struct {
-	ID              int64
-	PublicID        uuid.UUID
-	VehicleID       int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	Status          string
-	FeeCents        int64
-	PaymentDueAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
-	LotPublicID     uuid.UUID
-	VehiclePublicID uuid.UUID
-	PlateDisplay    string
-	Make            string
-	Model           string
-	Color           string
+	ID                  int64
+	PublicID            uuid.UUID
+	VehicleID           int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	Status              string
+	FeeCents            int64
+	PaymentDueAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	LotPublicID         uuid.UUID
+	VehiclePublicID     uuid.UUID
+	PlateDisplay        string
+	Make                string
+	Model               string
+	Color               string
+	SpaceCode           pgtype.Text
+	SpaceKind           pgtype.Text
+	LevelCode           pgtype.Text
+	LevelName           pgtype.Text
+	BlockCode           pgtype.Text
+	BlockName           pgtype.Text
+	AccessibleRequested bool
 }
 
 // One reservation of the user with its vehicle (live or deleted) and lot.
@@ -608,6 +679,13 @@ func (q *Queries) GetReservationForUser(ctx context.Context, arg GetReservationF
 		&i.Make,
 		&i.Model,
 		&i.Color,
+		&i.SpaceCode,
+		&i.SpaceKind,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockCode,
+		&i.BlockName,
+		&i.AccessibleRequested,
 	)
 	return i, err
 }
@@ -755,27 +833,28 @@ func (q *Queries) IncSlotLoads(ctx context.Context, arg IncSlotLoadsParams) erro
 const insertReservation = `-- name: InsertReservation :one
 insert into reservations (
     user_id, vehicle_id, lot_id, arrival_at, hold_window, status, fee_cents,
-    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at
+    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at, accessible_requested
 )
 values (
     $1, $2, $3, $4, tstzrange($5::timestamptz, $6::timestamptz, '[)'),
-    'pending_payment', $7, $8, $9, $10, $11, $11
+    'pending_payment', $7, $8, $9, $10, $11, $11, $12::boolean
 )
 returning id, public_id, arrival_at, status, fee_cents, payment_due_at, created_at
 `
 
 type InsertReservationParams struct {
-	UserID          int64
-	VehicleID       int64
-	LotID           int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	FeeCents        int64
-	TariffVersionID int64
-	PolicyVersionID int64
-	PaymentDueAt    pgtype.Timestamptz
-	Now             pgtype.Timestamptz
+	UserID              int64
+	VehicleID           int64
+	LotID               int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	FeeCents            int64
+	TariffVersionID     int64
+	PolicyVersionID     int64
+	PaymentDueAt        pgtype.Timestamptz
+	Now                 pgtype.Timestamptz
+	AccessibleRequested bool
 }
 
 type InsertReservationRow struct {
@@ -801,6 +880,7 @@ func (q *Queries) InsertReservation(ctx context.Context, arg InsertReservationPa
 		arg.PolicyVersionID,
 		arg.PaymentDueAt,
 		arg.Now,
+		arg.AccessibleRequested,
 	)
 	var i InsertReservationRow
 	err := row.Scan(
@@ -851,8 +931,12 @@ func (q *Queries) ListDueNoShows(ctx context.Context, arg ListDueNoShowsParams) 
 
 const listDueReminders = `-- name: ListDueReminders :many
 select r.id, r.public_id, r.user_id, r.arrival_at,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       s.code as space_code, lv.code as level_code, lv.name as level_name, b.name as block_name
 from reservations r
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.status = 'confirmed'
   and r.arrival_at > $1::timestamptz
   and r.arrival_at <= ($1::timestamptz + interval '30 minutes')
@@ -876,10 +960,15 @@ type ListDueRemindersRow struct {
 	ArrivalAt   pgtype.Timestamptz
 	WindowStart pgtype.Timestamptz
 	WindowEnd   pgtype.Timestamptz
+	SpaceCode   pgtype.Text
+	LevelCode   pgtype.Text
+	LevelName   pgtype.Text
+	BlockName   pgtype.Text
 }
 
 // The reminder job's candidates (M3B-41): confirmed arrivals within 30 minutes
 // that were booked at least 30 minutes ahead and have no reminder queued yet.
+// The space is read at send time (left joins: a reservation may have none).
 func (q *Queries) ListDueReminders(ctx context.Context, arg ListDueRemindersParams) ([]ListDueRemindersRow, error) {
 	rows, err := q.db.Query(ctx, listDueReminders, arg.Now, arg.AfterID, arg.RowLimit)
 	if err != nil {
@@ -896,6 +985,10 @@ func (q *Queries) ListDueReminders(ctx context.Context, arg ListDueRemindersPara
 			&i.ArrivalAt,
 			&i.WindowStart,
 			&i.WindowEnd,
+			&i.SpaceCode,
+			&i.LevelCode,
+			&i.LevelName,
+			&i.BlockName,
 		); err != nil {
 			return nil, err
 		}
@@ -924,6 +1017,129 @@ type ListDueUnpaidParams struct {
 // rows the job skips cannot hold the next page back.
 func (q *Queries) ListDueUnpaid(ctx context.Context, arg ListDueUnpaidParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, listDueUnpaid, arg.Now, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGuardCandidates = `-- name: ListGuardCandidates :many
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.status = 'confirmed' and upper(r.hold_window) > $1::timestamptz and r.id > $2
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> $1::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> $1::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> $1::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= $3::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= $4::timestamptz))
+  )
+order by r.id
+limit $5::int
+`
+
+type ListGuardCandidatesParams struct {
+	Now            pgtype.Timestamptz
+	AfterID        int64
+	DebounceCutoff pgtype.Timestamptz
+	GapCutoff      pgtype.Timestamptz
+	RowLimit       int32
+}
+
+// The assigned-space guard's candidates (D7, preflight F13): confirmed
+// reservations whose window has not ended and that
+//
+//	(a) have no space and are not waiting, or
+//	(b) wait for a space while the window is open, or
+//	(c) hold a retired space, or
+//	(f) hold a space of the wrong kind, or
+//	(d) hold an out-of-service space while the window is open, or
+//	(e) hold a space occupied since @debounce_cutoff while the window is open and
+//	    were last assigned before @gap_cutoff.
+//
+// LockGuardCandidate and ListGuardCandidatesForSpace repeat this predicate.
+// Keyset by id, unlocked.
+func (q *Queries) ListGuardCandidates(ctx context.Context, arg ListGuardCandidatesParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listGuardCandidates,
+		arg.Now,
+		arg.AfterID,
+		arg.DebounceCutoff,
+		arg.GapCutoff,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGuardCandidatesForSpace = `-- name: ListGuardCandidatesForSpace :many
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.lot_id = $1 and r.status = 'confirmed' and upper(r.hold_window) > $2::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null and r.hold_window @> $2::timestamptz)
+    or (r.space_waiting_since is not null and r.hold_window @> $2::timestamptz)
+    or (s.code = $3::text and (
+           s.retired_at is not null
+        or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+        or (r.hold_window @> $2::timestamptz and s.status = 'out_of_service')
+        or (r.hold_window @> $2::timestamptz and s.status = 'occupied'
+            and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= $4::timestamptz
+            and (r.space_assigned_at is null or r.space_assigned_at <= $5::timestamptz))))
+  )
+order by r.id
+`
+
+type ListGuardCandidatesForSpaceParams struct {
+	LotID          int64
+	Now            pgtype.Timestamptz
+	Code           string
+	DebounceCutoff pgtype.Timestamptz
+	GapCutoff      pgtype.Timestamptz
+}
+
+// The sensor and admin hooks' candidates (D12): the rows of ListGuardCandidates
+// that concern one space (c to f) plus the lot's waiting rows (b) and the unassigned
+// rows whose window is open (a). A future-window unassigned row cannot use a space
+// freed now (PickSpace ignores the sensor state for it), so the 30 s tick keeps it.
+func (q *Queries) ListGuardCandidatesForSpace(ctx context.Context, arg ListGuardCandidatesForSpaceParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listGuardCandidatesForSpace,
+		arg.LotID,
+		arg.Now,
+		arg.Code,
+		arg.DebounceCutoff,
+		arg.GapCutoff,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -983,10 +1199,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.user_id = $1
   and ($2::text = ''
        or (r.status in ('pending_payment', 'confirmed', 'checked_in')) = ($2::text = 'active'))
@@ -1008,29 +1229,36 @@ type ListReservationsForUserParams struct {
 }
 
 type ListReservationsForUserRow struct {
-	ID              int64
-	PublicID        uuid.UUID
-	VehicleID       int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	Status          string
-	FeeCents        int64
-	PaymentDueAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
-	LotPublicID     uuid.UUID
-	VehiclePublicID uuid.UUID
-	PlateDisplay    string
-	Make            string
-	Model           string
-	Color           string
+	ID                  int64
+	PublicID            uuid.UUID
+	VehicleID           int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	Status              string
+	FeeCents            int64
+	PaymentDueAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	LotPublicID         uuid.UUID
+	VehiclePublicID     uuid.UUID
+	PlateDisplay        string
+	Make                string
+	Model               string
+	Color               string
+	SpaceCode           pgtype.Text
+	SpaceKind           pgtype.Text
+	LevelCode           pgtype.Text
+	LevelName           pgtype.Text
+	BlockCode           pgtype.Text
+	BlockName           pgtype.Text
+	AccessibleRequested bool
 }
 
 // Keyset page, newest arrival first (M3B-36). @scope is ” (all), 'active' or
@@ -1075,6 +1303,13 @@ func (q *Queries) ListReservationsForUser(ctx context.Context, arg ListReservati
 			&i.Make,
 			&i.Model,
 			&i.Color,
+			&i.SpaceCode,
+			&i.SpaceKind,
+			&i.LevelCode,
+			&i.LevelName,
+			&i.BlockCode,
+			&i.BlockName,
+			&i.AccessibleRequested,
 		); err != nil {
 			return nil, err
 		}
@@ -1261,6 +1496,90 @@ func (q *Queries) LockDueUnpaid(ctx context.Context, arg LockDueUnpaidParams) (L
 	return i, err
 }
 
+const lockGuardCandidate = `-- name: LockGuardCandidate :one
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since,
+       (case
+            when r.space_id is null and r.space_waiting_since is null then 'initial'
+            when r.space_id is null then 'space_freed'
+            when s.retired_at is not null then 'retired'
+            when s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end then 'kind_changed'
+            when s.status = 'out_of_service' then 'out_of_service'
+            else 'occupied'
+        end)::text as reason,
+       coalesce(s.code, '')::text as space_code
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.id = $1 and r.status = 'confirmed' and upper(r.hold_window) > $2::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> $2::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> $2::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> $2::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= $3::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= $4::timestamptz))
+  )
+for update of r skip locked
+`
+
+type LockGuardCandidateParams struct {
+	ID             int64
+	Now            pgtype.Timestamptz
+	DebounceCutoff pgtype.Timestamptz
+	GapCutoff      pgtype.Timestamptz
+}
+
+type LockGuardCandidateRow struct {
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	LotID               int64
+	Status              string
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	ArrivalAt           pgtype.Timestamptz
+	AccessibleRequested bool
+	SpaceID             pgtype.Int8
+	SpaceAssignedAt     pgtype.Timestamptz
+	SpaceWaitingSince   pgtype.Timestamptz
+	Reason              string
+	SpaceCode           string
+}
+
+// Locks one candidate and re-checks the ListGuardCandidates predicate, with the
+// reason the guard acts (preflight F12): only the reservation row is locked
+// (for update of r), and a row another transaction holds is skipped, to be
+// retried on the next tick. The left join keeps (a) and (b) rows, which have no space.
+func (q *Queries) LockGuardCandidate(ctx context.Context, arg LockGuardCandidateParams) (LockGuardCandidateRow, error) {
+	row := q.db.QueryRow(ctx, lockGuardCandidate,
+		arg.ID,
+		arg.Now,
+		arg.DebounceCutoff,
+		arg.GapCutoff,
+	)
+	var i LockGuardCandidateRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.UserID,
+		&i.LotID,
+		&i.Status,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.ArrivalAt,
+		&i.AccessibleRequested,
+		&i.SpaceID,
+		&i.SpaceAssignedAt,
+		&i.SpaceWaitingSince,
+		&i.Reason,
+		&i.SpaceCode,
+	)
+	return i, err
+}
+
 const lockLotForBooking = `-- name: LockLotForBooking :one
 select l.id, l.public_id, l.status, l.capacity,
        (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
@@ -1297,7 +1616,8 @@ func (q *Queries) LockLotForBooking(ctx context.Context, publicID uuid.UUID) (Lo
 const lockReservationForApply = `-- name: LockReservationForApply :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.id = $1
@@ -1305,18 +1625,22 @@ for update of r
 `
 
 type LockReservationForApplyRow struct {
-	ID           int64
-	PublicID     uuid.UUID
-	UserID       int64
-	LotID        int64
-	Status       string
-	WindowStart  pgtype.Timestamptz
-	WindowEnd    pgtype.Timestamptz
-	ArrivalAt    pgtype.Timestamptz
-	FeeCents     int64
-	PlateDisplay string
-	CancelledBy  pgtype.Text
-	RefundReason pgtype.Text
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	LotID               int64
+	Status              string
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	ArrivalAt           pgtype.Timestamptz
+	FeeCents            int64
+	PlateDisplay        string
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	AccessibleRequested bool
+	SpaceID             pgtype.Int8
+	SpaceAssignedAt     pgtype.Timestamptz
+	SpaceWaitingSince   pgtype.Timestamptz
 }
 
 // Joins the vehicle for the confirmation email; only the reservation row is locked.
@@ -1336,12 +1660,16 @@ func (q *Queries) LockReservationForApply(ctx context.Context, id int64) (LockRe
 		&i.PlateDisplay,
 		&i.CancelledBy,
 		&i.RefundReason,
+		&i.AccessibleRequested,
+		&i.SpaceID,
+		&i.SpaceAssignedAt,
+		&i.SpaceWaitingSince,
 	)
 	return i, err
 }
 
 const lockReservationForEntry = `-- name: LockReservationForEntry :one
-select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce,
+select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce, r.space_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
 from reservations r
 where r.lot_id = $1 and r.id = $2
@@ -1360,6 +1688,7 @@ type LockReservationForEntryRow struct {
 	TariffVersionID int64
 	Status          string
 	QrNonce         []byte
+	SpaceID         pgtype.Int8
 	WindowStart     pgtype.Timestamptz
 	WindowEnd       pgtype.Timestamptz
 }
@@ -1375,6 +1704,7 @@ func (q *Queries) LockReservationForEntry(ctx context.Context, arg LockReservati
 		&i.TariffVersionID,
 		&i.Status,
 		&i.QrNonce,
+		&i.SpaceID,
 		&i.WindowStart,
 		&i.WindowEnd,
 	)
@@ -1387,10 +1717,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = $1 and r.user_id = $2
 for update of r
 `
@@ -1401,29 +1736,36 @@ type LockReservationForUserParams struct {
 }
 
 type LockReservationForUserRow struct {
-	ID              int64
-	PublicID        uuid.UUID
-	VehicleID       int64
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	Status          string
-	FeeCents        int64
-	PaymentDueAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
-	LotPublicID     uuid.UUID
-	VehiclePublicID uuid.UUID
-	PlateDisplay    string
-	Make            string
-	Model           string
-	Color           string
+	ID                  int64
+	PublicID            uuid.UUID
+	VehicleID           int64
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	Status              string
+	FeeCents            int64
+	PaymentDueAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	LotPublicID         uuid.UUID
+	VehiclePublicID     uuid.UUID
+	PlateDisplay        string
+	Make                string
+	Model               string
+	Color               string
+	SpaceCode           pgtype.Text
+	SpaceKind           pgtype.Text
+	LevelCode           pgtype.Text
+	LevelName           pgtype.Text
+	BlockCode           pgtype.Text
+	BlockName           pgtype.Text
+	AccessibleRequested bool
 }
 
 // The same row as GetReservationForUser, with the reservation locked for
@@ -1455,6 +1797,13 @@ func (q *Queries) LockReservationForUser(ctx context.Context, arg LockReservatio
 		&i.Make,
 		&i.Model,
 		&i.Color,
+		&i.SpaceCode,
+		&i.SpaceKind,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockCode,
+		&i.BlockName,
+		&i.AccessibleRequested,
 	)
 	return i, err
 }
@@ -1545,6 +1894,18 @@ func (q *Queries) LockSlotLoads(ctx context.Context, arg LockSlotLoadsParams) ([
 	return items, nil
 }
 
+const lockSpaceAssignment = `-- name: LockSpaceAssignment :exec
+select pg_advisory_xact_lock($1::bigint)
+`
+
+// The per-lot assignment point (D3): every choice of a space takes it after the
+// reservation row lock and before it reads spaces. Transaction-scoped, so it is
+// released at commit or rollback. The key is reservations.SpaceAssignKey.
+func (q *Queries) LockSpaceAssignment(ctx context.Context, key int64) error {
+	_, err := q.db.Exec(ctx, lockSpaceAssignment, key)
+	return err
+}
+
 const lockUserForBooking = `-- name: LockUserForBooking :one
 select status, deleted_at from users where id = $1 for share
 `
@@ -1562,6 +1923,74 @@ func (q *Queries) LockUserForBooking(ctx context.Context, id int64) (LockUserFor
 	row := q.db.QueryRow(ctx, lockUserForBooking, id)
 	var i LockUserForBookingRow
 	err := row.Scan(&i.Status, &i.DeletedAt)
+	return i, err
+}
+
+const pickSpace = `-- name: PickSpace :one
+select s.id, s.code, lv.code as level_code, lv.name as level_name, b.code as block_code, b.name as block_name
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = $1
+  and s.retired_at is null
+  and s.status <> 'out_of_service'
+  and s.kind = $2::text
+  and s.id <> $3::bigint
+  and (not $4::boolean or s.status = 'free')
+  and not exists (
+      select 1 from reservations o
+      where o.space_id = s.id
+        and o.status in ('confirmed', 'checked_in')
+        and o.id <> $5::bigint
+        and o.hold_window && tstzrange($6::timestamptz, $7::timestamptz, '[)'))
+order by lv.sort, lv.code, b.sort, b.code, s.code
+limit 1
+`
+
+type PickSpaceParams struct {
+	LotID         int64
+	Kind          string
+	ExcludeID     int64
+	FreeNow       bool
+	ReservationID int64
+	WindowStart   pgtype.Timestamptz
+	WindowEnd     pgtype.Timestamptz
+}
+
+type PickSpaceRow struct {
+	ID        int64
+	Code      string
+	LevelCode string
+	LevelName string
+	BlockCode string
+	BlockName string
+}
+
+// The first space in map order (level sort and code, block sort and code, space
+// code) that a reservation of @window can take (D2): live, not out of service,
+// of the requested kind, not @exclude_id, free right now when @free_now, and
+// held by no other confirmed or checked_in reservation over an overlapping
+// window (the predicate of reservations_space_overlap_excl). Unlocked reads:
+// the caller holds the advisory lock of the lot.
+func (q *Queries) PickSpace(ctx context.Context, arg PickSpaceParams) (PickSpaceRow, error) {
+	row := q.db.QueryRow(ctx, pickSpace,
+		arg.LotID,
+		arg.Kind,
+		arg.ExcludeID,
+		arg.FreeNow,
+		arg.ReservationID,
+		arg.WindowStart,
+		arg.WindowEnd,
+	)
+	var i PickSpaceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockCode,
+		&i.BlockName,
+	)
 	return i, err
 }
 
@@ -1598,6 +2027,29 @@ func (q *Queries) ReadSlotLoads(ctx context.Context, arg ReadSlotLoadsParams) ([
 	return items, nil
 }
 
+const reservedSpacesDigest = `-- name: ReservedSpacesDigest :one
+select coalesce(md5(string_agg(s.code, ',' order by s.code)), '')::text as digest
+from reservations r
+join spaces s on s.id = r.space_id
+where r.lot_id = $1 and r.status = 'confirmed' and r.hold_window @> $2::timestamptz
+  and s.retired_at is null
+`
+
+type ReservedSpacesDigestParams struct {
+	LotID int64
+	Now   pgtype.Timestamptz
+}
+
+// A digest of the codes of the live spaces reserved at @now (the same rule as
+// ListSpaceLayout.reserved), empty when none is. The hold-boundary job compares
+// it between ticks to see a reserved change that leaves the hold count as it was.
+func (q *Queries) ReservedSpacesDigest(ctx context.Context, arg ReservedSpacesDigestParams) (string, error) {
+	row := q.db.QueryRow(ctx, reservedSpacesDigest, arg.LotID, arg.Now)
+	var digest string
+	err := row.Scan(&digest)
+	return digest, err
+}
+
 const setClosureRefundReason = `-- name: SetClosureRefundReason :execrows
 update reservations
 set refund_reason = 'facility_closed', updated_at = $1
@@ -1614,6 +2066,39 @@ type SetClosureRefundReasonParams struct {
 // the reservation records the same reason (P13).
 func (q *Queries) SetClosureRefundReason(ctx context.Context, arg SetClosureRefundReasonParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setClosureRefundReason, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setReservationSpace = `-- name: SetReservationSpace :execrows
+update reservations
+set space_id = $1::bigint,
+    space_waiting_since = $2::timestamptz,
+    space_assigned_at = $3::timestamptz,
+    updated_at = $4
+where id = $5 and status = 'confirmed'
+`
+
+type SetReservationSpaceParams struct {
+	SpaceID      pgtype.Int8
+	WaitingSince pgtype.Timestamptz
+	AssignedAt   pgtype.Timestamptz
+	Now          pgtype.Timestamptz
+	ID           int64
+}
+
+// The guard's write: the three space columns exactly as given (the check
+// space_waiting_since is null or space_id is null stays the caller's duty).
+func (q *Queries) SetReservationSpace(ctx context.Context, arg SetReservationSpaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setReservationSpace,
+		arg.SpaceID,
+		arg.WaitingSince,
+		arg.AssignedAt,
+		arg.Now,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

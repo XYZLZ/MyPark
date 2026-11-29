@@ -95,13 +95,23 @@ func (q *Queries) ListLiveLevelsBlocks(ctx context.Context, lotID int64) ([]List
 }
 
 const listSpaceLayout = `-- name: ListSpaceLayout :many
-select s.code, s.status, s.kind, lv.code as level_code, b.code as block_code
+select s.code, s.status, s.kind, lv.code as level_code, b.code as block_code,
+       exists (
+           select 1 from reservations r
+           where r.space_id = s.id and r.status = 'confirmed'
+             and r.hold_window @> $1::timestamptz
+       ) as reserved
 from spaces s
 join lot_blocks b on b.id = s.block_id
 join lot_levels lv on lv.id = b.level_id
-where s.lot_id = $1 and s.retired_at is null
+where s.lot_id = $2 and s.retired_at is null
 order by lv.sort, lv.code, b.sort, b.code, s.code
 `
+
+type ListSpaceLayoutParams struct {
+	Now   pgtype.Timestamptz
+	LotID int64
+}
 
 type ListSpaceLayoutRow struct {
 	Code      string
@@ -109,13 +119,16 @@ type ListSpaceLayoutRow struct {
 	Kind      string
 	LevelCode string
 	BlockCode string
+	Reserved  bool
 }
 
 // The live spaces of the lot with their level and block codes, in the order
 // the map shows them: level sort and code, block sort and code, then space
 // code. No device or stay data (M2C-7). Retired spaces are left out.
-func (q *Queries) ListSpaceLayout(ctx context.Context, lotID int64) ([]ListSpaceLayoutRow, error) {
-	rows, err := q.db.Query(ctx, listSpaceLayout, lotID)
+// reserved is true while a confirmed reservation assigned to the space has its
+// hold window open at @now (half-open, as the effective holds count it).
+func (q *Queries) ListSpaceLayout(ctx context.Context, arg ListSpaceLayoutParams) ([]ListSpaceLayoutRow, error) {
+	rows, err := q.db.Query(ctx, listSpaceLayout, arg.Now, arg.LotID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +142,7 @@ func (q *Queries) ListSpaceLayout(ctx context.Context, lotID int64) ([]ListSpace
 			&i.Kind,
 			&i.LevelCode,
 			&i.BlockCode,
+			&i.Reserved,
 		); err != nil {
 			return nil, err
 		}

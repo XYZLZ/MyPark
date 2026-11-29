@@ -3,12 +3,14 @@
  * nothing scrolling sideways, and the header clearing the notch. These read computed padding; the device pass is the
  * real overflow and clipping check.
  */
-import { space } from '@mypark/contracts/fixtures';
+import { listBody, reservationConfirmedFixture, space, userFixture } from '@mypark/contracts/fixtures';
 import { screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { WelcomeScreen } from '@/features/auth/WelcomeScreen';
 import { http } from '@/services/runtime';
+import { useAuthStore } from '@/store/auth';
+import { reply } from '@/testing/response';
 import { countHorizontalScrolls, DEVICE_INSETS, LAYOUT_SIZES, renderAtSize, scrollPadding } from '@/testing/layout';
 import { stubLotApi } from '@/testing/lot-api';
 
@@ -16,13 +18,17 @@ import { LotHomeScreen } from './LotHomeScreen';
 import { LotMapScreen } from './LotMapScreen';
 import { cellSize, MAP_CARD_PADDING, MAP_COLUMNS, MAP_GAP } from './map-layout';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: jest.fn(), Redirect: () => null }));
+const mockParams: { level?: string; space?: string } = {};
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: jest.fn(), Redirect: () => null, useLocalSearchParams: () => mockParams }));
 jest.mock('@/services/runtime', () => ({ http: { request: jest.fn() } }));
 jest.mock('@/features/lot/live/useLiveLot', () => ({
   useLiveLot: () => ({ status: 'live', lastFrameAt: 0, spacesReady: true }),
 }));
 
 beforeEach(() => {
+  delete mockParams.level;
+  delete mockParams.space;
+  useAuthStore.setState({ status: 'signedOut', user: null });
   jest.mocked(http.request).mockReset();
   stubLotApi(jest.mocked(http.request));
 });
@@ -114,4 +120,29 @@ test.each(sizes)('long codes and level names at %s wrap inside the frame and are
 test('the full map before login adds the bottom inset itself', async () => {
   await renderAtSize(<LotMapScreen edge="screen" />, 'small', { language: 'es-DO' });
   expect(scrollPadding()).toMatchObject({ bottom: 24 + DEVICE_INSETS.bottom });
+});
+
+test.each(sizes)('the map with a reserved bay, the own-space ring and a 10-char code fits at %s', async (size) => {
+  const longLevel = { code: 'N1', name: 'Nivel 1', blocks: [{ code: 'A', name: 'Bloque A' }] };
+  const spaces = {
+    levels: [longLevel],
+    spaces: [space('E001', 'free', { level: 'N1', block: 'A', reserved: true }), space('ZONA-ABCD1', 'free', { level: 'N1', block: 'A' })],
+  };
+  // The text line names only an assigned space, so the driver holds the long-coded one.
+  useAuthStore.setState({ status: 'signedIn', user: { ...userFixture, role: 'driver' } } as never);
+  const held = { ...reservationConfirmedFixture, space: { ...reservationConfirmedFixture.space, code: 'ZONA-ABCD1', level: { code: 'N1', name: 'Nivel 1' } } };
+  jest.mocked(http.request).mockReset();
+  stubLotApi(jest.mocked(http.request), undefined, undefined, spaces);
+  const lots = jest.mocked(http.request).getMockImplementation()!;
+  jest.mocked(http.request).mockImplementation(async (req) => (req.path === '/v1/reservations' ? reply(200, listBody([held] as never[], 5)) : lots(req)));
+  await renderAtSize(<LotMapScreen edge="tabBar" />, size, { language: 'es-DO' });
+  const hidden = { includeHiddenElements: true } as const;
+  await screen.findByTestId('space-ZONA-ABCD1', hidden);
+
+  expect(countHorizontalScrolls()).toBe(0);
+  expect(screen.getByTestId('shape-reserved', hidden)).toBeTruthy();
+  const cell = screen.getByTestId('space-ZONA-ABCD1', hidden);
+  expect(within(cell).getByTestId('yours-mark', hidden)).toBeTruthy();
+  expect(StyleSheet.flatten(cell.props.style).width).toBe(cellSize(LAYOUT_SIZES[size].width));
+  expect(await screen.findByText('Tu espacio: ZONA-ABCD1')).toBeOnTheScreen();
 });

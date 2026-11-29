@@ -2,6 +2,7 @@ package reservations_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -494,4 +495,124 @@ func TestHoldBoundaryJob_AnotherTransactionPublished(t *testing.T) {
 			t.Errorf("version = %d, want unchanged %d", got, v)
 		}
 	})
+}
+
+// listenLayout returns a connection LISTENing on space_layout_changed.
+func (e *jobEnv) listenLayout() *pgxpool.Conn {
+	e.t.Helper()
+	conn, err := e.db.App.Acquire(e.t.Context())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(conn.Release)
+	if _, err := conn.Exec(e.t.Context(), `listen space_layout_changed`); err != nil {
+		e.t.Fatal(err)
+	}
+	return conn
+}
+
+// layoutNotified reports whether a layout notification for the lot arrives
+// within wait.
+func (e *jobEnv) layoutNotified(conn *pgxpool.Conn, wait time.Duration) bool {
+	e.t.Helper()
+	ctx, cancel := context.WithTimeout(e.t.Context(), wait)
+	defer cancel()
+	n, err := conn.Conn().WaitForNotification(ctx)
+	if err != nil {
+		return false
+	}
+	if want := fmt.Sprint(e.lot); n.Payload != want {
+		e.t.Fatalf("layout notification payload = %q, want %s", n.Payload, want)
+	}
+	return true
+}
+
+// assign puts a reservation on the space of the lot.
+func (e *jobEnv) assign(id int64, code string) {
+	e.t.Helper()
+	e.exec(`update reservations set space_id = (select id from spaces where lot_id = $2 and code = $3),
+	        space_assigned_at = confirmed_at where id = $1`, id, e.lot, code)
+}
+
+// One window closes on E001 as another opens on E002: the hold count stays 1,
+// but the reserved spaces changed, so the job sends a full layout frame once.
+func TestHoldBoundary_ReservedDigest(t *testing.T) {
+	e := newJobEnv(t, nil)
+	d := testsupport.SeedDrivers(t, e.db, 2)
+	first := jobsNow.Add(time.Hour) // A on E001: [15:25, 16:00)
+	a := e.rsv(d[0], "confirmed", jobsNow, first)
+	b := e.rsv(d[1], "confirmed", jobsNow, first.Add(35*time.Minute)) // B on E002: [16:00, 16:35)
+	e.assign(a, "E001")
+	e.assign(b, "E002")
+	conn := e.listenLayout()
+	job := newBoundary(e)
+
+	e.tick(job, first.Add(-time.Hour), 1) // first look: the layout is sent once, whatever the digest
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification on the first tick")
+	}
+	e.tick(job, first.Add(-36*time.Minute), 0)
+	e.tick(job, first.Add(-35*time.Minute), 1) // A opens: the digest goes from "" to E001, the hold count 0 to 1
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification when E001 became reserved")
+	}
+	e.tick(job, first.Add(-time.Minute), 0)
+	e.tick(job, first, 1) // 1 hold before and after, but E001 -> E002
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification when the reserved space changed with the count")
+	}
+	e.tick(job, first.Add(time.Minute), 0)
+	if e.layoutNotified(conn, 300*time.Millisecond) {
+		t.Error("layout notified with no change")
+	}
+	e.tick(job, first.Add(35*time.Minute), 1) // B closes: the digest goes from E002 to "" with the count 1 to 0
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification when the last reserved space was released")
+	}
+}
+
+// A reminder names the space the reservation holds at send time, or says it
+// is still waiting for one (preflight F24; producers never write map_url, F4).
+func TestReminders_CarrySpace(t *testing.T) {
+	arrival := jobsNow.Add(2 * time.Hour)
+	end := arrival.Add(20 * time.Minute)
+	e := newJobEnv(t, nil)
+	d := testsupport.SeedDrivers(t, e.db, 2)
+	with := e.rsv(d[0], "confirmed", jobsNow, end)
+	without := e.rsv(d[1], "confirmed", jobsNow, end)
+	e.assign(with, "E001")
+	if n, err := e.jobs.Reminders(t.Context(), arrival.Add(-30*time.Minute)); err != nil || n != 2 {
+		t.Fatalf("Reminders = %d, %v; want 2", n, err)
+	}
+	var wantLevelCode, wantLevelName, wantBlockName string
+	if err := e.db.Super.QueryRow(t.Context(),
+		`select lv.code, lv.name, b.name from spaces s join lot_blocks b on b.id = s.block_id
+		 join lot_levels lv on lv.id = b.level_id where s.lot_id = $1 and s.code = 'E001'`, e.lot).
+		Scan(&wantLevelCode, &wantLevelName, &wantBlockName); err != nil {
+		t.Fatalf("layout of E001: %v", err)
+	}
+	payload := func(id int64) map[string]string {
+		var raw []byte
+		if err := e.db.Super.QueryRow(t.Context(),
+			`select o.payload from outbox_messages o join reservations r on o.dedupe_key = 'reservation_reminder:' || r.public_id::text
+			 where r.id = $1`, id).Scan(&raw); err != nil {
+			t.Fatalf("outbox row of %d: %v", id, err)
+		}
+		m := map[string]string{}
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	p := payload(with)
+	if p["space_code"] != "E001" || p["level_code"] != wantLevelCode || p["level_name"] != wantLevelName || p["block_name"] != wantBlockName || p["space_pending"] != "" {
+		t.Errorf("assigned reminder = %v", p)
+	}
+	if _, has := p["map_url"]; has {
+		t.Error("a producer must not write map_url")
+	}
+	p = payload(without)
+	if p["space_pending"] != "1" || p["space_code"] != "" || p["level_code"] != "" {
+		t.Errorf("waiting reminder = %v", p)
+	}
 }

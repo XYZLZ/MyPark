@@ -6,7 +6,10 @@ import {
   availabilityReducedFixture,
   heartbeatFixture,
   lotFixture,
+  listBody,
+  reservationConfirmedFixture,
   sseText,
+  userFixture,
   tariffFixture,
   successBody,
 } from '@mypark/contracts/fixtures';
@@ -15,6 +18,7 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react-
 import { AccessibilityInfo, Linking, Text } from 'react-native';
 
 import { getApiBaseUrl } from '@/lib/env';
+import { useAuthStore } from '@/store/auth';
 import { http } from '@/services/runtime';
 import { requestsFor, stubLotApi } from '@/testing/lot-api';
 import { notifyQuerySynchronously } from '@/testing/query';
@@ -39,6 +43,7 @@ let releaseDriver: () => void;
 let announce: jest.SpyInstance;
 
 beforeEach(() => {
+  useAuthStore.setState({ status: 'signedOut', user: null });
   jest.useFakeTimers({ now: NOW });
   restoreNotify = notifyQuerySynchronously();
   request.mockReset();
@@ -56,6 +61,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  useAuthStore.setState({ status: 'signedOut', user: null });
   await cleanup();
   releaseDriver();
   resetLiveLotsForTests();
@@ -279,6 +285,24 @@ test('the home preview shows Nivel 1 with its range and no tabs', async () => {
   expect(screen.getByText('Nivel 1 · E001–E070')).toBeOnTheScreen();
   expect(screen.getByText('Bloque A · E001–E035')).toBeOnTheScreen();
   expect(screen.queryByRole('tab')).toBeNull();
+});
+
+test('the home preview shows the driver level with their space highlighted', async () => {
+  useAuthStore.setState({ status: 'signedIn', user: { ...userFixture, role: 'driver' } } as never);
+  const lots = request.getMockImplementation()!;
+  request.mockImplementation(async (req) => (req.path === '/v1/reservations' ? reply(200, listBody([reservationConfirmedFixture], 5)) : lots(req)));
+  await renderLot();
+  expect(await screen.findByText('Tu espacio: E087')).toBeOnTheScreen();
+  expect(screen.getByText('Nivel 2 · E071–E140')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('space-E087', hidden)).getByTestId('yours-mark', hidden)).toBeTruthy();
+  expect(screen.queryByTestId('space-E001', hidden)).toBeNull();
+});
+
+test('the home preview of a signed-out visitor is Nivel 1 with no highlight and no reservations request', async () => {
+  await renderLot();
+  await screen.findByTestId('space-E070', hidden);
+  expect(screen.queryByTestId('yours-mark', hidden)).toBeNull();
+  expect(request.mock.calls.filter(([r]) => r.path === '/v1/reservations')).toHaveLength(0);
 });
 
 test('Ver mapa completo opens the full map', async () => {

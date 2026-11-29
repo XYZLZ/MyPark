@@ -59,6 +59,8 @@ type createRequest struct {
 	LotID     string    `json:"lot_id" validate:"required"`
 	VehicleID string    `json:"vehicle_id" validate:"required"`
 	ArrivalAt time.Time `json:"arrival_at" validate:"required"`
+	// Accessible is optional; absent means false.
+	Accessible bool `json:"accessible"`
 }
 
 // idOrNil parses a public id; a malformed one becomes the nil uuid, which no
@@ -94,6 +96,31 @@ type reservationVehicleDTO struct {
 	Color        string `json:"color"`
 }
 
+// nameDTO is a level or block name pair.
+type nameDTO struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// spaceDTO is the assigned space of a reservation (design D15).
+type spaceDTO struct {
+	Code  string  `json:"code"`
+	Kind  string  `json:"kind"`
+	Level nameDTO `json:"level"`
+	Block nameDTO `json:"block"`
+}
+
+func toSpaceDTO(s *SpaceRef) *spaceDTO {
+	if s == nil {
+		return nil
+	}
+	return &spaceDTO{
+		Code: s.Code, Kind: s.Kind,
+		Level: nameDTO{Code: s.Level.Code, Name: s.Level.Name},
+		Block: nameDTO{Code: s.Block.Code, Name: s.Block.Name},
+	}
+}
+
 // reservationDTO is the design 7.1 representation. The nullable fields are
 // always present; those a reservation cannot have yet are null.
 type reservationDTO struct {
@@ -106,6 +133,8 @@ type reservationDTO struct {
 	FeeCents      int64                 `json:"fee_cents"`
 	PaymentDueAt  time.Time             `json:"payment_due_at"`
 	CreatedAt     time.Time             `json:"created_at"`
+	Accessible    bool                  `json:"accessible"`
+	Space         *spaceDTO             `json:"space"`
 	ConfirmedAt   *time.Time            `json:"confirmed_at"`
 	CancelledAt   *time.Time            `json:"cancelled_at"`
 	CancelledBy   *string               `json:"cancelled_by"`
@@ -135,6 +164,7 @@ func toReservationDTO(v View) reservationDTO {
 		},
 		ArrivalAt: v.ArrivalAt.UTC(), HoldWindow: toWindowDTO(v.Window), Status: string(v.Status),
 		FeeCents: v.FeeCents, PaymentDueAt: v.PaymentDueAt.UTC(), CreatedAt: v.CreatedAt.UTC(),
+		Accessible: v.Accessible, Space: toSpaceDTO(v.Space),
 		ConfirmedAt: utcPtr(v.ConfirmedAt), CancelledAt: utcPtr(v.CancelledAt), CancelledBy: v.CancelledBy,
 		RefundReason: v.RefundReason, CheckedInAt: utcPtr(v.CheckedInAt), CompletedAt: utcPtr(v.CompletedAt),
 		ExpiredAt: utcPtr(v.ExpiredAt), LatestPayment: toLatestPaymentDTO(v.LatestPayment),
@@ -188,7 +218,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.Create(r.Context(), uid, CreateInput{
-		LotID: idOrNil(req.LotID), VehicleID: idOrNil(req.VehicleID), ArrivalAt: req.ArrivalAt,
+		LotID: idOrNil(req.LotID), VehicleID: idOrNil(req.VehicleID), ArrivalAt: req.ArrivalAt, Accessible: req.Accessible,
 	})
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)

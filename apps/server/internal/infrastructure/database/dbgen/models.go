@@ -296,28 +296,32 @@ type Refund struct {
 }
 
 type Reservation struct {
-	ID              int64
-	PublicID        uuid.UUID
-	UserID          int64
-	VehicleID       int64
-	LotID           int64
-	ArrivalAt       pgtype.Timestamptz
-	HoldWindow      pgtype.Range[pgtype.Timestamptz]
-	Status          string
-	FeeCents        int64
-	TariffVersionID int64
-	PolicyVersionID int64
-	QrNonce         []byte
-	PaymentDueAt    pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	VehicleID           int64
+	LotID               int64
+	ArrivalAt           pgtype.Timestamptz
+	HoldWindow          pgtype.Range[pgtype.Timestamptz]
+	Status              string
+	FeeCents            int64
+	TariffVersionID     int64
+	PolicyVersionID     int64
+	QrNonce             []byte
+	PaymentDueAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	SpaceID             pgtype.Int8
+	AccessibleRequested bool
+	SpaceAssignedAt     pgtype.Timestamptz
+	SpaceWaitingSince   pgtype.Timestamptz
 }
 
 type ReservationSlotLoad struct {

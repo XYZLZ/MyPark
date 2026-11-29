@@ -215,6 +215,7 @@ type injectRequest struct {
 	QR           *string        `json:"qr"`
 	Hold         bool           `json:"hold"`
 	DwellMinutes *int           `json:"dwell_minutes" validate:"omitnil,min=1,max=600"`
+	Space        *string        `json:"space"` // checked by hand in injectSpace
 }
 
 func (c *control) inject(w http.ResponseWriter, r *http.Request) {
@@ -239,10 +240,17 @@ func (c *control) inject(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Card = *req.Card
 	}
+	if err := injectSpace(&req, &p); err != nil {
+		c.fail(w, r, err)
+		return
+	}
 	if req.DwellMinutes != nil {
 		p.DwellMinutes = *req.DwellMinutes
 	}
 	id, err := c.run.Inject(p)
+	if errors.Is(err, ErrUnknownSpace) {
+		err = httpx.InvalidFields(validation.FieldError{Field: "space", Rule: "known_space"})
+	}
 	if err != nil {
 		c.fail(w, r, err)
 		return
@@ -269,6 +277,21 @@ func (c *control) injectQR(req *injectRequest, p *InjectParams) error {
 	return nil
 }
 
+// injectSpace trims and upper-cases the optional space, then checks it against
+// the published pattern. The leniency is this endpoint's; the contract stays
+// upper-case only.
+func injectSpace(req *injectRequest, p *InjectParams) error {
+	if req.Space == nil {
+		return nil
+	}
+	code := strings.ToUpper(strings.TrimSpace(*req.Space))
+	if !spacePattern.MatchString(code) {
+		return httpx.InvalidFields(validation.FieldError{Field: "space", Rule: "pattern", Param: spacePattern.String()})
+	}
+	p.Space = code
+	return nil
+}
+
 // InjectCredentials lists the credential kinds POST /control/cars accepts, read
 // off injectRequest's validate tag, and QRPattern is the pattern of its qr
 // field; the OpenAPI parity test compares them with the schema.
@@ -281,6 +304,9 @@ func InjectCredentials() []string {
 	}
 	return nil
 }
+
+// SpacePattern is the regular expression an injected space code must match.
+func SpacePattern() string { return spacePattern.String() }
 
 // QRPattern is the regular expression a qr value must match.
 func QRPattern() string { return qrPattern.String() }

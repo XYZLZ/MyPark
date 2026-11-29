@@ -72,11 +72,11 @@ select exists (
 -- name: InsertReservation :one
 insert into reservations (
     user_id, vehicle_id, lot_id, arrival_at, hold_window, status, fee_cents,
-    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at
+    tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at, accessible_requested
 )
 values (
     @user_id, @vehicle_id, @lot_id, @arrival_at, tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)'),
-    'pending_payment', @fee_cents, @tariff_version_id, @policy_version_id, @payment_due_at, @now, @now
+    'pending_payment', @fee_cents, @tariff_version_id, @policy_version_id, @payment_due_at, @now, @now, @accessible_requested::boolean
 )
 returning id, public_id, arrival_at, status, fee_cents, payment_due_at, created_at;
 
@@ -116,6 +116,17 @@ select count(*)::int from reservations
 where lot_id = @lot_id and status = 'confirmed' and hold_window @> @now::timestamptz;
 
 
+-- name: ReservedSpacesDigest :one
+-- A digest of the codes of the live spaces reserved at @now (the same rule as
+-- ListSpaceLayout.reserved), empty when none is. The hold-boundary job compares
+-- it between ticks to see a reserved change that leaves the hold count as it was.
+select coalesce(md5(string_agg(s.code, ',' order by s.code)), '')::text as digest
+from reservations r
+join spaces s on s.id = r.space_id
+where r.lot_id = @lot_id and r.status = 'confirmed' and r.hold_window @> @now::timestamptz
+  and s.retired_at is null;
+
+
 -- name: CountUpcomingArrivals :one
 -- Confirmed arrivals in (@now, @until] (design s8.4).
 select count(*)::int from reservations
@@ -136,10 +147,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = @public_id and r.user_id = @user_id;
 
 
@@ -151,10 +167,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.user_id = @user_id
   and (@scope::text = ''
        or (r.status in ('pending_payment', 'confirmed', 'checked_in')) = (@scope::text = 'active'))
@@ -174,10 +195,15 @@ select r.id, r.public_id, r.vehicle_id, r.arrival_at,
        r.status, r.fee_cents, r.payment_due_at, r.created_at, r.confirmed_at, r.cancelled_at,
        r.cancelled_by, r.refund_reason, r.checked_in_at, r.completed_at, r.expired_at,
        l.public_id as lot_public_id,
-       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color
+       v.public_id as vehicle_public_id, v.plate_display, v.make, v.model, v.color,
+       s.code as space_code, s.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name, r.accessible_requested
 from reservations r
 join lots l on l.id = r.lot_id
 join vehicles v on v.id = r.vehicle_id
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.public_id = @public_id and r.user_id = @user_id
 for update of r;
 
@@ -190,7 +216,8 @@ update reservations set vehicle_id = @vehicle_id, updated_at = @now where id = @
 -- Unlocked, by internal id: Apply decides from the window whether it takes the
 -- lot lock before it locks the reservation (design 8.1). The window never changes.
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 where r.id = @id;
 
@@ -198,7 +225,8 @@ where r.id = @id;
 -- Joins the vehicle for the confirmation email; only the reservation row is locked.
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.id = @id
@@ -225,8 +253,14 @@ for update of r;
 
 -- name: ConfirmReservation :execrows
 -- The pay confirm (design 9.4 step 3): a fresh qr_nonce invalidates any older token.
+-- It also sets the chosen space (null when none was free) and, with no space and
+-- the window open, the waiting state (D4). The caller passes at most one of the
+-- two, which the check space_waiting_since is null or space_id is null enforces.
 update reservations
-set status = 'confirmed', confirmed_at = @now, qr_nonce = @qr_nonce, updated_at = @now
+set status = 'confirmed', confirmed_at = @now, qr_nonce = @qr_nonce, updated_at = @now,
+    space_id = sqlc.narg('space_id')::bigint,
+    space_assigned_at = case when sqlc.narg('space_id')::bigint is null then null else @now::timestamptz end,
+    space_waiting_since = sqlc.narg('waiting_since')::timestamptz
 where id = @id and status = 'pending_payment';
 
 -- name: ExpireReservationLate :execrows
@@ -260,7 +294,7 @@ where r.lot_id = @lot_id and r.public_id = @public_id;
 
 -- name: LockReservationForEntry :one
 -- Taken after the lot lock (design 8.1, QR entry); the caller re-checks the nonce.
-select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce,
+select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce, r.space_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
 from reservations r
 where r.lot_id = @lot_id and r.id = @id
@@ -343,9 +377,14 @@ select * from policy_versions where id = @id;
 -- name: ListDueReminders :many
 -- The reminder job's candidates (M3B-41): confirmed arrivals within 30 minutes
 -- that were booked at least 30 minutes ahead and have no reminder queued yet.
+-- The space is read at send time (left joins: a reservation may have none).
 select r.id, r.public_id, r.user_id, r.arrival_at,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       s.code as space_code, lv.code as level_code, lv.name as level_name, b.name as block_name
 from reservations r
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.status = 'confirmed'
   and r.arrival_at > sqlc.arg(now)::timestamptz
   and r.arrival_at <= (sqlc.arg(now)::timestamptz + interval '30 minutes')
@@ -406,3 +445,143 @@ from reservation_slot_loads
 where lot_id = @lot_id and slot_start >= sqlc.arg(from_slot)::timestamptz and held > sqlc.arg(cap)::int
 order by slot_start
 limit 1;
+
+-- name: CountAccessibleFree :one
+-- Live, in-service accessible spaces of the lot minus the accessible demand
+-- overlapping the window (design D5): confirmed, checked-in and unexpired
+-- pending_payment reservations, excluding @reservation_id (the one being booked).
+select (
+    (select count(*) from spaces sp
+      where sp.lot_id = @lot_id::bigint and sp.kind = 'accessible' and sp.status <> 'out_of_service' and sp.retired_at is null)
+    - (select count(*) from reservations rv
+        where rv.lot_id = @lot_id::bigint and rv.accessible_requested and rv.id <> @reservation_id::bigint
+          and rv.hold_window && tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)')
+          and (rv.status in ('confirmed', 'checked_in')
+               or (rv.status = 'pending_payment' and rv.payment_due_at > @now::timestamptz)))
+)::int as free;
+
+
+-- name: LockSpaceAssignment :exec
+-- The per-lot assignment point (D3): every choice of a space takes it after the
+-- reservation row lock and before it reads spaces. Transaction-scoped, so it is
+-- released at commit or rollback. The key is reservations.SpaceAssignKey.
+select pg_advisory_xact_lock(@key::bigint);
+
+-- name: PickSpace :one
+-- The first space in map order (level sort and code, block sort and code, space
+-- code) that a reservation of @window can take (D2): live, not out of service,
+-- of the requested kind, not @exclude_id, free right now when @free_now, and
+-- held by no other confirmed or checked_in reservation over an overlapping
+-- window (the predicate of reservations_space_overlap_excl). Unlocked reads:
+-- the caller holds the advisory lock of the lot.
+select s.id, s.code, lv.code as level_code, lv.name as level_name, b.code as block_code, b.name as block_name
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = @lot_id
+  and s.retired_at is null
+  and s.status <> 'out_of_service'
+  and s.kind = @kind::text
+  and s.id <> @exclude_id::bigint
+  and (not @free_now::boolean or s.status = 'free')
+  and not exists (
+      select 1 from reservations o
+      where o.space_id = s.id
+        and o.status in ('confirmed', 'checked_in')
+        and o.id <> @reservation_id::bigint
+        and o.hold_window && tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)'))
+order by lv.sort, lv.code, b.sort, b.code, s.code
+limit 1;
+
+-- name: ListGuardCandidates :many
+-- The assigned-space guard's candidates (D7, preflight F13): confirmed
+-- reservations whose window has not ended and that
+--   (a) have no space and are not waiting, or
+--   (b) wait for a space while the window is open, or
+--   (c) hold a retired space, or
+--   (f) hold a space of the wrong kind, or
+--   (d) hold an out-of-service space while the window is open, or
+--   (e) hold a space occupied since @debounce_cutoff while the window is open and
+--       were last assigned before @gap_cutoff.
+-- LockGuardCandidate and ListGuardCandidatesForSpace repeat this predicate.
+-- Keyset by id, unlocked.
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.status = 'confirmed' and upper(r.hold_window) > @now::timestamptz and r.id > @after_id
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> @now::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> @now::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> @now::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= @debounce_cutoff::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= @gap_cutoff::timestamptz))
+  )
+order by r.id
+limit @row_limit::int;
+
+-- name: ListGuardCandidatesForSpace :many
+-- The sensor and admin hooks' candidates (D12): the rows of ListGuardCandidates
+-- that concern one space (c to f) plus the lot's waiting rows (b) and the unassigned
+-- rows whose window is open (a). A future-window unassigned row cannot use a space
+-- freed now (PickSpace ignores the sensor state for it), so the 30 s tick keeps it.
+select r.id
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.lot_id = @lot_id and r.status = 'confirmed' and upper(r.hold_window) > @now::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null and r.hold_window @> @now::timestamptz)
+    or (r.space_waiting_since is not null and r.hold_window @> @now::timestamptz)
+    or (s.code = @code::text and (
+           s.retired_at is not null
+        or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+        or (r.hold_window @> @now::timestamptz and s.status = 'out_of_service')
+        or (r.hold_window @> @now::timestamptz and s.status = 'occupied'
+            and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= @debounce_cutoff::timestamptz
+            and (r.space_assigned_at is null or r.space_assigned_at <= @gap_cutoff::timestamptz))))
+  )
+order by r.id;
+
+-- name: LockGuardCandidate :one
+-- Locks one candidate and re-checks the ListGuardCandidates predicate, with the
+-- reason the guard acts (preflight F12): only the reservation row is locked
+-- (for update of r), and a row another transaction holds is skipped, to be
+-- retried on the next tick. The left join keeps (a) and (b) rows, which have no space.
+select r.id, r.public_id, r.user_id, r.lot_id, r.status,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since,
+       (case
+            when r.space_id is null and r.space_waiting_since is null then 'initial'
+            when r.space_id is null then 'space_freed'
+            when s.retired_at is not null then 'retired'
+            when s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end then 'kind_changed'
+            when s.status = 'out_of_service' then 'out_of_service'
+            else 'occupied'
+        end)::text as reason,
+       coalesce(s.code, '')::text as space_code
+from reservations r
+left join spaces s on s.id = r.space_id
+where r.id = @id and r.status = 'confirmed' and upper(r.hold_window) > @now::timestamptz
+  and (
+       (r.space_id is null and r.space_waiting_since is null)
+    or (r.space_waiting_since is not null and r.hold_window @> @now::timestamptz)
+    or s.retired_at is not null
+    or s.kind <> case when r.accessible_requested then 'accessible' else 'standard' end
+    or (r.hold_window @> @now::timestamptz and s.status = 'out_of_service')
+    or (r.hold_window @> @now::timestamptz and s.status = 'occupied'
+        and coalesce(s.sensor_updated_at, '-infinity'::timestamptz) <= @debounce_cutoff::timestamptz
+        and (r.space_assigned_at is null or r.space_assigned_at <= @gap_cutoff::timestamptz))
+  )
+for update of r skip locked;
+
+-- name: SetReservationSpace :execrows
+-- The guard's write: the three space columns exactly as given (the check
+-- space_waiting_since is null or space_id is null stays the caller's duty).
+update reservations
+set space_id = sqlc.narg('space_id')::bigint,
+    space_waiting_since = sqlc.narg('waiting_since')::timestamptz,
+    space_assigned_at = sqlc.narg('assigned_at')::timestamptz,
+    updated_at = @now
+where id = @id and status = 'confirmed';

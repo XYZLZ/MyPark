@@ -65,3 +65,52 @@ Tick only what you saw. Only behaviour the code has is listed.
 - [ ] Mobile, TalkBack: the level tabs read as tabs with the selected state, and the level summary reads the free count.
 - [ ] Web at 320 px: the map and the admin tables show no page-level horizontal scroll.
 - [ ] Two clients: a space created or retired on one admin screen appears or disappears on the other and on the driver map without reload.
+
+## Slice 2 - Assigned space
+
+Shows the space held for a reservation (card, QR and map), the replacement when a car parks in it, the email and the admin history, and an accessible booking. Run it from the repository root, on the same stack as slice 1. It takes about 25 minutes.
+
+**Status:** written, not yet run. Run it once, then record the date and replace the "not yet run" Demo line in `docs/spec.md` §10.2 item 51.8 with what you saw. Tick the checklist at the bottom only for what you saw.
+
+Exit criterion (design §11): a driver sees the space held for their reservation, and when a car parks in it the driver is moved to another space and told.
+
+## Setup
+
+Rebuild the stack so it runs migration 00015 and the new images: `POSTGRES_PORT=5433 docker compose -f deploy/compose/docker-compose.yml up -d --build`. Mailpit shows the emails at `http://localhost:8025`. Set `WEB_PUBLIC_URL=http://localhost:3000` for the worker (compose passes it through; `APP_ENV` stays `development`) to get the "Ver en el mapa" link in the emails. Without it the emails have no link, which is also valid.
+
+You need four driver accounts, each with a vehicle: drivers A, B, C and D (the accessible steps use all of them, because `max_active_per_user = 1`; register them as in `docs/m3-demo-script.md`). Pay with the card `4242 4242 4242 4242`. The seed has no accessible space (plan D21), so step 1 creates them.
+
+## Steps
+
+| # | Where | Do | Expect |
+|---|---|---|---|
+| 1 | Web admin | Settings, "Espacios". Edit `E001` ("Editar espacio"), set kind Accesible, a reason, confirm. Repeat for `E002` | Both rows show kind Accesible. The audit shows two `space.updated` rows. Standard bookings never get these two spaces |
+| 2 | Driver A, web and phone | Book a reservation about 10 minutes ahead (the window is already open) and pay | The confirmation shows the card and the QR with "Tu espacio: E003 · Nivel 1 · Bloque A", a "Ver en el mapa" link and the note "Si alguien lo ocupa, te asignamos otro y te avisamos". The confirmation email names the same space |
+| 3 | Driver A | Choose "Ver en el mapa" | The map opens on Nivel 1 with `E003` ringed and "Tu espacio" in the legend. Other spaces held by confirmed reservations show "Reservado" (a symbol and the word, not only a color). The level summary reads "N libres · M reservados de 70" (with a single held booking it reads "1 reservados": the known ICU plural limit, spec §10.2 item 51.6). On the web the page scrolls to the map |
+| 4 | Console | Open the console, choose the inject form, credential "ticket", field "Espacio" `E003`, inject the car | The car parks in `E003` (the log shows the sensor event; if the space was taken, the car parks in a random one and the log says so). `E003` turns occupied on the map |
+| 5 | Driver A and admin | Wait. The 30 s debounce, the 60 s gap since the confirmation, a guard tick of up to 30 s, the simulated car's 20 to 60 s to park and the card refresh of up to 10 s add up | Within about two minutes the card shows "Tu espacio: E004 · Nivel 1 · Bloque A" and the email "Tu espacio cambió: E004" arrives in Mailpit. In the admin, the reservation detail shows the current space `E004` and one history row (`E003` to `E004`, reason "Ocupado por otro vehículo"), and the map highlight follows E004 |
+| 6 | Driver B | Book about 10 minutes ahead (the window is already open, as in step 2) with "Necesito un espacio accesible" checked, and pay | The card shows `E001`. A standard driver never got `E001`. The admin detail shows the accessible request |
+| 7 | Drivers C and D | Edge case. Driver C books an accessible reservation for the same window and pays: it succeeds and holds `E002`, so both accessible spaces are now held. Driver D then books another accessible reservation for the same window | Driver C gets `E002`. Driver D's booking is refused: "No queda un espacio accesible libre para esa hora. Prueba otra hora." (`reservation.no_accessible_space`), and nothing is charged |
+| 8 | Web admin | Waiting state. Put `E001` out of service while driver B's accessible reservation is confirmed (window open) and `E002` is held by driver C | Within about 30 s driver B sees "Asignando espacio…" and "Tu espacio se asignará al liberarse uno", gets the email "Tu espacio se asignará al liberarse uno", and the admin alerts list shows "Reserva accesible sin espacio". Return `E001` to service: the card shows `E001`, the alert resolves itself (automatic) and the "Ya tienes espacio" email arrives |
+
+## Notes
+
+- A standard booking made when every standard space is held gets no space and waits (the physical-full case). Cover it with the guard tests if you cannot fill the lot.
+- Step 5 depends on the car parking: if the card has not changed after three minutes, check the simulator and worker logs for the `assigned_space_guard` job.
+- Old web bundles and the old APK cannot parse the reservation reads (plan U1). Deploy the web right after the API and rebuild the APK.
+- The saved offline QR does not show the space. The confirm-time assignment is not in the admin history (history lists changes only).
+
+## Accessibility and device checklist
+
+Tick only what you saw. Only behaviour the code has is listed.
+
+- [ ] Web, NVDA: the card announces "Asignando espacio…" and then the assigned space when the reassignment arrives, and the map legend lists "Reservado" and "Tu espacio" as text.
+- [ ] Mobile, TalkBack and VoiceOver on a device: the assigning to assigned change is announced (jest only covers the live-region call, not the real screen reader).
+- [ ] Mobile, 360 dp and font scale 1.3: the space line on the card, the QR panel and the detail wraps without horizontal overflow.
+- [ ] Mobile: "Ver en el mapa" opens the map on the right level with the space ringed; Back returns to Inicio (the cross-tab push does not return to the reservation).
+- [ ] Mobile: the "Tu espacio" line in navy against the body text color; revisit when `fix/mobile-tabs-and-contrast` merges.
+- [ ] Mobile, Android: the star glyph on the driver's own space renders (the glyph depends on the device font).
+- [ ] Web at 200% zoom: the card, the map and the legend (with "Reservado" and "Tu espacio") show no page-level horizontal scroll.
+- [ ] Web: arriving by the in-app "Ver en el mapa" link or the email link (`/es-DO?level=N1&space=E003#lot-map`) scrolls to the map with the level selected and the space ringed.
+- [ ] Web and mobile: the reserved legend shows a symbol next to its label, and the reserved fill passes for a color-blind viewer (the outline and symbol carry it).
+- [ ] The email link: with `WEB_PUBLIC_URL` set, "Ver en el mapa" in the space email opens the map; without it, the email has no link.

@@ -36,6 +36,7 @@ import (
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/config"
 	alertspg "github.com/XYZLZ/MyPark/apps/server/internal/features/alerts/postgres"
+	auditpg "github.com/XYZLZ/MyPark/apps/server/internal/features/audit/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/availability"
 	availabilitypg "github.com/XYZLZ/MyPark/apps/server/internal/features/availability/postgres"
@@ -84,6 +85,7 @@ const (
 	refundEvery         = 10 * time.Second
 	expireEvery         = 30 * time.Second
 	boundaryEvery       = 30 * time.Second
+	guardEvery          = 30 * time.Second
 	closureEvery        = 30 * time.Second
 	remindEvery         = time.Minute
 	heartbeatEvery      = 15 * time.Second
@@ -174,13 +176,14 @@ func newEmailSender(cfg config.WorkerConfig) email.Sender {
 
 // workerJobs lists the periodic jobs.
 func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, log *slog.Logger) []jobs.Job {
-	dispatcher := notifications.NewDispatcher(pool, newEmailSender(cfg), clk, cfg.SMTPFrom(), log)
+	dispatcher := notifications.NewDispatcher(pool, newEmailSender(cfg), clk, cfg.SMTPFrom(), log, cfg.WebPublicURL())
 	authPurger := auth.NewPurger(pool, clk)
 	reconciler := newReconciler(pool, cfg, clk, log)
 	refunds := newRefundProcessor(pool, clk, log)
 	voider := newReservationVoider(pool, clk, log)
 	expiry := newReservationExpiry(pool, clk, log)
 	boundary := reservations.NewHoldBoundary(pool, log)
+	guard := newSpaceGuard(pool, clk, log)
 	// The boundary job only flips lots.status: it audits and cancels nothing.
 	closures := lots.NewClosures(database.NewTxRunner(pool), pool, nil, nil, clk)
 	drift := ops.NewReconciler(pool, clk, log)
@@ -234,6 +237,14 @@ func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, lo
 			n, err := boundary.Tick(ctx, clk.Now())
 			if n > 0 {
 				log.InfoContext(ctx, "published hold changes", "lots", n)
+			}
+			return err
+		}},
+		{Name: "assigned_space_guard", Every: guardEvery, Run: func(ctx context.Context) error {
+			r, err := guard.Tick(ctx, clk.Now())
+			if r != (reservations.GuardResult{}) {
+				log.InfoContext(ctx, "assigned space guard", "assigned", r.Assigned, "reassigned", r.Reassigned,
+					"waiting", r.Waiting, "resolved", r.Resolved)
 			}
 			return err
 		}},
@@ -334,5 +345,14 @@ func newReservationExpiry(pool *pgxpool.Pool, clk clock.Clock, log *slog.Logger)
 	return reservations.NewJobs(reservations.Deps{
 		Tx: database.NewTxRunner(pool), Repo: reservationspg.NewRepo(pool), Clock: clk, Log: log,
 		Fees: paymentspg.NewRepo(pool), Notify: notificationspg.NewNotifier(clk),
+	})
+}
+
+// newSpaceGuard builds the assigned space guard (design 6.2): it keeps every
+// confirmed reservation on a usable space, and mails the driver when it moves.
+func newSpaceGuard(pool *pgxpool.Pool, clk clock.Clock, log *slog.Logger) *reservations.Guard {
+	return reservations.NewGuard(reservations.Deps{
+		Tx: database.NewTxRunner(pool), Repo: reservationspg.NewRepo(pool), Clock: clk, Log: log,
+		Notify: notificationspg.NewNotifier(clk), Alerts: alertspg.NewRecorder(), Audit: auditpg.NewRecorder(),
 	})
 }

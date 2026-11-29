@@ -88,6 +88,26 @@ describe('useActiveReservations', () => {
     expect(request).toHaveBeenCalledTimes(3);
   });
 
+  test('active reservations refetch on a version change only while a window is open', async () => {
+    await renderActive({ lotId: LOT });
+    await flush();
+    await writeAvailability({}); // baseline
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // Before the window opens a version-only change is ignored.
+    await writeAvailability({ version: availabilityOpenFixture.version + 1 });
+    await advance(11_000);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // Inside the window it refetches (the edge timer already refetched once).
+    await advance(STARTS - Date.now() + 1_000);
+    const calls = request.mock.calls.length;
+    await writeAvailability({ version: availabilityOpenFixture.version + 2 });
+    await advance(11_000);
+    expect(request.mock.calls.length).toBe(calls + 1);
+  });
+
   test('an inline now neither rebuilds the subscription nor drops the throttled refetch', async () => {
     const subscribe = jest.spyOn(client.getQueryCache(), 'subscribe');
     const { rerender } = await renderHook(() => useActiveReservations({ lotId: LOT, now: () => Date.now() }), { wrapper });

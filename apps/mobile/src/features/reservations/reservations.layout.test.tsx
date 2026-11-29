@@ -74,6 +74,15 @@ const page = (...items: unknown[]) => ({
 const WINDOW_OPEN = Date.parse(reservationConfirmedFixture.hold_window.starts_at) + 60_000; // 10:46 a. m., inside the window
 const PAY_NOW = Date.parse('2026-11-30T13:02:00Z'); // 8 minutes before the pending reservation's payment_due_at
 const ID = reservationConfirmedFixture.id;
+const LONG_SPACE = {
+  ...reservationConfirmedFixture,
+  space: {
+    ...reservationConfirmedFixture.space!,
+    code: 'E087E087EX',
+    level: { code: 'N2', name: 'N'.repeat(40) },
+    block: { code: 'A', name: 'B'.repeat(40) },
+  },
+};
 
 /** Every endpoint these screens read, from the shared fixtures. Anything else fails the test loudly. */
 function api(active: unknown[], one: unknown = reservationConfirmedFixture) {
@@ -124,6 +133,13 @@ const SCREENS: Screen[] = [
       memory.set(SAVED_QR_KEY, JSON.stringify(savedQrPayloadFixture));
     },
     ready: () => screen.findByText('Muéstralo en la barrera de entrada'),
+  },
+  {
+    name: 'Detalle with a 10-char space code and 40-char level and block names',
+    ui: <ReservationDetailScreen id={ID} />,
+    one: LONG_SPACE,
+    now: WINDOW_OPEN,
+    ready: () => screen.findAllByText(/^Tu espacio: E087E087EX/),
   },
   { name: 'Reservar', ui: <ReserveScreen now={() => PAY_NOW} />, now: PAY_NOW, ready: () => screen.findByText('Fecha de llegada') },
   {

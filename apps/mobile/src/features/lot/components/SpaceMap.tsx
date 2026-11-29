@@ -24,12 +24,15 @@ export function SpaceMap({
   layout,
   ready,
   level,
+  highlight,
   onLevelChange,
   showTabs = true,
 }: {
   layout: LevelView[] | null;
   ready: boolean;
   level?: string;
+  /** The code of the driver's own space: drawn with a ring and a star. */
+  highlight?: string;
   onLevelChange?: (code: string) => void;
   showTabs?: boolean;
 }) {
@@ -57,7 +60,7 @@ export function SpaceMap({
                 style={gridStyle(size)}
               >
                 {block.spaces.map((space) => (
-                  <SpaceCell key={space.code} space={space} size={size} />
+                  <SpaceCell key={space.code} space={space} size={size} highlighted={space.code === highlight} />
                 ))}
               </View>
             </View>

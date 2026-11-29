@@ -11,6 +11,7 @@ import { useAuthStore } from '@/store/auth';
 
 import { getReservationQr } from '../api';
 import { reservationKeys } from '../keys';
+import { AssignedSpace } from '../components/AssignedSpace';
 import { fetchAndRememberQr } from '../useProactiveQrSave';
 import { fitQr, QrTile, qrRoom } from './QrTile';
 import { useBrightness } from './useBrightness';
@@ -155,7 +156,14 @@ function ReservationQr({ reservation, now }: { reservation: Reservation; now: nu
   // The server's validity window wins once it is known; the hold window is the same until then.
   const phase = source ? qrPhase({ status, entry_valid_from: source.validFrom, entry_valid_until: source.validUntil }, now) : windowPhase;
   if (phase === null) return null;
-  return <QrView phase={phase} source={source} pending={qr.isPending || saved.isFetching} failed={qr.isError && source === null} />;
+  return (
+    <View className="gap-2">
+      <QrView phase={phase} source={source} pending={qr.isPending || saved.isFetching} failed={qr.isError && source === null} />
+      <View className="items-center">
+        <AssignedSpace reservation={reservation} compact />
+      </View>
+    </View>
+  );
 }
 
 type Props = { now: number } & ({ reservation: Reservation; record?: never } | { record: SavedQrRecord; reservation?: never });

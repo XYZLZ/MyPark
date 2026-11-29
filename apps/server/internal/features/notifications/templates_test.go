@@ -286,3 +286,159 @@ func TestTemplates_ReservationConfirmedQRAttached(t *testing.T) {
 		}
 	}
 }
+
+func spaceData(extra map[string]string) map[string]string {
+	d := map[string]string{
+		"first_name": "Ana", "arrival_at": "2026-12-01 13:00", "window": "2026-12-01 12:45 - 2026-12-01 13:20",
+		"to_code": "E121", "space_code": "E121", "level_code": "N2", "level_name": "Nivel 2", "block_name": "Bloque A",
+	}
+	for k, v := range extra {
+		d[k] = v
+	}
+	return d
+}
+
+func TestTemplates_SpaceChanged(t *testing.T) {
+	cases := []struct {
+		locale, withFrom, withoutFrom string
+		bodyFrom                      string
+	}{
+		{"es-DO", "Tu espacio cambió: E121", "Ya tienes espacio: E121", "Tu espacio E087 ya no está disponible"},
+		{"en", "Your space changed: E121", "You have a space: E121", "Your space E087 is no longer available"},
+	}
+	for _, c := range cases {
+		t.Run(c.locale, func(t *testing.T) {
+			subject, text, html, err := notifications.Render(notifications.TplReservationSpaceChanged, c.locale,
+				spaceData(map[string]string{"from_code": "E087"}))
+			if err != nil {
+				t.Fatalf("Render: %v", err)
+			}
+			if subject != c.withFrom {
+				t.Errorf("subject = %q, want %q", subject, c.withFrom)
+			}
+			for name, body := range map[string]string{"text": text, "html": html} {
+				for _, want := range []string{c.bodyFrom, "E121", "Nivel 2", "Bloque A", brandLine} {
+					if !strings.Contains(body, want) {
+						t.Errorf("%s lacks %q: %s", name, want, body)
+					}
+				}
+			}
+			subject, text, _, err = notifications.Render(notifications.TplReservationSpaceChanged, c.locale, spaceData(nil))
+			if err != nil || subject != c.withoutFrom {
+				t.Fatalf("without from_code: subject %q, %v; want %q", subject, err, c.withoutFrom)
+			}
+			if strings.Contains(text, "E087") {
+				t.Errorf("text names a from_code that was not given: %s", text)
+			}
+			_, _, evil, err := notifications.Render(notifications.TplReservationSpaceChanged, c.locale,
+				spaceData(map[string]string{"from_code": "E087", "level_name": "<script>x</script>"}))
+			if err != nil || strings.Contains(evil, "<script>x") {
+				t.Errorf("html did not escape level_name (err %v)", err)
+			}
+		})
+	}
+	// The wording differs once there is no previous space.
+	_, a, _, _ := notifications.Render(notifications.TplReservationSpaceChanged, "es-DO", spaceData(nil))
+	if !strings.Contains(a, "Se liberó un espacio para ti.") {
+		t.Errorf("es-DO without from_code lacks the freed-space sentence: %s", a)
+	}
+}
+
+func TestTemplates_SpacePending(t *testing.T) {
+	want := map[string]string{
+		"es-DO": "Tu reserva sigue confirmada y tu código QR sigue siendo válido.",
+		"en":    "Your reservation is still confirmed and your QR code is still valid.",
+	}
+	subjects := map[string]string{}
+	for locale, sentence := range want {
+		subject, text, html, err := notifications.Render(notifications.TplReservationSpacePending, locale, map[string]string{"first_name": "Ana"})
+		if err != nil || subject == "" {
+			t.Fatalf("%s: %q, %v", locale, subject, err)
+		}
+		subjects[locale] = subject
+		for name, body := range map[string]string{"text": text, "html": html} {
+			if !strings.Contains(body, sentence) || !strings.Contains(body, brandLine) {
+				t.Errorf("%s %s lacks %q or the brand line: %s", locale, name, sentence, body)
+			}
+		}
+	}
+	if subjects["es-DO"] != "Tu espacio se asignará al liberarse uno" || subjects["es-DO"] == subjects["en"] {
+		t.Errorf("subjects = %v", subjects)
+	}
+}
+
+func TestTemplates_SpacePendingNamesAccessibleWait(t *testing.T) {
+	cases := []struct{ locale, standard, accessible string }{
+		{"es-DO", "No hay un espacio libre en este momento", "No hay un espacio accesible libre en este momento"},
+		{"en", "No space is free right now", "No accessible space is free right now"},
+	}
+	for _, c := range cases {
+		for name, data := range map[string]map[string]string{"standard": {}, "accessible": {"accessible": "1"}} {
+			_, text, html, err := notifications.Render(notifications.TplReservationSpacePending, c.locale, data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, other := c.standard, c.accessible
+			if name == "accessible" {
+				want, other = c.accessible, c.standard
+			}
+			for kind, body := range map[string]string{"text": text, "html": html} {
+				if !strings.Contains(body, want) || (name == "standard" && strings.Contains(body, "accesible")) || (name == "accessible" && strings.Contains(body, other)) {
+					t.Errorf("%s %s %s: want %q: %s", c.locale, name, kind, want, body)
+				}
+			}
+		}
+	}
+}
+
+func TestTemplates_ConfirmedShowsSpaceOrPending(t *testing.T) {
+	base := map[string]string{"arrival_at": "2026-12-01 11:02", "window": "w", "plate_display": "A123456"}
+	for _, tpl := range []notifications.Template{notifications.TplReservationConfirmed, notifications.TplReservationReminder} {
+		for locale, c := range map[string]struct{ space, pending string }{
+			"es-DO": {"Tu espacio: E121 · Nivel 2 · Bloque A", "Tu espacio se asignará al liberarse uno"},
+			"en":    {"Your space: E121 · Level 2 · Block A", "Your space will be assigned when one frees up"},
+		} {
+			t.Run(string(tpl)+"/"+locale, func(t *testing.T) {
+				data := map[string]string{"space_code": "E121", "level_code": "N2", "level_name": "Nivel 2", "block_name": "Bloque A"}
+				if locale == "en" {
+					data["level_name"], data["block_name"] = "Level 2", "Block A"
+				}
+				for k, v := range base {
+					data[k] = v
+				}
+				_, text, html, err := notifications.Render(tpl, locale, data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				html = strings.NewReplacer("<strong>", "", "</strong>", "").Replace(html)
+				for name, body := range map[string]string{"text": text, "html": html} {
+					if !strings.Contains(body, c.space) || strings.Contains(body, c.pending) {
+						t.Errorf("%s: want %q and no waiting copy: %s", name, c.space, body)
+					}
+				}
+				delete(data, "space_code")
+				data["space_pending"] = "1"
+				_, text, html, err = notifications.Render(tpl, locale, data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for name, body := range map[string]string{"text": text, "html": html} {
+					if !strings.Contains(body, c.pending) || strings.Contains(body, "E121") {
+						t.Errorf("%s: want the waiting copy and no space: %s", name, body)
+					}
+				}
+				// No space data at all (an old row): neither line.
+				_, text, _, _ = notifications.Render(tpl, locale, base)
+				if strings.Contains(text, c.pending) || strings.Contains(text, c.space[:10]) {
+					t.Errorf("text shows a space line without space data: %s", text)
+				}
+				// The map line shows only when the dispatcher set map_url.
+				data["map_url"] = "https://web.example/es-DO?level=N2&space=E121#lot-map"
+				_, text, html, _ = notifications.Render(tpl, locale, data)
+				if !strings.Contains(text, data["map_url"]) || !strings.Contains(html, "level=N2&amp;space=E121") {
+					t.Errorf("map link missing (text %q)", text)
+				}
+			})
+		}
+	}
+}

@@ -148,3 +148,48 @@ func TestLoadWorker_BrevoRejectsInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkerConfig_WebPublicURL(t *testing.T) {
+	ok := map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"unset":             {nil, ""},
+		"https origin":      {map[string]string{"WEB_PUBLIC_URL": "https://x.example"}, "https://x.example"},
+		"trailing slash":    {map[string]string{"WEB_PUBLIC_URL": "https://x.example/"}, "https://x.example"},
+		"https with port":   {map[string]string{"WEB_PUBLIC_URL": "https://x.example:8443"}, "https://x.example:8443"},
+		"localhost in dev":  {map[string]string{"WEB_PUBLIC_URL": "http://localhost:3000", "APP_ENV": "development"}, "http://localhost:3000"},
+		"blank means unset": {map[string]string{"WEB_PUBLIC_URL": "  "}, ""},
+		"trimmed":           {map[string]string{"WEB_PUBLIC_URL": " https://x.example "}, "https://x.example"},
+	}
+	for name, c := range ok {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := config.LoadWorker(workerEnv(c.env))
+			if err != nil || cfg.WebPublicURL() != c.want {
+				t.Fatalf("WebPublicURL = %q, %v; want %q", cfg.WebPublicURL(), err, c.want)
+			}
+		})
+	}
+	bad := map[string]map[string]string{
+		"path":                {"WEB_PUBLIC_URL": "https://x.example/path"},
+		"ftp":                 {"WEB_PUBLIC_URL": "ftp://x.example"},
+		"http outside dev":    {"WEB_PUBLIC_URL": "http://x.example", "APP_ENV": "production"},
+		"http localhost prod": {"WEB_PUBLIC_URL": "http://localhost:3000", "APP_ENV": "production"},
+		"credentials":         {"WEB_PUBLIC_URL": "https://u:pw@x.example"},
+		"query":               {"WEB_PUBLIC_URL": "https://x.example?a=b"},
+		"fragment":            {"WEB_PUBLIC_URL": "https://x.example#f"},
+		"no host":             {"WEB_PUBLIC_URL": "https://"},
+		"no scheme":           {"WEB_PUBLIC_URL": "x.example"},
+	}
+	for name, env := range bad {
+		t.Run("rejects "+name, func(t *testing.T) {
+			_, err := config.LoadWorker(workerEnv(env))
+			if err == nil || !strings.Contains(err.Error(), "WEB_PUBLIC_URL") {
+				t.Fatalf("err = %v, want one naming WEB_PUBLIC_URL", err)
+			}
+			if strings.Contains(err.Error(), "pw") {
+				t.Errorf("error echoes the value: %v", err)
+			}
+		})
+	}
+}

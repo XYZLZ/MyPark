@@ -87,6 +87,7 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"reservation.facility_closed",
 		"reservation.invalid_state",
 		"reservation.lot_closed",
+		"reservation.no_accessible_space",
 		"reservation.no_space_now",
 		"reservation.not_cancellable",
 		"reservation.not_found",
@@ -445,5 +446,14 @@ func TestCatalog_ClientSpacesPlaces(t *testing.T) {
 	}
 	if len(clientSpacesPlacesCodes) != 17 {
 		t.Errorf("listed %d codes, want 17", len(clientSpacesPlacesCodes))
+	}
+}
+
+func TestCatalog_ClientAssignedSpace(t *testing.T) {
+	if errcodes.ReservationNoAccessibleSpace != "reservation.no_accessible_space" {
+		t.Errorf("constant = %q, want %q", errcodes.ReservationNoAccessibleSpace, "reservation.no_accessible_space")
+	}
+	if slices.Index(errcodes.All(), errcodes.ReservationNoAccessibleSpace) < 0 {
+		t.Errorf("%q missing from All()", errcodes.ReservationNoAccessibleSpace)
 	}
 }

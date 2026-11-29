@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -214,7 +215,7 @@ func (r *Repo) Insert(ctx context.Context, n reservations.NewReservation) (reser
 		UserID: n.UserID, VehicleID: n.VehicleID, LotID: n.LotID,
 		ArrivalAt: ts(n.Arrival), WindowStart: ts(n.Window.Start), WindowEnd: ts(n.Window.End),
 		FeeCents: n.FeeCents, TariffVersionID: n.TariffVersionID, PolicyVersionID: n.PolicyVersionID,
-		PaymentDueAt: ts(n.PaymentDueAt), Now: ts(n.Now),
+		PaymentDueAt: ts(n.PaymentDueAt), Now: ts(n.Now), AccessibleRequested: n.Accessible,
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" && pgErr.ConstraintName == activeKey {
 		return reservations.Row{}, reservations.ErrActiveExists
@@ -243,6 +244,17 @@ func (r *Repo) EnsureAndLockSlots(ctx context.Context, lotID int64, w reservatio
 		return nil, fmt.Errorf("reservations: lock slot loads: %w", err)
 	}
 	return ints(held), nil
+}
+
+// AccessibleShortfall implements reservations.Repo.
+func (r *Repo) AccessibleShortfall(ctx context.Context, lotID, reservationID int64, w reservations.Window, now time.Time) (int, error) {
+	free, err := r.q(ctx).CountAccessibleFree(ctx, dbgen.CountAccessibleFreeParams{
+		LotID: lotID, ReservationID: reservationID, WindowStart: ts(w.Start), WindowEnd: ts(w.End), Now: ts(now),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("reservations: count free accessible spaces: %w", err)
+	}
+	return int(free), nil
 }
 
 // IncSlots implements reservations.Repo.
@@ -288,6 +300,14 @@ func record(r dbgen.GetReservationForUserRow) reservations.Record {
 		}
 		return &t.String
 	}
+	var space *reservations.SpaceRef
+	if r.SpaceCode.Valid {
+		space = &reservations.SpaceRef{
+			Code: r.SpaceCode.String, Kind: r.SpaceKind.String,
+			Level: reservations.NameRef{Code: r.LevelCode.String, Name: r.LevelName.String},
+			Block: reservations.NameRef{Code: r.BlockCode.String, Name: r.BlockName.String},
+		}
+	}
 	return reservations.Record{
 		RowID: r.ID, VehicleID: r.VehicleID,
 		View: reservations.View{
@@ -300,6 +320,7 @@ func record(r dbgen.GetReservationForUserRow) reservations.Record {
 			Window:    reservations.Window{Start: r.WindowStart.Time.UTC(), End: r.WindowEnd.Time.UTC()},
 			Status:    reservations.Status(r.Status), FeeCents: r.FeeCents,
 			PaymentDueAt: r.PaymentDueAt.Time.UTC(), CreatedAt: r.CreatedAt.Time.UTC(),
+			Accessible: r.AccessibleRequested, Space: space,
 			ConfirmedAt: opt(r.ConfirmedAt), CancelledAt: opt(r.CancelledAt), CancelledBy: optText(r.CancelledBy),
 			RefundReason: optText(r.RefundReason), CheckedInAt: opt(r.CheckedInAt),
 			CompletedAt: opt(r.CompletedAt), ExpiredAt: opt(r.ExpiredAt),
@@ -356,6 +377,16 @@ func (r *Repo) SetVehicle(ctx context.Context, id, vehicleID int64, now time.Tim
 	return nil
 }
 
+// withSpaceState adds the space columns of D1 to an apply row.
+func withSpaceState(out reservations.ApplyRow, accessible bool, space pgtype.Int8, assignedAt, waitingSince pgtype.Timestamptz) reservations.ApplyRow {
+	out.Accessible = accessible
+	if space.Valid {
+		out.SpaceID = &space.Int64
+	}
+	out.SpaceAssignedAt, out.SpaceWaitingSince = optTime(assignedAt), optTime(waitingSince)
+	return out
+}
+
 func applyRow(id int64, pub uuid.UUID, userID, lotID int64, status string, start, end pgtype.Timestamptz) reservations.ApplyRow {
 	return reservations.ApplyRow{
 		ID: id, PublicID: pub, UserID: userID, LotID: lotID, Status: reservations.Status(status),
@@ -372,7 +403,8 @@ func (r *Repo) ForApply(ctx context.Context, id int64) (reservations.ApplyRow, e
 	if err != nil {
 		return reservations.ApplyRow{}, fmt.Errorf("reservations: read reservation %d: %w", id, err)
 	}
-	return applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd), nil
+	return withSpaceState(applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd),
+		row.AccessibleRequested, row.SpaceID, row.SpaceAssignedAt, row.SpaceWaitingSince), nil
 }
 
 // LockForApply implements reservations.Repo.
@@ -384,7 +416,8 @@ func (r *Repo) LockForApply(ctx context.Context, id int64) (reservations.ApplyRo
 	if err != nil {
 		return reservations.ApplyRow{}, fmt.Errorf("reservations: lock reservation %d: %w", id, err)
 	}
-	out := applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd)
+	out := withSpaceState(applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd),
+		row.AccessibleRequested, row.SpaceID, row.SpaceAssignedAt, row.SpaceWaitingSince)
 	out.ArrivalAt, out.FeeCents, out.PlateDisplay = row.ArrivalAt.Time.UTC(), row.FeeCents, row.PlateDisplay
 	out.CancelledBy, out.RefundReason = row.CancelledBy.String, row.RefundReason.String
 	return out, nil
@@ -418,8 +451,15 @@ func (r *Repo) LockInLot(ctx context.Context, lotID int64, id uuid.UUID) (reserv
 }
 
 // Confirm implements reservations.Repo.
-func (r *Repo) Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time) error {
-	n, err := r.q(ctx).ConfirmReservation(ctx, dbgen.ConfirmReservationParams{ID: id, QrNonce: nonce[:], Now: ts(now)})
+func (r *Repo) Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time, space *int64, waitingSince *time.Time) error {
+	arg := dbgen.ConfirmReservationParams{ID: id, QrNonce: nonce[:], Now: ts(now)}
+	if space != nil {
+		arg.SpaceID = pgtype.Int8{Int64: *space, Valid: true}
+	}
+	if waitingSince != nil {
+		arg.WaitingSince = ts(*waitingSince)
+	}
+	n, err := r.q(ctx).ConfirmReservation(ctx, arg)
 	if err != nil {
 		return fmt.Errorf("reservations: confirm %d: %w", id, err)
 	}
@@ -475,6 +515,15 @@ func (r *Repo) BumpLot(ctx context.Context, lotID int64, now time.Time) error {
 	}
 	if err := q.NotifyLotChanged(ctx, dbgen.NotifyLotChangedParams{LotID: lotID, Version: version}); err != nil {
 		return fmt.Errorf("reservations: notify lot %d: %w", lotID, err)
+	}
+	return r.NotifyReserved(ctx, lotID)
+}
+
+// NotifyReserved implements reservations.Repo: a full spaces frame on commit,
+// because the reserved flag of a space changed (a delta carries no such flag).
+func (r *Repo) NotifyReserved(ctx context.Context, lotID int64) error {
+	if err := r.q(ctx).NotifyLayoutChanged(ctx, strconv.FormatInt(lotID, 10)); err != nil {
+		return fmt.Errorf("reservations: notify layout of lot %d: %w", lotID, err)
 	}
 	return nil
 }
@@ -534,7 +583,8 @@ func (r *Repo) LockForEntry(ctx context.Context, lotID, id int64) (reservations.
 	return reservations.EntryRow{
 		ID: row.ID, UserID: row.UserID, LotID: lotID, TariffVersionID: row.TariffVersionID, PublicID: row.PublicID,
 		Status: reservations.Status(row.Status), Nonce: row.QrNonce,
-		Window: reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
+		SpaceID: optInt8(row.SpaceID),
+		Window:  reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
 	}, nil
 }
 
@@ -677,7 +727,9 @@ func (r *Repo) ListDueReminders(ctx context.Context, now time.Time, afterID int6
 	for i, row := range rows {
 		out[i] = reservations.ReminderRow{
 			ID: row.ID, UserID: row.UserID, PublicID: row.PublicID, ArrivalAt: row.ArrivalAt.Time.UTC(),
-			Window: reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
+			Window:    reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
+			SpaceCode: row.SpaceCode.String, LevelCode: row.LevelCode.String,
+			LevelName: row.LevelName.String, BlockName: row.BlockName.String,
 		}
 	}
 	return out, nil
@@ -792,6 +844,7 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 		CompletedAt: optTime(x.CompletedAt), ExpiredAt: optTime(x.ExpiredAt),
 		StayEnteredAt: optTime(x.StayEnteredAt), StayExitedAt: optTime(x.StayExitedAt),
 		Payments: []reservations.AdminPayment{}, Refunds: []reservations.AdminRefund{},
+		Accessible: x.AccessibleRequested, SpaceHistory: []reservations.SpaceHistoryEntry{},
 	}
 	rid := pgtype.Int8{Int64: x.ID, Valid: true}
 	pays, err := q.ListAdminReservationPayments(ctx, rid)
@@ -810,6 +863,29 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 		}
 		out.Payments = append(out.Payments, ap)
 	}
+	if x.SpaceCode.Valid {
+		out.Space = &reservations.SpaceRef{
+			Code: x.SpaceCode.String, Kind: x.SpaceKind.String,
+			Level: reservations.NameRef{Code: x.LevelCode.String, Name: x.LevelName.String},
+			Block: reservations.NameRef{Code: x.BlockCode.String, Name: x.BlockName.String},
+		}
+	}
+	hist, err := q.ListReservationSpaceHistory(ctx, id.String())
+	if err != nil {
+		return out, fmt.Errorf("reservations: admin space history: %w", err)
+	}
+	// The query returns the newest 50 first; the answer is oldest first.
+	for i := len(hist) - 1; i >= 0; i-- {
+		h := hist[i]
+		if h.Reason == "" {
+			// An audit row without a reason is not a contract entry: the strict
+			// client enum would reject the whole detail.
+			continue
+		}
+		out.SpaceHistory = append(out.SpaceHistory, reservations.SpaceHistoryEntry{
+			At: h.OccurredAt.Time.UTC(), From: emptyNil(h.FromSpace), To: emptyNil(h.ToSpace), Reason: h.Reason,
+		})
+	}
 	refs, err := q.ListAdminReservationRefunds(ctx, rid)
 	if err != nil {
 		return out, fmt.Errorf("reservations: admin refunds: %w", err)
@@ -821,4 +897,146 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 		})
 	}
 	return out, nil
+}
+
+// LockSpaceAssignment implements reservations.Repo. The query is one
+// pg_advisory_xact_lock; SetTxLimits' lock_timeout bounds the wait (preflight F31).
+func (r *Repo) LockSpaceAssignment(ctx context.Context, lotID int64) error {
+	if err := r.q(ctx).LockSpaceAssignment(ctx, reservations.SpaceAssignKey(lotID)); err != nil {
+		return fmt.Errorf("reservations: lock space assignment of lot %d: %w", lotID, err)
+	}
+	return nil
+}
+
+// PickSpace implements reservations.Repo.
+func (r *Repo) PickSpace(ctx context.Context, in reservations.PickInput) (reservations.Assignment, bool, error) {
+	kind := "standard"
+	if in.Accessible {
+		kind = "accessible"
+	}
+	row, err := r.q(ctx).PickSpace(ctx, dbgen.PickSpaceParams{
+		LotID: in.LotID, Kind: kind, ExcludeID: in.ExcludeSpaceID, FreeNow: in.FreeNow,
+		ReservationID: in.ReservationID, WindowStart: ts(in.Window.Start), WindowEnd: ts(in.Window.End),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.Assignment{}, false, nil
+	}
+	if err != nil {
+		return reservations.Assignment{}, false, fmt.Errorf("reservations: pick space for reservation %d: %w", in.ReservationID, err)
+	}
+	return reservations.Assignment{
+		SpaceID: row.ID, Code: row.Code, LevelCode: row.LevelCode, LevelName: row.LevelName,
+		BlockCode: row.BlockCode, BlockName: row.BlockName,
+	}, true, nil
+}
+
+// OpenSpaceUnassignedAlert implements reservations.Repo.
+func (r *Repo) OpenSpaceUnassignedAlert(ctx context.Context, lotID int64, reservationPublicID uuid.UUID, reason string, now time.Time) error {
+	err := r.q(ctx).OpenSpaceUnassignedAlert(ctx, dbgen.OpenSpaceUnassignedAlertParams{
+		LotID: lotID, ReservationPublicID: reservationPublicID.String(), Reason: reason, Now: ts(now),
+	})
+	if err != nil {
+		return fmt.Errorf("reservations: open space_unassigned alert: %w", err)
+	}
+	return nil
+}
+
+// optInt8 is the value of a nullable bigint, nil for null.
+func optInt8(v pgtype.Int8) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
+}
+
+// ListGuardCandidates implements reservations.Repo.
+func (r *Repo) ListGuardCandidates(ctx context.Context, now time.Time, afterID int64, limit int) ([]int64, error) {
+	debounce, gap := reservations.GuardCutoffs(now)
+	ids, err := r.q(ctx).ListGuardCandidates(ctx, dbgen.ListGuardCandidatesParams{
+		Now: ts(now), AfterID: afterID, DebounceCutoff: ts(debounce), GapCutoff: ts(gap), RowLimit: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reservations: list guard candidates: %w", err)
+	}
+	return ids, nil
+}
+
+// ListGuardCandidatesForSpace implements reservations.Repo.
+func (r *Repo) ListGuardCandidatesForSpace(ctx context.Context, lotID int64, code string, now time.Time) ([]int64, error) {
+	debounce, gap := reservations.GuardCutoffs(now)
+	ids, err := r.q(ctx).ListGuardCandidatesForSpace(ctx, dbgen.ListGuardCandidatesForSpaceParams{
+		LotID: lotID, Now: ts(now), Code: code, DebounceCutoff: ts(debounce), GapCutoff: ts(gap),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reservations: list guard candidates of space %s: %w", code, err)
+	}
+	return ids, nil
+}
+
+// LockGuardCandidate implements reservations.Repo.
+func (r *Repo) LockGuardCandidate(ctx context.Context, id int64, now time.Time) (reservations.GuardRow, bool, error) {
+	debounce, gap := reservations.GuardCutoffs(now)
+	row, err := r.q(ctx).LockGuardCandidate(ctx, dbgen.LockGuardCandidateParams{
+		ID: id, Now: ts(now), DebounceCutoff: ts(debounce), GapCutoff: ts(gap),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.GuardRow{}, false, nil
+	}
+	if err != nil {
+		return reservations.GuardRow{}, false, fmt.Errorf("reservations: lock guard candidate %d: %w", id, err)
+	}
+	out := withSpaceState(applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd),
+		row.AccessibleRequested, row.SpaceID, row.SpaceAssignedAt, row.SpaceWaitingSince)
+	out.ArrivalAt = row.ArrivalAt.Time.UTC()
+	return reservations.GuardRow{ApplyRow: out, Reason: row.Reason, SpaceCode: row.SpaceCode}, true, nil
+}
+
+// SetSpace implements reservations.Repo.
+func (r *Repo) SetSpace(ctx context.Context, id int64, space *int64, waitingSince, assignedAt *time.Time, now time.Time) error {
+	arg := dbgen.SetReservationSpaceParams{ID: id, Now: ts(now)}
+	if space != nil {
+		arg.SpaceID = pgtype.Int8{Int64: *space, Valid: true}
+	}
+	if waitingSince != nil {
+		arg.WaitingSince = ts(*waitingSince)
+	}
+	if assignedAt != nil {
+		arg.AssignedAt = ts(*assignedAt)
+	}
+	n, err := r.q(ctx).SetReservationSpace(ctx, arg)
+	if err != nil {
+		return fmt.Errorf("reservations: set space of %d: %w", id, err)
+	}
+	if n != 1 {
+		return fmt.Errorf("reservations: set space of %d: not confirmed", id)
+	}
+	return nil
+}
+
+// ResolveSpaceUnassignedAlert implements reservations.Repo.
+func (r *Repo) ResolveSpaceUnassignedAlert(ctx context.Context, reservationPublicID uuid.UUID, note string, now time.Time) (bool, error) {
+	n, err := r.q(ctx).ResolveSpaceUnassignedAlert(ctx, dbgen.ResolveSpaceUnassignedAlertParams{
+		ReservationPublicID: reservationPublicID.String(), Note: pgtype.Text{String: note, Valid: true}, Now: ts(now),
+	})
+	if err != nil {
+		return false, fmt.Errorf("reservations: resolve space_unassigned alert: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ResolveStaleSpaceAlerts implements reservations.Repo.
+func (r *Repo) ResolveStaleSpaceAlerts(ctx context.Context, now time.Time) (int, error) {
+	n, err := r.q(ctx).ResolveStaleSpaceAlerts(ctx, ts(now))
+	if err != nil {
+		return 0, fmt.Errorf("reservations: resolve stale space_unassigned alerts: %w", err)
+	}
+	return int(n), nil
+}
+
+// emptyNil maps the empty string to nil: the history query reads a JSON null space as empty.
+func emptyNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

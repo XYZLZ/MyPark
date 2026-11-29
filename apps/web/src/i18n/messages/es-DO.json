@@ -383,7 +383,11 @@
         "plate": "Placa",
         "fee": "Tarifa",
         "cancelledBy": "Cancelada por",
-        "code": "Código"
+        "code": "Código",
+        "space": "Espacio asignado",
+        "noSpace": "Sin espacio",
+        "spaceValue": "{code} · {level} · {block}",
+        "accessible": "Accesible solicitado"
       },
       "by": {
         "driver": "el conductor",
@@ -460,6 +464,23 @@
         "willNotRefund": "No se reembolsará",
         "unpaid": "La reserva aún no está pagada: no hay nada que reembolsar.",
         "exception": "Esto se registra como excepción del administrador"
+      },
+      "spaceHistory": {
+        "title": "Cambios de espacio",
+        "empty": "Sin cambios",
+        "time": "Hora",
+        "change": "Cambio",
+        "reasonColumn": "Motivo",
+        "none": "—",
+        "reason": {
+          "initial": "Asignación inicial",
+          "occupied": "Ocupado por otro vehículo",
+          "out_of_service": "Fuera de servicio",
+          "retired": "Espacio retirado",
+          "space_freed": "Se liberó un espacio",
+          "kind_changed": "Cambió el tipo del espacio"
+        },
+        "noSpace": "sin espacio"
       }
     },
     "alerts": {
@@ -490,7 +511,8 @@
         "refund_failed": "Reembolsos fallidos",
         "reservation_unadmitted": "Reservas sin entrada",
         "stay_overrun": "Estadías excedidas",
-        "sensor_drift": "Desvío de sensores"
+        "sensor_drift": "Desvío de sensores",
+        "space_unassigned": "Reservas sin espacio"
       },
       "kinds": {
         "refundFailed": "Un reembolso no se pudo completar",
@@ -501,7 +523,9 @@
         "refundGatewayInconsistent": "La pasarela contradijo un rechazo",
         "reservationUnadmitted": "Reserva que no pudo entrar",
         "sensorDrift": "Los sensores no coinciden con el conteo",
-        "stayOverrun": "Estadía que excedió el tiempo"
+        "stayOverrun": "Estadía que excedió el tiempo",
+        "spaceUnassigned": "Reserva sin espacio",
+        "spaceUnassignedAccessible": "Reserva accesible sin espacio"
       },
       "detailTitle": "Detalle de la alerta",
       "back": "Volver a alertas",
@@ -556,7 +580,9 @@
         "stayOverrun": "Cierra la estadía primero o la alerta volverá a abrirse.",
         "stayLink": "Ver la estadía",
         "applyFailed": "Revisa la reserva: si está confirmada, el cobro ya se aplicó.",
-        "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar."
+        "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar.",
+        "spaceAssigned": "Se le asignó un espacio.",
+        "reservationClosed": "La reserva se cerró sin espacio."
       },
       "openedSince": "Desde {at}"
     },
@@ -1427,6 +1453,8 @@
       "dwell": "Minutos dentro",
       "dwellRange": "(1–600)",
       "dwellPlaceholder": "Al azar",
+      "space": "Espacio (opcional)",
+      "spacePlaceholder": "Espacio libre al azar",
       "submit": "Agregar carro",
       "added": "Carro {id} agregado."
     },
@@ -1572,6 +1600,7 @@
       "blocked_no_shows": "No puedes reservar por ahora porque tuviste varias reservas sin llegar.",
       "lot_closed": "El parqueo está cerrado. No se puede reservar por ahora.",
       "no_space_now": "No hay espacios libres para llegar tan pronto.",
+      "no_accessible_space": "No queda un espacio accesible libre para esa hora. Prueba otra hora.",
       "arrival_in_past": "La hora de llegada ya pasó. Elige una hora más tarde.",
       "beyond_horizon": "Puedes reservar hasta 7 días antes.",
       "invalid_state": "Esta reserva no se puede modificar en este estado.",
@@ -1769,9 +1798,13 @@
       "free": "Disponible",
       "occupied": "Ocupado",
       "outOfService": "Fuera de servicio",
-      "accessible": "Accesible"
+      "accessible": "Accesible",
+      "reserved": "Reservado",
+      "yours": "Tu espacio"
     },
     "summary": "Sensores — libres: {free}, ocupados: {occupied}, fuera de servicio: {oos}.",
+    "summaryReserved": "Sensores — libres: {free}, reservados: {reserved}, ocupados: {occupied}, fuera de servicio: {oos}.",
+    "yourSpace": "Tu espacio: {code}",
     "note": "El mapa muestra lo que leen los sensores.",
     "updating": "Actualizando el mapa…",
     "listFree": "Ver espacios libres",
@@ -1782,6 +1815,7 @@
     "levelTab": "{name} · {first}–{last}",
     "blockHeading": "{name} · {first}–{last}",
     "levelSummary": "{level}: {free} libres de {total}",
+    "levelSummaryReserved": "{level}: {free} libres · {reserved} reservados de {total}",
     "accessibleCode": "{code} (accesible)",
     "lotSummary": "En todo el parqueo: {free} libres de {total}."
   },
@@ -1893,7 +1927,15 @@
     "changeVehicleHint": "Puedes cambiarlo hasta la hora de llegada.",
     "changeVehicleNoteBody": "La tarifa y la ventana no cambian.",
     "cancelledByLot": "Cancelada por el parqueo",
-    "cancelledLotClosed": "Cancelada por cierre del parqueo"
+    "cancelledLotClosed": "Cancelada por cierre del parqueo",
+    "space": {
+      "line": "Tu espacio: {code} · {level} · {block}",
+      "map": "Ver en el mapa",
+      "note": "Si alguien lo ocupa, te asignamos otro y te avisamos",
+      "assigning": "Asignando espacio…",
+      "waiting": "Tu espacio se asignará al liberarse uno",
+      "mapLabel": "Ver en el mapa: {code}"
+    }
   },
   "reserve": {
     "title": "Reservar espacio",
@@ -1958,7 +2000,8 @@
     },
     "when": "¿Cuándo llegas?",
     "summary": "Resumen",
-    "activeBody": "{when} · {plate}. Solo puedes tener una a la vez."
+    "activeBody": "{when} · {plate}. Solo puedes tener una a la vez.",
+    "accessible": "Necesito un espacio accesible"
   },
   "pay": {
     "title": "Pagar reserva",

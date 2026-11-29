@@ -196,6 +196,21 @@ describe('AlertDetailView', () => {
     expect(screen.queryByRole('button', { name: /Reembolsar/ })).not.toBeInTheDocument();
   });
 
+  test.each([
+    ['space_assigned', 'Se le asignó un espacio.'],
+    ['reservation_closed', 'La reserva se cerró sin espacio.'],
+  ])('a system resolution note %s reads as a label', async (note, label) => {
+    stubFetch(detail({ ...alertResolvedFixture, resolved_by: null, automatic: true, resolution_note: note }));
+    renderWithProviders(<AlertDetailView id={alertResolvedFixture.id} />);
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
+
+  test('a typed note that names an Object.prototype member shows raw', async () => {
+    stubFetch(detail({ ...alertResolvedFixture, resolution_note: 'constructor' }));
+    renderWithProviders(<AlertDetailView id={alertResolvedFixture.id} />);
+    expect(await screen.findByText('constructor')).toBeInTheDocument();
+  });
+
   test('a load failure shows the translated error and a retry', async () => {
     stubFetch(jsonResponse(404, errorBody('alert.not_found')));
     renderWithProviders(<AlertDetailView id={ID} />);

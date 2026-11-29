@@ -22,3 +22,10 @@ test('shows the error politely', async () => {
   await render(<Checkbox label="I accept" checked={false} onChange={jest.fn()} error="This field is required." />);
   expect(screen.getByText('This field is required.').props.accessibilityLiveRegion).toBe('polite');
 });
+
+test('an error wins over checked for the danger border', async () => {
+  await render(<Checkbox label="I accept" checked onChange={jest.fn()} error="Not available." />);
+  const json = JSON.stringify(screen.toJSON());
+  expect(json).toContain('border-danger');
+  expect(json).not.toContain('border-brand-primary');
+});

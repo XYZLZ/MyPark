@@ -32,6 +32,7 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (Vie
 			Arrival: c.arrival, Window: c.window, FeeCents: c.fee,
 			TariffVersionID: c.tariff, PolicyVersionID: c.policy.VersionID,
 			PaymentDueAt: now.Add(time.Duration(c.policy.PaymentTimeoutMin) * time.Minute), Now: now,
+			Accessible: in.Accessible,
 		})
 		if errors.Is(err, ErrActiveExists) {
 			return apperr.Conflict(errcodes.ReservationActiveExists)
@@ -46,13 +47,24 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (Vie
 		if CapReached(held, c.capacity()) {
 			return apperr.Conflict(errcodes.ReservationCapacityReached)
 		}
+		// D5: after the cap check, before IncSlots, so a refusal never increments.
+		// The slot rows are locked, so overlapping creates are serialized here.
+		if in.Accessible {
+			free, err := s.repo.AccessibleShortfall(ctx, c.lot.ID, row.ID, c.window, now)
+			if err != nil {
+				return err
+			}
+			if free <= 0 {
+				return apperr.Conflict(errcodes.ReservationNoAccessibleSpace)
+			}
+		}
 		if err := s.repo.IncSlots(ctx, c.lot.ID, c.window); err != nil {
 			return err
 		}
 		out = View{
 			ID: row.PublicID, LotID: c.lot.PublicID, Vehicle: c.vehicle, ArrivalAt: row.Arrival,
 			Window: c.window, Status: row.Status, FeeCents: row.FeeCents,
-			PaymentDueAt: row.PaymentDueAt, CreatedAt: row.CreatedAt,
+			PaymentDueAt: row.PaymentDueAt, CreatedAt: row.CreatedAt, Accessible: in.Accessible,
 		}
 		return nil
 	})

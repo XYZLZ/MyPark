@@ -28,6 +28,8 @@ const (
 	KindSensorDrift Kind = "sensor_drift"
 	// KindStayOverrun is a stay inside too long (M4-21).
 	KindStayOverrun Kind = "stay_overrun"
+	// KindSpaceUnassigned is a confirmed reservation that waits for a space (U-15).
+	KindSpaceUnassigned Kind = "space_unassigned"
 )
 
 // Recorder opens alerts.

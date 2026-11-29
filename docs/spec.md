@@ -125,7 +125,7 @@ Requirement IDs are stable; tests and PRs reference them. **Must** means Phase 1
 | ID | Requirement |
 |---|---|
 | FR-RES-1 | A verified driver picks a registered vehicle and a booked arrival time from now (rounded up to the next 5 minutes) up to **7 days** ahead, and sees the flat fee before confirming |
-| FR-RES-2 | A reservation holds **a spot from the pool**, never a specific space (superseded by item 50 and the client-changes design: pool-based capacity with an assigned space shown to the driver, from slice 2) |
+| FR-RES-2 | A reservation holds **a spot from the pool**: pool-based capacity with an assigned space shown to the driver (item 51; the pool-only wording is superseded, items 50 and 51) |
 | FR-RES-3 | A driver can have at most **1 active reservation** (`pending_payment` or `confirmed`) |
 | FR-RES-4 | Reservable cap: the number of reservations whose hold windows overlap must never exceed `floor(30% × effective_capacity)` (84 of 280 with every space in service). The check is enforced atomically (architecture §7). The cap is recomputed when spaces go out of or back into service. Confirmed reservations are **never** auto-cancelled by a cap change. Any overflow is handled by FR-GATE-2 **(our call)** |
 | FR-RES-5 | Creating a reservation sets it to `pending_payment` and starts the fee payment. Unpaid reservations expire after **10 minutes** and release their hold **(our call)** |
@@ -572,6 +572,8 @@ Slices 1 (Ops), 2 (Config), 3 (Analytics) and 4 (Monitoring) built. Slices 1 to 
 | Space | A physical parking spot with a sensor |
 | Stay | One vehicle's visit from entry to exit |
 | Hold | A pooled spot reserved for a confirmed reservation during its hold window |
+| Assigned space | The specific space the system holds for a confirmed reservation and shows to the driver; it can change (an occupied or unavailable space is replaced) and is empty while the reservation waits for one |
+| Reserved space | A free space that a confirmed reservation holds in a window containing now; the map draws it apart from free |
 | Hold window | Half-open `[arrival − 15 min, arrival + 20 min)` |
 | Effective hold | A hold whose window contains now and that hasn't checked in |
 | Public available | Spaces shown as available to drive-ups (§5.2) |
@@ -977,7 +979,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
 50. Client changes slice 1 (Spaces and places), client feedback items 3 and 6 (the map with levels, blocks and codes; admin create, edit and retire of spaces, levels, blocks and overflow places). Design: `docs/superpowers/specs/2026-11-28-client-changes-spaces-assignment-desk-design.md` (U-1 to U-16, approved 2026-11-28). Plan: `docs/superpowers/plans/2026-11-28-client-spaces-and-places.md` (D1 to D20, U1). Branch `feat/client-spaces-places`, not merged (the user decides; no push). Supersedes FR-RES-2 (pool only, no assigned space) from slice 2 on, and M2B-23 and M2B-49 now. How to read this item: sub-item 1 holds the design's developer calls, 2 the plan decisions, 3 the user decisions, 4 the rulings, 5 the map-link rule, 6 the contract additions, 7 the known limits, 8 the carry-overs and deploy notes.
     1. Developer calls (design §15), as built in this slice: (1) a space code is its identity, immutable, and never reused, so a typo is fixed by retire plus create; (2) a retire is refused while the space is occupied and when it would push held reservations above the 30% cap (`409 space.retire_over_cap` with `details {slot_start, held, cap}` for the first slot over); (9) accessible reservations wait for slice 2; (12) the simulator reads the live spaces (every 30 s) so an admin-created space behaves like a real one. Calls 3 to 8, 10 and 11 belong to slices 2 and 3.
     2. Plan decisions in effect (D1 to D20), one line each:
-        - D1: the spaces snapshot is `{levels, spaces}`; each space is `{code, state, kind, level, block, reserved}` with `reserved` always `false` (U1); deltas stay `{code, state}`.
+        - D1: the spaces snapshot is `{levels, spaces}`; each space is `{code, state, kind, level, block, reserved}` with `reserved` always `false` (U1; live since item 51); deltas stay `{code, state}`.
         - D2: any layout write sends `pg_notify('space_layout_changed', lot_id)`; the hub then sends every spaces subscriber a full frame.
         - D3: retired spaces leave every count and sensor path (seven queries plus the snapshot list gain `retired_at is null`); a sensor event for a retired code is `rejected lot.space_unknown`.
         - D4: each space create or retire recomputes `lots.capacity` in the same transaction; retiring the last live space is `409 space.last_space`.
@@ -993,7 +995,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - D14: the seed creates the layout idempotently, inserts missing `E001` to `E280`, and no longer resets capacity on conflict.
         - D15: the map has level tabs, one section per block and a code in every cell; the grid is hidden from assistive tech and a text summary and list carry the same facts.
         - D16: the mobile home preview shows the first level ("Nivel 1 · E001–E070"); `PREVIEW_COUNT` is gone.
-        - D17: the legend is free, occupied, out of service and accessible; "reservado" comes with slice 2.
+        - D17: the legend is free, occupied, out of service and accessible; "reservado" came with slice 2 (item 51).
         - D18: the simulator starts with no spaces and refreshes them from the API every 30 s.
         - D19: the sensor and simulator space-code pattern widens to `^[A-Z0-9-]{1,10}$` (an `e001` sensor code is still refused).
         - D20: level and block names are 1 to 40 characters, `sort` is 0 to 999.
@@ -1033,6 +1035,64 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Deploy order: migrate job (00014), worker, API, simulator, web right after the API, then rebuild the review APK. The Railway migrate and seed job must use the new image: the old seed aborts after 00014 (its space insert has no `block_id`).
         - Before migrating, run `select code from spaces where code !~ '^E(0[0-9][1-9]|0[1-9][0-9]|1[0-9]{2}|2[0-7][0-9]|280)$';`. It must return no row.
         - Demo: `docs/client-changes-demo-script.md`, "Slice 1 - Spaces and places" (written, not yet run).
+51. Client changes slice 2 (Assigned space), client feedback (the driver sees the space held for the reservation and is moved when someone parks in it; accessible spaces can be requested). Design: `docs/superpowers/specs/2026-11-28-client-changes-spaces-assignment-desk-design.md` (U-2 to U-5, U-15, §6.2, §7.4, developer calls 4 and 9). Plan: `docs/superpowers/plans/2026-11-28-client-assigned-space.md` (D1 to D22, U1). Branch `feat/client-assigned-space`, not merged: the user decided to merge it into local `main` when the final review is clean, with no push. Supersedes FR-RES-2 (pool only, no assigned space), which now reads "pool-based capacity with an assigned space shown to the driver"; the pool still decides how many reservations exist (the 30% cap is unchanged), the assigned space decides where the driver parks. How to read this item: sub-item 1 holds the developer calls, 2 the plan decisions, 3 the user decisions, 4 the rulings, 5 the contract additions, 6 the known limits, 7 the deploy notes.
+    1. Developer calls (design §15), as built: (4) an accessible reservation is chosen at booking (`accessible: true`) and counted against the live, in-service accessible spaces: the booking is refused with `409 reservation.no_accessible_space` when overlapping accessible demand already equals them (the quote does not check); (9) an accessible booking is only ever given an accessible space, and a standard booking never one, so the accessible spaces are not spent by drivers who did not ask. Calls 3 to 8, 10 and 11 not named here are covered by the design and slice 3.
+    2. Plan decisions in effect (D1 to D22), one line each:
+        - D1: migration 00015 adds `reservations.space_id`, `accessible_requested`, `space_assigned_at` and `space_waiting_since`, and the exclusion `reservations_space_overlap_excl` (confirmed or checked-in reservations cannot share a space in overlapping windows); forward-only.
+        - D2: the chooser takes the first live, in-service space of the right kind in map order that no other confirmed or checked-in hold window overlaps, free right now when the window is open, excluding the current space.
+        - D3: every assignment takes a per-lot advisory lock after the reservation row lock; lock order in `docs/architecture.md` §7.
+        - D4: confirm sets the space in the same update as the status; no space with the window open starts the waiting state (alert, waiting email); no space in a future window leaves it null for the guard.
+        - D5: the accessible check at create runs after the slot lock, so it serializes like the cap.
+        - D6: window times are the stored `hold_window`, computed at booking from the policy then in force.
+        - D7: the guard candidates: unassigned, waiting, space retired, space out of service, and space occupied for 30 s (and at least 60 s since the last assignment).
+        - D8: per candidate, one short transaction: assign silently (`initial`), or reassign with audit, email and auto-resolved alert, or enter the waiting state.
+        - D9: audit action `reservation.space_reassigned`, actor `system`, reasons `initial`, `occupied`, `out_of_service`, `retired`, `kind_changed` (ruling F13) and `space_freed`; no row at confirm.
+        - D10: alert kind `space_unassigned`, one open per reservation, auto-resolved on assignment and when the reservation leaves `confirmed`.
+        - D11: `reserved` on the spaces snapshot, and the full-frame rule (architecture §6).
+        - D12: post-commit hooks (`SpaceHook`), as built: the sensor path (free events only; occupied events are skipped, because the debounce restarts and the tick handles them) and the admin paths for out of service, back in service, retire and kind change. They run on a context detached from cancellation with a 3 s deadline (`context.WithTimeout(context.WithoutCancel(ctx), 3s)`), failures logged, and the 30 s tick heals whatever the deadline cuts short. The per-space candidate query lists a lot's unassigned rows only while their window is open (a future-window row cannot use a space freed now); the tick keeps them.
+        - D13: emails `reservation_space_changed` and `reservation_space_pending`; confirmation and reminder emails carry the space; dedupe keys include the assignment time.
+        - D14: the optional worker setting `WEB_PUBLIC_URL` builds the "Ver en el mapa" link in emails.
+        - D15: reads: `Reservation.space` and `accessible`; the admin detail adds `space` and `space_history`.
+        - D16: the client rule `assignedSpace(r)`: assigned, assigning, or nothing; card, QR (compact line only) and detail show it.
+        - D17: while a confirmed reservation's window is open, the driver card refetches on availability version changes, throttled to 10 s.
+        - D18: the map draws reserved bays (tokens `space-reserved` `#6d3fb2` and `space-reserved-tint` `#f1eafb`, outline plus a symbol, legend "Reservado") and the driver's own space (navy ring, star, "Tu espacio"); level counts show "N libres · M reservados de T"; `?level=&space=` choose the level and highlight. Refinement after the final review (I1): a signed-in driver with an assigned space always sees that space highlighted and named ("Tu espacio: CODE"), and its level opens first; the `space` param is only a fallback when the driver has no assigned space or is signed out, where it draws a plain highlight without the "Tu espacio" text line (a stale link or old email must not outrank the live assignment). The `level` param keeps its behaviour.
+        - D19: the mobile home preview shows the driver's level when they have a space.
+        - D20: the simulator `InjectCarRequest` gains an optional `space`; the console form gets an "Espacio" field.
+        - D21: no accessible spaces in the seed or the backfill; the demo marks two through the admin.
+        - D22: no new BFF entry; the admin alert-kind allow-list follows `ALERT_KINDS`.
+    3. User decisions: design U-1 to U-16 and developer calls approved 2026-11-28. Plan U1 approved as recommended (2026-11-28): an accessible booking that loses its space before payment goes to the waiting state with a `space_unassigned` alert (`reason: no_accessible_space`) and is given the first accessible space that frees up, never a standard one; there is no automatic refund and no new money path. The user also decided to merge `feat/client-assigned-space` into local `main` when the final review is clean, with no push.
+    4. Rulings accepted while building (preflight F1 to F31 accepted as written, plus task rulings). The ones with lasting effect: 00015 is forward-only with no Down (F1); the gap rule stays "60 s since any assignment, including the one at confirmation" (F2); the history reason `kind_changed` is a contract value (F13); the QR panel shows the compact space line only (T11); the summary keeps the colon, "Nivel 1: 12 libres · 3 reservados de 70" (T12); `space_history.at` is the database clock, as the audit log is wall-clock by design (F27); the seed gets no accessible space (T17). The advisory lock key and the `LockSpaceAssignment` query live in `reservations.sql` (F21).
+    5. Contract additions, **pending the second developer's approval** (the list for this slice):
+        - OpenAPI schemas: `ReservationSpace {code, kind, level: {code, name}, block: {code, name}}`; `Reservation.space` (nullable) and `Reservation.accessible`; `CreateReservationRequest.accessible` (optional, omitted means false; no default so generated clients keep it optional); `SpaceHistoryEntry {at, from, to, reason}` with the reasons `initial`, `occupied`, `out_of_service`, `retired`, `kind_changed`, `space_freed`; `AdminReservationDetail.space`, `accessible` and `space_history`, oldest first (the latest 50 changes); `AlertKind` gains `space_unassigned` (details `reservation_id` and `reason` `no_space` or `no_accessible_space`); `InjectCarRequest.space` (`^[A-Z0-9-]{1,10}$`, upper case only); the description of `SpaceState.reserved` (now live).
+        - Errcode `reservation.no_accessible_space` (409). Audit action `reservation.space_reassigned`.
+        - `@mypark/contracts`: the schemas, `ALERT_KINDS`, the `assignedSpace` rule, `spaceMapQuery` and the fixtures (`reservationAssigningFixture`, space fields on the confirmed fixture, history on the admin detail fixture).
+        - Email templates `reservation_space_changed` and `reservation_space_pending`, and the worker setting `WEB_PUBLIC_URL` (optional).
+        - Design tokens `space-reserved` and `space-reserved-tint` (web `tokens.css`, mobile `global.css` and `tokens.ts`, with a 3:1 contrast pair in `scripts/check-design-tokens.mjs`).
+    6. Known limits:
+        - A car parked in the assigned space is replaced within the 30 s debounce plus one 30 s tick, and never sooner than 60 s after the previous assignment (including the one at confirmation): worst case about 60 s. The demo allows about two minutes, because the simulated car also takes 20 to 60 s to park.
+        - The card refreshes within about 10 s of a reassignment, and only while the window is open; outside the window it refreshes on the usual focus refetch. The saved offline QR does not show the space.
+        - The confirm-time assignment writes no audit row, so the admin history shows changes only; a booking that never moved has an empty history, and the current space is the main element of the detail.
+        - After a future-window retire with no replacement, the space is cleared silently; a later assignment of that row is audited `initial` and sends no email (the optional F24 email is not sent). The reminder email carries the space at send time, and the card shows it on the next focus refetch.
+        - A future-window confirm with no space leaves the row null and the guard assigns it later (reason `initial`) with no email naming the space, like the retire case above; the driver sees it in the app on the next focus refetch and in the reminder.
+        - `space_history` returns at most the newest 50 changes.
+        - A `space_unassigned` alert that staff resolve by hand re-opens within 30 s while the booking still waits (the tick re-asserts it); it stays resolved only once the booking has a space or leaves `confirmed`.
+        - Creating a space has no hook: a waiting booking waits for the next guard tick, up to 30 s.
+        - A confirm can commit onto a space that an admin retires concurrently; the guard sees the retired space on the next tick and heals it (up to 30 s).
+        - A `23P01` at confirm (the exclusion firing, which should never happen) rolls back; the payment stays pending and the reconcile job re-applies it. A pay apply queued behind a slow guard transaction can hit `lock_timeout` the same way.
+        - The seeded pilot lot has no accessible space, so an accessible booking is refused until an admin marks one (D21).
+        - The lot-wide line "En todo el parqueo: X libres de Y" has no reserved figure, so it does not sum with the reserved count. The web `FreeSpacesList` has no text list of reserved, occupied or out-of-service codes. `SpaceMap` hard-codes `id="lot-map"`, which the admin page also renders. ICU plurals for "1 reservados" and "1 libres" are not handled (M5 hardening).
+        - Duplicated client logic: the `space` and `level` param parsing and the focus logic exist on web and mobile; candidates for `@mypark/contracts`.
+        - A waiting row that is checked in or cancelled has its alert resolved on the next tick (`reservation_closed`), not immediately. Staff who assign a space by hand (slice 3) must resolve the open alert on that path.
+        - The txt confirmed and reminder templates leave an extra blank line when the payload has no space keys, and the dispatcher has one redundant `TrimRight`. Old queued payloads without space keys render neither line.
+        - The simulator: a requested space that is taken at park time falls back to a random free one (logged); an out-of-service space is parked as listed.
+        - Old web bundles and the installed review APK fail to parse reservation reads until they are updated (U1 of the plan).
+    7. Deploy notes. Order: migrate job (00015), worker, API, simulator, web right after the API, then rebuild the review APK. Details in `docs/architecture.md` §15.
+        - 00015 runs in one transaction and holds `ACCESS EXCLUSIVE` on `reservations`, `reconciliation_alerts` and `outbox_messages` while it builds, so an old worker's outbox polling stalls for that time. Fine at pilot size.
+        - The worker goes first so the guard backfills, silently, the rows the old API confirms.
+        - Between the worker and the web deploys, the old admin alerts list fails if a `space_unassigned` alert opens (the old bundle parses `AlertSummary.kind` against a strict `ALERT_KINDS`). Deploy the web right after the API.
+        - Set `WEB_PUBLIC_URL` on the worker (compose, `README.md` and the Railway worker) to get the map link in emails; it is an https origin and optional.
+        - Roll forward, not back: the migration is forward-only.
+    8. Demo: `docs/client-changes-demo-script.md`, "Slice 2 - Assigned space" (written, not yet run). The device checklist at the bottom of that script lists what only a device or a screen reader can confirm.
 
 ### 10.3 Open questions
 

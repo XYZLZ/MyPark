@@ -12,6 +12,7 @@ import { formatMoney } from '@/lib/format/money';
 import { formatClock, formatClockAt, formatDate } from '@/lib/format/time';
 import type { AppLanguage } from '@/lib/i18n';
 
+import { AssignedSpace } from './components/AssignedSpace';
 import { ReservationStatusPill } from './components/ReservationStatusPill';
 import { reservationKeys } from './keys';
 import { CountdownCard } from './pay/CountdownCard';
@@ -168,6 +169,7 @@ function ReservationSummary({ reservation, later, now }: { reservation: Reservat
         })}
         pill={pill}
       >
+        <AssignedSpace reservation={reservation} />
         {qrButton}
       </CardShell>
     );
@@ -182,6 +184,7 @@ function ReservationSummary({ reservation, later, now }: { reservation: Reservat
           })}
         </AppText>
       ) : null}
+      {phase === 'before' ? <AssignedSpace reservation={reservation} /> : null}
       <Button variant="primary" label={t('reserve.activeLink')} onPress={toReservations} />
     </CardShell>
   );

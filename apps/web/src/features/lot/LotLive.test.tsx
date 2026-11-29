@@ -1,5 +1,8 @@
 import {
   availabilityClosedFixture,
+  listBody,
+  reservationAssigningFixture,
+  reservationConfirmedFixture,
   availabilityFullFixture,
   availabilityReducedFixture,
   heartbeatFixture,
@@ -175,6 +178,48 @@ describe('LotLive home', () => {
     expect(container.querySelector('[data-code="E141"]')).not.toBeNull();
   });
 
+  test('?level=N2&space=E087 opens Nivel 2 and highlights E087', () => {
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} initialLevel="N2" highlight="E087" />,
+      { locale: 'es-DO' },
+    );
+    expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('[data-code="E087"]')).toHaveAttribute('data-yours');
+    // A param-only highlight is a plain ring: no "Tu espacio" legend entry for a visitor.
+    expect(screen.queryByText('Tu espacio')).toBeNull();
+    expect(document.getElementById('lot-map')).not.toBeNull();
+  });
+
+  test('signed-in driver with an assigned space sees it highlighted without params', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} signedIn />,
+      { locale: 'es-DO' },
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('[data-code="E087"]')).toHaveAttribute('data-yours');
+  });
+
+  test('a driver still assigning highlights nothing', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationAssigningFixture], 5)));
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} signedIn />,
+      { locale: 'es-DO' },
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(container.querySelector('[data-yours]')).toBeNull();
+  });
+
+  test('a highlight that is not in the map is ignored', () => {
+    const { container } = renderWithProviders(
+      <LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} highlight="ZZZ" />,
+      { locale: 'es-DO' },
+    );
+    expect(container.querySelector('[data-yours]')).toBeNull();
+    expect(screen.queryByText('Tu espacio')).toBeNull();
+  });
+
   test('frame to screen: a spaces delta changes the cell state without a timer (M2B-42)', () => {
     const { container } = renderHome();
     act(() => {
@@ -323,5 +368,65 @@ describe('LotLive home', () => {
 
       expect(tile('Disponibles').getByText('90')).toBeInTheDocument();
     });
+  });
+});
+
+describe('LotLive map arrival and own space', () => {
+  const home = (props: Partial<Parameters<typeof LotLive>[0]> = {}) =>
+    renderWithProviders(<LotLive variant="home" lotId={lotFixture.id} apiOrigin={ORIGIN} snapshot={snapshot()} {...props} />, { locale: 'es-DO' });
+
+  test('arriving with #lot-map scrolls the map into view once on mount, without moving focus', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    window.location.hash = '#lot-map';
+    const before = document.activeElement;
+    home();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.instances[0]).toBe(document.getElementById('lot-map'));
+    expect(document.activeElement).toBe(before);
+    window.location.hash = '';
+  });
+
+  test('without the hash nothing scrolls', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    window.location.hash = '';
+    home();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  test('a signed-out visitor makes no fetch', async () => {
+    const mock = stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    home();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  test('?level=N9&space=E087 opens the level of the space', () => {
+    home({ initialLevel: 'N9', highlight: 'E087' });
+    expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('the Tu espacio legend entry follows the selected level', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    home({ signedIn: true });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /^Nivel 1/ }));
+    expect(screen.queryByText('Tu espacio')).toBeNull();
+    expect(screen.queryByText(/^Tu espacio:/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^Nivel 2/ }));
+    expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+    expect(screen.getByText('Tu espacio: E087')).toBeInTheDocument();
+  });
+
+  test('the assigned space wins over a stale ?space= (the link said E088, the driver now holds E087)', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    const { container } = home({ signedIn: true, initialLevel: 'N2', highlight: 'E088' });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(container.querySelector('[data-code="E087"]')).toHaveAttribute('data-yours');
+    expect(container.querySelector('[data-code="E088"]')).not.toHaveAttribute('data-yours');
+    expect(screen.getByText('Tu espacio: E087')).toBeInTheDocument();
+    expect(screen.queryByText('Tu espacio: E088')).toBeNull();
   });
 });

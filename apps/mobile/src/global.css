@@ -84,6 +84,10 @@
   /* TODO(brand): replace with official Banreservas value */
   --color-space-occupied-tint: #fdeedd;
   /* TODO(brand): replace with official Banreservas value */
+  --color-space-reserved: #6d3fb2;
+  /* TODO(brand): replace with official Banreservas value */
+  --color-space-reserved-tint: #f1eafb;
+  /* TODO(brand): replace with official Banreservas value */
   --color-lot-concrete: #e3e8ef;
   /* TODO(brand): replace with official Banreservas value */
   --color-lot-lawn: #d3e9c8;

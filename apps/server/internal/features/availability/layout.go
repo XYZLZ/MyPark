@@ -8,7 +8,8 @@ import (
 
 // SpaceState is one space of a full spaces frame: its code and state, plus
 // the place the map draws it (kind, level and block codes). No device or stay
-// data (M2C-7). Reserved is always false in slice 1; a later slice sets it.
+// data (M2C-7). Reserved is true while a confirmed reservation assigned to the
+// space has its hold window open; it can be true on an occupied space.
 type SpaceState struct {
 	Code     string `json:"code"`
 	State    string `json:"state"`

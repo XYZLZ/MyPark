@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -26,12 +27,22 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/router"
 )
 
+// spaceHookTimeout bounds the guard hook that runs after a committed change (design D12).
+const spaceHookTimeout = 3 * time.Second
+
 // HeaderReplayed marks the stored answer of an earlier call.
 const HeaderReplayed = "Idempotent-Replayed"
 
 // txLimits bounds one event transaction (design §8.1): a timeout rolls back,
 // answers 500 and stores nothing, so the device retries the same event id.
 const txLimits = `select set_config('statement_timeout', '2s', true), set_config('lock_timeout', '1s', true)`
+
+// SpaceHook runs after a committed sensor event so the assigned space guard can
+// react at once (design D12). A nil hook is skipped; an error is logged, never
+// returned, because the event already committed (the 30 s guard tick heals).
+type SpaceHook interface {
+	SpaceChanged(ctx context.Context, lotID int64, code string) error
+}
 
 // HandlerDeps are the Handler's dependencies.
 type HandlerDeps struct {
@@ -44,6 +55,8 @@ type HandlerDeps struct {
 	CardPepper []byte
 	Clock      clock.Clock
 	Log        *slog.Logger
+	// Spaces is optional.
+	Spaces SpaceHook
 }
 
 // Handler serves POST /v1/devices/events.
@@ -55,13 +68,14 @@ type Handler struct {
 	cardPepper []byte
 	clock      clock.Clock
 	log        *slog.Logger
+	spaces     SpaceHook
 }
 
 // NewHandler returns a Handler over d.
 func NewHandler(d HandlerDeps) *Handler {
 	return &Handler{
 		tx: d.Tx, store: d.Store, gate: d.Gate, sealer: d.Sealer,
-		cardPepper: d.CardPepper, clock: d.Clock, log: d.Log,
+		cardPepper: d.CardPepper, clock: d.Clock, log: d.Log, spaces: d.Spaces,
 	}
 }
 
@@ -122,6 +136,7 @@ func (h *Handler) postEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	// Committed: only now may the gate's deferred logs claim what happened.
 	gate.LogCommitted(ctx, h.log, dev, res)
+	h.spaceChanged(ctx, dev, ev, res)
 	response.OK(w, r, http.StatusOK, res)
 }
 
@@ -179,4 +194,28 @@ func (h *Handler) process(ctx context.Context, dev authz.Device, ev gate.Event, 
 		})
 	})
 	return res, err
+}
+
+// spaceChanged runs the guard hook for a committed sensor event. Replays never
+// reach it (they answer from the store) and a rejected code is not an ack. The
+// context is detached from cancellation so a client that hangs up does not
+// abandon the reassignment of a change that already committed, and it carries a
+// 3 s deadline so a pile of stuck rows cannot hold the device's answer (the next
+// tick heals whatever the deadline cuts short).
+func (h *Handler) spaceChanged(ctx context.Context, dev authz.Device, ev gate.Event, res gate.Result) {
+	if h.spaces == nil || ev.Type != gate.EventSensorChanged || res.Result != gate.OutcomeAck {
+		return
+	}
+	p, ok := ev.Payload.(gate.SensorChanged)
+	// A car arriving cannot cause an immediate reassignment: the guard's debounce
+	// restarts at this event and the 30 s tick handles it. Only a freed space can
+	// help a waiting or unassigned booking at once.
+	if !ok || p.Occupied {
+		return
+	}
+	hookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), spaceHookTimeout)
+	defer cancel()
+	if err := h.spaces.SpaceChanged(hookCtx, dev.LotID, p.SpaceCode); err != nil {
+		h.log.WarnContext(ctx, "devices: space guard hook failed; the next tick heals", "lot_id", dev.LotID, "space", p.SpaceCode, "err", err)
+	}
 }

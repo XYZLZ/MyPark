@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkTokens, contrastRatio, MUST_FAIL, parseCssTokens, parseTsTokens, readRealFiles } from './check-design-tokens.mjs';
+import { checkTokens, contrastRatio, MUST_FAIL, REQUIRED_TOKENS, parseCssTokens, parseTsTokens, readRealFiles } from './check-design-tokens.mjs';
 
 test('parseCssTokens reads --color, --radius and --motion entries from @theme', () => {
   const css = `
@@ -107,4 +107,14 @@ test('checkTokens flags brand-orange if it ever passes as text', () => {
 
 test('checkTokens passes on the real repo', () => {
   assert.deepEqual(checkTokens(), []);
+});
+
+test('space-reserved is required and passes 3:1 on surface', () => {
+  assert.ok(REQUIRED_TOKENS.includes('space-reserved'));
+  assert.ok(REQUIRED_TOKENS.includes('space-reserved-tint'));
+  const files = realFiles();
+  const tokens = parseCssTokens(files.webCss);
+  assert.ok(contrastRatio(tokens.get('space-reserved'), tokens.get('surface')) >= 3);
+  files.mobileCss = files.mobileCss.replace(/--color-space-reserved:\s*[^;]+;/, '');
+  assert.ok(checkTokens(files).some((p) => p.includes('"space-reserved"') && p.includes('mobile global.css')));
 });

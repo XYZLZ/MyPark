@@ -6,6 +6,11 @@ Llegada: {{.arrival_at}}
 Ventana de entrada: {{.window}}
 (hora de Santo Domingo)
 
+{{if .space_code}}Tu espacio: {{.space_code}} · {{.level_name}} · {{.block_name}}
+Si alguien lo ocupa, te asignamos otro y te avisamos.
+{{else if .space_pending}}Tu espacio se asignará al liberarse uno.
+{{end}}{{if .map_url}}Ver en el mapa: {{.map_url}}
+{{end}}
 Muestra el código QR del correo de confirmación, o el de la app, en la barrera de entrada.
 
 -- 

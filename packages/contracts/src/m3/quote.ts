@@ -19,6 +19,8 @@ export const createReservationRequestSchema = z.strictObject({
   lot_id: z.string(),
   vehicle_id: z.string(),
   arrival_at: z.string(),
+  /** Omitted means false. */
+  accessible: z.boolean().optional(),
 });
 
 export const changeVehicleRequestSchema = z.strictObject({

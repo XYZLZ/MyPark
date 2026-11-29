@@ -88,6 +88,26 @@ describe('useActiveReservations', () => {
     expect(mock).toHaveBeenCalledTimes(1);
   });
 
+  test('active reservations refetch on a version change only while a window is open', async () => {
+    const mock = stubFetch(activeList());
+    render({ lotId: LOT, origin: ORIGIN });
+    await flush();
+    writeAvailability({}); // baseline
+    await flush();
+
+    // Before the window opens a version-only change is ignored.
+    writeAvailability({ version: availabilityOpenFixture.version + 1 });
+    await advance(11_000);
+    expect(mock).toHaveBeenCalledTimes(1);
+
+    // Inside the window it refetches (the edge timer already refetched once).
+    await advance(STARTS - Date.now() + 1_000);
+    const calls = mock.mock.calls.length;
+    writeAvailability({ version: availabilityOpenFixture.version + 2 });
+    await advance(11_000);
+    expect(mock.mock.calls.length).toBe(calls + 1);
+  });
+
   test('without lotId or origin it skips the availability trigger but keeps the timers', async () => {
     const mock = stubFetch(activeList());
     render();

@@ -99,6 +99,34 @@ func (q *Queries) OpenSensorDriftAlert(ctx context.Context, arg OpenSensorDriftA
 	return result.RowsAffected(), nil
 }
 
+const openSpaceUnassignedAlert = `-- name: OpenSpaceUnassignedAlert :exec
+insert into reconciliation_alerts (lot_id, kind, details, opened_at)
+values ($1, 'space_unassigned',
+        jsonb_build_object('reservation_id', $2::text, 'reason', $3::text),
+        $4)
+on conflict ((details->>'reservation_id')) where resolved_at is null and kind = 'space_unassigned' do nothing
+`
+
+type OpenSpaceUnassignedAlertParams struct {
+	LotID               int64
+	ReservationPublicID string
+	Reason              string
+	Now                 pgtype.Timestamptz
+}
+
+// A confirmed reservation that waits for a space (U-15): one open alert per
+// reservation. details.reservation_id is the public id as text. The conflict
+// target repeats the expression and predicate of reconciliation_alerts_open_space_key.
+func (q *Queries) OpenSpaceUnassignedAlert(ctx context.Context, arg OpenSpaceUnassignedAlertParams) error {
+	_, err := q.db.Exec(ctx, openSpaceUnassignedAlert,
+		arg.LotID,
+		arg.ReservationPublicID,
+		arg.Reason,
+		arg.Now,
+	)
+	return err
+}
+
 const openStayOverrunAlerts = `-- name: OpenStayOverrunAlerts :execrows
 insert into reconciliation_alerts (lot_id, kind, details, opened_at)
 select s.lot_id, 'stay_overrun',
@@ -126,6 +154,47 @@ type OpenStayOverrunAlertsParams struct {
 // the public id (preflight F21).
 func (q *Queries) OpenStayOverrunAlerts(ctx context.Context, arg OpenStayOverrunAlertsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, openStayOverrunAlerts, arg.Now, arg.ActiveCutoff, arg.DeadlineCutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolveSpaceUnassignedAlert = `-- name: ResolveSpaceUnassignedAlert :execrows
+update reconciliation_alerts
+set resolved_at = $1, resolution_note = $2
+where kind = 'space_unassigned' and resolved_at is null
+  and details->>'reservation_id' = $3::text
+`
+
+type ResolveSpaceUnassignedAlertParams struct {
+	Now                 pgtype.Timestamptz
+	Note                pgtype.Text
+	ReservationPublicID string
+}
+
+// The assignment that ends a wait resolves its alert (D10): resolved_by stays
+// null, which the admin UI reads as automatic. The business time is passed in.
+func (q *Queries) ResolveSpaceUnassignedAlert(ctx context.Context, arg ResolveSpaceUnassignedAlertParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolveSpaceUnassignedAlert, arg.Now, arg.Note, arg.ReservationPublicID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolveStaleSpaceAlerts = `-- name: ResolveStaleSpaceAlerts :execrows
+update reconciliation_alerts a
+set resolved_at = $1, resolution_note = 'reservation_closed'
+where a.kind = 'space_unassigned' and a.resolved_at is null
+  and not exists (select 1 from reservations r
+                  where r.public_id = (a.details->>'reservation_id')::uuid and r.status = 'confirmed')
+`
+
+// Every guard tick: an open alert whose reservation is no longer confirmed
+// (checked in, cancelled, no-show, closure) needs no hook of its own (D10).
+func (q *Queries) ResolveStaleSpaceAlerts(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, resolveStaleSpaceAlerts, now)
 	if err != nil {
 		return 0, err
 	}

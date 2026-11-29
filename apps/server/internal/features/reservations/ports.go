@@ -53,6 +53,8 @@ type NewReservation struct {
 	FeeCents                         int64
 	TariffVersionID, PolicyVersionID int64
 	PaymentDueAt, Now                time.Time
+	// Accessible is stored as accessible_requested.
+	Accessible bool
 }
 
 // Row is a stored reservation as the insert returns it.
@@ -110,6 +112,11 @@ type Repo interface {
 	// locks them in ascending slot_start order (design 8.3, M3B-14). It
 	// returns each slot's held count.
 	EnsureAndLockSlots(ctx context.Context, lotID int64, w Window) ([]int, error)
+	// AccessibleShortfall returns the live, in-service accessible spaces of the
+	// lot minus the accessible demand overlapping w (confirmed, checked-in and
+	// unexpired pending_payment reservations), excluding reservationID. The
+	// caller refuses the booking when free <= 0 (design D5).
+	AccessibleShortfall(ctx context.Context, lotID, reservationID int64, w Window, now time.Time) (free int, err error)
 	// IncSlots and DecSlots move held by one over the window's slots.
 	IncSlots(ctx context.Context, lotID int64, w Window) error
 	DecSlots(ctx context.Context, lotID int64, w Window) error
@@ -121,7 +128,41 @@ type Repo interface {
 	// LockForApply reads the reservation with FOR UPDATE.
 	LockForApply(ctx context.Context, id int64) (ApplyRow, error)
 	// Confirm moves a pending_payment reservation to confirmed with a new QR nonce.
-	Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time) error
+	// space is the chosen space (nil when none was free) and waitingSince the
+	// start of the waiting state (nil unless there is no space and the window is
+	// open); at most one of the two is set (D4).
+	Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time, space *int64, waitingSince *time.Time) error
+	// LockSpaceAssignment takes the lot's transaction-scoped advisory lock that
+	// serializes every choice of a space (D3). Call it after the reservation row
+	// lock and before PickSpace.
+	LockSpaceAssignment(ctx context.Context, lotID int64) error
+	// PickSpace returns the first space in map order the input allows (D2); ok
+	// is false when there is none. Call it under LockSpaceAssignment.
+	PickSpace(ctx context.Context, in PickInput) (Assignment, bool, error)
+	// OpenSpaceUnassignedAlert opens the staff alert of a reservation that waits
+	// for a space, once per reservation (an open one makes it a no-op). reason is
+	// no_space or no_accessible_space.
+	OpenSpaceUnassignedAlert(ctx context.Context, lotID int64, reservationPublicID uuid.UUID, reason string, now time.Time) error
+	// ListGuardCandidates lists, unlocked and ascending after afterID, the ids of
+	// the confirmed reservations the assigned-space guard may act on at now (D7).
+	// The debounce and gap cutoffs come from GuardCutoffs(now).
+	ListGuardCandidates(ctx context.Context, now time.Time, afterID int64, limit int) ([]int64, error)
+	// ListGuardCandidatesForSpace lists that space's (c) to (f) rows plus the
+	// lot's (a) and (b) rows, ascending.
+	ListGuardCandidatesForSpace(ctx context.Context, lotID int64, code string, now time.Time) ([]int64, error)
+	// LockGuardCandidate locks one candidate FOR UPDATE SKIP LOCKED and
+	// re-checks the candidate predicate; ok is false when it is gone, no longer
+	// a candidate, or held by someone else.
+	LockGuardCandidate(ctx context.Context, id int64, now time.Time) (GuardRow, bool, error)
+	// SetSpace writes the three space columns of a confirmed reservation exactly
+	// as given (space, waitingSince, assignedAt; nil stores null). Fenced on confirmed.
+	SetSpace(ctx context.Context, id int64, space *int64, waitingSince, assignedAt *time.Time, now time.Time) error
+	// ResolveSpaceUnassignedAlert resolves the open space_unassigned alert of a
+	// reservation with resolved_by null; ok is false when none was open.
+	ResolveSpaceUnassignedAlert(ctx context.Context, reservationPublicID uuid.UUID, note string, now time.Time) (bool, error)
+	// ResolveStaleSpaceAlerts resolves the open space_unassigned alerts whose
+	// reservation is no longer confirmed, and returns how many.
+	ResolveStaleSpaceAlerts(ctx context.Context, now time.Time) (int, error)
 	// ExpireUnpaidLate moves a pending_payment reservation to expired_unpaid
 	// with the given refund reason (late success, design 9.4); "" stores null.
 	ExpireUnpaidLate(ctx context.Context, id int64, refundReason string, now time.Time) error
@@ -132,9 +173,14 @@ type Repo interface {
 	QRData(ctx context.Context, userID int64, id uuid.UUID) (QRData, error)
 	// LockLot takes the lot_occupancy row FOR UPDATE (first in the lock order).
 	LockLot(ctx context.Context, lotID int64) error
-	// BumpLot raises the lot version and notifies lot_changed (design 8.2). The
-	// caller holds the lot lock.
+	// BumpLot raises the lot version and notifies lot_changed (design 8.2), then
+	// the layout (NotifyReserved): a hold change can change which spaces are
+	// reserved. The caller holds the lot lock.
 	BumpLot(ctx context.Context, lotID int64, now time.Time) error
+	// NotifyReserved notifies space_layout_changed, so streams send a full
+	// spaces frame. For the paths that change the reserved flag without
+	// BumpLot: check-in, void restore, late entry pass, unadmitted cancel.
+	NotifyReserved(ctx context.Context, lotID int64) error
 	// UserContact is the recipient of the user's emails. ok is false when the
 	// account was deleted (or is gone): there is no one to write to.
 	UserContact(ctx context.Context, userID int64) (c Contact, ok bool, err error)
@@ -216,6 +262,25 @@ type ApplyRow struct {
 	// Set by LockForApply only; "" when null.
 	CancelledBy  string
 	RefundReason string
+
+	// Set by ForApply and LockForApply: the space state (design D1). SpaceID is
+	// nil without a space; SpaceWaitingSince is set only while SpaceID is nil.
+	Accessible        bool
+	SpaceID           *int64
+	SpaceAssignedAt   *time.Time
+	SpaceWaitingSince *time.Time
+}
+
+// GuardRow is a candidate of the assigned-space guard, locked: the apply row
+// (with ArrivalAt and the space columns) plus why it is a candidate and the
+// code of the space it holds.
+type GuardRow struct {
+	ApplyRow
+	// Reason is the audit reason of a change: initial, space_freed, retired,
+	// kind_changed, out_of_service or occupied.
+	Reason string
+	// SpaceCode is the held space's code, "" without one.
+	SpaceCode string
 }
 
 // QRData is what a reservation's QR token is built from.
@@ -236,6 +301,7 @@ type EntryRow struct {
 	PublicID                           uuid.UUID
 	Status                             Status
 	Nonce                              []byte
+	SpaceID                            *int64 // the assigned space, nil without one
 	Window                             Window
 }
 
@@ -274,6 +340,8 @@ type ReminderRow struct {
 	PublicID   uuid.UUID
 	ArrivalAt  time.Time
 	Window     Window
+	// The space held at send time; empty when the reservation has none.
+	SpaceCode, LevelCode, LevelName, BlockName string
 }
 
 // AdminRepo is the part of the storage port behind the admin reads and the

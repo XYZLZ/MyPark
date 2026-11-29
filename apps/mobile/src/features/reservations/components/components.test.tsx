@@ -4,19 +4,27 @@ import {
   reservationCancelledRefundPendingFixture,
   reservationCancelledRefundedFixture,
   reservationCompletedFixture,
+  reservationAssigningFixture,
+  reservationCheckedInFixture,
   reservationConfirmedFixture,
 } from '@mypark/contracts/fixtures';
-import { fireEvent, screen } from '@testing-library/react-native';
-import { View } from 'react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
+
+import { initI18n } from '@/lib/i18n';
 
 import { renderScreen } from '@/testing/render';
 import esDO from '@/lib/i18n/locales/es-DO.json';
 
+import { AssignedSpace } from './AssignedSpace';
 import { DateChips } from './DateChips';
 import { RefundLine } from './RefundLine';
 import { ReservationStatusPill } from './ReservationStatusPill';
 import { StaySummary } from './StaySummary';
 import { TimeStepper } from './TimeStepper';
+
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 
 // es-DO times use narrow no-break spaces (`a. m.`); compare on plain spaces.
 const normalize = (text: string) => text.replace(/[\s  ]+/g, ' ');
@@ -127,5 +135,58 @@ describe('TimeStepper', () => {
     await fireEvent.press(screen.getByTestId('stepper-increment'));
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByTestId('stepper-increment').props.accessibilityState).toMatchObject({ disabled: true });
+  });
+});
+
+describe('AssignedSpace', () => {
+  test('assigned: the space line, the note and the map link named with the code', async () => {
+    await renderScreen(<AssignedSpace reservation={reservationConfirmedFixture} />, { language: 'es-DO' });
+    expect(screen.getByText('Tu espacio: E087 · Nivel 2 · Bloque A')).toBeTruthy();
+    expect(screen.getByText('Si alguien lo ocupa, te asignamos otro y te avisamos')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Ver en el mapa: E087' }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/home/map', params: { level: 'N2', space: 'E087' } });
+  });
+
+  test('assigning: the waiting copy and no link', async () => {
+    await renderScreen(<AssignedSpace reservation={reservationAssigningFixture} />, { language: 'es-DO' });
+    expect(screen.getByText('Asignando espacio…')).toBeTruthy();
+    expect(screen.getByText('Tu espacio se asignará al liberarse uno')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  test('compact keeps only the line, with no link, note or live region', async () => {
+    await renderScreen(<AssignedSpace reservation={reservationConfirmedFixture} compact />, { language: 'es-DO' });
+    expect(screen.getByText('Tu espacio: E087 · Nivel 2 · Bloque A')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText(/Si alguien lo ocupa/)).toBeNull();
+    expect(JSON.stringify(screen.toJSON())).not.toContain('accessibilityLiveRegion');
+  });
+
+  test('the full instance is one polite live region', async () => {
+    await renderScreen(<AssignedSpace reservation={reservationConfirmedFixture} />, { language: 'es-DO' });
+    expect(JSON.stringify(screen.toJSON())).toContain('"accessibilityLiveRegion":"polite"');
+  });
+
+  test('iOS announces a change of the line once, never on mount or an identical rerender', async () => {
+    initI18n('es-DO');
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    try {
+      const { rerender } = await render(<AssignedSpace reservation={reservationAssigningFixture} />);
+      expect(announce).not.toHaveBeenCalled();
+      await rerender(<AssignedSpace reservation={{ ...reservationAssigningFixture }} />);
+      expect(announce).not.toHaveBeenCalled();
+      await rerender(<AssignedSpace reservation={reservationConfirmedFixture} />);
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(announce).toHaveBeenCalledWith('Tu espacio: E087 · Nivel 2 · Bloque A');
+    } finally {
+      announce.mockRestore();
+      jest.restoreAllMocks();
+    }
+  });
+
+  test('renders nothing once the car is inside', async () => {
+    await renderScreen(<AssignedSpace reservation={reservationCheckedInFixture} />, { language: 'es-DO' });
+    expect(screen.queryByText(/Tu espacio|Asignando/)).toBeNull();
   });
 });

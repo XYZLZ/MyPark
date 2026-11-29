@@ -14,7 +14,7 @@ import { formatClock, formatDate } from '@/lib/format/time';
 import { translateError, type Translator } from '@/lib/i18n/translate-error';
 import { getAlert } from '../api';
 import { adminKeys } from '../keys';
-import { alertTitleKey } from './alert-copy';
+import { alertTitleKey, RESOLUTION_NOTE_KEYS } from './alert-copy';
 import { AlertFields } from './AlertFields';
 import { RefundAction } from './RefundAction';
 import { ResolveAction } from './ResolveAction';
@@ -63,6 +63,9 @@ export function AlertDetailView({ id }: { id: string }) {
 function DetailBody({ alert }: { alert: AlertDetail }) {
   const t = useTranslations();
   const tA = useTranslations('admin.alerts');
+  const resolutionNote = (note: string | null) => {
+    return note !== null && Object.hasOwn(RESOLUTION_NOTE_KEYS, note) ? tA(`notes.${RESOLUTION_NOTE_KEYS[note]}`) : note;
+  };
   const locale = useLocale() as Locale;
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const when = (at: string) => `${formatDate(at, locale)}, ${formatClock(at, locale)}`;
@@ -90,7 +93,7 @@ function DetailBody({ alert }: { alert: AlertDetail }) {
           </p>
           <dl className="mt-3">
             <dt className="text-sm text-ink-muted">{tA('resolution.note')}</dt>
-            <dd className="m-0 font-semibold break-words whitespace-pre-wrap text-ink">{alert.resolution_note ?? tA('resolution.noNote')}</dd>
+            <dd className="m-0 font-semibold break-words whitespace-pre-wrap text-ink">{resolutionNote(alert.resolution_note) ?? tA('resolution.noNote')}</dd>
           </dl>
         </section>
       )}

@@ -92,6 +92,9 @@ func TestSimulatorOpenAPI_InjectCarParity(t *testing.T) {
 						QR struct {
 							Pattern string `yaml:"pattern"`
 						} `yaml:"qr"`
+						Space struct {
+							Pattern string `yaml:"pattern"`
+						} `yaml:"space"`
 					} `yaml:"properties"`
 				} `yaml:"InjectCarRequest"`
 			} `yaml:"schemas"`
@@ -106,5 +109,8 @@ func TestSimulatorOpenAPI_InjectCarParity(t *testing.T) {
 	}
 	if props.QR.Pattern != simulator.QRPattern() {
 		t.Errorf("qr pattern = %q, handler enforces %q", props.QR.Pattern, simulator.QRPattern())
+	}
+	if props.Space.Pattern != simulator.SpacePattern() {
+		t.Errorf("space pattern = %q, handler enforces %q", props.Space.Pattern, simulator.SpacePattern())
 	}
 }

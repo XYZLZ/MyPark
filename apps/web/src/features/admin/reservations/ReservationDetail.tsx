@@ -95,9 +95,15 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
           <Field label={t('detail.driver')}>{r.driver ? `${r.driver.first_name} ${r.driver.last_name} · ${r.driver.email}` : t('deletedDriver')}</Field>
           <Field label={t('detail.plate')}>{r.plate_display}</Field>
           <Field label={t('detail.fee')}>{money(r.fee_cents)}</Field>
+          <Field label={t('detail.space')}>
+            {r.space ? t('detail.spaceValue', { code: r.space.code, level: r.space.level.name, block: r.space.block.name }) : t('detail.noSpace')}
+            {r.accessible ? <span className="block text-sm font-normal text-ink-muted">{t('detail.accessible')}</span> : null}
+          </Field>
           {r.cancelled_by ? <Field label={t('detail.cancelledBy')}>{tBy(r.cancelled_by)}</Field> : null}
         </dl>
       </section>
+
+      <SpaceHistory history={r.space_history} when={when} />
 
       <section aria-labelledby="admin-res-payments" className={PANEL}>
         <h2 id="admin-res-payments" className="mb-3 text-lg font-bold text-brand-navy">
@@ -143,6 +149,56 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
         <Timeline events={r.timeline} />
       </section>
     </>
+  );
+}
+
+/** The changes of the assigned space since confirmation, oldest first. The confirm-time assignment is not audited, so an empty list is normal. */
+function SpaceHistory({ history, when }: { history: AdminReservationDetail['space_history']; when: (at: string) => string }) {
+  const t = useTranslations('admin.reservations.spaceHistory');
+  const code = (value: string | null) =>
+    value ?? (
+      <>
+        <span aria-hidden="true">{t('none')}</span>
+        <span className="sr-only">{t('noSpace')}</span>
+      </>
+    );
+  return (
+    <section aria-labelledby="admin-res-space-history" className={PANEL}>
+      <h2 id="admin-res-space-history" className="mb-3 text-lg font-bold text-brand-navy">
+        {t('title')}
+      </h2>
+      {history.length === 0 ? (
+        <p className="text-sm text-ink-muted">{t('empty')}</p>
+      ) : (
+        <table className="w-full border-collapse text-left">
+          <caption className="sr-only">{t('title')}</caption>
+          <thead>
+            <tr className="text-sm text-ink-muted">
+              <th scope="col" className="py-2 pr-3 font-semibold">
+                {t('time')}
+              </th>
+              <th scope="col" className="py-2 pr-3 font-semibold">
+                {t('change')}
+              </th>
+              <th scope="col" className="py-2 font-semibold">
+                {t('reasonColumn')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.map((h, i) => (
+              <tr key={`${h.at}-${i}`} className="align-top not-first:border-t not-first:border-hairline">
+                <td className="py-2 pr-3 text-sm tabular-nums">
+                  <time dateTime={h.at}>{when(h.at)}</time>
+                </td>
+                <td className="py-2 pr-3 font-semibold break-words tabular-nums">{code(h.from)} → {code(h.to)}</td>
+                <td className="py-2 break-words">{t(`reason.${h.reason}`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

@@ -20,6 +20,7 @@ import {
   reservationLaterConfirmedFixture,
   reservationNoShowFixture,
   reservationNotSubmittedFixture,
+  reservationAssigningFixture,
   reservationPendingFixture,
   reservationPendingProcessingFixture,
   reservationQrFixture,
@@ -39,7 +40,7 @@ import {
   payPendingSchema,
 } from './pay';
 import { QR_TOKEN_PATTERN, reservationQrSchema, savedQrPayloadSchema } from './qr';
-import { quoteSchema } from './quote';
+import { createReservationRequestSchema, quoteSchema } from './quote';
 import { receiptSchema } from './receipt';
 import { reservationSchema } from './reservation';
 
@@ -57,6 +58,7 @@ const table: [string, unknown, ZodType][] = [
   ['reservationNoShow', reservationNoShowFixture, reservationSchema],
   ['reservationCompleted', reservationCompletedFixture, reservationSchema],
   ['reservationLaterConfirmed', reservationLaterConfirmedFixture, reservationSchema],
+  ['reservationAssigning', reservationAssigningFixture, reservationSchema],
   ['quote', quoteFixture, quoteSchema],
   ['payPending', payPendingFixture, payPendingSchema],
   ['reservationQr', reservationQrFixture, reservationQrSchema],
@@ -169,4 +171,24 @@ test('payFormSchema maps each failure to its rule', () => {
   expect(first({ ...good, expiry: '10/26' })).toBe('card_expiry');
   expect(first({ ...good, cvc: '12' })).toBe('numeric');
   expect(schema.parse(good)).toEqual({ card_number: '4242424242424242', exp_month: 11, exp_year: 2026, cvc: '123' });
+});
+
+test('reservationSchema refuses a missing space key and accepts space null', () => {
+  const { space: _space, ...withoutSpace } = reservationConfirmedFixture;
+  expect(reservationSchema.safeParse(withoutSpace).success).toBe(false);
+  expect(reservationSchema.safeParse({ ...reservationConfirmedFixture, space: null }).success).toBe(true);
+  expect(reservationSchema.safeParse(reservationAssigningFixture).success).toBe(true);
+});
+
+test('reservationSchema pins the space kind and keeps accessible required', () => {
+  expect(reservationSchema.safeParse({ ...reservationConfirmedFixture, space: { ...reservationConfirmedFixture.space, kind: 'vip' } }).success).toBe(false);
+  const { accessible: _a, ...withoutAccessible } = reservationConfirmedFixture;
+  expect(reservationSchema.safeParse(withoutAccessible).success).toBe(false);
+});
+
+test('createReservationRequestSchema takes an optional accessible boolean', () => {
+  const base = { lot_id: 'l', vehicle_id: 'v', arrival_at: '2026-12-01T15:00:00Z' };
+  expect(createReservationRequestSchema.safeParse(base).success).toBe(true);
+  expect(createReservationRequestSchema.safeParse({ ...base, accessible: true }).success).toBe(true);
+  expect(createReservationRequestSchema.safeParse({ ...base, accessible: 'yes' }).success).toBe(false);
 });

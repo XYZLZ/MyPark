@@ -22,7 +22,7 @@ export function Checkbox({ label, checked, onChange, error }: Props) {
         <View
           accessible={false}
           importantForAccessibility="no-hide-descendants"
-          className={`size-6 items-center justify-center rounded-md border-2 ${checked ? 'border-brand-primary bg-brand-primary' : error ? 'border-danger bg-surface' : 'border-control-line bg-surface'}`}
+          className={`size-6 items-center justify-center rounded-md border-2 ${error ? 'border-danger' : checked ? 'border-brand-primary' : 'border-control-line'} ${checked ? 'bg-brand-primary' : 'bg-surface'}`}
         >
           {checked ? <AppText weight="bold" className="text-sm text-brand-primary-contrast">✓</AppText> : null}
         </View>

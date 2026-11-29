@@ -9,7 +9,11 @@
 <p>Llegada: <strong>{{.arrival_at}}</strong><br>
 Ventana de entrada: <strong>{{.window}}</strong><br>
 <span style="color:#6b7280">(hora de Santo Domingo)</span></p>
-<p>Muestra el código QR del correo de confirmación, o el de la app, en la barrera de entrada.</p>
+{{if .space_code}}<p>Tu espacio: <strong>{{.space_code}} · {{.level_name}} · {{.block_name}}</strong><br>
+Si alguien lo ocupa, te asignamos otro y te avisamos.</p>
+{{else if .space_pending}}<p>Tu espacio se asignará al liberarse uno.</p>
+{{end}}{{if .map_url}}<p><a href="{{.map_url}}">Ver en el mapa</a></p>
+{{end}}<p>Muestra el código QR del correo de confirmación, o el de la app, en la barrera de entrada.</p>
 {{template "brand_footer"}}
 </div>
 </body>

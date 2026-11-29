@@ -188,6 +188,9 @@ services:
       EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-smtp}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_API_URL: ${BREVO_API_URL:-}
+      # Optional https origin of the web app; fills the "Ver en el mapa" link in emails.
+      # Unset means no link. http://localhost:3000 is accepted only with APP_ENV=development.
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-}
       APP_ENV: ${APP_ENV:-development}
       # Dev-only defaults, same as the api's; the worker refuses the QR key when
       # APP_ENV=production.

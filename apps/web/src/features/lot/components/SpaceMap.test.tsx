@@ -14,7 +14,7 @@ import { ZoomControls } from './ZoomControls';
 const layout = groupLayout(spacesFixture.levels, spacesFixture.spaces);
 const level1 = layout[0]!;
 type MapProps = Parameters<typeof SpaceMap>[0];
-const renderMap = (props: { layout?: MapProps['layout']; ready?: boolean; zoom?: ZoomLevel; initialLevel?: string; selected?: string; onSelect?: (code: string) => void } = {}) =>
+const renderMap = (props: { layout?: MapProps['layout']; ready?: boolean; zoom?: ZoomLevel; initialLevel?: string; highlight?: string; selected?: string; onSelect?: (code: string) => void } = {}) =>
   renderWithProviders(<SpaceMap {...({ layout, ready: true, zoom: 1, ...props } as MapProps)} />, { locale: 'es-DO' });
 const cell = (container: HTMLElement, code: string) => container.querySelector<HTMLElement>(`[data-code="${code}"]`)!;
 const tab = (n: number) => screen.getByRole('tab', { name: new RegExp(`^Nivel ${n}`) });
@@ -306,5 +306,52 @@ describe('SpaceMap', () => {
     expect(cell(container, 'E071')).not.toBeNull();
     const stale = renderMap({ selected: 'N9', onSelect: () => {} });
     expect(within(stale.container).getByRole('tab', { name: /^Nivel 1/ })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('reserved spaces and the driver own space', () => {
+  const withReserved = groupLayout(spacesFixture.levels, [
+    ...spacesFixture.spaces.filter((s) => s.level === 'N1').map((s) => (s.code === 'E067' || s.code === 'E001' ? { ...s, reserved: true } : s)),
+  ]);
+
+  test('a free reserved space draws the reserved bay with the bookmark glyph; an occupied reserved space draws a car', () => {
+    const { container } = renderMap({ layout: withReserved });
+    expect(cell(container, 'E067').dataset.state).toBe('reserved');
+    expect(cell(container, 'E067').querySelector('[data-shape="reserved"]')).not.toBeNull();
+    expect(cell(container, 'E001').dataset.state).toBe('occupied');
+    expect(cell(container, 'E001').querySelector('[data-shape="car"]')).not.toBeNull();
+    expect(cell(container, 'E001').querySelector('[data-shape="reserved"]')).toBeNull();
+  });
+
+  test('legend lists Reservado; Tu espacio only with showYours', () => {
+    const first = renderWithProviders(<MapLegend />, { locale: 'es-DO' });
+    expect(screen.getByText('Reservado')).toBeInTheDocument();
+    expect(screen.queryByText('Tu espacio')).toBeNull();
+    first.unmount();
+    renderWithProviders(<MapLegend showYours />, { locale: 'es-DO' });
+    expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+  });
+
+  test('the highlighted space carries data-yours and a symbol', () => {
+    const { container } = renderMap({ highlight: 'E067', layout: withReserved });
+    expect(cell(container, 'E067').dataset.yours).toBeDefined();
+    expect(cell(container, 'E067').querySelector('[data-shape="yours"]')).not.toBeNull();
+    expect(cell(container, 'E068').dataset.yours).toBeUndefined();
+  });
+
+  test('summary counts reserved apart from free; FreeSpacesList omits reserved', () => {
+    renderWithProviders(<SpacesSummary level={withReserved[0]!} layout={withReserved} highlight="E067" />, { locale: 'es-DO' });
+    expect(screen.getByText('Nivel 1: 3 libres · 1 reservados de 70')).toBeInTheDocument();
+    expect(screen.getByText('Sensores — libres: 3, reservados: 1, ocupados: 66, fuera de servicio: 0.')).toBeInTheDocument();
+    expect(screen.getByText('Tu espacio: E067')).toBeInTheDocument();
+    renderWithProviders(<FreeSpacesList level={withReserved[0]!} />, { locale: 'es-DO' });
+    const details = screen.getByText('Ver espacios libres').closest('details')!;
+    expect(details).not.toHaveTextContent('E067');
+    expect(details).toHaveTextContent('E068');
+  });
+
+  test('the highlight line is absent when the space is on another level', () => {
+    renderWithProviders(<SpacesSummary level={withReserved[0]!} layout={withReserved} highlight="E087" />, { locale: 'es-DO' });
+    expect(screen.queryByText(/^Tu espacio:/)).toBeNull();
   });
 });

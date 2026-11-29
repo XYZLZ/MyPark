@@ -53,7 +53,7 @@ type Selection =
   | { initialLevel?: string; selected?: undefined; onSelect?: undefined }
   | { initialLevel?: undefined; selected: string | undefined; onSelect: (code: string) => void };
 
-type SpaceMapProps = { layout: LevelView[] | null; ready: boolean; zoom: ZoomLevel } & Selection;
+type SpaceMapProps = { layout: LevelView[] | null; ready: boolean; zoom: ZoomLevel; /** The code of the driver's own space: drawn with a ring and a star. */ highlight?: string } & Selection;
 
 /**
  * The illustrated top-down lot (design §9.3, §7.1): concrete pad, lawn and trees from the map tokens,
@@ -61,7 +61,7 @@ type SpaceMapProps = { layout: LevelView[] | null; ready: boolean; zoom: ZoomLev
  * from assistive tech; `SpacesSummary` and `FreeSpacesList` carry the same information as text. Zoom
  * widens the map inside its own scroll frame, so the page never scrolls sideways.
  */
-export function SpaceMap({ layout, ready, zoom, initialLevel, selected, onSelect }: SpaceMapProps) {
+export function SpaceMap({ layout, ready, zoom, highlight, initialLevel, selected, onSelect }: SpaceMapProps) {
   const t = useTranslations('spaces');
   const tHome = useTranslations('home'); // web-only copy: `spaces` is shared with mobile
   const panelId = useId();
@@ -75,6 +75,7 @@ export function SpaceMap({ layout, ready, zoom, initialLevel, selected, onSelect
       {layout && level ? <LevelTabs levels={layout} selected={level.code} onSelect={select} controls={panelId} /> : null}
       <div role={level ? 'tabpanel' : undefined} id={panelId} aria-labelledby={level ? levelTabId(panelId, level.code) : undefined}>
         <div
+          id="lot-map"
           role="region"
           tabIndex={0}
           aria-label={tHome('mapLabel')}
@@ -95,7 +96,7 @@ export function SpaceMap({ layout, ready, zoom, initialLevel, selected, onSelect
                       </h3>
                       <div className={GRID}>
                         {block.spaces.map((space) => (
-                          <SpaceCell key={space.code} space={space} />
+                          <SpaceCell key={space.code} space={space} highlighted={space.code === highlight} />
                         ))}
                       </div>
                     </section>

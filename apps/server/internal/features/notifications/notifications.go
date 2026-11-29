@@ -16,11 +16,13 @@ const (
 	TplAdminInvite     Template = "admin_invite"
 
 	// Reservation templates.
-	TplReservationConfirmed Template = "reservation_confirmed"
-	TplReservationCancelled Template = "reservation_cancelled"
-	TplRefundSucceeded      Template = "refund_succeeded"
-	TplReservationNoShow    Template = "reservation_no_show"
-	TplReservationReminder  Template = "reservation_reminder"
+	TplReservationConfirmed    Template = "reservation_confirmed"
+	TplReservationCancelled    Template = "reservation_cancelled"
+	TplRefundSucceeded         Template = "refund_succeeded"
+	TplReservationNoShow       Template = "reservation_no_show"
+	TplReservationReminder     Template = "reservation_reminder"
+	TplReservationSpaceChanged Template = "reservation_space_changed"
+	TplReservationSpacePending Template = "reservation_space_pending"
 )
 
 // Email is one message to enqueue. Locale is the users.locale of the

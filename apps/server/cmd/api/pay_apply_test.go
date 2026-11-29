@@ -267,6 +267,8 @@ func TestApply_ConfirmEmailPayload(t *testing.T) {
 	want := map[string]string{
 		"reservation_id": f.rsvID, "arrival_at": "2026-12-01 11:05", "window": "2026-12-01 10:50 - 2026-12-01 11:25",
 		"plate_display": plate, "fee_cents": strconv.FormatInt(fee, 10),
+		// The space the chooser picked (T5, preflight F4): the dispatcher builds map_url from these.
+		"space_code": "E001", "level_code": "N1", "level_name": "Nivel 1", "block_name": "Bloque A",
 	}
 	for k, v := range want {
 		if got[k] != v {
@@ -274,7 +276,7 @@ func TestApply_ConfirmEmailPayload(t *testing.T) {
 		}
 	}
 	if got["qr_token"] == "" || len(got) != len(want)+1 {
-		t.Errorf("payload = %v, want the five keys plus qr_token", got)
+		t.Errorf("payload = %v, want the keys above plus qr_token", got)
 	}
 }
 

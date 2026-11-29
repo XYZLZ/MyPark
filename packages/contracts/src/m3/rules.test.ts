@@ -9,6 +9,9 @@ import {
 import { qrPhase } from './qr';
 import {
   arrivalBounds,
+  assignedSpace,
+  holdWindowOpen,
+  spaceMapQuery,
   arrivalOptions,
   blocksCreate,
   canChangeVehicle,
@@ -161,4 +164,29 @@ test('blocksCreate is true only for pending_payment and confirmed', () => {
   expect(blocksCreate(reservationPendingFixture)).toBe(true);
   expect(blocksCreate(reservationConfirmedFixture)).toBe(true);
   expect(blocksCreate(reservationCheckedInFixture)).toBe(false);
+});
+
+const e087 = { code: 'E087', kind: 'standard', level: { code: 'N2', name: 'Nivel 2' }, block: { code: 'A', name: 'Bloque A' } } as const;
+
+test('assignedSpace: confirmed with a space is assigned; confirmed without is assigning; the rest are null', () => {
+  expect(assignedSpace({ status: 'confirmed', space: e087 })).toEqual({ state: 'assigned', space: e087 });
+  expect(assignedSpace({ status: 'confirmed', space: null })).toEqual({ state: 'assigning' });
+  for (const status of ['pending_payment', 'checked_in', 'completed', 'cancelled', 'expired_unpaid', 'expired_no_show'] as const) {
+    expect(assignedSpace({ status, space: e087 })).toBeNull();
+    expect(assignedSpace({ status, space: null })).toBeNull();
+  }
+});
+
+test('spaceMapQuery gives level and space codes', () => {
+  expect(spaceMapQuery(e087)).toEqual({ level: 'N2', space: 'E087' });
+});
+
+test('holdWindowOpen is half-open: open at the start, closed at the end', () => {
+  const w = { hold_window: { starts_at: '2026-12-01T14:45:00Z', ends_at: '2026-12-01T15:20:00Z' } };
+  const start = Date.parse(w.hold_window.starts_at);
+  const end = Date.parse(w.hold_window.ends_at);
+  expect(holdWindowOpen(w, start - 1)).toBe(false);
+  expect(holdWindowOpen(w, start)).toBe(true);
+  expect(holdWindowOpen(w, end - 1)).toBe(true);
+  expect(holdWindowOpen(w, end)).toBe(false);
 });

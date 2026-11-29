@@ -214,6 +214,7 @@ describe('monitoring routes', () => {
     expect(query('reconciliation', 'state=open&kind=sensor_drift&limit=20&x=1')).toEqual({ ok: true, search: 'state=open&kind=sensor_drift&limit=20' });
     expect(rejected('reconciliation', 'state=x')).toBe('state');
     expect(rejected('reconciliation', 'kind=x')).toBe('kind');
+    expect(query('reconciliation', 'kind=space_unassigned')).toEqual({ ok: true, search: 'kind=space_unassigned' });
   });
 
   const UUID = '019a3f00-0000-7000-8000-000000000001';

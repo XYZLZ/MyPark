@@ -211,6 +211,7 @@ type ReservationEntry struct {
 	PublicID                           uuid.UUID
 	Status                             string
 	WindowStart, WindowEnd             time.Time
+	SpaceID                            *int64 // the assigned space, nil without one
 }
 
 // QRAction is what the entry barrier does with a reservation QR (design 11.1).

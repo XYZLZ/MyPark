@@ -1,0 +1,1 @@
+{{if .from_code}}Tu espacio cambió: {{.to_code}}{{else}}Ya tienes espacio: {{.to_code}}{{end}}

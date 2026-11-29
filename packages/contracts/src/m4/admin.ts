@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { adminLayoutRefSchema } from '../spaces/admin';
 import { availabilitySchema } from '../m2/availability';
-import { RESERVATION_STATUSES } from '../m3/reservation';
+import { RESERVATION_STATUSES, reservationSpaceSchema } from '../m3/reservation';
 import { openingHoursSchema } from './hours';
 
 /** Admin read models of the M4 ops slice. Strict, like every response schema: the contract cannot drift. */
@@ -83,8 +83,18 @@ const adminReservationShape = {
 
 export const adminReservationSchema = z.strictObject(adminReservationShape);
 
+export const spaceHistoryEntrySchema = z.strictObject({
+  at: z.string(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  reason: z.enum(['initial', 'occupied', 'out_of_service', 'retired', 'space_freed', 'kind_changed']),
+});
+
 export const adminReservationDetailSchema = z.strictObject({
   ...adminReservationShape,
+  space: reservationSpaceSchema.nullable(),
+  accessible: z.boolean(),
+  space_history: z.array(spaceHistoryEntrySchema),
   payments: z.array(adminPaymentSchema),
   refunds: z.array(adminRefundSchema),
   timeline: z.array(timelineEventSchema),
@@ -259,6 +269,7 @@ export type AdminPayment = z.output<typeof adminPaymentSchema>;
 export type AdminRefund = z.output<typeof adminRefundSchema>;
 export type TimelineEvent = z.output<typeof timelineEventSchema>;
 export type AdminReservation = z.output<typeof adminReservationSchema>;
+export type SpaceHistoryEntry = z.output<typeof spaceHistoryEntrySchema>;
 export type AdminReservationDetail = z.output<typeof adminReservationDetailSchema>;
 export type AdminStay = z.output<typeof adminStaySchema>;
 export type AdminStayDetail = z.output<typeof adminStayDetailSchema>;

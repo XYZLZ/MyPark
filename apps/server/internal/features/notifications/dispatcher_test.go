@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"io"
 	"log/slog"
 	"strings"
@@ -67,10 +68,15 @@ func newFixture(t *testing.T) fixture {
 }
 
 func (f fixture) dispatcher(s email.Sender, log *slog.Logger) *notifications.Dispatcher {
+	return f.dispatcherAt(s, log, "")
+}
+
+// dispatcherAt is dispatcher with the web origin of the map links.
+func (f fixture) dispatcherAt(s email.Sender, log *slog.Logger, origin string) *notifications.Dispatcher {
 	if log == nil {
 		log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return notifications.NewDispatcher(f.db.App, s, f.clk, testFrom, log)
+	return notifications.NewDispatcher(f.db.App, s, f.clk, testFrom, log, origin)
 }
 
 // enqueue goes through the real Notifier so the row gets available_at = fake now.
@@ -569,5 +575,87 @@ func TestDispatcher_ConfirmedEmailForAttachingSender(t *testing.T) {
 	}
 	if strings.Contains(m.HTML, "cid:qr") || !strings.Contains(m.HTML, "qr.png") || !strings.Contains(m.Text, "qr.png") {
 		t.Errorf("an attaching sender must get the qr.png wording without cid:qr\nhtml: %s\ntext: %s", m.HTML, m.Text)
+	}
+}
+
+// enqueueData enqueues one email with the given template and data.
+func (f fixture) enqueueData(t *testing.T, tpl notifications.Template, key, locale string, data map[string]string) {
+	t.Helper()
+	err := database.NewTxRunner(f.db.App).InTx(t.Context(), func(ctx context.Context) error {
+		return notificationspg.NewNotifier(f.clk).Enqueue(ctx, notifications.Email{
+			Template: tpl, Locale: locale, To: f.to, Data: data, DedupeKey: key,
+		})
+	})
+	if err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+}
+
+func TestDispatcher_MapURL(t *testing.T) {
+	const origin = "https://web.example"
+	changed := func() map[string]string { // what the reassignment producer writes (preflight F4)
+		return map[string]string{
+			"from_code": "E001", "to_code": "E087", "space_code": "E087", "level_code": "N2",
+			"level_name": "Nivel 2", "block_name": "Bloque A", "arrival_at": "a", "window": "w",
+		}
+	}
+	confirmed := func() map[string]string {
+		return map[string]string{
+			"arrival_at": "a", "window": "w", "plate_display": "A1", "qr_token": qrToken,
+			"space_code": "E087", "level_code": "N2", "level_name": "Nivel 2", "block_name": "Bloque A",
+		}
+	}
+	with := func(m map[string]string, kv ...string) map[string]string {
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	const sentinel = "https://evil.example/phish"
+	cases := []struct {
+		name, origin, locale string
+		tpl                  notifications.Template
+		data                 map[string]string
+		want                 string // the link line's URL, "" for none
+	}{
+		{"space changed", origin, "es-DO", notifications.TplReservationSpaceChanged, changed(), origin + "/es-DO?level=N2&space=E087#lot-map"},
+		{"confirmed en", origin, "en", notifications.TplReservationConfirmed, confirmed(), origin + "/en?level=N2&space=E087#lot-map"},
+		{"origin empty", "", "es-DO", notifications.TplReservationSpaceChanged, changed(), ""},
+		{"no level_code", origin, "es-DO", notifications.TplReservationSpaceChanged, with(changed(), "level_code", ""), ""},
+		{"no space_code", origin, "es-DO", notifications.TplReservationSpaceChanged, with(changed(), "space_code", ""), ""},
+		{"payload map_url ignored", origin, "es-DO", notifications.TplReservationSpaceChanged, with(changed(), "map_url", sentinel), origin + "/es-DO?level=N2&space=E087#lot-map"},
+		{"payload map_url ignored without origin", "", "es-DO", notifications.TplReservationSpaceChanged, with(changed(), "map_url", sentinel), ""},
+		{"payload map_url ignored without space", origin, "es-DO", notifications.TplReservationSpaceChanged, with(changed(), "map_url", sentinel, "level_code", ""), ""},
+		{"codes are encoded", origin, "es-DO", notifications.TplReservationSpaceChanged, with(changed(), "space_code", "A&b=c d", "level_code", "N#2"), origin + "/es-DO?level=N%232&space=A%26b%3Dc+d#lot-map"},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.enqueueData(t, c.tpl, fmt.Sprintf("map:%d", i), c.locale, c.data)
+			s := &recorder{}
+			if n, err := f.dispatcherAt(s, nil, c.origin).Tick(t.Context()); err != nil || n != 1 {
+				t.Fatalf("Tick = %d, %v; want 1", n, err)
+			}
+			m := s.messages()[0]
+			if strings.Contains(m.Text+m.HTML, "evil.example") {
+				t.Fatalf("a payload-supplied map_url reached the email: %s", m.Text)
+			}
+			if c.want == "" {
+				if strings.Contains(m.Text, "lot-map") || strings.Contains(m.HTML, "lot-map") {
+					t.Errorf("no link expected: %s", m.Text)
+				}
+				return
+			}
+			label := "Ver en el mapa: "
+			if c.locale == "en" {
+				label = "View on the map: "
+			}
+			if !strings.Contains(m.Text, label+c.want+"\n") {
+				t.Errorf("text lacks %q: %s", label+c.want, m.Text)
+			}
+			if !strings.Contains(stdhtml.UnescapeString(m.HTML), c.want) {
+				t.Errorf("html lacks the link %s: %s", c.want, m.HTML)
+			}
+		})
 	}
 }

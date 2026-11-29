@@ -26,6 +26,7 @@ const (
 // alertKinds are the kinds the list accepts, in contract order.
 var alertKinds = []alerts.Kind{
 	alerts.KindReservationUnadmitted, alerts.KindRefundFailed, alerts.KindSensorDrift, alerts.KindStayOverrun,
+	alerts.KindSpaceUnassigned,
 }
 
 // AlertFilter narrows and pages ListAlerts. Kind is "" for any kind and

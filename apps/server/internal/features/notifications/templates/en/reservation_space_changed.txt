@@ -1,0 +1,12 @@
+Hello{{with .first_name}} {{.}}{{end}},
+
+{{if .from_code}}Your space {{.from_code}} is no longer available.{{else}}A space has been freed up for you.{{end}} Your new space is {{.to_code}} · {{.level_name}} · {{.block_name}}. Your QR code stays the same.
+
+Arrival: {{.arrival_at}}
+Entry window: {{.window}}
+(Santo Domingo time)
+{{if .map_url}}
+View on the map: {{.map_url}}
+{{end}}
+-- 
+{{template "brand"}}

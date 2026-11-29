@@ -110,6 +110,7 @@
       "blocked_no_shows": "No puedes reservar por ahora porque tuviste varias reservas sin llegar.",
       "lot_closed": "El parqueo está cerrado. No se puede reservar por ahora.",
       "no_space_now": "No hay espacios libres para llegar tan pronto.",
+      "no_accessible_space": "No queda un espacio accesible libre para esa hora. Prueba otra hora.",
       "arrival_in_past": "La hora de llegada ya pasó. Elige una hora más tarde.",
       "beyond_horizon": "Puedes reservar hasta 7 días antes.",
       "invalid_state": "Esta reserva no se puede modificar en este estado.",
@@ -446,9 +447,13 @@
       "free": "Disponible",
       "occupied": "Ocupado",
       "outOfService": "Fuera de servicio",
-      "accessible": "Accesible"
+      "accessible": "Accesible",
+      "reserved": "Reservado",
+      "yours": "Tu espacio"
     },
     "summary": "Sensores — libres: {{free}}, ocupados: {{occupied}}, fuera de servicio: {{oos}}.",
+    "summaryReserved": "Sensores — libres: {{free}}, reservados: {{reserved}}, ocupados: {{occupied}}, fuera de servicio: {{oos}}.",
+    "yourSpace": "Tu espacio: {{code}}",
     "note": "El mapa muestra lo que leen los sensores.",
     "updating": "Actualizando el mapa…",
     "listFree": "Ver espacios libres",
@@ -459,6 +464,7 @@
     "levelTab": "{{name}} · {{first}}–{{last}}",
     "blockHeading": "{{name}} · {{first}}–{{last}}",
     "levelSummary": "{{level}}: {{free}} libres de {{total}}",
+    "levelSummaryReserved": "{{level}}: {{free}} libres · {{reserved}} reservados de {{total}}",
     "accessibleCode": "{{code}} (accesible)",
     "lotSummary": "En todo el parqueo: {{free}} libres de {{total}}."
   },
@@ -570,7 +576,15 @@
     "changeVehicleHint": "Puedes cambiarlo hasta la hora de llegada.",
     "changeVehicleNoteBody": "La tarifa y la ventana no cambian.",
     "cancelledByLot": "Cancelada por el parqueo",
-    "cancelledLotClosed": "Cancelada por cierre del parqueo"
+    "cancelledLotClosed": "Cancelada por cierre del parqueo",
+    "space": {
+      "line": "Tu espacio: {{code}} · {{level}} · {{block}}",
+      "map": "Ver en el mapa",
+      "note": "Si alguien lo ocupa, te asignamos otro y te avisamos",
+      "assigning": "Asignando espacio…",
+      "waiting": "Tu espacio se asignará al liberarse uno",
+      "mapLabel": "Ver en el mapa: {{code}}"
+    }
   },
   "reserve": {
     "title": "Reservar espacio",
@@ -635,7 +649,8 @@
     },
     "when": "¿Cuándo llegas?",
     "summary": "Resumen",
-    "activeBody": "{{when}} · {{plate}}. Solo puedes tener una a la vez."
+    "activeBody": "{{when}} · {{plate}}. Solo puedes tener una a la vez.",
+    "accessible": "Necesito un espacio accesible"
   },
   "pay": {
     "title": "Pagar reserva",

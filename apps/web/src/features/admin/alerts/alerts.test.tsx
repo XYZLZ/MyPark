@@ -38,6 +38,9 @@ describe('alert-copy', () => {
     );
     expect(new Set(keys).size).toBe(6);
     expect(alertTitleKey('refund_failed', 'something_new')).toBe(alertTitleKey('refund_failed', null));
+    expect(alertTitleKey('space_unassigned', 'no_space')).toBe('admin.alerts.kinds.spaceUnassigned');
+    expect(alertTitleKey('space_unassigned', 'no_accessible_space')).toBe('admin.alerts.kinds.spaceUnassignedAccessible');
+    expect(alertTitleKey('space_unassigned', 'something_new')).toBe('admin.alerts.kinds.spaceUnassigned');
     expect(alertTitleKey('stay_overrun', 'duplicate_charge')).toBe(alertTitleKey('stay_overrun', null));
   });
 });
@@ -70,7 +73,7 @@ describe('AlertsList', () => {
     expect(headers).toEqual(['Tipo', 'Motivo', 'Abierta']);
     // One flat table: no group headings, and the rows keep the order the server sent.
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
-    const kinds = ['Reembolsos fallidos', 'Reservas sin entrada', 'Estadías excedidas', 'Desvío de sensores'];
+    const kinds = ['Reembolsos fallidos', 'Reservas sin entrada', 'Estadías excedidas', 'Desvío de sensores', 'Reservas sin espacio'];
     expect(dataRows().map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual(kinds);
     expect(screen.getByText('Reserva que no pudo entrar')).toBeInTheDocument();
     expect(screen.queryByText(/Resuelta (por|automáticamente)/)).not.toBeInTheDocument();

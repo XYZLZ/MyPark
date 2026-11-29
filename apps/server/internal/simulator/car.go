@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -67,6 +69,9 @@ type Car struct {
 	TicketCode string
 	Space      string
 	Inside     bool
+	// WantSpace asks to park in this space code. park honors it when the space
+	// is free then, else it picks a random free space as for any car.
+	WantSpace string
 }
 
 // carRun is a car's progress. The state machine mirrors the server's answers:
@@ -101,6 +106,15 @@ type FleetSim struct {
 	faults map[string]Fault
 	inside int
 	drop   float64 // chance that a sensor event is lost
+	logger *slog.Logger
+}
+
+// SetLogger sets the logger for diagnostics such as a wanted space that is
+// taken; nil, the default, logs nothing. Call it before cars arrive.
+func (f *FleetSim) SetLogger(l *slog.Logger) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logger = l
 }
 
 // NewFleetSim returns a simulator over the fleet manifest. It starts with no
@@ -137,6 +151,13 @@ func (f *FleetSim) SetSpaces(codes []string) {
 		f.known[c] = true
 	}
 	f.faults = map[string]Fault{}
+}
+
+// KnowsSpace reports whether the lot lists code, free or occupied.
+func (f *FleetSim) KnowsSpace(code string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.known[code]
 }
 
 // UpdateSpaces follows the lot's live space codes during a run. A new code
@@ -393,6 +414,13 @@ func (f *FleetSim) park(ctx context.Context, r *carRun) {
 	var report bool
 	if n := len(f.free); n > 0 {
 		i := f.e.Rand().IntN(n)
+		if w := r.car.WantSpace; w != "" {
+			if j := slices.Index(f.free, w); j >= 0 {
+				i = j
+			} else if f.logger != nil {
+				f.logger.Info("simulator: the wanted space is taken, parking elsewhere", "wanted", w, "chosen", f.free[i])
+			}
+		}
 		r.car.Space = f.free[i]
 		f.free[i] = f.free[n-1]
 		f.free = f.free[:n-1]

@@ -74,6 +74,14 @@ beforeEach(async () => {
 const show = (phase: keyof typeof PHASE_TIMES) =>
   renderScreen(<QrBlock reservation={PHASE_RESERVATIONS[phase]} now={PHASE_TIMES[phase]} />, { language: 'es-DO' });
 
+describe('QrBlock space', () => {
+  test('QR block shows the space as the compact line, with no map link', async () => {
+    await show('open');
+    expect(await screen.findByText('Tu espacio: E087 · Nivel 2 · Bloque A')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
 describe('QrBlock phases', () => {
   test.each(['before', 'open', 'inside', 'closed'] as const)('shows the %s phase', async (phase) => {
     await show(phase);

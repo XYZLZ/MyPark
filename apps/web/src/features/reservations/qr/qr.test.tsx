@@ -57,6 +57,13 @@ describe('QrCode', () => {
 });
 
 describe('QrPanel', () => {
+  test('QR panel shows the space under the code', async () => {
+    stubFetch(qrOk());
+    renderWithProviders(<QrPanel reservation={confirmed} now={STARTS + 60_000} />);
+    await flush();
+    expect(screen.getByText(/Tu espacio: E087/)).toBeInTheDocument();
+  });
+
   test('before the window the code is faded under a lock badge with the opening time', async () => {
     vi.setSystemTime(STARTS - 60_000);
     stubFetch(qrOk());

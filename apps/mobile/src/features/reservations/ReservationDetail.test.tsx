@@ -65,6 +65,14 @@ test('shows the QR of a confirmed reservation', async () => {
   expect(await screen.findByTestId('qr-drawing')).toBeTruthy();
 });
 
+test('shows the assigned space of a confirmed reservation', async () => {
+  api(reply(200, successBody(reservationConfirmedFixture)));
+  await renderScreen(<ReservationDetailScreen id={reservationConfirmedFixture.id} />, { language: 'es-DO' });
+  expect((await screen.findAllByText('Tu espacio: E087 · Nivel 2 · Bloque A')).length).toBeGreaterThan(0);
+  await fireEvent.press(screen.getByRole('link', { name: 'Ver en el mapa: E087' }));
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/home/map', params: { level: 'N2', space: 'E087' } });
+});
+
 test('a pending reservation offers Pagar', async () => {
   api(reply(200, successBody(reservationPendingFixture)));
   await renderScreen(<ReservationDetailScreen id={reservationPendingFixture.id} />, { language: 'es-DO' });

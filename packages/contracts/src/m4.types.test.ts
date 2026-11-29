@@ -22,6 +22,7 @@ import type {
   AdminLot,
   AdminReservation,
   AdminReservationDetail,
+  SpaceHistoryEntry,
   AdminReservationEvent,
   AdminSpace,
   AdminStay,
@@ -83,6 +84,7 @@ test('M4 schema types match the OpenAPI types', () => {
   expectTypeOf<AdminDashboard>().toEqualTypeOf<Schemas['AdminDashboard']>();
   expectTypeOf<AdminReservation>().toEqualTypeOf<Schemas['AdminReservation']>();
   expectTypeOf<AdminReservationDetail>().toEqualTypeOf<Schemas['AdminReservationDetail']>();
+  expectTypeOf<SpaceHistoryEntry>().toEqualTypeOf<Schemas['SpaceHistoryEntry']>();
   expectTypeOf<AdminStay>().toEqualTypeOf<Schemas['AdminStay']>();
   expectTypeOf<AdminStayDetail>().toEqualTypeOf<Schemas['AdminStayDetail']>();
   expectTypeOf<LostTicketResult>().toEqualTypeOf<Schemas['LostTicketResult']>();
@@ -240,7 +242,7 @@ test('M4 monitoring enum types equal the generated unions', () => {
   expectTypeOf<AlertState>().toEqualTypeOf<Schemas['AlertState']>();
   expectTypeOf<NotRefundableReason>().toEqualTypeOf<Schemas['NotRefundableReason']>();
   const kinds: readonly Schemas['AlertKind'][] = ALERT_KINDS;
-  expect(kinds).toHaveLength(4);
+  expect(kinds).toHaveLength(5);
 });
 
 test('M4 monitoring key sets match the zod output', () => {
@@ -280,4 +282,17 @@ test('client spaces and places contract types', () => {
   expectTypeOf<Extract<Schemas['SpacesEvent'], { full: true }>['levels']>().toEqualTypeOf<Schemas['SpaceLevelRef'][]>();
   expectTypeOf<Extract<Schemas['SpacesEvent'], { full: false }>['spaces']>().toEqualTypeOf<Schemas['SpaceDelta'][]>();
   expectTypeOf<Schemas['OverflowPlace']['latitude']>().toEqualTypeOf<number | null>();
+});
+
+test('assigned space admin contract types', () => {
+  expectTypeOf<Schemas['AdminReservationDetail']['space']>().toEqualTypeOf<Schemas['ReservationSpace'] | null>();
+  expectTypeOf<Schemas['AdminReservationDetail']['accessible']>().toEqualTypeOf<boolean>();
+  expectTypeOf<Schemas['AdminReservationDetail']['space_history'][number]['reason']>().toEqualTypeOf<
+    'initial' | 'occupied' | 'out_of_service' | 'retired' | 'space_freed' | 'kind_changed'
+  >();
+  expectTypeOf<Schemas['SpaceHistoryEntry']['from']>().toEqualTypeOf<string | null>();
+  expectTypeOf<Schemas['SpaceHistoryEntry']['to']>().toEqualTypeOf<string | null>();
+  expectTypeOf<Schemas['AlertKind']>().toEqualTypeOf<
+    'reservation_unadmitted' | 'refund_failed' | 'sensor_drift' | 'stay_overrun' | 'space_unassigned'
+  >();
 });

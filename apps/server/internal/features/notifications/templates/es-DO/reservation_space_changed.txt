@@ -1,0 +1,12 @@
+Hola{{with .first_name}} {{.}}{{end}},
+
+{{if .from_code}}Tu espacio {{.from_code}} ya no está disponible.{{else}}Se liberó un espacio para ti.{{end}} Tu nuevo espacio es {{.to_code}} · {{.level_name}} · {{.block_name}}. Tu código QR sigue siendo el mismo.
+
+Llegada: {{.arrival_at}}
+Ventana de entrada: {{.window}}
+(hora de Santo Domingo)
+{{if .map_url}}
+Ver en el mapa: {{.map_url}}
+{{end}}
+-- 
+{{template "brand"}}

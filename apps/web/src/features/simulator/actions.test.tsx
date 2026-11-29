@@ -114,6 +114,41 @@ describe('inject', () => {
     expect(bodyOf(posts(fetchMock, 'cars')[0]!)).toEqual({ credential: 'employee_card', card: 'EMP-007', hold: false, dwell_minutes: 45 });
   });
 
+  test('inject form omits the space when empty', async () => {
+    const fetchMock = route({ status: [idle], posts: injected });
+    await renderConsole();
+    await submit(S.inject.submit);
+    expect(bodyOf(posts(fetchMock, 'cars')[0]!)).toEqual({ credential: 'ticket', hold: false });
+  });
+
+  test('inject form sends the space trimmed and upper-cased', async () => {
+    const fetchMock = route({ status: [idle], posts: injected });
+    await renderConsole();
+    fireEvent.change(screen.getByLabelText(S.inject.space), { target: { value: ' e087 ' } });
+    await submit(S.inject.submit);
+    expect(bodyOf(posts(fetchMock, 'cars')[0]!)).toEqual({ credential: 'ticket', hold: false, space: 'E087' });
+  });
+
+  test('a space that breaks the contract pattern is flagged on the field and not sent', async () => {
+    const fetchMock = route({ status: [idle], posts: injected });
+    await renderConsole();
+    fireEvent.change(screen.getByLabelText(S.inject.space), { target: { value: 'E 87' } });
+    await submit(S.inject.submit);
+    expect(screen.getByLabelText(S.inject.space)).toHaveAttribute('aria-invalid', 'true');
+    expect(posts(fetchMock, 'cars')).toHaveLength(0);
+  });
+
+  test('inject 422 known_space shows on the space field', async () => {
+    const body = errorBody('validation.failed', { fields: [{ field: 'space', rule: 'known_space' }] });
+    route({ status: [idle], posts: { cars: () => jsonResponse(422, body) } });
+    await renderConsole();
+    fireEvent.change(screen.getByLabelText(S.inject.space), { target: { value: 'ZZ9' } });
+    await submit(S.inject.submit);
+
+    expect(screen.getByText(en.validation.known_space)).toBeInTheDocument();
+    expect(screen.getByLabelText(S.inject.space)).toHaveAttribute('aria-invalid', 'true');
+  });
+
   test('a card typed and then hidden is not sent', async () => {
     const fetchMock = route({ status: [idle], posts: injected });
     await renderConsole();

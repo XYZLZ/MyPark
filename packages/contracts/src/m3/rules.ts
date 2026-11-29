@@ -1,4 +1,4 @@
-import type { Reservation } from './reservation';
+import type { Reservation, ReservationSpace } from './reservation';
 import { ACTIVE_FOR_CREATE } from './reservation';
 
 /** Client constant: no policy endpoint exposes the booking horizon (M3C-18). */
@@ -123,6 +123,24 @@ export function canChangeVehicle(r: Pick<Reservation, 'status' | 'arrival_at'>, 
 export function orderActive(list: Reservation[]): Reservation[] {
   const rank = (r: Reservation) => (r.status === 'checked_in' ? 0 : 1);
   return [...list].sort((a, b) => rank(a) - rank(b) || Date.parse(a.arrival_at) - Date.parse(b.arrival_at));
+}
+
+export type AssignedSpace = { state: 'assigned'; space: ReservationSpace } | { state: 'assigning' };
+
+/** The space line of a reservation: only a confirmed one has it, and it may still be assigning. */
+export function assignedSpace(r: Pick<Reservation, 'status' | 'space'>): AssignedSpace | null {
+  if (r.status !== 'confirmed') return null;
+  return r.space ? { state: 'assigned', space: r.space } : { state: 'assigning' };
+}
+
+/** `?level=N2&space=E087` for both apps; the web appends `#lot-map`. */
+export function spaceMapQuery(space: ReservationSpace): { level: string; space: string } {
+  return { level: space.level.code, space: space.code };
+}
+
+/** Half-open `[starts_at, ends_at)`: the instants when a held space may be used. */
+export function holdWindowOpen(r: Pick<Reservation, 'hold_window'>, now: number): boolean {
+  return now >= Date.parse(r.hold_window.starts_at) && now < Date.parse(r.hold_window.ends_at);
 }
 
 export function blocksCreate(r: Pick<Reservation, 'status'>): boolean {

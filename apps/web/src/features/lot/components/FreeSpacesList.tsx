@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 export function FreeSpacesList({ level }: { level: LevelView | null }) {
   const t = useTranslations('spaces');
   const groups = (level?.blocks ?? [])
-    .map((block) => ({ block, free: block.spaces.filter((space) => space.state === 'free').map((space) => (space.kind === 'accessible' ? t('accessibleCode', { code: space.code }) : space.code)) }))
+    .map((block) => ({ block, free: block.spaces.filter((space) => space.state === 'free' && !space.reserved).map((space) => (space.kind === 'accessible' ? t('accessibleCode', { code: space.code }) : space.code)) }))
     .filter((group) => group.free.length > 0);
   return (
     <details className="mt-1.5 text-sm">

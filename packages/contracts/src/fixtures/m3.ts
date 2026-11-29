@@ -23,6 +23,13 @@ const holdWindow = {
   ends_at: '2026-12-01T15:20:00Z',
 } satisfies Schemas['HoldWindow'];
 
+const space = {
+  code: 'E087',
+  kind: 'standard',
+  level: { code: 'N2', name: 'Nivel 2' },
+  block: { code: 'A', name: 'Bloque A' },
+} satisfies Schemas['ReservationSpace'];
+
 const base = {
   id: RESERVATION_ID,
   lot_id: LOT_ID,
@@ -37,6 +44,8 @@ const base = {
   checked_in_at: null,
   completed_at: null,
   expired_at: null,
+  space: null,
+  accessible: false,
 } as const;
 
 export const reservationPendingFixture = {
@@ -57,6 +66,13 @@ export const reservationConfirmedFixture = {
   latest_payment: { id: PAYMENT_ID, status: 'succeeded', failure_code: null },
   refund: null,
   stay: null,
+  space,
+} satisfies Schemas['Reservation'];
+
+/** Confirmed and paid, but no space is assigned yet (the guard or a retry assigns one). */
+export const reservationAssigningFixture = {
+  ...reservationConfirmedFixture,
+  space: null,
 } satisfies Schemas['Reservation'];
 
 export const reservationCheckedInFixture = {

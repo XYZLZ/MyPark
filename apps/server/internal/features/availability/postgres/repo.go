@@ -4,7 +4,9 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/availability"
@@ -42,9 +44,9 @@ func (r *Repo) Counts(ctx context.Context, lotID int64) (availability.SnapshotIn
 // live levels with their blocks. The two reads are separate statements, so a
 // layout change between them can leave a space whose level is missing; every
 // layout change sends a full frame afterwards, which corrects it.
-func (r *Repo) Spaces(ctx context.Context, lotID int64) (availability.Layout, error) {
+func (r *Repo) Spaces(ctx context.Context, lotID int64, now time.Time) (availability.Layout, error) {
 	q := dbgen.New(database.Conn(ctx, r.pool))
-	rows, err := q.ListSpaceLayout(ctx, lotID)
+	rows, err := q.ListSpaceLayout(ctx, dbgen.ListSpaceLayoutParams{LotID: lotID, Now: pgtype.Timestamptz{Time: now, Valid: true}})
 	if err != nil {
 		return availability.Layout{}, fmt.Errorf("availability: spaces of lot %d: %w", lotID, err)
 	}
@@ -68,7 +70,7 @@ func (r *Repo) Spaces(ctx context.Context, lotID int64) (availability.Layout, er
 	for i, row := range rows {
 		out.Spaces[i] = availability.SpaceState{
 			Code: row.Code, State: row.Status, Kind: row.Kind,
-			Level: row.LevelCode, Block: row.BlockCode,
+			Level: row.LevelCode, Block: row.BlockCode, Reserved: row.Reserved,
 		}
 	}
 	return out, nil

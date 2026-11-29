@@ -1,6 +1,7 @@
 import {
   errorBody,
   listBody,
+  reservationAssigningFixture,
   reservationCheckedInFixture,
   reservationConfirmedFixture,
   reservationLaterConfirmedFixture,
@@ -112,6 +113,32 @@ describe('Inicio reservation card', () => {
     expect(screen.queryByRole('button', { name: 'Ver QR' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Ver mi reserva' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/reservations');
+  });
+
+  test('card shows Tu espacio with level and block and a map link to /home/map?level=N2&space=E087', async () => {
+    await home(reply(200, page(reservationConfirmedFixture)), STARTS - 60 * 60_000);
+    expect(screen.getByText('Tu espacio: E087 · Nivel 2 · Bloque A')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('link', { name: 'Ver en el mapa: E087' }));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/home/map', params: { level: 'N2', space: 'E087' } });
+  });
+
+  test('card shows Asignando espacio… for a confirmed reservation without a space', async () => {
+    await home(reply(200, page(reservationAssigningFixture)), STARTS - 60 * 60_000);
+    expect(screen.getByText('Asignando espacio…')).toBeOnTheScreen();
+    expect(screen.queryByRole('link', { name: /Ver en el mapa/ })).toBeNull();
+  });
+
+  test('checked-in and pending reservations show no space line', async () => {
+    await home(reply(200, page(reservationCheckedInFixture)), STARTS + 60_000);
+    expect(screen.queryByText(/Tu espacio:|Asignando espacio/)).toBeNull();
+    await cleanup();
+    await home(reply(200, page(reservationPendingFixture)), DUE - 331_000);
+    expect(screen.queryByText(/Tu espacio:|Asignando espacio/)).toBeNull();
+  });
+
+  test('a confirmed reservation whose window has closed shows no space line', async () => {
+    await home(reply(200, page(reservationConfirmedFixture)), ENDS + 60_000);
+    expect(screen.queryByText(/Tu espacio:|Asignando espacio/)).toBeNull();
   });
 
   test('window open: Ver QR, and the card moves there by the clock', async () => {

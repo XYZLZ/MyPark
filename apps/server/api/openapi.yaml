@@ -4293,6 +4293,12 @@ components:
           pattern: '^EMP-[0-9]{3}$'
         hold: { type: boolean, default: false }
         dwell_minutes: { type: integer, minimum: 1, maximum: 600 }
+        space:
+          description: >-
+            The code of the space the car parks in. Without it, the simulator
+            picks the space.
+          type: string
+          pattern: '^[A-Z0-9-]{1,10}$'
     InjectCarResponse:
       type: object
       additionalProperties: false
@@ -4704,7 +4710,10 @@ components:
         block: { type: string, description: Block code within the level., examples: [A] }
         reserved:
           type: boolean
-          description: Always false until reservations are assigned a space.
+          description: >-
+            True while a confirmed reservation assigned to this space has its
+            hold window open. Clients show the reserved state only when
+            `state` is `free`.
     SpaceDelta:
       type: object
       additionalProperties: false
@@ -5086,6 +5095,8 @@ components:
         - latest_payment
         - refund
         - stay
+        - space
+        - accessible
       properties:
         id: { type: string, format: uuid }
         lot_id: { type: string, format: uuid }
@@ -5113,6 +5124,51 @@ components:
           oneOf: [{ $ref: "#/components/schemas/ReservationRefund" }, { type: "null" }]
         stay:
           oneOf: [{ $ref: "#/components/schemas/ReservationStay" }, { type: "null" }]
+        space:
+          description: >-
+            The space assigned to the reservation. Null while
+            `pending_payment`, while waiting for a space to free up, and on
+            rows that were never assigned one. Terminal rows keep the space
+            they had.
+          oneOf: [{ $ref: "#/components/schemas/ReservationSpace" }, { type: "null" }]
+        accessible: { type: boolean, description: True when the driver asked for an accessible space. }
+    ReservationSpace:
+      type: object
+      additionalProperties: false
+      description: A reservation's assigned space. The level and block names are read live.
+      required: [code, kind, level, block]
+      properties:
+        code: { type: string, examples: [E004] }
+        kind: { type: string, enum: [standard, accessible] }
+        level:
+          type: object
+          additionalProperties: false
+          required: [code, name]
+          properties:
+            code: { type: string, examples: [N1] }
+            name: { type: string, examples: [Nivel 1] }
+        block:
+          type: object
+          additionalProperties: false
+          required: [code, name]
+          properties:
+            code: { type: string, examples: [A] }
+            name: { type: string, examples: [Bloque A] }
+    SpaceHistoryEntry:
+      type: object
+      additionalProperties: false
+      description: >-
+        One change of a reservation's assigned space. `from` is null on the
+        first assignment; `to` is null when the space was taken away and no
+        other was free.
+      required: [at, from, to, reason]
+      properties:
+        at: { type: string, format: date-time }
+        from: { type: [string, "null"], description: The previous space code. }
+        to: { type: [string, "null"], description: The new space code. }
+        reason:
+          type: string
+          enum: [initial, occupied, out_of_service, retired, space_freed, kind_changed]
     ReservationList:
       type: object
       required: [data, meta]
@@ -5147,6 +5203,12 @@ components:
         lot_id: { type: string, format: uuid }
         vehicle_id: { type: string, format: uuid }
         arrival_at: { type: string, format: date-time, description: Any UTC offset or fraction of a second. }
+        accessible:
+          type: boolean
+          description: >-
+            Ask for an accessible space; omitted means false. The reservation
+            is only ever assigned an accessible space, and the create answers
+            `reservation.no_accessible_space` when none is left for the window.
     ChangeVehicleRequest:
       type: object
       additionalProperties: false
@@ -5399,6 +5461,9 @@ components:
         - payments
         - refunds
         - timeline
+        - space
+        - accessible
+        - space_history
       properties:
         id: { type: string, format: uuid }
         status:
@@ -5429,6 +5494,14 @@ components:
           type: array
           description: Oldest first.
           items: { $ref: "#/components/schemas/TimelineEvent" }
+        space:
+          description: The assigned space, with the same rules as `Reservation.space`.
+          oneOf: [{ $ref: "#/components/schemas/ReservationSpace" }, { type: "null" }]
+        accessible: { type: boolean, description: True when the driver asked for an accessible space. }
+        space_history:
+          type: array
+          description: The latest 50 changes of the assigned space, oldest first.
+          items: { $ref: "#/components/schemas/SpaceHistoryEntry" }
     AdminStay:
       type: object
       additionalProperties: false
@@ -6128,7 +6201,7 @@ components:
         reason: { type: string, enum: [order, too_long, future] }
     AlertKind:
       type: string
-      enum: [reservation_unadmitted, refund_failed, sensor_drift, stay_overrun]
+      enum: [reservation_unadmitted, refund_failed, sensor_drift, stay_overrun, space_unassigned]
     AlertState:
       type: string
       enum: [open, resolved]
@@ -6143,7 +6216,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: "#/components/schemas/AlertKind" }
-        reason: { type: [string, "null"], description: "The `details.reason` code, or null." }
+        reason:
+          type: [string, "null"]
+          description: >-
+            The `details.reason` code, or null. A `space_unassigned` alert
+            carries `no_space` or `no_accessible_space`.
         state: { $ref: "#/components/schemas/AlertState" }
         opened_at: { type: string, format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
@@ -6180,7 +6257,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: "#/components/schemas/AlertKind" }
-        reason: { type: [string, "null"], description: "The `details.reason` code, or null." }
+        reason:
+          type: [string, "null"]
+          description: >-
+            The `details.reason` code, or null. A `space_unassigned` alert
+            carries `no_space` or `no_accessible_space`.
         state: { $ref: "#/components/schemas/AlertState" }
         opened_at: { type: string, format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
@@ -6646,7 +6727,9 @@ components:
       description: >-
         The reservation is refused: a no-show block (`details.blocked_until`),
         a closed lot, an active reservation already held, no free space for an
-        arrival this soon, or the cap reached in the window.
+        arrival this soon, the cap reached in the window, or (create only, for
+        an `accessible` request) no accessible space left for the window
+        (`reservation.no_accessible_space`).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -6661,6 +6744,8 @@ components:
               value: { error: { code: reservation.no_space_now, message: no space now, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
             capacityReached:
               value: { error: { code: reservation.capacity_reached, message: capacity reached, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+            noAccessibleSpace:
+              value: { error: { code: reservation.no_accessible_space, message: no accessible space, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
     ReservationArrivalInvalid:
       description: Input validation failed, the arrival time is in the past, or it is beyond the booking horizon.
       content:

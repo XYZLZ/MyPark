@@ -1,6 +1,6 @@
 'use client';
 
-import { ApiError, lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
+import { ApiError, holdWindowOpen, lotQueryKeys, orderActive, type Availability, type Reservation } from '@mypark/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { shouldRetry } from '@/providers/query-provider';
@@ -15,6 +15,8 @@ type ActiveOptions = {
   lotId?: string;
   origin?: string | null;
   now?: () => number;
+  /** False while no session exists: nothing is fetched and the list stays empty. */
+  enabled?: boolean;
 };
 
 const selectOrdered = (data: { items: Reservation[] }) => orderActive(data.items);
@@ -25,9 +27,10 @@ const isForbidden = (error: unknown): boolean => error instanceof ApiError && er
  * The driver's active reservations, kept fresh by the rules in design 6.4 (M3C-21): the window
  * focus refetch (TanStack default), a lot availability change at most once per 10 s, and one
  * timer at each hold window edge. The cache holds the raw page; ordering happens in `select`.
- * A 403 (an admin session) is `forbidden`, not an error to retry (M3C-46).
+ * While a confirmed reservation's window is open the availability `version` joins the key, so a space
+ * reassignment (which changes no count) refreshes the card too (D17). A 403 (an admin session) is `forbidden`, not an error to retry (M3C-46).
  */
-export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveOptions = {}) {
+export function useActiveReservations({ lotId, origin, now = Date.now, enabled = true }: ActiveOptions = {}) {
   const queryClient = useQueryClient();
   const live = lotId !== undefined && Boolean(origin);
   // The clock lives in a ref: an inline `now` must not rebuild the subscription or the timers (it would drop the throttle).
@@ -43,14 +46,24 @@ export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveO
     queryKey: reservationKeys.active,
     queryFn: ({ signal }) => listReservations('active', { signal }),
     select: selectOrdered,
+    enabled,
     retry: (count, error) => !isForbidden(error) && shouldRetry(count, error),
   });
   const list = query.data ?? [];
+  // Read at event time: the list and the clock move without rebuilding the subscription.
+  const listRef = useRef(list);
+  useEffect(() => {
+    listRef.current = list;
+  });
 
   useEffect(() => {
     if (!live || lotId === undefined) return;
     const key = lotQueryKeys.availability(lotId);
-    const read = (a: Availability | undefined) => (a ? `${a.available}:${a.effective_holds}` : null);
+    // The key changes shape when a window opens or closes, so the first frame after each edge differs once
+    // and costs one extra refetch (the edge timer refetches too); harmless and throttled.
+    const windowOpen = () => listRef.current.some((r) => r.status === 'confirmed' && holdWindowOpen(r, nowRef.current()));
+    const read = (a: Availability | undefined) =>
+      a ? `${a.available}:${a.effective_holds}${windowOpen() ? `:${a.version}` : ''}` : null;
     let seen = read(queryClient.getQueryData<Availability>(key));
     let lastRun = Number.NEGATIVE_INFINITY;
     let trailing: ReturnType<typeof setTimeout> | undefined;

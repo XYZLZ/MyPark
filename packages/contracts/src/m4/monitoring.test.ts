@@ -130,7 +130,7 @@ test('adminRefundResultSchema pins the refund to a pending admin_override', () =
 });
 
 test('constants carry the contract values', () => {
-  expect(ALERT_KINDS).toEqual(['reservation_unadmitted', 'refund_failed', 'sensor_drift', 'stay_overrun']);
+  expect(ALERT_KINDS).toEqual(['reservation_unadmitted', 'refund_failed', 'sensor_drift', 'stay_overrun', 'space_unassigned']);
   expect(ALERT_STATES).toEqual(['open', 'resolved']);
   expect(REFUND_FAILED_REASONS).toEqual(['max_attempts', 'finalize_failed', 'apply_failed', 'duplicate_charge', 'orphan_charge', 'gateway_inconsistent']);
   expect(NOT_REFUNDABLE_REASONS).toEqual(['not_gateway', 'history', 'pending', 'refund_in_progress', 'already_refunded', 'already_returned', 'no_open_alert']);
