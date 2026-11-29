@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,6 +20,8 @@ type spaceCall struct {
 	lotID  int64
 	code   string
 	events int64
+	// remaining is the time left on the hook's context deadline (zero when it has none).
+	remaining time.Duration
 }
 
 // recordingHook is a SpaceHook double. It counts the committed device events at
@@ -34,6 +37,9 @@ func (h *recordingHook) SpaceChanged(ctx context.Context, lotID int64, code stri
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	c := spaceCall{lotID: lotID, code: code}
+	if d, ok := ctx.Deadline(); ok {
+		c.remaining = time.Until(d)
+	}
 	if h.e != nil {
 		c.events = h.e.eventRows()
 	}
@@ -62,6 +68,11 @@ func TestDeviceEvents_SensorCallsSpaceHookAfterCommit(t *testing.T) {
 	calls := hook.snapshot()
 	if len(calls) != 1 || calls[0].lotID != e.lotID || calls[0].code != "E005" || calls[0].events != 1 {
 		t.Fatalf("calls = %+v, want one (lot, E005) after the event committed", calls)
+	}
+
+	// The hook runs detached with a 3 s deadline, so stuck rows cannot hold the device's answer.
+	if r := calls[0].remaining; r <= 0 || r > 3*time.Second {
+		t.Errorf("hook deadline remaining = %v, want within (0, 3s]", r)
 	}
 
 	// A replay answers from the store and must not call the hook again.

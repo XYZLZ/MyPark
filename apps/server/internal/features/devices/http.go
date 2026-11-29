@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -25,6 +26,9 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/response"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/router"
 )
+
+// spaceHookTimeout bounds the guard hook that runs after a committed change (design D12).
+const spaceHookTimeout = 3 * time.Second
 
 // HeaderReplayed marks the stored answer of an earlier call.
 const HeaderReplayed = "Idempotent-Replayed"
@@ -195,7 +199,9 @@ func (h *Handler) process(ctx context.Context, dev authz.Device, ev gate.Event, 
 // spaceChanged runs the guard hook for a committed sensor event. Replays never
 // reach it (they answer from the store) and a rejected code is not an ack. The
 // context is detached from cancellation so a client that hangs up does not
-// abandon the reassignment of a change that already committed.
+// abandon the reassignment of a change that already committed, and it carries a
+// 3 s deadline so a pile of stuck rows cannot hold the device's answer (the next
+// tick heals whatever the deadline cuts short).
 func (h *Handler) spaceChanged(ctx context.Context, dev authz.Device, ev gate.Event, res gate.Result) {
 	if h.spaces == nil || ev.Type != gate.EventSensorChanged || res.Result != gate.OutcomeAck {
 		return
@@ -207,7 +213,9 @@ func (h *Handler) spaceChanged(ctx context.Context, dev authz.Device, ev gate.Ev
 	if !ok || p.Occupied {
 		return
 	}
-	if err := h.spaces.SpaceChanged(context.WithoutCancel(ctx), dev.LotID, p.SpaceCode); err != nil {
+	hookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), spaceHookTimeout)
+	defer cancel()
+	if err := h.spaces.SpaceChanged(hookCtx, dev.LotID, p.SpaceCode); err != nil {
 		h.log.WarnContext(ctx, "devices: space guard hook failed; the next tick heals", "lot_id", dev.LotID, "space", p.SpaceCode, "err", err)
 	}
 }

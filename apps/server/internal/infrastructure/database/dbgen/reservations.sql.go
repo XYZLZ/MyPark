@@ -1107,7 +1107,7 @@ from reservations r
 left join spaces s on s.id = r.space_id
 where r.lot_id = $1 and r.status = 'confirmed' and upper(r.hold_window) > $2::timestamptz
   and (
-       (r.space_id is null and r.space_waiting_since is null)
+       (r.space_id is null and r.space_waiting_since is null and r.hold_window @> $2::timestamptz)
     or (r.space_waiting_since is not null and r.hold_window @> $2::timestamptz)
     or (s.code = $3::text and (
            s.retired_at is not null
@@ -1129,7 +1129,9 @@ type ListGuardCandidatesForSpaceParams struct {
 }
 
 // The sensor and admin hooks' candidates (D12): the rows of ListGuardCandidates
-// that concern one space (c to f) plus the lot's unassigned and waiting rows (a, b).
+// that concern one space (c to f) plus the lot's waiting rows (b) and the unassigned
+// rows whose window is open (a). A future-window unassigned row cannot use a space
+// freed now (PickSpace ignores the sensor state for it), so the 30 s tick keeps it.
 func (q *Queries) ListGuardCandidatesForSpace(ctx context.Context, arg ListGuardCandidatesForSpaceParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, listGuardCandidatesForSpace,
 		arg.LotID,

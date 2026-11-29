@@ -578,3 +578,26 @@ func TestGuard_SpaceChangedBeforeDebounce(t *testing.T) {
 		t.Errorf("audit rows = %d, want 0", n)
 	}
 }
+
+// A freed space helps only the bookings whose window is open (D12): a
+// future-window unassigned row is left to the 30 s tick, so a hook never replays
+// it one transaction at a time.
+func TestGuard_SpaceChangedSkipsFutureWindowUnassigned(t *testing.T) {
+	e := newGuardEnv(t)
+	future := e.confirmedUntil(e.clk.Now().Add(3*time.Hour), "", 0)
+	now := e.open("", 0)
+	if err := e.guard.SpaceChanged(t.Context(), e.lot, "E001"); err != nil {
+		t.Fatalf("SpaceChanged: %v", err)
+	}
+	if code, _ := e.spaceOf(now); code == "" {
+		t.Error("the open-window unassigned row was not served by the hook")
+	}
+	e.wantSpace(future, "")
+	if r := e.tick(); r.Assigned != 1 {
+		t.Fatalf("tick = %+v, want the future row assigned", r)
+	}
+	if code, _ := e.spaceOf(future); code == "" {
+		t.Error("the tick left the future-window row unassigned")
+	}
+	e.done()
+}

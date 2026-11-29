@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -18,6 +19,9 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/response"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/router"
 )
+
+// spaceHookTimeout bounds the guard hook that runs after a committed change (design D12).
+const spaceHookTimeout = 3 * time.Second
 
 // SpaceHook runs after a committed admin space change so the assigned space
 // guard can reassign at once (design D12). An error is logged, never returned:
@@ -46,7 +50,8 @@ func (h *AdminHandler) spaceChanged(ctx context.Context, code string) {
 	if h.spaces == nil {
 		return
 	}
-	ctx = context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), spaceHookTimeout)
+	defer cancel()
 	lotID, err := h.svc.PilotLotID(ctx)
 	if err == nil {
 		err = h.spaces.SpaceChanged(ctx, lotID, code)
