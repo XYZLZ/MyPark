@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -840,12 +841,17 @@ func TestPark_WantedSpaceWhenFree(t *testing.T) {
 
 func TestPark_WantedSpaceTakenFallsBack(t *testing.T) {
 	r := newRig(t, 22, nil)
+	var logs strings.Builder
+	r.sim.SetLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
 	first := &Car{Cred: CredTicket, Hold: true, WantSpace: "E087"}
 	r.sim.Arrive(first)
 	r.run(t)
 	second := &Car{Cred: CredTicket, Hold: true, WantSpace: "E087"}
 	r.sim.Arrive(second)
 	r.run(t)
+	if !strings.Contains(logs.String(), `"wanted":"E087"`) || !strings.Contains(logs.String(), `"chosen":"`+second.Space+`"`) {
+		t.Errorf("fallback not logged with both codes: %s", logs.String())
+	}
 	if first.Space != "E087" || second.Space == "" || second.Space == "E087" {
 		t.Errorf("spaces = %q and %q, want E087 then another free space", first.Space, second.Space)
 	}

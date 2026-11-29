@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -105,6 +106,15 @@ type FleetSim struct {
 	faults map[string]Fault
 	inside int
 	drop   float64 // chance that a sensor event is lost
+	logger *slog.Logger
+}
+
+// SetLogger sets the logger for diagnostics such as a wanted space that is
+// taken; nil, the default, logs nothing. Call it before cars arrive.
+func (f *FleetSim) SetLogger(l *slog.Logger) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logger = l
 }
 
 // NewFleetSim returns a simulator over the fleet manifest. It starts with no
@@ -407,6 +417,8 @@ func (f *FleetSim) park(ctx context.Context, r *carRun) {
 		if w := r.car.WantSpace; w != "" {
 			if j := slices.Index(f.free, w); j >= 0 {
 				i = j
+			} else if f.logger != nil {
+				f.logger.Info("simulator: the wanted space is taken, parking elsewhere", "wanted", w, "chosen", f.free[i])
 			}
 		}
 		r.car.Space = f.free[i]

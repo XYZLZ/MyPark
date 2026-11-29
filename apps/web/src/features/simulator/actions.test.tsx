@@ -138,6 +138,17 @@ describe('inject', () => {
     expect(posts(fetchMock, 'cars')).toHaveLength(0);
   });
 
+  test('inject 422 known_space shows on the space field', async () => {
+    const body = errorBody('validation.failed', { fields: [{ field: 'space', rule: 'known_space' }] });
+    route({ status: [idle], posts: { cars: () => jsonResponse(422, body) } });
+    await renderConsole();
+    fireEvent.change(screen.getByLabelText(S.inject.space), { target: { value: 'ZZ9' } });
+    await submit(S.inject.submit);
+
+    expect(screen.getByText(en.validation.known_space)).toBeInTheDocument();
+    expect(screen.getByLabelText(S.inject.space)).toHaveAttribute('aria-invalid', 'true');
+  });
+
   test('a card typed and then hidden is not sent', async () => {
     const fetchMock = route({ status: [idle], posts: injected });
     await renderConsole();

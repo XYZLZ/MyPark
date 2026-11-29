@@ -305,6 +305,9 @@ func InjectCredentials() []string {
 	return nil
 }
 
+// SpacePattern is the regular expression an injected space code must match.
+func SpacePattern() string { return spacePattern.String() }
+
 // QRPattern is the regular expression a qr value must match.
 func QRPattern() string { return qrPattern.String() }
 

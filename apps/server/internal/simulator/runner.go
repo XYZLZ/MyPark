@@ -283,6 +283,7 @@ func (r *Runner) newSession(ctx context.Context, p StartParams, codes []string, 
 		r: r, p: p, startedAt: r.d.Wall.Now(), clock: clk, eng: eng, done: make(chan struct{}), drained: make(chan struct{}),
 		fleet: NewFleetSim(eng, r.d.Client, r.d.FleetSecret, r.d.Log), implicit: implicit, res: res,
 	}
+	s.fleet.SetLogger(r.d.Logger)
 	if len(codes) > 0 {
 		s.fleet.SetSpaces(codes)
 	}
