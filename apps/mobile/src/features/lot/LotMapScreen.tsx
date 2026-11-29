@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -10,8 +11,10 @@ import { MapLegend } from './components/MapLegend';
 import { SpaceMap } from './components/SpaceMap';
 import { SpacesSummary } from './components/SpacesSummary';
 import { StatusPill } from './components/StatusPill';
-import { mapCardStyle, resolveLevel } from './map-layout';
+import { mapCardStyle } from './map-layout';
+import { codeParam } from './spaceParam';
 import { useLotData } from './useLotData';
+import { useMapFocus } from './useMapFocus';
 
 /**
  * The whole lot, one level at a time (M2B-49, design §7.1): a level switcher, then the blocks of the selected level. It sits
@@ -20,8 +23,10 @@ import { useLotData } from './useLotData';
  */
 export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
   const { availability, layout, connection, mapReady, loadError, retry, snapshotAt } = useLotData();
-  const [levelCode, setLevelCode] = useState<string | undefined>(undefined);
-  const level = resolveLevel(layout, levelCode);
+  // `level` and `space` come from the "Ver en el mapa" link; anything that is not a code is ignored.
+  const params = useLocalSearchParams<{ level?: string; space?: string }>();
+  const [levelCode, setLevelCode] = useState<string | undefined>(() => codeParam(params.level));
+  const { level, own, ownOnLevel } = useMapFocus(layout, levelCode, codeParam(params.space));
 
   return (
     <ScreenScroll edge={edge} header="stack">
@@ -40,9 +45,9 @@ export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
               />
             </View>
           ) : null}
-          <SpaceMap layout={layout} ready={mapReady} level={levelCode} onLevelChange={setLevelCode} />
-          <MapLegend />
-          {layout ? <SpacesSummary level={level} layout={layout} /> : null}
+          <SpaceMap layout={layout} ready={mapReady} level={level?.code} highlight={own} onLevelChange={setLevelCode} />
+          <MapLegend showYours={ownOnLevel} />
+          {layout ? <SpacesSummary level={level} layout={layout} highlight={own} /> : null}
         </View>
       )}
     </ScreenScroll>
