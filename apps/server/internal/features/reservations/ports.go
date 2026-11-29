@@ -153,9 +153,14 @@ type Repo interface {
 	QRData(ctx context.Context, userID int64, id uuid.UUID) (QRData, error)
 	// LockLot takes the lot_occupancy row FOR UPDATE (first in the lock order).
 	LockLot(ctx context.Context, lotID int64) error
-	// BumpLot raises the lot version and notifies lot_changed (design 8.2). The
-	// caller holds the lot lock.
+	// BumpLot raises the lot version and notifies lot_changed (design 8.2), then
+	// the layout (NotifyReserved): a hold change can change which spaces are
+	// reserved. The caller holds the lot lock.
 	BumpLot(ctx context.Context, lotID int64, now time.Time) error
+	// NotifyReserved notifies space_layout_changed, so streams send a full
+	// spaces frame. For the paths that change the reserved flag without
+	// BumpLot: check-in, void restore, late entry pass, unadmitted cancel.
+	NotifyReserved(ctx context.Context, lotID int64) error
 	// UserContact is the recipient of the user's emails. ok is false when the
 	// account was deleted (or is gone): there is no one to write to.
 	UserContact(ctx context.Context, userID int64) (c Contact, ok bool, err error)
@@ -264,6 +269,7 @@ type EntryRow struct {
 	PublicID                           uuid.UUID
 	Status                             Status
 	Nonce                              []byte
+	SpaceID                            *int64 // the assigned space, nil without one
 	Window                             Window
 }
 

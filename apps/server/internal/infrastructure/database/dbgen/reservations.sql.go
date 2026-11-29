@@ -1449,7 +1449,7 @@ func (q *Queries) LockReservationForApply(ctx context.Context, id int64) (LockRe
 }
 
 const lockReservationForEntry = `-- name: LockReservationForEntry :one
-select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce,
+select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce, r.space_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
 from reservations r
 where r.lot_id = $1 and r.id = $2
@@ -1468,6 +1468,7 @@ type LockReservationForEntryRow struct {
 	TariffVersionID int64
 	Status          string
 	QrNonce         []byte
+	SpaceID         pgtype.Int8
 	WindowStart     pgtype.Timestamptz
 	WindowEnd       pgtype.Timestamptz
 }
@@ -1483,6 +1484,7 @@ func (q *Queries) LockReservationForEntry(ctx context.Context, arg LockReservati
 		&i.TariffVersionID,
 		&i.Status,
 		&i.QrNonce,
+		&i.SpaceID,
 		&i.WindowStart,
 		&i.WindowEnd,
 	)
@@ -1803,6 +1805,29 @@ func (q *Queries) ReadSlotLoads(ctx context.Context, arg ReadSlotLoadsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const reservedSpacesDigest = `-- name: ReservedSpacesDigest :one
+select coalesce(md5(string_agg(s.code, ',' order by s.code)), '')::text as digest
+from reservations r
+join spaces s on s.id = r.space_id
+where r.lot_id = $1 and r.status = 'confirmed' and r.hold_window @> $2::timestamptz
+  and s.retired_at is null
+`
+
+type ReservedSpacesDigestParams struct {
+	LotID int64
+	Now   pgtype.Timestamptz
+}
+
+// A digest of the codes of the live spaces reserved at @now (the same rule as
+// ListSpaceLayout.reserved), empty when none is. The hold-boundary job compares
+// it between ticks to see a reserved change that leaves the hold count as it was.
+func (q *Queries) ReservedSpacesDigest(ctx context.Context, arg ReservedSpacesDigestParams) (string, error) {
+	row := q.db.QueryRow(ctx, reservedSpacesDigest, arg.LotID, arg.Now)
+	var digest string
+	err := row.Scan(&digest)
+	return digest, err
 }
 
 const setClosureRefundReason = `-- name: SetClosureRefundReason :execrows

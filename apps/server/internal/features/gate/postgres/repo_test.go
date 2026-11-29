@@ -191,7 +191,7 @@ func TestCounts_IgnoreRetired(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		states, err := q.ListSpaceLayout(ctx, lotID)
+		states, err := q.ListSpaceLayout(ctx, dbgen.ListSpaceLayoutParams{LotID: lotID, Now: pgtype.Timestamptz{Time: now, Valid: true}})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -43,7 +43,7 @@ func (r *blockingRepo) Counts(ctx context.Context, _ int64) (availability.Snapsh
 	return availability.SnapshotInput{Capacity: 280, Version: r.version}, nil
 }
 
-func (r *blockingRepo) Spaces(context.Context, int64) (availability.Layout, error) {
+func (r *blockingRepo) Spaces(context.Context, int64, time.Time) (availability.Layout, error) {
 	return availability.Layout{Spaces: []availability.SpaceState{{Code: "E001", State: "free"}}}, nil
 }
 

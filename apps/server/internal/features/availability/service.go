@@ -15,7 +15,7 @@ const upcomingWindow = 2 * time.Hour
 // Holds and UpcomingArrivals2h, which come from the reservations port.
 type Repo interface {
 	Counts(ctx context.Context, lotID int64) (SnapshotInput, error)
-	Spaces(ctx context.Context, lotID int64) (Layout, error)
+	Spaces(ctx context.Context, lotID int64, now time.Time) (Layout, error)
 }
 
 // Service computes the availability of a lot.
@@ -55,5 +55,5 @@ func (s *Service) LotStatus(ctx context.Context, lotID int64) (string, error) {
 
 // Spaces returns the live levels and spaces of the lot, in map order.
 func (s *Service) Spaces(ctx context.Context, lotID int64) (Layout, error) {
-	return s.repo.Spaces(ctx, lotID)
+	return s.repo.Spaces(ctx, lotID, s.clk.Now())
 }

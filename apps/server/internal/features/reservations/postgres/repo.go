@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -515,6 +516,15 @@ func (r *Repo) BumpLot(ctx context.Context, lotID int64, now time.Time) error {
 	if err := q.NotifyLotChanged(ctx, dbgen.NotifyLotChangedParams{LotID: lotID, Version: version}); err != nil {
 		return fmt.Errorf("reservations: notify lot %d: %w", lotID, err)
 	}
+	return r.NotifyReserved(ctx, lotID)
+}
+
+// NotifyReserved implements reservations.Repo: a full spaces frame on commit,
+// because the reserved flag of a space changed (a delta carries no such flag).
+func (r *Repo) NotifyReserved(ctx context.Context, lotID int64) error {
+	if err := r.q(ctx).NotifyLayoutChanged(ctx, strconv.FormatInt(lotID, 10)); err != nil {
+		return fmt.Errorf("reservations: notify layout of lot %d: %w", lotID, err)
+	}
 	return nil
 }
 
@@ -573,7 +583,8 @@ func (r *Repo) LockForEntry(ctx context.Context, lotID, id int64) (reservations.
 	return reservations.EntryRow{
 		ID: row.ID, UserID: row.UserID, LotID: lotID, TariffVersionID: row.TariffVersionID, PublicID: row.PublicID,
 		Status: reservations.Status(row.Status), Nonce: row.QrNonce,
-		Window: reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
+		SpaceID: optInt8(row.SpaceID),
+		Window:  reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
 	}, nil
 }
 
@@ -902,4 +913,12 @@ func (r *Repo) OpenSpaceUnassignedAlert(ctx context.Context, lotID int64, reserv
 		return fmt.Errorf("reservations: open space_unassigned alert: %w", err)
 	}
 	return nil
+}
+
+// optInt8 is the value of a nullable bigint, nil for null.
+func optInt8(v pgtype.Int8) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
 }

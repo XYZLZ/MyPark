@@ -62,7 +62,7 @@ func (g GateAccess) LockForEntry(ctx context.Context, lotID int64, ref gate.Rese
 	}
 	return gate.ReservationEntry{
 		ID: row.ID, UserID: row.UserID, LotID: row.LotID, TariffVersionID: row.TariffVersionID, PublicID: row.PublicID,
-		Status: string(row.Status), WindowStart: row.Window.Start, WindowEnd: row.Window.End,
+		Status: string(row.Status), WindowStart: row.Window.Start, WindowEnd: row.Window.End, SpaceID: row.SpaceID,
 	}, nil
 }
 
@@ -100,7 +100,19 @@ func (g GateAccess) CheckIn(ctx context.Context, r gate.ReservationEntry, now ti
 	if err := g.s.repo.CheckIn(ctx, r.ID, now); err != nil {
 		return err
 	}
-	return g.release(ctx, r)
+	if err := g.release(ctx, r); err != nil {
+		return err
+	}
+	return g.notifyReserved(ctx, r.LotID, r.SpaceID)
+}
+
+// notifyReserved sends the full spaces frame for a reserved flag that changed.
+// A reservation with no space changes none.
+func (g GateAccess) notifyReserved(ctx context.Context, lotID int64, space *int64) error {
+	if space == nil {
+		return nil
+	}
+	return g.s.repo.NotifyReserved(ctx, lotID)
 }
 
 func (g GateAccess) release(ctx context.Context, r gate.ReservationEntry) error {
@@ -142,6 +154,9 @@ func (g GateAccess) CancelUnadmitted(ctx context.Context, r gate.ReservationEntr
 	}, now); err != nil {
 		return err
 	}
+	if err := g.notifyReserved(ctx, r.LotID, r.SpaceID); err != nil {
+		return err
+	}
 	rsv := ApplyRow{ID: r.ID, PublicID: r.PublicID, UserID: r.UserID, LotID: r.LotID, FeeCents: fee.AmountCents}
 	return g.s.enqueueCancelled(ctx, rsv, refundPending, payments.RefundFacilityUnavailable, cancelledBySystem)
 }
@@ -172,6 +187,9 @@ func (g GateAccess) RestoreAfterVoid(ctx context.Context, reservationID int64, n
 		return "", err
 	}
 	if err := g.s.repo.UndoCheckIn(ctx, r.ID, now); err != nil {
+		return "", err
+	}
+	if err := g.notifyReserved(ctx, r.LotID, r.SpaceID); err != nil {
 		return "", err
 	}
 	closed, err := g.s.repo.ClosureOverlaps(ctx, r.LotID, r.Window)
@@ -208,7 +226,10 @@ func (g GateAccess) LateEntryPass(ctx context.Context, reservationID int64, now 
 	if _, err := g.s.repo.EnsureAndLockSlots(ctx, r.LotID, r.Window); err != nil {
 		return false, err
 	}
-	return true, g.s.repo.DecSlots(ctx, r.LotID, r.Window)
+	if err := g.s.repo.DecSlots(ctx, r.LotID, r.Window); err != nil {
+		return false, err
+	}
+	return true, g.notifyReserved(ctx, r.LotID, r.SpaceID)
 }
 
 // Complete implements gate.Reservations: the exit pass of the reservation's

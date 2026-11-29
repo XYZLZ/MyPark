@@ -495,3 +495,73 @@ func TestHoldBoundaryJob_AnotherTransactionPublished(t *testing.T) {
 		}
 	})
 }
+
+// listenLayout returns a connection LISTENing on space_layout_changed.
+func (e *jobEnv) listenLayout() *pgxpool.Conn {
+	e.t.Helper()
+	conn, err := e.db.App.Acquire(e.t.Context())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(conn.Release)
+	if _, err := conn.Exec(e.t.Context(), `listen space_layout_changed`); err != nil {
+		e.t.Fatal(err)
+	}
+	return conn
+}
+
+// layoutNotified reports whether a layout notification for the lot arrives
+// within wait.
+func (e *jobEnv) layoutNotified(conn *pgxpool.Conn, wait time.Duration) bool {
+	e.t.Helper()
+	ctx, cancel := context.WithTimeout(e.t.Context(), wait)
+	defer cancel()
+	n, err := conn.Conn().WaitForNotification(ctx)
+	if err != nil {
+		return false
+	}
+	if want := fmt.Sprint(e.lot); n.Payload != want {
+		e.t.Fatalf("layout notification payload = %q, want %s", n.Payload, want)
+	}
+	return true
+}
+
+// assign puts a reservation on the space of the lot.
+func (e *jobEnv) assign(id int64, code string) {
+	e.t.Helper()
+	e.exec(`update reservations set space_id = (select id from spaces where lot_id = $2 and code = $3),
+	        space_assigned_at = confirmed_at where id = $1`, id, e.lot, code)
+}
+
+// One window closes on E001 as another opens on E002: the hold count stays 1,
+// but the reserved spaces changed, so the job sends a full layout frame once.
+func TestHoldBoundary_ReservedDigest(t *testing.T) {
+	e := newJobEnv(t, nil)
+	d := testsupport.SeedDrivers(t, e.db, 2)
+	first := jobsNow.Add(time.Hour) // A on E001: [15:25, 16:00)
+	a := e.rsv(d[0], "confirmed", jobsNow, first)
+	b := e.rsv(d[1], "confirmed", jobsNow, first.Add(35*time.Minute)) // B on E002: [16:00, 16:35)
+	e.assign(a, "E001")
+	e.assign(b, "E002")
+	conn := e.listenLayout()
+	job := newBoundary(e)
+
+	e.tick(job, first.Add(-time.Hour), 1) // nothing reserved yet: the first look sends no layout frame
+	if e.layoutNotified(conn, 300*time.Millisecond) {
+		t.Error("layout notified with no reserved space")
+	}
+	e.tick(job, first.Add(-36*time.Minute), 0)
+	e.tick(job, first.Add(-35*time.Minute), 1) // A opens: the digest goes from "" to E001, the hold count 0 to 1
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification when E001 became reserved")
+	}
+	e.tick(job, first.Add(-time.Minute), 0)
+	e.tick(job, first, 1) // 1 hold before and after, but E001 -> E002
+	if !e.layoutNotified(conn, 5*time.Second) {
+		t.Error("no layout notification when the reserved space changed with the count")
+	}
+	e.tick(job, first.Add(time.Minute), 0)
+	if e.layoutNotified(conn, 300*time.Millisecond) {
+		t.Error("layout notified with no change")
+	}
+}

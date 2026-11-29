@@ -116,6 +116,17 @@ select count(*)::int from reservations
 where lot_id = @lot_id and status = 'confirmed' and hold_window @> @now::timestamptz;
 
 
+-- name: ReservedSpacesDigest :one
+-- A digest of the codes of the live spaces reserved at @now (the same rule as
+-- ListSpaceLayout.reserved), empty when none is. The hold-boundary job compares
+-- it between ticks to see a reserved change that leaves the hold count as it was.
+select coalesce(md5(string_agg(s.code, ',' order by s.code)), '')::text as digest
+from reservations r
+join spaces s on s.id = r.space_id
+where r.lot_id = @lot_id and r.status = 'confirmed' and r.hold_window @> @now::timestamptz
+  and s.retired_at is null;
+
+
 -- name: CountUpcomingArrivals :one
 -- Confirmed arrivals in (@now, @until] (design s8.4).
 select count(*)::int from reservations
@@ -283,7 +294,7 @@ where r.lot_id = @lot_id and r.public_id = @public_id;
 
 -- name: LockReservationForEntry :one
 -- Taken after the lot lock (design 8.1, QR entry); the caller re-checks the nonce.
-select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce,
+select r.id, r.public_id, r.user_id, r.tariff_version_id, r.status, r.qr_nonce, r.space_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
 from reservations r
 where r.lot_id = @lot_id and r.id = @id

@@ -13,7 +13,14 @@ where l.id = @lot_id;
 -- The live spaces of the lot with their level and block codes, in the order
 -- the map shows them: level sort and code, block sort and code, then space
 -- code. No device or stay data (M2C-7). Retired spaces are left out.
-select s.code, s.status, s.kind, lv.code as level_code, b.code as block_code
+-- reserved is true while a confirmed reservation assigned to the space has its
+-- hold window open at @now (half-open, as the effective holds count it).
+select s.code, s.status, s.kind, lv.code as level_code, b.code as block_code,
+       exists (
+           select 1 from reservations r
+           where r.space_id = s.id and r.status = 'confirmed'
+             and r.hold_window @> @now::timestamptz
+       ) as reserved
 from spaces s
 join lot_blocks b on b.id = s.block_id
 join lot_levels lv on lv.id = b.level_id

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -217,11 +218,14 @@ func (j *Jobs) remind(ctx context.Context, row ReminderRow) error {
 // design 12.3). Transactions that change holds at their own now bump the lot
 // version themselves (M3B-13).
 //
-// It remembers, per lot, the effective-hold count it last published, in
-// memory. On its first tick for a lot after the process starts, or when the
-// count differs, it bumps lot_occupancy.version and NOTIFYs in a short
-// transaction that locks only lot_occupancy. Comparing counts skips a tick
-// where one window ends as another starts. Worker replicas each keep their
+// It remembers, per lot, the effective-hold count and the digest of the
+// reserved spaces it last published, in memory. On its first tick for a lot after the process starts, or when the
+// count or the digest differs, it bumps lot_occupancy.version and NOTIFYs in a short
+// transaction that locks only lot_occupancy. Comparing counts alone skips a tick
+// where one window ends as another starts, which is why the digest is also
+// compared: it changes when the reserved spaces do, and then the job sends a
+// full spaces frame too (a reserved change is not a delta). A lot nobody has
+// reserved a space on sends no frame on its first tick. Worker replicas each keep their
 // own memory, so two of them may both bump for one change: the second push is
 // a newer snapshot with the same content, which the stream contract allows.
 // A HoldBoundary is for one goroutine, as the job runner calls it.
@@ -234,10 +238,12 @@ type HoldBoundary struct {
 }
 
 // boundaryState is what the job knows of a lot after its last look: the
-// effective-hold count and the lot version that count belongs to.
+// effective-hold count, the digest of the reserved spaces and the lot version
+// they belong to.
 type boundaryState struct {
-	holds   int
-	version int64
+	holds    int
+	reserved string
+	version  int64
 }
 
 // NewHoldBoundary returns the boundary job over pool.
@@ -262,26 +268,32 @@ func (b *HoldBoundary) Tick(ctx context.Context, now time.Time) (bumped int, err
 		// The version is read first, so the count is at least as new as it.
 		n, err := b.holds.EffectiveHolds(ctx, id, now)
 		var version int64
+		var digest string
 		if err == nil {
-			if prev, seen := b.last[id]; seen && prev.holds == n && prev.version == row.Version {
+			digest, err = dbgen.New(b.pool).ReservedSpacesDigest(ctx, dbgen.ReservedSpacesDigestParams{LotID: id, Now: tstz(now)})
+		}
+		if err == nil {
+			prev, seen := b.last[id]
+			if seen && prev.holds == n && prev.reserved == digest && prev.version == row.Version {
 				continue
 			}
-			version, err = b.publish(ctx, id, now)
+			version, err = b.publish(ctx, id, now, digest != prev.reserved)
 		}
 		if err != nil {
 			b.log.ErrorContext(ctx, "reservations: hold boundary notify failed", "lot_row", id, "err", err)
 			errs = append(errs, err)
 			continue
 		}
-		b.last[id] = boundaryState{holds: n, version: version}
+		b.last[id] = boundaryState{holds: n, reserved: digest, version: version}
 		bumped++
 	}
 	return bumped, errors.Join(errs...)
 }
 
 // publish bumps the lot version (occupancy unchanged), notifies on commit and
-// returns the new version.
-func (b *HoldBoundary) publish(ctx context.Context, lotID int64, now time.Time) (published int64, err error) {
+// returns the new version. layout also notifies the layout, for a reserved
+// change.
+func (b *HoldBoundary) publish(ctx context.Context, lotID int64, now time.Time, layout bool) (published int64, err error) {
 	err = b.tx.InTx(ctx, func(ctx context.Context) error {
 		conn := database.Conn(ctx, b.pool)
 		if _, err := conn.Exec(ctx, "set local lock_timeout = '1s'"); err != nil {
@@ -294,6 +306,11 @@ func (b *HoldBoundary) publish(ctx context.Context, lotID int64, now time.Time) 
 		}
 		if err := q.NotifyLotChanged(ctx, dbgen.NotifyLotChangedParams{LotID: lotID, Version: version}); err != nil {
 			return fmt.Errorf("reservations: notify lot changed: %w", err)
+		}
+		if layout {
+			if err := q.NotifyLayoutChanged(ctx, strconv.FormatInt(lotID, 10)); err != nil {
+				return fmt.Errorf("reservations: notify layout changed: %w", err)
+			}
 		}
 		published = version
 		return nil
