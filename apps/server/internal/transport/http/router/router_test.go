@@ -269,30 +269,29 @@ func TestHandle_PanicsOnDevicePathWithoutDevicePolicy(t *testing.T) {
 
 func TestRouter_AttendantPrefixRules(t *testing.T) {
 	newRT := func() *router.Router { return router.New(http.NewServeMux(), (&recorder{}).middlewares()) }
-	mustPanic(t, "/v1/attendant/x", func() {
-		newRT().Handle("GET /v1/attendant/x", router.Policy{Roles: router.AnyRole}, noop)
-	})
-	mustPanic(t, "/v1/attendant/x", func() {
-		newRT().Handle("GET /v1/attendant/x", router.Policy{Roles: router.AdminOnly}, noop)
-	})
-	mustPanic(t, "/v1/attendant/x", func() {
-		newRT().Handle("GET /v1/attendant/x", router.Policy{Roles: router.AnySession}, noop)
-	})
-	mustPanic(t, "/v1/attendant/x", func() {
-		newRT().Handle("GET /v1/attendant/x", router.Policy{Public: true}, noop)
-	})
-	mustPanic(t, "AttendantOnly", func() {
-		newRT().Handle("GET /v1/me", router.Policy{Roles: router.AttendantOnly}, noop)
-	})
-	mustPanic(t, "/v1/admin/x", func() {
-		newRT().Handle("GET /v1/admin/x", router.Policy{Roles: router.AttendantOnly}, noop)
-	})
-	mustPanic(t, "AnySession", func() {
-		newRT().Handle("GET /v1/me", router.Policy{Roles: router.AnySession}, noop)
-	})
-	mustPanic(t, "AnySession", func() {
-		newRT().Handle("POST /v1/auth/logout-all/x", router.Policy{Roles: router.AnySession}, noop)
-	})
+	const (
+		prefixRule = "attendant path requires AttendantOnly"
+		onlyRule   = "AttendantOnly is valid only under /v1/attendant/"
+		sessRule   = "AnySession is valid only on the logout endpoints"
+		mixedRule  = "the attendant role is valid only as AttendantOnly or AnySession"
+	)
+	for _, tc := range []struct {
+		pattern string
+		p       router.Policy
+		rule    string
+	}{
+		{"GET /v1/attendant/x", router.Policy{Roles: router.AnyRole}, prefixRule},
+		{"GET /v1/attendant/x", router.Policy{Roles: router.AdminOnly}, prefixRule},
+		{"GET /v1/attendant/x", router.Policy{Roles: router.AnySession}, prefixRule},
+		{"GET /v1/attendant/x", router.Policy{Public: true}, prefixRule},
+		{"GET /v1/me", router.Policy{Roles: router.AttendantOnly}, onlyRule},
+		{"GET /v1/me", router.Policy{Roles: router.AnySession}, sessRule},
+		{"POST /v1/auth/logout-all/x", router.Policy{Roles: router.AnySession}, sessRule},
+		{"GET /v1/me", router.Policy{Roles: []authz.Role{authz.RoleDriver, authz.RoleAttendant}}, mixedRule},
+		{"GET /v1/vehicles", router.Policy{Roles: []authz.Role{authz.RoleAttendant, authz.RoleAdmin}}, mixedRule},
+	} {
+		mustPanic(t, tc.rule, func() { newRT().Handle(tc.pattern, tc.p, noop) })
+	}
 	rt := newRT()
 	rt.Handle("GET /v1/attendant/x", router.Policy{Roles: router.AttendantOnly}, noop)
 	rt.Handle("POST /v1/auth/logout", router.Policy{Roles: router.AnySession, LegalExempt: true}, noop)

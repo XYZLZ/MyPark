@@ -1,6 +1,10 @@
 package auth_test
 
 import (
+	"crypto/ed25519"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"net/http"
 	"testing"
 	"time"
@@ -18,22 +22,29 @@ const pathAttendantProbe = "/v1/attendant/test-probe"
 // never accepted the legal documents.
 func (e *env) activeAttendant(email string) userInfo {
 	e.t.Helper()
-	lot := testsupport.SeedPilotLot(e.t, e.db)
 	hash, err := e.hasher.PasswordHasher.Hash(e.t.Context(), loginPassword)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	var u userInfo
-	err = e.db.Super.QueryRow(e.t.Context(), `
-		with p as (
-			insert into overflow_places (lot_id, name, address, capacity) values ($1, $3, 'Calle 1', 10) returning id)
-		insert into users (email, password_hash, first_name, last_name, role, status, locale, email_verified_at, attendant_place_id)
-		select $2, $4, 'Att', 'Endant', 'attendant', 'active', 'en', $5::timestamptz, p.id from p
-		returning id, public_id`, lot, email, "Place "+email, hash, e.clock.Now()).Scan(&u.ID, &u.PublicID)
+	_, seeded := testsupport.SeedAttendant(e.t, e.db, testsupport.SeedPilotLot(e.t, e.db), hash, e.clock.Now(), nil)
+	e.exec(`update users set email = $2 where id = $1`, seeded.ID, email)
+	return userInfo{ID: seeded.ID, PublicID: seeded.PublicID}
+}
+
+// forgeToken signs claims with the test key, so a token can carry a role and
+// an audience that Sign would never pair.
+func (e *env) forgeToken(u userInfo, sid uuid.UUID, role, aud string) string {
+	e.t.Helper()
+	tok := gojwt.NewWithClaims(gojwt.SigningMethodEdDSA, gojwt.MapClaims{
+		"iss": jwt.Issuer, "aud": aud, "sub": u.PublicID.String(), "sid": sid.String(), "role": role,
+		"iat": e.clock.Now().Unix(), "exp": e.clock.Now().Add(time.Minute).Unix(),
+	})
+	tok.Header["kid"] = "test"
+	out, err := tok.SignedString(ed25519.NewKeyFromSeed(jwtSeed))
 	if err != nil {
-		e.t.Fatalf("insert attendant: %v", err)
+		e.t.Fatal(err)
 	}
-	return u
+	return out
 }
 
 func (e *env) webLogin(email string) resp {
@@ -46,22 +57,16 @@ func TestAuthenticate_AudienceMustMatchRole(t *testing.T) {
 		e := newEnv(t)
 		u := e.activeAttendant("att@example.com")
 		sid := e.claims(pairOf(t, e.webLogin("att@example.com")).access).SessionID
-		tok, _, err := e.signer.Sign(u.PublicID, sid, authz.RoleDriver) // aud mypark, role driver
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = e.authenticator.Authenticate(t.Context(), tok)
+		tok := e.forgeToken(u, sid, "attendant", jwt.Audience) // right role, wrong audience
+		_, err := e.authenticator.Authenticate(t.Context(), tok)
 		wantAppErr(t, err, apperr.KindUnauthenticated, errcodes.AuthSessionRevoked)
 	})
 	t.Run("driver row with the attendant audience", func(t *testing.T) {
 		e := newEnv(t)
 		u := e.activeDriver("drv@example.com")
 		sid := e.claims(e.loginAccess("drv@example.com")).SessionID
-		tok, _, err := e.signer.Sign(u.PublicID, sid, authz.RoleAttendant) // aud attendant, role attendant
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = e.authenticator.Authenticate(t.Context(), tok)
+		tok := e.forgeToken(u, sid, "driver", jwt.AttendantAudience) // right role, wrong audience
+		_, err := e.authenticator.Authenticate(t.Context(), tok)
 		wantAppErr(t, err, apperr.KindUnauthenticated, errcodes.AuthSessionRevoked)
 	})
 	t.Run("attendant row with the attendant audience", func(t *testing.T) {
@@ -85,8 +90,8 @@ func TestLogin_AttendantOnMobileForbidden(t *testing.T) {
 	if rec.Code != http.StatusForbidden || rec.errCode() != string(errcodes.AuthForbidden) {
 		t.Fatalf("mobile: %d %s, want 403 auth.forbidden", rec.Code, rec.errCode())
 	}
-	if n := e.count(`select count(*) from auth_sessions`); n != 0 {
-		t.Errorf("sessions = %d after a refused login", n)
+	if n := e.count(`select count(*) from auth_sessions where client_kind = 'mobile'`); n != 0 {
+		t.Errorf("mobile sessions = %d after a refused login", n)
 	}
 	if n := e.count(`select count(*) from audit_log where action = 'auth.login_failed'`); n != 0 {
 		t.Errorf("failed-login audit rows = %d, want none", n)
@@ -119,8 +124,9 @@ func TestAttendantRefresh_KeepsAudienceAndHonorsSuspension(t *testing.T) {
 	}
 	e.exec(`update users set status = 'suspended' where id = $1`, u.ID)
 	e.clock.Advance(time.Minute)
-	if rec := e.refresh(next.refresh); rec.Code == http.StatusOK {
-		t.Errorf("refresh of a suspended attendant: %d, want a refusal", rec.Code)
+	rec := e.refresh(next.refresh)
+	if rec.Code != http.StatusUnauthorized || rec.errCode() != string(errcodes.AuthSessionRevoked) {
+		t.Errorf("refresh of a suspended attendant: %d %s, want 401 auth.session_revoked", rec.Code, rec.errCode())
 	}
 }
 
