@@ -3,12 +3,14 @@
  * nothing scrolling sideways, and the header clearing the notch. These read computed padding; the device pass is the
  * real overflow and clipping check.
  */
-import { space } from '@mypark/contracts/fixtures';
+import { listBody, reservationConfirmedFixture, space, userFixture } from '@mypark/contracts/fixtures';
 import { screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { WelcomeScreen } from '@/features/auth/WelcomeScreen';
 import { http } from '@/services/runtime';
+import { useAuthStore } from '@/store/auth';
+import { reply } from '@/testing/response';
 import { countHorizontalScrolls, DEVICE_INSETS, LAYOUT_SIZES, renderAtSize, scrollPadding } from '@/testing/layout';
 import { stubLotApi } from '@/testing/lot-api';
 
@@ -26,6 +28,7 @@ jest.mock('@/features/lot/live/useLiveLot', () => ({
 beforeEach(() => {
   delete mockParams.level;
   delete mockParams.space;
+  useAuthStore.setState({ status: 'signedOut', user: null });
   jest.mocked(http.request).mockReset();
   stubLotApi(jest.mocked(http.request));
 });
@@ -125,9 +128,13 @@ test.each(sizes)('the map with a reserved bay, the own-space ring and a 10-char 
     levels: [longLevel],
     spaces: [space('E001', 'free', { level: 'N1', block: 'A', reserved: true }), space('ZONA-ABCD1', 'free', { level: 'N1', block: 'A' })],
   };
-  mockParams.space = 'ZONA-ABCD1';
+  // The text line names only an assigned space, so the driver holds the long-coded one.
+  useAuthStore.setState({ status: 'signedIn', user: { ...userFixture, role: 'driver' } } as never);
+  const held = { ...reservationConfirmedFixture, space: { ...reservationConfirmedFixture.space, code: 'ZONA-ABCD1', level: { code: 'N1', name: 'Nivel 1' } } };
   jest.mocked(http.request).mockReset();
   stubLotApi(jest.mocked(http.request), undefined, undefined, spaces);
+  const lots = jest.mocked(http.request).getMockImplementation()!;
+  jest.mocked(http.request).mockImplementation(async (req) => (req.path === '/v1/reservations' ? reply(200, listBody([held] as never[], 5)) : lots(req)));
   await renderAtSize(<LotMapScreen edge="tabBar" />, size, { language: 'es-DO' });
   const hidden = { includeHiddenElements: true } as const;
   await screen.findByTestId('space-ZONA-ABCD1', hidden);
@@ -137,5 +144,5 @@ test.each(sizes)('the map with a reserved bay, the own-space ring and a 10-char 
   const cell = screen.getByTestId('space-ZONA-ABCD1', hidden);
   expect(within(cell).getByTestId('yours-mark', hidden)).toBeTruthy();
   expect(StyleSheet.flatten(cell.props.style).width).toBe(cellSize(LAYOUT_SIZES[size].width));
-  expect(screen.getByText('Tu espacio: ZONA-ABCD1')).toBeOnTheScreen();
+  expect(await screen.findByText('Tu espacio: ZONA-ABCD1')).toBeOnTheScreen();
 });

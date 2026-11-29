@@ -152,7 +152,8 @@ test('route params level=N2 and space=E087 open Nivel 2 and highlight E087', asy
   expect(screen.getByRole('tab', { name: 'Nivel 2 · E071–E140' }).props.accessibilityState).toMatchObject({ selected: true });
   expect(within(screen.getByTestId('space-E087', hidden)).getByTestId('yours-mark', hidden)).toBeTruthy();
   expect(screen.getByText('Tu espacio')).toBeOnTheScreen();
-  expect(screen.getByText('Tu espacio: E087')).toBeOnTheScreen();
+  // A signed-out visitor gets a plain highlight: the text line names only an assigned space.
+  expect(screen.queryByText('Tu espacio: E087')).toBeNull();
 });
 
 test.each([
@@ -176,6 +177,17 @@ test('the Tu espacio legend and line show only while the space is on the selecte
   await fireEvent.press(screen.getByRole('tab', { name: 'Nivel 1 · E001–E070' }));
   expect(screen.queryByText('Tu espacio')).toBeNull();
   expect(screen.queryByText('Tu espacio: E087')).toBeNull();
+});
+
+test('the assigned space wins over a stale space param (the link said E088, the driver now holds E087)', async () => {
+  signedInDriver([reservationConfirmedFixture]);
+  mockParams.level = 'N2';
+  mockParams.space = 'E088';
+  await renderScreen(<LotMapScreen edge="tabBar" />, { language: 'es-DO' });
+  expect(await screen.findByText('Tu espacio: E087')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('space-E087', hidden)).getByTestId('yours-mark', hidden)).toBeTruthy();
+  expect(within(screen.getByTestId('space-E088', hidden)).queryByTestId('yours-mark', hidden)).toBeNull();
+  expect(screen.queryByText('Tu espacio: E088')).toBeNull();
 });
 
 function signedInDriver(items: unknown[]) {

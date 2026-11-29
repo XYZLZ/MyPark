@@ -414,6 +414,17 @@ describe('LotLive map arrival and own space', () => {
     expect(screen.queryByText(/^Tu espacio:/)).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /^Nivel 2/ }));
     expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+    // A signed-out visitor gets a plain highlight: the text line names only an assigned space.
+    expect(screen.queryByText('Tu espacio: E087')).toBeNull();
+  });
+
+  test('the assigned space wins over a stale ?space= (the link said E088, the driver now holds E087)', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    const { container } = home({ signedIn: true, initialLevel: 'N2', highlight: 'E088' });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(container.querySelector('[data-code="E087"]')).toHaveAttribute('data-yours');
+    expect(container.querySelector('[data-code="E088"]')).not.toHaveAttribute('data-yours');
     expect(screen.getByText('Tu espacio: E087')).toBeInTheDocument();
+    expect(screen.queryByText('Tu espacio: E088')).toBeNull();
   });
 });

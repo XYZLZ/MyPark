@@ -32,7 +32,7 @@ export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
   const [choice, setChoice] = useState<{ key: string; code: string } | null>(null);
   const levelCode = choice?.key === paramsKey ? choice.code : levelParam;
   const setLevelCode = (code: string) => setChoice({ key: paramsKey, code });
-  const { level, own, ownOnLevel } = useMapFocus(layout, levelCode, spaceParam);
+  const { level, own, mine, ownOnLevel } = useMapFocus(layout, levelCode, spaceParam);
 
   return (
     <ScreenScroll edge={edge} header="stack">
@@ -53,7 +53,7 @@ export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
           ) : null}
           <SpaceMap layout={layout} ready={mapReady} level={level?.code} highlight={own} onLevelChange={setLevelCode} />
           <MapLegend showYours={ownOnLevel} />
-          {layout ? <SpacesSummary level={level} layout={layout} highlight={own} /> : null}
+          {layout ? <SpacesSummary level={level} layout={layout} highlight={mine ? own : undefined} /> : null}
         </View>
       )}
     </ScreenScroll>

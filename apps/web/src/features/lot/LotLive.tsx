@@ -54,7 +54,7 @@ type LotLiveProps = {
   reservationCard?: ReactNode;
   /** The level shown first (an unknown code falls back to the first level). */
   initialLevel?: string;
-  /** The code of the driver's own space (`?space=`); an unknown code is ignored. Without it, a signed-in driver's assigned space is used. */
+  /** The code of the driver's own space (`?space=`); an unknown code is ignored. A signed-in driver's assigned space always wins; the param is only a fallback. */
   highlight?: string;
   /** Home only: a session hint exists, so the driver's reservations are read for the assigned space. */
   signedIn?: boolean;
@@ -95,10 +95,14 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   const [levelCode, setLevelCode] = useState<string | undefined>(initialLevel);
   const reservations = useActiveReservations({ lotId, origin: apiOrigin, enabled: signedIn });
   const assigned = reservations.list.map(assignedSpace).find((s) => s?.state === 'assigned');
-  const wanted = highlight ?? (assigned?.state === 'assigned' ? assigned.space.code : undefined);
+  // A signed-in driver's assigned space always wins: a `?space=` link can be stale after a reassignment. The param is only a fallback.
+  const assignedCode = assigned?.state === 'assigned' ? assigned.space.code : undefined;
+  const wanted = assignedCode ?? highlight;
   // The driver's space is highlighted only when this map has it; its level opens first unless the driver picked one.
   const ownLevel = wanted === undefined ? undefined : layout?.find((l) => l.blocks.some((b) => b.spaces.some((s) => s.code === wanted)));
   const own = ownLevel ? wanted : undefined;
+  // Only the assigned space is named "Tu espacio"; a param-only highlight is a plain ring.
+  const mine = own !== undefined && own === assignedCode;
   // A stale or unknown level (?level=N9) never beats the level that holds the driver's space.
   const pickedLevel = layout?.some((l) => l.code === levelCode) ? levelCode : undefined;
   const level = resolveLevel(layout, pickedLevel ?? ownLevel?.code);
@@ -128,7 +132,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   const mapDetails = (
     <>
       <MapLegend showYours={ownOnLevel} />
-      <SpacesSummary level={level} layout={layout} highlight={own} />
+      <SpacesSummary level={level} layout={layout} highlight={mine ? own : undefined} />
       <FreeSpacesList level={level} />
     </>
   );
