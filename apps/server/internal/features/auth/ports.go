@@ -11,8 +11,9 @@ import (
 
 // Role and status values as stored in users.role and users.status.
 const (
-	RoleDriver = "driver"
-	RoleAdmin  = "admin"
+	RoleDriver    = "driver"
+	RoleAdmin     = "admin"
+	RoleAttendant = "attendant"
 
 	StatusPending = "pending_verification"
 )

@@ -53,7 +53,7 @@ func (a *Authenticator) Authenticate(ctx context.Context, bearer string) (authz.
 		return authz.Principal{}, apperr.Unauthenticated(errcodes.AuthSessionRevoked)
 	}
 	role, ok := authz.ParseRole(row.Role)
-	if !ok || role != claims.Role {
+	if !ok || role != claims.Role || claims.Audience != jwt.AudienceFor(role) {
 		return authz.Principal{}, apperr.Unauthenticated(errcodes.AuthSessionRevoked)
 	}
 	pending := false

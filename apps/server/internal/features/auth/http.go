@@ -44,8 +44,9 @@ func (h *Handler) Register(r *router.Router) {
 	r.Handle("POST /v1/auth/invitations/accept", router.Policy{Public: true, Limit: &ratelimit.CodeSubmitIP}, h.acceptInvitation)
 	r.Handle("POST /v1/auth/login", router.Policy{Public: true}, h.login)
 	r.Handle("POST /v1/auth/refresh", router.Policy{Public: true, Limit: &ratelimit.RefreshIP}, h.refresh)
-	// Logout stays open to a driver who still owes a legal re-acceptance.
-	signedIn := router.Policy{Roles: router.AnyRole, LegalExempt: true}
+	// Logout stays open to a driver who still owes a legal re-acceptance, and to
+	// an attendant, whose only other routes are under /v1/attendant/.
+	signedIn := router.Policy{Roles: router.AnySession, LegalExempt: true}
 	r.Handle("POST /v1/auth/logout", signedIn, h.logout)
 	r.Handle("POST /v1/auth/logout-all", signedIn, h.logoutAll)
 }

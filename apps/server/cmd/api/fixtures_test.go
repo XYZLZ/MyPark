@@ -225,6 +225,7 @@ type fixture struct {
 	owner         principal // active driver, owns vehicleID
 	other         principal // active driver who owns nothing here
 	admin         principal
+	attendant     principal // active attendant of a seeded overflow place
 	pending       principal // active driver who owes a legal re-acceptance
 	suspended     principal
 	revoked       principal // driver whose session is revoked
@@ -245,6 +246,12 @@ func (e *apiEnv) newFixture() *fixture {
 	f.owner = e.mint(active)
 	f.other = e.mint(active)
 	f.admin = e.mint(userSpec{role: authz.RoleAdmin, status: "active"})
+	_, att := testsupport.SeedAttendant(e.t, e.db, testsupport.SeedPilotLot(e.t, e.db), e.hash, e.clk.Now(),
+		func(sub, sid uuid.UUID) (string, error) {
+			tok, _, err := e.signer.Sign(sub, sid, authz.RoleAttendant)
+			return tok, err
+		})
+	f.attendant = principal{userID: att.ID, public: att.PublicID, session: att.SessionID, email: att.Email, token: att.Token}
 	f.pending = e.mint(userSpec{role: authz.RoleDriver, status: "active"})
 	f.suspended = e.mint(userSpec{role: authz.RoleDriver, status: "suspended", legalOK: true})
 	f.revoked = e.mint(userSpec{role: authz.RoleDriver, status: "active", legalOK: true, revoked: true})

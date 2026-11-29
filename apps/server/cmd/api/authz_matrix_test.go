@@ -540,6 +540,7 @@ var rows = []row{
 	{name: "suspended", token: func(f *fixture) string { return f.suspended.token }, kind: "suspended"},
 	{name: "legal-pending-driver", token: func(f *fixture) string { return f.pending.token }, role: authz.RoleDriver, kind: "active", legal: true},
 	{name: "admin", token: func(f *fixture) string { return f.admin.token }, role: authz.RoleAdmin, kind: "active"},
+	{name: "attendant", token: func(f *fixture) string { return f.attendant.token }, role: authz.RoleAttendant, kind: "active"},
 	{name: "other-driver", token: func(f *fixture) string { return f.other.token }, role: authz.RoleDriver, kind: "active"},
 	// The owner goes last: owned deletes and logouts change its state.
 	{name: "owner-driver", token: func(f *fixture) string { return f.owner.token }, role: authz.RoleDriver, kind: "active"},
@@ -789,8 +790,8 @@ var specPolicy = map[string]struct {
 	"POST /v1/auth/invitations/accept":            {access: "public", limit: &ratelimit.CodeSubmitIP},
 	"POST /v1/auth/login":                         {access: "public"},
 	"POST /v1/auth/refresh":                       {access: "public", limit: &ratelimit.RefreshIP},
-	"POST /v1/auth/logout":                        {access: "any", legalExempt: true},
-	"POST /v1/auth/logout-all":                    {access: "any", legalExempt: true},
+	"POST /v1/auth/logout":                        {access: "session", legalExempt: true},
+	"POST /v1/auth/logout-all":                    {access: "session", legalExempt: true},
 	"GET /v1/me":                                  {access: "any", legalExempt: true},
 	"PATCH /v1/me":                                {access: "any"},
 	"DELETE /v1/me":                               {access: "driver", legalExempt: true, limit: &ratelimit.DeleteAccountUser},
@@ -900,6 +901,10 @@ func TestRegistryMatchesSpecPolicies(t *testing.T) {
 				got = "driver"
 			case slices.Equal(rt.Policy.Roles, router.AdminOnly):
 				got = "admin"
+			case slices.Equal(rt.Policy.Roles, router.AttendantOnly):
+				got = "attendant"
+			case slices.Equal(rt.Policy.Roles, router.AnySession):
+				got = "session"
 			case slices.Equal(rt.Policy.Roles, router.AnyRole):
 				got = "any"
 			default:

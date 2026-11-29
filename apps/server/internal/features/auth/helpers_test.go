@@ -196,6 +196,10 @@ func newEnv(t *testing.T, mod ...func(*auth.Deps)) *env {
 	r.Handle("GET "+pathProbe, router.Policy{Roles: router.AnyRole}, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
+	// A test-only attendant route: attendants carry no legal obligation.
+	r.Handle("GET "+pathAttendantProbe, router.Policy{Roles: router.AttendantOnly}, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
 	return &env{t: t, db: db, clock: clk, hasher: hasher, codes: codes, limiter: lim, svc: svc, signer: signer,
 		verifier: verifier, legal: d.Legal, authenticator: authenticator, logs: logs, h: httpserver.NewHandler(log, mux, nil)}
 }
