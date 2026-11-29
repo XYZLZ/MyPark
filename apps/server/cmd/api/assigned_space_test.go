@@ -105,8 +105,10 @@ func TestCreate_AccessibleRace(t *testing.T) {
 	e := newRsvEnv(t)
 	testsupport.SetSpaceKind(t, e.db, e.lotID, "E001", "accessible")
 	ds := testsupport.SeedDrivers(t, e.db, 2)
-	winStart := time.Date(2026, 12, 1, 14, 50, 0, 0, time.UTC)
-	testsupport.HoldSlots(t, e.db, e.lotID, winStart, winStart.Add(35*time.Minute), 0)
+	// The hold window of arrival1502 (arrival 15:05, rounded up to 5 min) under
+	// the seeded default policy: 15 min early, 20 min grace. cap_test.go names it.
+	winStart, winEnd := capWindowStart, capWindowEnd
+	testsupport.HoldSlots(t, e.db, e.lotID, winStart, winEnd, 0)
 	toks := []string{e.token(ds[0]), e.token(ds[1])}
 
 	tx, err := e.db.App.Begin(t.Context())
@@ -248,5 +250,68 @@ func TestReservationRead_SpaceShape(t *testing.T) {
 	}
 	if got := mustHaveKey(t, pending, "accessible"); got != false {
 		t.Errorf("pending accessible = %v, want false", got)
+	}
+}
+
+// The D5 capacity query counts only live, in-service accessible spaces and
+// only demand that still holds one: confirmed, checked_in, or a pending_payment
+// booking inside its payment deadline, over an overlapping window. One
+// accessible space (E001); the case either removes it from the count or adds
+// demand, then a driver books accessible for arrival1502 (window 14:50-15:25).
+func TestCreate_AccessibleCapacityFilters(t *testing.T) {
+	type tc struct {
+		name  string
+		setup func(e *rsvEnv, other testsupport.Driver)
+		want  int
+	}
+	// demand seeds another driver's accessible reservation in the given state.
+	demand := func(status string, arrival time.Time, lateDue bool) func(e *rsvEnv, other testsupport.Driver) {
+		return func(e *rsvEnv, other testsupport.Driver) {
+			id := e.seedRes(other, status, arrival)
+			due := rsvNow.Add(10 * time.Minute) // the deadline seedRes gives
+			if lateDue {
+				due = rsvNow.Add(-time.Minute)
+			}
+			if _, err := e.db.Super.Exec(e.t.Context(),
+				`update reservations set accessible_requested = true, payment_due_at = $2 where public_id = $1`, id, due); err != nil {
+				e.t.Fatal(err)
+			}
+		}
+	}
+	overlap := time.Date(2026, 12, 1, 15, 5, 0, 0, time.UTC)
+	later := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
+	cases := []tc{
+		{"baseline: one free accessible space", func(*rsvEnv, testsupport.Driver) {}, http.StatusCreated},
+		{"out of service space is not counted", func(e *rsvEnv, _ testsupport.Driver) {
+			testsupport.SetSpaceStatus(e.t, e.db, e.lotID, "E001", "out_of_service", rsvNow)
+		}, http.StatusConflict},
+		{"retired space is not counted", func(e *rsvEnv, _ testsupport.Driver) {
+			if _, err := e.db.Super.Exec(e.t.Context(),
+				`update spaces set retired_at = $2 where lot_id = $1 and code = 'E001'`, e.lotID, rsvNow); err != nil {
+				e.t.Fatal(err)
+			}
+		}, http.StatusConflict},
+		{"pending past its payment deadline does not consume", demand("pending_payment", overlap, true), http.StatusCreated},
+		{"cancelled does not consume", demand("cancelled", overlap, false), http.StatusCreated},
+		{"expired does not consume", demand("expired_unpaid", overlap, false), http.StatusCreated},
+		{"non-overlapping window does not consume", demand("confirmed", later, false), http.StatusCreated},
+		{"live pending overlapping consumes", demand("pending_payment", overlap, false), http.StatusConflict},
+		{"confirmed overlapping consumes", demand("confirmed", overlap, false), http.StatusConflict},
+		{"checked_in overlapping consumes", demand("checked_in", overlap, false), http.StatusConflict},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newRsvEnv(t)
+			testsupport.SetSpaceKind(t, e.db, e.lotID, "E001", "accessible")
+			ds := testsupport.SeedDrivers(t, e.db, 2)
+			c.setup(e, ds[1])
+			code, body := e.post(e.token(ds[0]), "/v1/reservations", e.accessibleBody(ds[0], arrival1502, true))
+			if code != c.want {
+				t.Fatalf("create = %d %v, want %d", code, body, c.want)
+			}
+			if code == http.StatusConflict && errCode(body) != "reservation.no_accessible_space" {
+				t.Errorf("error = %q, want reservation.no_accessible_space", errCode(body))
+			}
+		})
 	}
 }
