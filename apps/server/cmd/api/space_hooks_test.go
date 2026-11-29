@@ -33,7 +33,11 @@ type recordingHook struct {
 func (h *recordingHook) SpaceChanged(ctx context.Context, lotID int64, code string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.calls = append(h.calls, spaceCall{lotID: lotID, code: code, events: h.e.eventRows()})
+	c := spaceCall{lotID: lotID, code: code}
+	if h.e != nil {
+		c.events = h.e.eventRows()
+	}
+	h.calls = append(h.calls, c)
 	return h.err
 }
 
@@ -50,7 +54,7 @@ func TestDeviceEvents_SensorCallsSpaceHookAfterCommit(t *testing.T) {
 	sensor := e.device(authz.DeviceSensorGateway)
 
 	id := uuid.New()
-	body := e.eventBody(id, "sensor.space_changed", sensorPayload("E005", true))
+	body := e.eventBody(id, "sensor.space_changed", sensorPayload("E005", false))
 	// A hook error must not fail the committed event.
 	if rec := e.send(sensor, body); rec.Code != http.StatusOK {
 		t.Fatalf("event = %d %s, want 200 despite the hook error", rec.Code, rec.Body)
@@ -65,6 +69,10 @@ func TestDeviceEvents_SensorCallsSpaceHookAfterCommit(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Idempotent-Replayed") != "true" {
 		t.Fatalf("replay = %d replayed=%q", rec.Code, rec.Header().Get("Idempotent-Replayed"))
 	}
+	// A car arriving restarts the debounce: no hook.
+	if rec := e.send(sensor, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("E006", true))); rec.Code != http.StatusOK {
+		t.Fatalf("occupied = %d %s", rec.Code, rec.Body)
+	}
 	// A rejected code is not an ack.
 	if rec := e.send(sensor, e.eventBody(uuid.New(), "sensor.space_changed", sensorPayload("ZZ99", true))); rec.Code != http.StatusOK {
 		t.Fatalf("unknown code = %d %s", rec.Code, rec.Body)
@@ -74,11 +82,11 @@ func TestDeviceEvents_SensorCallsSpaceHookAfterCommit(t *testing.T) {
 		t.Fatalf("heartbeat = %d %s", rec.Code, rec.Body)
 	}
 	if n := len(hook.snapshot()); n != 1 {
-		t.Errorf("hook calls = %d, want still 1 after a replay, a rejected code and a heartbeat", n)
+		t.Errorf("hook calls = %d, want still 1 after a replay, an occupied event, a rejected code and a heartbeat", n)
 	}
 }
 
-// reservedOn reads the space the reservation holds, as its owner sees it.
+// reservationSpace reads the space the reservation holds, as its owner sees it.
 func (e *feeEnv) reservationSpace(token, id string) any {
 	e.t.Helper()
 	rec := e.serve(jsonReq(http.MethodGet, "/v1/reservations/"+id, nil), token)
@@ -130,5 +138,55 @@ func TestAdminSpaces_KindChangeReassignsAtOnce(t *testing.T) {
 	}
 	if got := e.reservationSpace(tok, id); got != "E002" {
 		t.Errorf("space after kind change = %v, want E002 (a standard booking leaves an accessible space)", got)
+	}
+}
+
+// A block-only edit moves nobody: no email and no reassignment audit row. The
+// hook still runs but finds no candidate.
+func TestAdminSpaces_BlockOnlyEditSendsNothing(t *testing.T) {
+	e := newFeeEnv(t)
+	d := testsupport.SeedDrivers(t, e.db, 1)[0]
+	id, tok := e.reserve(d, arrivalInWindow), e.token(d)
+	e.wantPay(tok, id, "key-block-0001")
+	var other string
+	if err := e.db.Super.QueryRow(e.t.Context(),
+		`insert into lot_blocks (level_id, code, name, sort)
+		 select level_id, 'Z', 'Bloque Z', 9 from lot_blocks order by id limit 1 returning public_id::text`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	mails := e.count(`select count(*) from outbox_messages where template = 'reservation_space_changed'`)
+	audits := e.count(`select count(*) from audit_log where action = 'reservation.space_reassigned'`)
+
+	rec := e.serve(jsonReq("PATCH", "/v1/admin/spaces/E001", map[string]any{
+		"block_id": other, "kind": "standard", "reason": "Move to another block",
+	}), e.adminToken())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("block edit = %d %s", rec.Code, rec.Body)
+	}
+	if got := e.reservationSpace(tok, id); got != "E001" {
+		t.Errorf("space = %v, want E001 (unchanged)", got)
+	}
+	if n := e.count(`select count(*) from outbox_messages where template = 'reservation_space_changed'`); n != mails {
+		t.Errorf("space mails = %d, want %d", n, mails)
+	}
+	if n := e.count(`select count(*) from audit_log where action = 'reservation.space_reassigned'`); n != audits {
+		t.Errorf("reassignment audit rows = %d, want %d", n, audits)
+	}
+}
+
+// The admin change is already committed when the hook fails: still 200.
+func TestAdminSpaces_HookErrorStillAnswers200(t *testing.T) {
+	hook := &recordingHook{err: errors.New("guard unavailable")}
+	e := newFeeEnv(t, func(d *deps) { d.spaces = hook })
+	rec := e.serve(jsonReq("POST", "/v1/admin/spaces/E001/out-of-service", map[string]any{"reason": "Sensor fault"}), e.adminToken())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("out of service = %d %s, want 200", rec.Code, rec.Body)
+	}
+	if calls := hook.snapshot(); len(calls) != 1 || calls[0].code != "E001" {
+		t.Errorf("calls = %+v, want one for E001", calls)
+	}
+	var status string
+	if err := e.db.Super.QueryRow(t.Context(), `select status from spaces where lot_id = $1 and code = 'E001'`, e.lotID).Scan(&status); err != nil || status != "out_of_service" {
+		t.Errorf("status = %q (err %v), want out_of_service committed", status, err)
 	}
 }

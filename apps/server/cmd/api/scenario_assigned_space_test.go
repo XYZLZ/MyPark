@@ -122,7 +122,7 @@ func TestScenario_AssignedSpaceReassigned(t *testing.T) {
 		t.Fatalf("space after the guard = %v, want E002", got)
 	}
 	mails := e.spaceMails(d.UserID)
-	if len(mails) != 1 || mails[0]["from_code"] != "E001" || mails[0]["to_code"] != "E002" {
+	if len(mails) != 1 || mails[0]["from_code"] != "E001" || mails[0]["to_code"] != "E002" || mails[0]["space_code"] != "E002" || mails[0]["level_code"] == "" {
 		t.Errorf("space mails = %v, want one E001 -> E002", mails)
 	}
 	if n := e.count(`select count(*) from audit_log a where a.action = 'reservation.space_reassigned' and a.actor_kind = 'system' and a.entity_id = $1`, id); n != 1 {
@@ -183,7 +183,7 @@ func TestScenario_AssignedSpaceReassigned(t *testing.T) {
 		t.Errorf("alert resolved automatically = %v (err %v)", resolved, err)
 	}
 	mails = e.spaceMails(d.UserID)
-	if len(mails) != 2 || mails[1]["from_code"] != "" || mails[1]["to_code"] != "E010" {
+	if len(mails) != 2 || mails[1]["from_code"] != "" || mails[1]["to_code"] != "E010" || mails[1]["space_code"] != "E010" || mails[1]["level_code"] == "" {
 		t.Errorf("space mails = %v, want a second one with no from_code and to_code E010", mails)
 	}
 
@@ -273,9 +273,12 @@ func TestGuard_RaceWithQrEntry(t *testing.T) {
 		default:
 			t.Errorf("round %d: space %q (was %q) with mails %v", round, code, orig, mails)
 		}
+		e.invariants()
 	}
 	t.Logf("outcomes: %v", outcomes)
-	e.invariants()
+	if outcomes["check-in first"] == 0 || outcomes["reassigned first"] == 0 {
+		t.Errorf("outcomes = %v, want both orders at least once", outcomes)
+	}
 }
 
 // awaitLockWaiters polls pg_stat_activity through the superuser (the app role

@@ -201,7 +201,10 @@ func (h *Handler) spaceChanged(ctx context.Context, dev authz.Device, ev gate.Ev
 		return
 	}
 	p, ok := ev.Payload.(gate.SensorChanged)
-	if !ok {
+	// A car arriving cannot cause an immediate reassignment: the guard's debounce
+	// restarts at this event and the 30 s tick handles it. Only a freed space can
+	// help a waiting or unassigned booking at once.
+	if !ok || p.Occupied {
 		return
 	}
 	if err := h.spaces.SpaceChanged(context.WithoutCancel(ctx), dev.LotID, p.SpaceCode); err != nil {
