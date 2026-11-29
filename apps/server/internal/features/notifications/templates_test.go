@@ -558,3 +558,16 @@ func TestTemplates_AttendantInvite(t *testing.T) {
 		t.Errorf("en subject = %q", subject)
 	}
 }
+
+// A line break in place_name survives rendering: the header split is stopped
+// by the email layer (SMTP rejects CR/LF in the Subject, see smtp_test.go
+// "subject"; Brevo carries it as a JSON string), so the outbox never sends it.
+func TestTemplates_OverflowPassSubjectKeepsLineBreakForTheEmailLayer(t *testing.T) {
+	subject, _, _, err := notifications.Render(notifications.TplOverflowPass, "en", map[string]string{"place_name": "Lote\r\nBcc: evil@x.do"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.ContainsAny(subject, "\r\n") {
+		t.Errorf("subject = %q; the email layer test assumes the break reaches it", subject)
+	}
+}

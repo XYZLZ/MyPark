@@ -170,6 +170,11 @@ func (d *Dispatcher) sendRow(ctx context.Context, row dbgen.ClaimOutboxBatchRow)
 	if d.qrAttached && carriesQR(Template(row.Template)) && data != nil {
 		data["qr_attached"] = "true"
 	}
+	// place_map_url is stored, admin-validated data; drop anything that is not
+	// an https URL so the text part can never print another scheme.
+	if v, ok := data["place_map_url"]; ok && !isHTTPSURL(v) {
+		delete(data, "place_map_url")
+	}
 	// map_url is built here only (preflight F4): a payload never supplies a link.
 	delete(data, "map_url")
 	if link := mapURL(d.webPublicURL, row.Locale, data); link != "" {
@@ -232,3 +237,9 @@ func mapURL(origin, locale string, data map[string]string) string {
 // carriesQR reports whether the template embeds the QR image built from
 // qr_token (the reservation confirmation and the overflow pass).
 func carriesQR(t Template) bool { return t == TplReservationConfirmed || t == TplOverflowPass }
+
+// isHTTPSURL reports whether s parses as an absolute https URL with a host.
+func isHTTPSURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Host != "" && !strings.ContainsAny(s, " \t\r\n<>\"'")
+}

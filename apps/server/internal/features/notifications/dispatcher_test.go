@@ -735,3 +735,34 @@ func TestDispatcher_OverflowPassAttachesQR(t *testing.T) {
 		}
 	})
 }
+
+func TestDispatcher_OverflowPassDropsNonHTTPSMapLink(t *testing.T) {
+	cases := map[string]bool{
+		"https://maps.example/p?q=1": true,
+		"http://maps.example/p":      false,
+		"javascript:alert(1)":        false,
+		"//maps.example/p":           false,
+		"https://":                   false,
+		"https://x.example/a b":      false,
+	}
+	i := 0
+	for link, keep := range cases {
+		i++
+		f := newFixture(t)
+		key := fmt.Sprintf("overflow_pass:link:%d", i)
+		f.enqueueData(t, notifications.TplOverflowPass, key, "en", map[string]string{
+			"place_name": "Lote", "place_address": "Calle 1", "code": "ABCD", "qr_token": qrToken, "place_map_url": link,
+		})
+		s := &recorder{}
+		if _, err := f.dispatcher(s, nil).Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		m := s.messages()[0]
+		if got := strings.Contains(m.Text, "Open in maps"); got != keep {
+			t.Errorf("%q: link line present = %t, want %t\n%s", link, got, keep, m.Text)
+		}
+		if !keep && strings.Contains(m.Text+m.HTML, "javascript:") {
+			t.Errorf("%q reached the email", link)
+		}
+	}
+}
