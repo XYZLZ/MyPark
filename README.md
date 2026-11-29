@@ -74,6 +74,7 @@ Auth and seed variables (M1):
 | `TRUSTED_PROXY_CIDRS`, `MAX_VEHICLES_PER_USER` | api | Proxies allowed to set `X-Forwarded-For`, and the per-driver vehicle cap |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS` | worker | Outgoing email; defaults send to Mailpit |
 | `EMAIL_TRANSPORT`, `BREVO_API_KEY`, `BREVO_API_URL` | worker | `smtp` (default) or `brevo`, which sends through the Brevo HTTPS API for hosts that block SMTP. `brevo` requires `BREVO_API_KEY` (secret) instead of `SMTP_HOST`/`SMTP_PORT` and keeps `SMTP_FROM` as the sender; `BREVO_API_URL` defaults to `https://api.brevo.com/v3/smtp/email` and must be https in production |
+| `WEB_PUBLIC_URL` | worker | Optional https origin of the web app (for example `https://mypark.example`; `http://localhost:3000` only with `APP_ENV=development`). When set, the space emails carry a "Ver en el mapa" link; when unset they omit it |
 
 With `APP_ENV=production` the api and seed refuse the committed dev signing key, pepper and seed password.
 
