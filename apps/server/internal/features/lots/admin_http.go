@@ -1,6 +1,7 @@
 package lots
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,16 +19,41 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/router"
 )
 
-// AdminHandler serves the admin lot endpoints.
-type AdminHandler struct {
-	svc *Admin
-	v   *validation.Validator
-	log *slog.Logger
+// SpaceHook runs after a committed admin space change so the assigned space
+// guard can reassign at once (design D12). An error is logged, never returned:
+// the change already committed and the 30 s guard tick heals.
+type SpaceHook interface {
+	SpaceChanged(ctx context.Context, lotID int64, code string) error
 }
 
-// NewAdminHandler returns an AdminHandler.
-func NewAdminHandler(svc *Admin, v *validation.Validator, log *slog.Logger) *AdminHandler {
-	return &AdminHandler{svc: svc, v: v, log: log}
+// AdminHandler serves the admin lot endpoints.
+type AdminHandler struct {
+	svc    *Admin
+	v      *validation.Validator
+	log    *slog.Logger
+	spaces SpaceHook
+}
+
+// NewAdminHandler returns an AdminHandler. spaces is optional (nil is skipped).
+func NewAdminHandler(svc *Admin, v *validation.Validator, log *slog.Logger, spaces SpaceHook) *AdminHandler {
+	return &AdminHandler{svc: svc, v: v, log: log, spaces: spaces}
+}
+
+// spaceChanged runs the hook once the admin transaction has committed. It is
+// never called inside it: a hook that took the assignment lock while the admin
+// transaction held a space row lock could deadlock a confirm (D12).
+func (h *AdminHandler) spaceChanged(ctx context.Context, code string) {
+	if h.spaces == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	lotID, err := h.svc.PilotLotID(ctx)
+	if err == nil {
+		err = h.spaces.SpaceChanged(ctx, lotID, code)
+	}
+	if err != nil {
+		h.log.WarnContext(ctx, "lots: space guard hook failed; the next tick heals", "space", code, "err", err)
+	}
 }
 
 // Register adds the admin lot routes to r.
@@ -198,6 +224,8 @@ func (h *AdminHandler) setService(inService bool) http.HandlerFunc {
 			httpx.WriteError(w, r, h.log, err)
 			return
 		}
+		// Back in service can free a waiting booking, out of service strands one.
+		h.spaceChanged(r.Context(), space.Code)
 		response.OK(w, r, http.StatusOK, space)
 	}
 }
@@ -294,6 +322,9 @@ func (h *AdminHandler) updateSpace(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
+	// A kind change can strand a booking on the wrong kind of space (F13); the
+	// guard finds nothing to do for a block-only edit.
+	h.spaceChanged(r.Context(), space.Code)
 	response.OK(w, r, http.StatusOK, space)
 }
 
@@ -312,5 +343,6 @@ func (h *AdminHandler) retireSpace(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
+	h.spaceChanged(r.Context(), space.Code)
 	response.OK(w, r, http.StatusOK, space)
 }

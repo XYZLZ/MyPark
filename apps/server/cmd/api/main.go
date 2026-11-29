@@ -244,6 +244,10 @@ type deps struct {
 
 	// gateway charges and refunds cards; nil means the simulated gateway on pool.
 	gateway payments.Gateway
+
+	// spaces replaces the assigned space guard after a sensor event or an admin
+	// space change; nil means the real guard. Tests set a recording double.
+	spaces devices.SpaceHook
 }
 
 // newHandler builds the API router with every feature handler and wraps it
@@ -321,8 +325,17 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	pilot := func(ctx context.Context) (admin.Lot, error) {
 		return admin.PilotLot(ctx, dbgen.New(database.Conn(ctx, d.pool)))
 	}
+	// The guard runs after the admin and device transactions commit (D12).
+	spaceGuard := reservations.NewGuard(reservations.Deps{
+		Tx: tx, Repo: reservationspg.NewRepo(d.pool), Clock: d.clock, Log: d.log,
+		Notify: notifier, Alerts: alertspg.NewRecorder(), Audit: auditRec,
+	})
+	var spaceHook devices.SpaceHook = spaceGuard
+	if d.spaces != nil {
+		spaceHook = d.spaces
+	}
 	lotsAdmin := lots.NewAdmin(tx, d.pool, auditRec, d.clock)
-	lots.NewAdminHandler(lotsAdmin, validation.New(), d.log).Register(r)
+	lots.NewAdminHandler(lotsAdmin, validation.New(), d.log, spaceHook).Register(r)
 	tariffs.NewAdminHandler(tariffs.NewAdmin(tx, d.pool, auditRec, d.clock), d.log).Register(r)
 	devices.NewAdminHandler(devices.NewAdmin(tx, d.pool, d.sealer, auditRec, d.clock, rand.Reader), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
@@ -344,6 +357,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 		CardPepper: d.cfg.CardUIDPepper(),
 		Clock:      d.clock,
 		Log:        d.log,
+		Spaces:     spaceHook,
 	}).Register(r)
 
 	authSvc := auth.NewService(auth.Deps{

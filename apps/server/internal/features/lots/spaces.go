@@ -474,3 +474,12 @@ func (a *Admin) SetSpaceService(ctx context.Context, p authz.Principal, code str
 	}
 	return out, nil
 }
+
+// PilotLotID returns the pilot lot's id, for the post-commit guard hooks.
+func (a *Admin) PilotLotID(ctx context.Context) (int64, error) {
+	pilot, err := admin.PilotLot(ctx, dbgen.New(database.Conn(ctx, a.pool)))
+	if err != nil {
+		return 0, err
+	}
+	return pilot.ID, nil
+}
