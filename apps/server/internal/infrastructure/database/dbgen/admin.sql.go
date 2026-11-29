@@ -131,7 +131,7 @@ func (q *Queries) GetAdminReservation(ctx context.Context, arg GetAdminReservati
 }
 
 const getAdminStay = `-- name: GetAdminStay :one
-select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id,
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, s.issued_channel, s.issued_by, s.plate_display, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id,
        c.employee_code
 from stays s
 left join reservations r on r.id = s.reservation_id
@@ -177,6 +177,9 @@ func (q *Queries) GetAdminStay(ctx context.Context, arg GetAdminStayParams) (Get
 		&i.Stay.UpdatedAt,
 		&i.Stay.ReservationID,
 		&i.Stay.ClosedByAdmin,
+		&i.Stay.IssuedChannel,
+		&i.Stay.IssuedBy,
+		&i.Stay.PlateDisplay,
 		&i.ReservationPublicID,
 		&i.PlateDisplay,
 		&i.CardPublicID,
@@ -455,7 +458,7 @@ func (q *Queries) ListAdminStayPayments(ctx context.Context, stayID pgtype.Int8)
 }
 
 const listAdminStays = `-- name: ListAdminStays :many
-select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, s.issued_channel, s.issued_by, s.plate_display, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id
 from stays s
 left join reservations r on r.id = s.reservation_id
 left join vehicles v on v.id = r.vehicle_id
@@ -532,6 +535,9 @@ func (q *Queries) ListAdminStays(ctx context.Context, arg ListAdminStaysParams) 
 			&i.Stay.UpdatedAt,
 			&i.Stay.ReservationID,
 			&i.Stay.ClosedByAdmin,
+			&i.Stay.IssuedChannel,
+			&i.Stay.IssuedBy,
+			&i.Stay.PlateDisplay,
 			&i.ReservationPublicID,
 			&i.PlateDisplay,
 			&i.CardPublicID,
