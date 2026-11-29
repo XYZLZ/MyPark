@@ -383,7 +383,11 @@
         "plate": "Placa",
         "fee": "Tarifa",
         "cancelledBy": "Cancelada por",
-        "code": "Código"
+        "code": "Código",
+        "space": "Espacio asignado",
+        "noSpace": "Sin espacio",
+        "spaceValue": "{code} · {level} · {block}",
+        "accessible": "Accesible solicitado"
       },
       "by": {
         "driver": "el conductor",
@@ -460,6 +464,23 @@
         "willNotRefund": "No se reembolsará",
         "unpaid": "La reserva aún no está pagada: no hay nada que reembolsar.",
         "exception": "Esto se registra como excepción del administrador"
+      },
+      "spaceHistory": {
+        "title": "Cambios de espacio",
+        "empty": "Sin cambios",
+        "time": "Hora",
+        "change": "Cambio",
+        "reasonColumn": "Motivo",
+        "arrow": "{from} → {to}",
+        "none": "—",
+        "reason": {
+          "initial": "Asignación inicial",
+          "occupied": "Ocupado por otro vehículo",
+          "out_of_service": "Fuera de servicio",
+          "retired": "Espacio retirado",
+          "space_freed": "Se liberó un espacio",
+          "kind_changed": "Cambió el tipo del espacio"
+        }
       }
     },
     "alerts": {
@@ -503,7 +524,8 @@
         "reservationUnadmitted": "Reserva que no pudo entrar",
         "sensorDrift": "Los sensores no coinciden con el conteo",
         "stayOverrun": "Estadía que excedió el tiempo",
-        "spaceUnassigned": "Reserva sin espacio"
+        "spaceUnassigned": "Reserva sin espacio",
+        "spaceUnassignedAccessible": "Reserva accesible sin espacio"
       },
       "detailTitle": "Detalle de la alerta",
       "back": "Volver a alertas",
@@ -558,7 +580,9 @@
         "stayOverrun": "Cierra la estadía primero o la alerta volverá a abrirse.",
         "stayLink": "Ver la estadía",
         "applyFailed": "Revisa la reserva: si está confirmada, el cobro ya se aplicó.",
-        "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar."
+        "maxAttempts": "Si el reembolso falla de nuevo, revisa la pasarela antes de reintentar.",
+        "spaceAssigned": "Se le asignó un espacio.",
+        "reservationClosed": "La reserva se cerró sin espacio."
       },
       "openedSince": "Desde {at}"
     },

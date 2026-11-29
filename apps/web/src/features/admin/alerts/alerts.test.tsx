@@ -38,6 +38,9 @@ describe('alert-copy', () => {
     );
     expect(new Set(keys).size).toBe(6);
     expect(alertTitleKey('refund_failed', 'something_new')).toBe(alertTitleKey('refund_failed', null));
+    expect(alertTitleKey('space_unassigned', 'no_space')).toBe('admin.alerts.kinds.spaceUnassigned');
+    expect(alertTitleKey('space_unassigned', 'no_accessible_space')).toBe('admin.alerts.kinds.spaceUnassignedAccessible');
+    expect(alertTitleKey('space_unassigned', 'something_new')).toBe('admin.alerts.kinds.spaceUnassigned');
     expect(alertTitleKey('stay_overrun', 'duplicate_charge')).toBe(alertTitleKey('stay_overrun', null));
   });
 });

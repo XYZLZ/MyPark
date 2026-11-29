@@ -150,6 +150,57 @@ describe('ReservationDetail', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar reserva' })).not.toBeInTheDocument();
   });
 
+  test('detail shows the assigned space and the history oldest first', async () => {
+    const detail: AdminReservationDetail = {
+      ...adminReservationDetailFixture,
+      accessible: true,
+      space_history: [
+        { at: '2026-11-30T14:00:00Z', from: 'E117', to: 'E121', reason: 'occupied' },
+        { at: '2026-11-30T15:00:00Z', from: 'E121', to: 'E130', reason: 'kind_changed' },
+      ],
+    };
+    stubFetch(jsonResponse(200, successBody(detail)));
+    renderWithProviders(<ReservationDetail id={detail.id} />);
+
+    await screen.findByRole('heading', { level: 1, name: /Reserva 0191a2b3/ });
+    expect(screen.getByText('Espacio asignado').nextElementSibling).toHaveTextContent('E121 · Nivel 2 · Bloque B');
+    expect(screen.getByText('Accesible solicitado')).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Cambios de espacio' });
+    const rows = within(region).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('E117 → E121');
+    expect(rows[0]).toHaveTextContent('Ocupado por otro vehículo');
+    expect(rows[1]).toHaveTextContent('E121 → E130');
+    expect(rows[1]).toHaveTextContent('Cambió el tipo del espacio');
+    expect(within(region).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Hora', 'Cambio', 'Motivo']);
+    expect(rows[0]!.querySelector('time')).toHaveAttribute('datetime', '2026-11-30T14:00:00Z');
+  });
+
+  test('detail shows Sin espacio for a waiting reservation and Sin cambios for an empty history', async () => {
+    const detail: AdminReservationDetail = { ...confirmed, space: null, accessible: false, space_history: [] };
+    stubFetch(jsonResponse(200, successBody(detail)));
+    renderWithProviders(<ReservationDetail id={detail.id} />);
+
+    await screen.findByRole('heading', { level: 1, name: /Reserva 0191a2b3/ });
+    expect(screen.getByText('Espacio asignado').nextElementSibling).toHaveTextContent('Sin espacio');
+    expect(screen.queryByText('Accesible solicitado')).not.toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Cambios de espacio' });
+    expect(within(region).getByText('Sin cambios')).toBeInTheDocument();
+    expect(within(region).queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  test('a history entry without a space reads a dash', async () => {
+    const detail: AdminReservationDetail = {
+      ...confirmed,
+      space: null,
+      space_history: [{ at: '2026-11-30T14:00:00Z', from: 'E117', to: null, reason: 'retired' }],
+    };
+    stubFetch(jsonResponse(200, successBody(detail)));
+    renderWithProviders(<ReservationDetail id={detail.id} />);
+    await screen.findByRole('heading', { level: 1, name: /Reserva 0191a2b3/ });
+    expect(screen.getByRole('row', { name: /E117 → —/ })).toHaveTextContent('Espacio retirado');
+  });
+
   test('a missing reservation shows the translated error', async () => {
     stubFetch(jsonResponse(404, errorBody('reservation.not_found')));
     renderWithProviders(<ReservationDetail id="nope" />);

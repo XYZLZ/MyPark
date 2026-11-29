@@ -383,7 +383,11 @@
         "plate": "Plate",
         "fee": "Fee",
         "cancelledBy": "Cancelled by",
-        "code": "Code"
+        "code": "Code",
+        "space": "Assigned space",
+        "noSpace": "No space",
+        "spaceValue": "{code} · {level} · {block}",
+        "accessible": "Accessible requested"
       },
       "by": {
         "driver": "the driver",
@@ -460,6 +464,23 @@
         "willNotRefund": "No refund will be issued",
         "unpaid": "The reservation is not paid yet: there is nothing to refund.",
         "exception": "This is recorded as an administrator exception"
+      },
+      "spaceHistory": {
+        "title": "Space changes",
+        "empty": "No changes",
+        "time": "Time",
+        "change": "Change",
+        "reasonColumn": "Reason",
+        "arrow": "{from} → {to}",
+        "none": "—",
+        "reason": {
+          "initial": "Initial assignment",
+          "occupied": "Taken by another vehicle",
+          "out_of_service": "Out of service",
+          "retired": "Space retired",
+          "space_freed": "A space was freed",
+          "kind_changed": "Space type changed"
+        }
       }
     },
     "alerts": {
@@ -503,7 +524,8 @@
         "reservationUnadmitted": "Reservation that could not enter",
         "sensorDrift": "Sensors do not match the count",
         "stayOverrun": "Stay that went over time",
-        "spaceUnassigned": "Reservation without a space"
+        "spaceUnassigned": "Reservation without a space",
+        "spaceUnassignedAccessible": "Accessible reservation without a space"
       },
       "detailTitle": "Alert detail",
       "back": "Back to alerts",
@@ -558,7 +580,9 @@
         "stayOverrun": "Close the stay first or the alert will open again.",
         "stayLink": "View the stay",
         "applyFailed": "Check the reservation: if it is confirmed, the charge was already applied.",
-        "maxAttempts": "If the refund fails again, check the gateway before retrying."
+        "maxAttempts": "If the refund fails again, check the gateway before retrying.",
+        "spaceAssigned": "A space was assigned.",
+        "reservationClosed": "The reservation closed without a space."
       },
       "openedSince": "Since {at}"
     },
