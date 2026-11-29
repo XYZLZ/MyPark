@@ -81,15 +81,31 @@ type AdminReservationDetailRow struct {
 	StayEnteredAt, StayExitedAt                      *time.Time
 	Payments                                         []AdminPayment
 	Refunds                                          []AdminRefund
+	Space                                            *SpaceRef
+	Accessible                                       bool
+	SpaceHistory                                     []SpaceHistoryEntry
 }
 
-// AdminReservationDetail is the detail answer: the row, its payments and
-// refunds, and the rebuilt timeline (oldest first).
+// SpaceHistoryEntry is one change of a reservation's assigned space, read from
+// the guard's audit rows. At is the audit row's DB clock. From and To are space
+// codes, nil for none; Reason is one of the contract's history reasons.
+type SpaceHistoryEntry struct {
+	At     time.Time `json:"at"`
+	From   *string   `json:"from"`
+	To     *string   `json:"to"`
+	Reason string    `json:"reason"`
+}
+
+// AdminReservationDetail is the detail answer: the row, its assigned space and
+// history, its payments and refunds, and the rebuilt timeline (oldest first).
 type AdminReservationDetail struct {
 	AdminReservation
-	Payments []AdminPayment  `json:"payments"`
-	Refunds  []AdminRefund   `json:"refunds"`
-	Timeline []TimelineEvent `json:"timeline"`
+	Payments     []AdminPayment      `json:"payments"`
+	Refunds      []AdminRefund       `json:"refunds"`
+	Timeline     []TimelineEvent     `json:"timeline"`
+	Space        *spaceDTO           `json:"space"`
+	Accessible   bool                `json:"accessible"`
+	SpaceHistory []SpaceHistoryEntry `json:"space_history"`
 }
 
 // AdminFilter selects one page of the admin list. From is the inclusive and To
@@ -247,6 +263,7 @@ func (s *Service) adminDetail(ctx context.Context, lotID int64, id uuid.UUID) (A
 	}
 	return AdminReservationDetail{
 		AdminReservation: row.AdminReservation, Payments: row.Payments, Refunds: row.Refunds,
-		Timeline: BuildTimeline(row),
+		Timeline: BuildTimeline(row), Accessible: row.Accessible,
+		Space: toSpaceDTO(row.Space), SpaceHistory: row.SpaceHistory,
 	}, nil
 }

@@ -844,6 +844,7 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 		CompletedAt: optTime(x.CompletedAt), ExpiredAt: optTime(x.ExpiredAt),
 		StayEnteredAt: optTime(x.StayEnteredAt), StayExitedAt: optTime(x.StayExitedAt),
 		Payments: []reservations.AdminPayment{}, Refunds: []reservations.AdminRefund{},
+		Accessible: x.AccessibleRequested, SpaceHistory: []reservations.SpaceHistoryEntry{},
 	}
 	rid := pgtype.Int8{Int64: x.ID, Valid: true}
 	pays, err := q.ListAdminReservationPayments(ctx, rid)
@@ -861,6 +862,22 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 			ap.ReceiptNo = &no
 		}
 		out.Payments = append(out.Payments, ap)
+	}
+	if x.SpaceCode.Valid {
+		out.Space = &reservations.SpaceRef{
+			Code: x.SpaceCode.String, Kind: x.SpaceKind.String,
+			Level: reservations.NameRef{Code: x.LevelCode.String, Name: x.LevelName.String},
+			Block: reservations.NameRef{Code: x.BlockCode.String, Name: x.BlockName.String},
+		}
+	}
+	hist, err := q.ListReservationSpaceHistory(ctx, id.String())
+	if err != nil {
+		return out, fmt.Errorf("reservations: admin space history: %w", err)
+	}
+	for _, h := range hist {
+		out.SpaceHistory = append(out.SpaceHistory, reservations.SpaceHistoryEntry{
+			At: h.OccurredAt.Time.UTC(), From: emptyNil(h.FromSpace), To: emptyNil(h.ToSpace), Reason: h.Reason,
+		})
 	}
 	refs, err := q.ListAdminReservationRefunds(ctx, rid)
 	if err != nil {
@@ -1007,4 +1024,12 @@ func (r *Repo) ResolveStaleSpaceAlerts(ctx context.Context, now time.Time) (int,
 		return 0, fmt.Errorf("reservations: resolve stale space_unassigned alerts: %w", err)
 	}
 	return int(n), nil
+}
+
+// emptyNil maps the empty string to nil: the history query reads a JSON null space as empty.
+func emptyNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

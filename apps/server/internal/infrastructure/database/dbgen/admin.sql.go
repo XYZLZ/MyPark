@@ -37,11 +37,17 @@ select r.id, r.public_id, r.status, r.arrival_at,
        r.confirmed_at, r.cancelled_at, r.completed_at, r.expired_at,
        u.public_id as driver_id, u.email as driver_email, u.first_name as driver_first_name,
        u.last_name as driver_last_name, (u.status = 'deleted')::bool as driver_deleted,
-       s.public_id as stay_id, s.entered_at as stay_entered_at, s.exited_at as stay_exited_at
+       s.public_id as stay_id, s.entered_at as stay_entered_at, s.exited_at as stay_exited_at,
+       r.accessible_requested,
+       sp.code as space_code, sp.kind as space_kind, lv.code as level_code, lv.name as level_name,
+       b.code as block_code, b.name as block_name
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 join users u on u.id = r.user_id
 left join stays s on s.reservation_id = r.id
+left join spaces sp on sp.id = r.space_id
+left join lot_blocks b on b.id = sp.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.lot_id = $1 and r.public_id = $2
 `
 
@@ -51,30 +57,37 @@ type GetAdminReservationParams struct {
 }
 
 type GetAdminReservationRow struct {
-	ID              int64
-	PublicID        uuid.UUID
-	Status          string
-	ArrivalAt       pgtype.Timestamptz
-	WindowStart     pgtype.Timestamptz
-	WindowEnd       pgtype.Timestamptz
-	FeeCents        int64
-	CreatedAt       pgtype.Timestamptz
-	PlateDisplay    string
-	CancelledBy     pgtype.Text
-	RefundReason    pgtype.Text
-	CheckedInAt     pgtype.Timestamptz
-	ConfirmedAt     pgtype.Timestamptz
-	CancelledAt     pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	ExpiredAt       pgtype.Timestamptz
-	DriverID        uuid.UUID
-	DriverEmail     string
-	DriverFirstName string
-	DriverLastName  string
-	DriverDeleted   bool
-	StayID          pgtype.UUID
-	StayEnteredAt   pgtype.Timestamptz
-	StayExitedAt    pgtype.Timestamptz
+	ID                  int64
+	PublicID            uuid.UUID
+	Status              string
+	ArrivalAt           pgtype.Timestamptz
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	FeeCents            int64
+	CreatedAt           pgtype.Timestamptz
+	PlateDisplay        string
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	CheckedInAt         pgtype.Timestamptz
+	ConfirmedAt         pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CompletedAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	DriverID            uuid.UUID
+	DriverEmail         string
+	DriverFirstName     string
+	DriverLastName      string
+	DriverDeleted       bool
+	StayID              pgtype.UUID
+	StayEnteredAt       pgtype.Timestamptz
+	StayExitedAt        pgtype.Timestamptz
+	AccessibleRequested bool
+	SpaceCode           pgtype.Text
+	SpaceKind           pgtype.Text
+	LevelCode           pgtype.Text
+	LevelName           pgtype.Text
+	BlockCode           pgtype.Text
+	BlockName           pgtype.Text
 }
 
 // One reservation of the lot by public id, with what the timeline needs.
@@ -106,6 +119,13 @@ func (q *Queries) GetAdminReservation(ctx context.Context, arg GetAdminReservati
 		&i.StayID,
 		&i.StayEnteredAt,
 		&i.StayExitedAt,
+		&i.AccessibleRequested,
+		&i.SpaceCode,
+		&i.SpaceKind,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockCode,
+		&i.BlockName,
 	)
 	return i, err
 }

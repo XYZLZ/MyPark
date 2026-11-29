@@ -166,3 +166,21 @@ func TestAdminMonitoring_RateLimit(t *testing.T) {
 			rec.Code, body, rec.Header().Get("Retry-After"))
 	}
 }
+
+func TestAdminAlerts_ListsSpaceUnassigned(t *testing.T) {
+	e := newMonitoringEnv(t)
+	f := e.newFixture()
+	e.openAlert("stay_overrun", `{}`)
+	alert := e.openAlert("space_unassigned", `{"reservation_id":"`+f.reservationID.String()+`","reason":"no_space"}`)
+
+	code, body := e.call(http.MethodGet, "/v1/admin/reconciliation?kind=space_unassigned", nil)
+	rows, _ := body["data"].([]any)
+	if code != http.StatusOK || len(rows) != 1 {
+		t.Fatalf("list = %d %v, want 200 with the one space_unassigned alert", code, body)
+	}
+	row, _ := rows[0].(map[string]any)
+	if row["id"] != alert || row["kind"] != "space_unassigned" || row["reason"] != "no_space" ||
+		row["reservation_id"] != f.reservationID.String() || row["state"] != "open" {
+		t.Errorf("row = %v, want the open alert, reason no_space, reservation_id lifted", row)
+	}
+}

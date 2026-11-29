@@ -46,3 +46,48 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 	)
 	return err
 }
+
+const listReservationSpaceHistory = `-- name: ListReservationSpaceHistory :many
+select occurred_at, coalesce(before->>'space', '')::text as from_space, coalesce(after->>'space', '')::text as to_space,
+       coalesce(after->>'reason', '')::text as reason
+from audit_log
+where entity_type = 'reservation' and entity_id = $1::text
+  and action = 'reservation.space_reassigned'
+order by occurred_at, id
+limit 50
+`
+
+type ListReservationSpaceHistoryRow struct {
+	OccurredAt pgtype.Timestamptz
+	FromSpace  string
+	ToSpace    string
+	Reason     string
+}
+
+// The space changes of one reservation, oldest first (D9, D15): the guard's
+// reservation.space_reassigned rows. before.space and after.space are space
+// codes or JSON null (read back as ”); after.reason is one of the contract's history reasons.
+func (q *Queries) ListReservationSpaceHistory(ctx context.Context, publicID string) ([]ListReservationSpaceHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listReservationSpaceHistory, publicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReservationSpaceHistoryRow{}
+	for rows.Next() {
+		var i ListReservationSpaceHistoryRow
+		if err := rows.Scan(
+			&i.OccurredAt,
+			&i.FromSpace,
+			&i.ToSpace,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
