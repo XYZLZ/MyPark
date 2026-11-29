@@ -129,19 +129,33 @@ func (q *Queries) CompleteReservation(ctx context.Context, arg CompleteReservati
 
 const confirmReservation = `-- name: ConfirmReservation :execrows
 update reservations
-set status = 'confirmed', confirmed_at = $1, qr_nonce = $2, updated_at = $1
-where id = $3 and status = 'pending_payment'
+set status = 'confirmed', confirmed_at = $1, qr_nonce = $2, updated_at = $1,
+    space_id = $3::bigint,
+    space_assigned_at = case when $3::bigint is null then null else $1::timestamptz end,
+    space_waiting_since = $4::timestamptz
+where id = $5 and status = 'pending_payment'
 `
 
 type ConfirmReservationParams struct {
-	Now     pgtype.Timestamptz
-	QrNonce []byte
-	ID      int64
+	Now          pgtype.Timestamptz
+	QrNonce      []byte
+	SpaceID      pgtype.Int8
+	WaitingSince pgtype.Timestamptz
+	ID           int64
 }
 
 // The pay confirm (design 9.4 step 3): a fresh qr_nonce invalidates any older token.
+// It also sets the chosen space (null when none was free) and, with no space and
+// the window open, the waiting state (D4). The caller passes at most one of the
+// two, which the check space_waiting_since is null or space_id is null enforces.
 func (q *Queries) ConfirmReservation(ctx context.Context, arg ConfirmReservationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmReservation, arg.Now, arg.QrNonce, arg.ID)
+	result, err := q.db.Exec(ctx, confirmReservation,
+		arg.Now,
+		arg.QrNonce,
+		arg.SpaceID,
+		arg.WaitingSince,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -513,19 +527,24 @@ func (q *Queries) GetReservationContact(ctx context.Context, id int64) (GetReser
 
 const getReservationForApply = `-- name: GetReservationForApply :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 where r.id = $1
 `
 
 type GetReservationForApplyRow struct {
-	ID          int64
-	PublicID    uuid.UUID
-	UserID      int64
-	LotID       int64
-	Status      string
-	WindowStart pgtype.Timestamptz
-	WindowEnd   pgtype.Timestamptz
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	LotID               int64
+	Status              string
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	AccessibleRequested bool
+	SpaceID             pgtype.Int8
+	SpaceAssignedAt     pgtype.Timestamptz
+	SpaceWaitingSince   pgtype.Timestamptz
 }
 
 // Unlocked, by internal id: Apply decides from the window whether it takes the
@@ -541,6 +560,10 @@ func (q *Queries) GetReservationForApply(ctx context.Context, id int64) (GetRese
 		&i.Status,
 		&i.WindowStart,
 		&i.WindowEnd,
+		&i.AccessibleRequested,
+		&i.SpaceID,
+		&i.SpaceAssignedAt,
+		&i.SpaceWaitingSince,
 	)
 	return i, err
 }
@@ -1373,7 +1396,8 @@ func (q *Queries) LockLotForBooking(ctx context.Context, publicID uuid.UUID) (Lo
 const lockReservationForApply = `-- name: LockReservationForApply :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.id = $1
@@ -1381,18 +1405,22 @@ for update of r
 `
 
 type LockReservationForApplyRow struct {
-	ID           int64
-	PublicID     uuid.UUID
-	UserID       int64
-	LotID        int64
-	Status       string
-	WindowStart  pgtype.Timestamptz
-	WindowEnd    pgtype.Timestamptz
-	ArrivalAt    pgtype.Timestamptz
-	FeeCents     int64
-	PlateDisplay string
-	CancelledBy  pgtype.Text
-	RefundReason pgtype.Text
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	LotID               int64
+	Status              string
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	ArrivalAt           pgtype.Timestamptz
+	FeeCents            int64
+	PlateDisplay        string
+	CancelledBy         pgtype.Text
+	RefundReason        pgtype.Text
+	AccessibleRequested bool
+	SpaceID             pgtype.Int8
+	SpaceAssignedAt     pgtype.Timestamptz
+	SpaceWaitingSince   pgtype.Timestamptz
 }
 
 // Joins the vehicle for the confirmation email; only the reservation row is locked.
@@ -1412,6 +1440,10 @@ func (q *Queries) LockReservationForApply(ctx context.Context, id int64) (LockRe
 		&i.PlateDisplay,
 		&i.CancelledBy,
 		&i.RefundReason,
+		&i.AccessibleRequested,
+		&i.SpaceID,
+		&i.SpaceAssignedAt,
+		&i.SpaceWaitingSince,
 	)
 	return i, err
 }

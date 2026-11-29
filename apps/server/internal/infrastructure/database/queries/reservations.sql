@@ -205,7 +205,8 @@ update reservations set vehicle_id = @vehicle_id, updated_at = @now where id = @
 -- Unlocked, by internal id: Apply decides from the window whether it takes the
 -- lot lock before it locks the reservation (design 8.1). The window never changes.
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 where r.id = @id;
 
@@ -213,7 +214,8 @@ where r.id = @id;
 -- Joins the vehicle for the confirmation email; only the reservation row is locked.
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason
+       r.arrival_at, r.fee_cents, v.plate_display, r.cancelled_by, r.refund_reason,
+       r.accessible_requested, r.space_id, r.space_assigned_at, r.space_waiting_since
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.id = @id
@@ -240,8 +242,14 @@ for update of r;
 
 -- name: ConfirmReservation :execrows
 -- The pay confirm (design 9.4 step 3): a fresh qr_nonce invalidates any older token.
+-- It also sets the chosen space (null when none was free) and, with no space and
+-- the window open, the waiting state (D4). The caller passes at most one of the
+-- two, which the check space_waiting_since is null or space_id is null enforces.
 update reservations
-set status = 'confirmed', confirmed_at = @now, qr_nonce = @qr_nonce, updated_at = @now
+set status = 'confirmed', confirmed_at = @now, qr_nonce = @qr_nonce, updated_at = @now,
+    space_id = sqlc.narg('space_id')::bigint,
+    space_assigned_at = case when sqlc.narg('space_id')::bigint is null then null else @now::timestamptz end,
+    space_waiting_since = sqlc.narg('waiting_since')::timestamptz
 where id = @id and status = 'pending_payment';
 
 -- name: ExpireReservationLate :execrows

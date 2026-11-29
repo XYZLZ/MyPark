@@ -376,6 +376,16 @@ func (r *Repo) SetVehicle(ctx context.Context, id, vehicleID int64, now time.Tim
 	return nil
 }
 
+// withSpaceState adds the space columns of D1 to an apply row.
+func withSpaceState(out reservations.ApplyRow, accessible bool, space pgtype.Int8, assignedAt, waitingSince pgtype.Timestamptz) reservations.ApplyRow {
+	out.Accessible = accessible
+	if space.Valid {
+		out.SpaceID = &space.Int64
+	}
+	out.SpaceAssignedAt, out.SpaceWaitingSince = optTime(assignedAt), optTime(waitingSince)
+	return out
+}
+
 func applyRow(id int64, pub uuid.UUID, userID, lotID int64, status string, start, end pgtype.Timestamptz) reservations.ApplyRow {
 	return reservations.ApplyRow{
 		ID: id, PublicID: pub, UserID: userID, LotID: lotID, Status: reservations.Status(status),
@@ -392,7 +402,8 @@ func (r *Repo) ForApply(ctx context.Context, id int64) (reservations.ApplyRow, e
 	if err != nil {
 		return reservations.ApplyRow{}, fmt.Errorf("reservations: read reservation %d: %w", id, err)
 	}
-	return applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd), nil
+	return withSpaceState(applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd),
+		row.AccessibleRequested, row.SpaceID, row.SpaceAssignedAt, row.SpaceWaitingSince), nil
 }
 
 // LockForApply implements reservations.Repo.
@@ -404,7 +415,8 @@ func (r *Repo) LockForApply(ctx context.Context, id int64) (reservations.ApplyRo
 	if err != nil {
 		return reservations.ApplyRow{}, fmt.Errorf("reservations: lock reservation %d: %w", id, err)
 	}
-	out := applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd)
+	out := withSpaceState(applyRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.WindowStart, row.WindowEnd),
+		row.AccessibleRequested, row.SpaceID, row.SpaceAssignedAt, row.SpaceWaitingSince)
 	out.ArrivalAt, out.FeeCents, out.PlateDisplay = row.ArrivalAt.Time.UTC(), row.FeeCents, row.PlateDisplay
 	out.CancelledBy, out.RefundReason = row.CancelledBy.String, row.RefundReason.String
 	return out, nil
@@ -438,8 +450,15 @@ func (r *Repo) LockInLot(ctx context.Context, lotID int64, id uuid.UUID) (reserv
 }
 
 // Confirm implements reservations.Repo.
-func (r *Repo) Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time) error {
-	n, err := r.q(ctx).ConfirmReservation(ctx, dbgen.ConfirmReservationParams{ID: id, QrNonce: nonce[:], Now: ts(now)})
+func (r *Repo) Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time, space *int64, waitingSince *time.Time) error {
+	arg := dbgen.ConfirmReservationParams{ID: id, QrNonce: nonce[:], Now: ts(now)}
+	if space != nil {
+		arg.SpaceID = pgtype.Int8{Int64: *space, Valid: true}
+	}
+	if waitingSince != nil {
+		arg.WaitingSince = ts(*waitingSince)
+	}
+	n, err := r.q(ctx).ConfirmReservation(ctx, arg)
 	if err != nil {
 		return fmt.Errorf("reservations: confirm %d: %w", id, err)
 	}

@@ -60,3 +60,11 @@ func (s *Service) pick(ctx context.Context, in PickInput) (Assignment, bool, err
 	}
 	return s.repo.PickSpace(ctx, in)
 }
+
+// noSpaceReason is the details.reason of the space_unassigned alert.
+func noSpaceReason(accessible bool) string {
+	if accessible {
+		return "no_accessible_space"
+	}
+	return "no_space"
+}

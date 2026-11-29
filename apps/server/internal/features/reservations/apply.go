@@ -140,32 +140,75 @@ func (s *Service) finalizeAndRefund(ctx context.Context, fee payments.FeePayment
 	return err
 }
 
-// confirm is design 9.4 step 3.
+// confirm is design 9.4 step 3, with the choice of a space (design D4). It
+// runs under the reservation lock (and the lot lock when holdsNow), then:
+// pick (advisory lock, then spaces) -> Confirm -> finalize (payments) -> the
+// waiting alert -> the email -> BumpLot. That follows the lock order written
+// at pick. A standard booking is never refused here: the money is taken, and
+// a missing space is a physical-full case that waits (U-15). A future window
+// with no space stays unassigned with no waiting state: the guard keeps trying.
 func (s *Service) confirm(ctx context.Context, rsv ApplyRow, fee payments.FeePayment, res payments.ChargeResult, holdsNow bool, now time.Time) error {
 	var nonce [16]byte
 	if _, err := io.ReadFull(s.rand, nonce[:]); err != nil {
 		return fmt.Errorf("reservations: qr nonce: %w", err)
 	}
-	if err := s.repo.Confirm(ctx, rsv.ID, nonce, now); err != nil {
+	inWindow := rsv.Window.Contains(now)
+	asg, found, err := s.pick(ctx, PickInput{
+		LotID: rsv.LotID, ReservationID: rsv.ID, Accessible: rsv.Accessible, Window: rsv.Window, FreeNow: inWindow,
+	})
+	if err != nil {
+		return err
+	}
+	var space *int64
+	var waitingSince *time.Time
+	switch {
+	case found:
+		space = &asg.SpaceID
+	case inWindow:
+		waitingSince = &now
+	}
+	if err := s.repo.Confirm(ctx, rsv.ID, nonce, now, space, waitingSince); err != nil {
 		return err
 	}
 	if err := s.finalize(ctx, fee, res, now); err != nil {
 		return err
 	}
-	if err := s.enqueue(ctx, rsv, notifications.TplReservationConfirmed, map[string]string{
+	if waitingSince != nil {
+		if err := s.repo.OpenSpaceUnassignedAlert(ctx, rsv.LotID, rsv.PublicID, noSpaceReason(rsv.Accessible), now); err != nil {
+			return err
+		}
+	}
+	data := map[string]string{
 		"reservation_id": rsv.PublicID.String(),
 		"arrival_at":     lotTime(rsv.ArrivalAt),
 		"window":         lotTime(rsv.Window.Start) + " - " + lotTime(rsv.Window.End),
 		"plate_display":  rsv.PlateDisplay,
 		"fee_cents":      strconv.FormatInt(rsv.FeeCents, 10),
 		"qr_token":       EncodeQR(s.qrKey, rsv.PublicID, nonce),
-	}); err != nil {
+	}
+	addSpaceData(data, asg, found)
+	if err := s.enqueue(ctx, rsv, notifications.TplReservationConfirmed, data); err != nil {
 		return err
 	}
 	if holdsNow {
 		return s.repo.BumpLot(ctx, rsv.LotID, now)
 	}
 	return nil
+}
+
+// addSpaceData puts the space of an email into its data (preflight F4):
+// space_code, level_code, level_name and block_name when there is a space,
+// space_pending "1" when there is none. Producers never write map_url: the
+// dispatcher builds it from space_code and level_code at render time.
+func addSpaceData(data map[string]string, a Assignment, found bool) {
+	if !found {
+		data["space_pending"] = "1"
+		return
+	}
+	data["space_code"] = a.Code
+	data["level_code"] = a.LevelCode
+	data["level_name"] = a.LevelName
+	data["block_name"] = a.BlockName
 }
 
 // lateSuccess is design 9.4 step 4: the money arrived after the hold window

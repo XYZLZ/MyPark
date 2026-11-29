@@ -128,7 +128,10 @@ type Repo interface {
 	// LockForApply reads the reservation with FOR UPDATE.
 	LockForApply(ctx context.Context, id int64) (ApplyRow, error)
 	// Confirm moves a pending_payment reservation to confirmed with a new QR nonce.
-	Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time) error
+	// space is the chosen space (nil when none was free) and waitingSince the
+	// start of the waiting state (nil unless there is no space and the window is
+	// open); at most one of the two is set (D4).
+	Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time, space *int64, waitingSince *time.Time) error
 	// LockSpaceAssignment takes the lot's transaction-scoped advisory lock that
 	// serializes every choice of a space (D3). Call it after the reservation row
 	// lock and before PickSpace.
@@ -234,6 +237,13 @@ type ApplyRow struct {
 	// Set by LockForApply only; "" when null.
 	CancelledBy  string
 	RefundReason string
+
+	// Set by ForApply and LockForApply: the space state (design D1). SpaceID is
+	// nil without a space; SpaceWaitingSince is set only while SpaceID is nil.
+	Accessible        bool
+	SpaceID           *int64
+	SpaceAssignedAt   *time.Time
+	SpaceWaitingSince *time.Time
 }
 
 // QRData is what a reservation's QR token is built from.
