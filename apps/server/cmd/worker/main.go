@@ -174,7 +174,7 @@ func newEmailSender(cfg config.WorkerConfig) email.Sender {
 
 // workerJobs lists the periodic jobs.
 func workerJobs(pool *pgxpool.Pool, cfg config.WorkerConfig, clk clock.Clock, log *slog.Logger) []jobs.Job {
-	dispatcher := notifications.NewDispatcher(pool, newEmailSender(cfg), clk, cfg.SMTPFrom(), log)
+	dispatcher := notifications.NewDispatcher(pool, newEmailSender(cfg), clk, cfg.SMTPFrom(), log, cfg.WebPublicURL())
 	authPurger := auth.NewPurger(pool, clk)
 	reconciler := newReconciler(pool, cfg, clk, log)
 	refunds := newRefundProcessor(pool, clk, log)

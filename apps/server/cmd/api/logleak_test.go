@@ -558,7 +558,7 @@ func TestNoSecretsInLogs_M3(t *testing.T) {
 	r.drain()
 
 	mail := &capturedMail{}
-	dispatcher := notifications.NewDispatcher(r.d.pool, mail, r.clk, "noreply@mypark.test", log)
+	dispatcher := notifications.NewDispatcher(r.d.pool, mail, r.clk, "noreply@mypark.test", log, "")
 	for range 5 {
 		if n, err := dispatcher.Tick(t.Context()); err != nil || n == 0 {
 			break

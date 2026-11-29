@@ -931,8 +931,12 @@ func (q *Queries) ListDueNoShows(ctx context.Context, arg ListDueNoShowsParams) 
 
 const listDueReminders = `-- name: ListDueReminders :many
 select r.id, r.public_id, r.user_id, r.arrival_at,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       s.code as space_code, lv.code as level_code, lv.name as level_name, b.name as block_name
 from reservations r
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.status = 'confirmed'
   and r.arrival_at > $1::timestamptz
   and r.arrival_at <= ($1::timestamptz + interval '30 minutes')
@@ -956,10 +960,15 @@ type ListDueRemindersRow struct {
 	ArrivalAt   pgtype.Timestamptz
 	WindowStart pgtype.Timestamptz
 	WindowEnd   pgtype.Timestamptz
+	SpaceCode   pgtype.Text
+	LevelCode   pgtype.Text
+	LevelName   pgtype.Text
+	BlockName   pgtype.Text
 }
 
 // The reminder job's candidates (M3B-41): confirmed arrivals within 30 minutes
 // that were booked at least 30 minutes ahead and have no reminder queued yet.
+// The space is read at send time (left joins: a reservation may have none).
 func (q *Queries) ListDueReminders(ctx context.Context, arg ListDueRemindersParams) ([]ListDueRemindersRow, error) {
 	rows, err := q.db.Query(ctx, listDueReminders, arg.Now, arg.AfterID, arg.RowLimit)
 	if err != nil {
@@ -976,6 +985,10 @@ func (q *Queries) ListDueReminders(ctx context.Context, arg ListDueRemindersPara
 			&i.ArrivalAt,
 			&i.WindowStart,
 			&i.WindowEnd,
+			&i.SpaceCode,
+			&i.LevelCode,
+			&i.LevelName,
+			&i.BlockName,
 		); err != nil {
 			return nil, err
 		}

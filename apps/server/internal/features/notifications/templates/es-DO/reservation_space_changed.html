@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es-DO">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#ffffff;font:16px/1.5 Arial,Helvetica,sans-serif;color:#111827">
+{{template "brand_header"}}
+<div style="padding:24px">
+<p>Hola{{with .first_name}} {{.}}{{end}},</p>
+<p>{{if .from_code}}Tu espacio {{.from_code}} quedó ocupado o fuera de servicio.{{else}}Se liberó un espacio para ti.{{end}} Tu nuevo espacio es <strong>{{.to_code}} · {{.level_name}} · {{.block_name}}</strong>. Tu código QR sigue siendo el mismo.</p>
+<p>Llegada: <strong>{{.arrival_at}}</strong><br>
+Ventana de entrada: <strong>{{.window}}</strong><br>
+<span style="color:#6b7280">(hora de Santo Domingo)</span></p>
+{{if .map_url}}<p><a href="{{.map_url}}">Ver en el mapa</a></p>
+{{end}}
+{{template "brand_footer"}}
+</div>
+</body>
+</html>

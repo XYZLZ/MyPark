@@ -308,6 +308,8 @@ type ReminderRow struct {
 	PublicID   uuid.UUID
 	ArrivalAt  time.Time
 	Window     Window
+	// The space held at send time; empty when the reservation has none.
+	SpaceCode, LevelCode, LevelName, BlockName string
 }
 
 // AdminRepo is the part of the storage port behind the admin reads and the

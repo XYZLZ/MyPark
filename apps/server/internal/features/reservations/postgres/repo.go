@@ -727,7 +727,9 @@ func (r *Repo) ListDueReminders(ctx context.Context, now time.Time, afterID int6
 	for i, row := range rows {
 		out[i] = reservations.ReminderRow{
 			ID: row.ID, UserID: row.UserID, PublicID: row.PublicID, ArrivalAt: row.ArrivalAt.Time.UTC(),
-			Window: reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
+			Window:    reservations.Window{Start: row.WindowStart.Time.UTC(), End: row.WindowEnd.Time.UTC()},
+			SpaceCode: row.SpaceCode.String, LevelCode: row.LevelCode.String,
+			LevelName: row.LevelName.String, BlockName: row.BlockName.String,
 		}
 	}
 	return out, nil

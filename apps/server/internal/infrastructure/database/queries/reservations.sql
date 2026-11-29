@@ -377,9 +377,14 @@ select * from policy_versions where id = @id;
 -- name: ListDueReminders :many
 -- The reminder job's candidates (M3B-41): confirmed arrivals within 30 minutes
 -- that were booked at least 30 minutes ahead and have no reminder queued yet.
+-- The space is read at send time (left joins: a reservation may have none).
 select r.id, r.public_id, r.user_id, r.arrival_at,
-       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       s.code as space_code, lv.code as level_code, lv.name as level_name, b.name as block_name
 from reservations r
+left join spaces s on s.id = r.space_id
+left join lot_blocks b on b.id = s.block_id
+left join lot_levels lv on lv.id = b.level_id
 where r.status = 'confirmed'
   and r.arrival_at > sqlc.arg(now)::timestamptz
   and r.arrival_at <= (sqlc.arg(now)::timestamptz + interval '30 minutes')

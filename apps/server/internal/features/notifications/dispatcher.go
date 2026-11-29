@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -57,12 +59,16 @@ type Dispatcher struct {
 	// the confirmed email then names the qr.png attachment instead of a
 	// cid: image.
 	qrAttached bool
+	// webPublicURL is the web origin of the map links; empty means no link.
+	webPublicURL string
 }
 
 // NewDispatcher returns a Dispatcher that sends from the address from.
-func NewDispatcher(pool *pgxpool.Pool, s email.Sender, c clock.Clock, from string, log *slog.Logger) *Dispatcher {
+// webPublicURL is the origin of the web app (WEB_PUBLIC_URL) for the "view on
+// the map" link; empty renders no link.
+func NewDispatcher(pool *pgxpool.Pool, s email.Sender, c clock.Clock, from string, log *slog.Logger, webPublicURL string) *Dispatcher {
 	a, ok := s.(email.InlineAsAttachments)
-	return &Dispatcher{pool: pool, send: s, clock: c, from: from, log: log, qrAttached: ok && a.InlineAsAttachments()}
+	return &Dispatcher{pool: pool, send: s, clock: c, from: from, log: log, qrAttached: ok && a.InlineAsAttachments(), webPublicURL: webPublicURL}
 }
 
 // Tick claims up to one batch of due messages and delivers them. It returns
@@ -164,6 +170,11 @@ func (d *Dispatcher) sendRow(ctx context.Context, row dbgen.ClaimOutboxBatchRow)
 	if d.qrAttached && Template(row.Template) == TplReservationConfirmed && data != nil {
 		data["qr_attached"] = "true"
 	}
+	// map_url is built here only (preflight F4): a payload never supplies a link.
+	delete(data, "map_url")
+	if link := mapURL(d.webPublicURL, row.Locale, data); link != "" {
+		data["map_url"] = link
+	}
 	subject, text, html, err := Render(Template(row.Template), row.Locale, data)
 	if err != nil {
 		return err
@@ -203,3 +214,17 @@ func truncate(s string, n int) string {
 }
 
 func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
+
+// mapURL builds the "view on the map" link of an email that names a space:
+// <origin>/<locale>?level=<level_code>&space=<space_code>#lot-map. It returns
+// "" when the origin (from configuration, never from a payload) is empty or
+// the data lacks space_code or level_code. The locale is the validated users
+// locale; the codes are query-encoded.
+func mapURL(origin, locale string, data map[string]string) string {
+	space, level := data["space_code"], data["level_code"]
+	if origin == "" || space == "" || level == "" {
+		return ""
+	}
+	q := url.Values{"level": {level}, "space": {space}}
+	return strings.TrimRight(origin, "/") + "/" + url.PathEscape(locale) + "?" + q.Encode() + "#lot-map"
+}

@@ -24,6 +24,7 @@ const (
 	EnvEmailTransport   = "EMAIL_TRANSPORT"
 	EnvBrevoAPIKey      = "BREVO_API_KEY"
 	EnvBrevoAPIURL      = "BREVO_API_URL"
+	EnvWebPublicURL     = "WEB_PUBLIC_URL"
 
 	// DefaultWorkerHealthAddr is used when WORKER_HEALTH_ADDR is unset.
 	DefaultWorkerHealthAddr = ":8091"
@@ -56,6 +57,8 @@ type WorkerConfig struct {
 	emailTransport string
 	brevoAPIKey    secret.String
 	brevoAPIURL    string
+
+	webPublicURL string
 
 	paymentSettings
 }
@@ -113,6 +116,7 @@ func (c WorkerConfig) LogValue() slog.Value {
 		slog.Bool("smtp_starttls", c.smtpStartTLS),
 		slog.String("email_transport", c.emailTransport),
 		slog.String("brevo_api_url", c.brevoAPIURL),
+		slog.String("web_public_url", c.webPublicURL),
 		slog.Group("payments", c.logAttrs()...),
 	)
 }
@@ -169,6 +173,8 @@ func LoadWorker(getenv func(string) string) (WorkerConfig, error) {
 		c.smtpStartTLS = b
 	}
 
+	errs = append(errs, c.loadWebPublicURL(getenv))
+
 	pay, payErrs := loadPaymentSettings(getenv, production)
 	errs = append(errs, payErrs...)
 	c.paymentSettings = pay
@@ -222,4 +228,29 @@ func (c *WorkerConfig) loadBrevo(getenv func(string) string, production bool) []
 		errs = append(errs, fmt.Errorf("%s must use https in production", EnvBrevoAPIURL))
 	}
 	return errs
+}
+
+// WebPublicURL returns the origin of the web app for the map links in emails
+// (WEB_PUBLIC_URL, no trailing slash), or "" when unset: emails then carry no
+// link.
+func (c WorkerConfig) WebPublicURL() string { return c.webPublicURL }
+
+// loadWebPublicURL reads the optional WEB_PUBLIC_URL: an https origin with no
+// path, query, fragment or credentials. http is accepted for localhost and
+// 127.0.0.1 when APP_ENV is development. No error echoes the value.
+func (c *WorkerConfig) loadWebPublicURL(getenv func(string) string) error {
+	raw := strings.TrimSpace(getenv(EnvWebPublicURL))
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	dev := strings.TrimSpace(getenv(EnvAppEnv)) == "development"
+	local := u != nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
+	schemeOK := u != nil && (u.Scheme == "https" || (u.Scheme == "http" && dev && local))
+	if err != nil || !schemeOK || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+		u.RawQuery != "" || u.Fragment != "" || strings.Contains(raw, "?") || strings.Contains(raw, "#") {
+		return fmt.Errorf("%s must be an https origin without a path, e.g. https://mypark.example (http://localhost is allowed when %s=development)", EnvWebPublicURL, EnvAppEnv)
+	}
+	c.webPublicURL = u.Scheme + "://" + u.Host
+	return nil
 }

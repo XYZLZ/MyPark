@@ -10,7 +10,11 @@
 Llegada: <strong>{{.arrival_at}}</strong><br>
 Ventana de entrada: <strong>{{.window}}</strong><br>
 <span style="color:#6b7280">(hora de Santo Domingo)</span></p>
-{{if .qr_attached}}<p>Tu código QR va adjunto a este correo como qr.png y también está en la app, en Mis reservas. Muéstralo en la barrera de entrada.</p>{{else}}<p>Muestra este código QR, o el de la app, en la barrera de entrada.</p>
+{{if .space_code}}<p>Tu espacio: <strong>{{.space_code}} · {{.level_name}} · {{.block_name}}</strong><br>
+Si alguien lo ocupa, te asignamos otro y te avisamos.</p>
+{{else if .space_pending}}<p>Tu espacio se asignará al liberarse uno.</p>
+{{end}}{{if .map_url}}<p><a href="{{.map_url}}">Ver en el mapa</a></p>
+{{end}}{{if .qr_attached}}<p>Tu código QR va adjunto a este correo como qr.png y también está en la app, en Mis reservas. Muéstralo en la barrera de entrada.</p>{{else}}<p>Muestra este código QR, o el de la app, en la barrera de entrada.</p>
 <p><img src="cid:qr" alt="Código QR de la reserva" width="240" height="240" style="display:block;margin:16px 0"></p>{{end}}
 {{template "brand_footer"}}
 </div>

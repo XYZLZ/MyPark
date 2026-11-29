@@ -6,6 +6,11 @@ Arrival: {{.arrival_at}}
 Entry window: {{.window}}
 (Santo Domingo time)
 
+{{if .space_code}}Your space: {{.space_code}} · {{.level_name}} · {{.block_name}}
+If someone takes it, we will assign you another and let you know.
+{{else if .space_pending}}Your space will be assigned when one frees up.
+{{end}}{{if .map_url}}View on the map: {{.map_url}}
+{{end}}
 Show the QR code from your confirmation email, or the one in the app, at the entry barrier.
 
 -- 

@@ -9,7 +9,11 @@
 <p>Arrival: <strong>{{.arrival_at}}</strong><br>
 Entry window: <strong>{{.window}}</strong><br>
 <span style="color:#6b7280">(Santo Domingo time)</span></p>
-<p>Show the QR code from your confirmation email, or the one in the app, at the entry barrier.</p>
+{{if .space_code}}<p>Your space: <strong>{{.space_code}} · {{.level_name}} · {{.block_name}}</strong><br>
+If someone takes it, we will assign you another and let you know.</p>
+{{else if .space_pending}}<p>Your space will be assigned when one frees up.</p>
+{{end}}{{if .map_url}}<p><a href="{{.map_url}}">View on the map</a></p>
+{{end}}<p>Show the QR code from your confirmation email, or the one in the app, at the entry barrier.</p>
 {{template "brand_footer"}}
 </div>
 </body>

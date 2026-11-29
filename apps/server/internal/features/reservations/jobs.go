@@ -205,11 +205,14 @@ func (j *Jobs) remind(ctx context.Context, row ReminderRow) error {
 			return err
 		}
 		rsv := ApplyRow{ID: row.ID, UserID: row.UserID, PublicID: row.PublicID, Window: row.Window}
-		return j.s.enqueue(ctx, rsv, notifications.TplReservationReminder, map[string]string{
+		data := map[string]string{
 			"reservation_id": row.PublicID.String(),
 			"arrival_at":     lotTime(row.ArrivalAt),
 			"window":         lotTime(row.Window.Start) + " - " + lotTime(row.Window.End),
-		})
+		}
+		// The space at send time (F24); the dispatcher builds the map link.
+		addSpaceData(data, Assignment{Code: row.SpaceCode, LevelCode: row.LevelCode, LevelName: row.LevelName, BlockName: row.BlockName}, row.SpaceCode != "")
+		return j.s.enqueue(ctx, rsv, notifications.TplReservationReminder, data)
 	})
 }
 

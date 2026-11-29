@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#ffffff;font:16px/1.5 Arial,Helvetica,sans-serif;color:#111827">
+{{template "brand_header"}}
+<div style="padding:24px">
+<p>Hello{{with .first_name}} {{.}}{{end}},</p>
+<p>{{if .from_code}}Your space {{.from_code}} became occupied or out of service.{{else}}A space has been freed up for you.{{end}} Your new space is <strong>{{.to_code}} · {{.level_name}} · {{.block_name}}</strong>. Your QR code stays the same.</p>
+<p>Arrival: <strong>{{.arrival_at}}</strong><br>
+Entry window: <strong>{{.window}}</strong><br>
+<span style="color:#6b7280">(Santo Domingo time)</span></p>
+{{if .map_url}}<p><a href="{{.map_url}}">View on the map</a></p>
+{{end}}
+{{template "brand_footer"}}
+</div>
+</body>
+</html>
