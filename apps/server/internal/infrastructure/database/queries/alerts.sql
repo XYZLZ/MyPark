@@ -48,3 +48,13 @@ where (s.status = 'active' and s.entered_at < @active_cutoff::timestamptz)
    or (s.status = 'paid' and s.exit_deadline_at < @deadline_cutoff::timestamptz)
 order by s.id
 on conflict (lot_id, (details->>'stay_id')) where resolved_at is null and kind = 'stay_overrun' do nothing;
+
+-- name: OpenSpaceUnassignedAlert :exec
+-- A confirmed reservation that waits for a space (U-15): one open alert per
+-- reservation. details.reservation_id is the public id as text. The conflict
+-- target repeats the expression and predicate of reconciliation_alerts_open_space_key.
+insert into reconciliation_alerts (lot_id, kind, details, opened_at)
+values (@lot_id, 'space_unassigned',
+        jsonb_build_object('reservation_id', @reservation_public_id::text, 'reason', @reason::text),
+        @now)
+on conflict ((details->>'reservation_id')) where resolved_at is null and kind = 'space_unassigned' do nothing;

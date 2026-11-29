@@ -1640,6 +1640,18 @@ func (q *Queries) LockSlotLoads(ctx context.Context, arg LockSlotLoadsParams) ([
 	return items, nil
 }
 
+const lockSpaceAssignment = `-- name: LockSpaceAssignment :exec
+select pg_advisory_xact_lock($1::bigint)
+`
+
+// The per-lot assignment point (D3): every choice of a space takes it after the
+// reservation row lock and before it reads spaces. Transaction-scoped, so it is
+// released at commit or rollback. The key is reservations.SpaceAssignKey.
+func (q *Queries) LockSpaceAssignment(ctx context.Context, key int64) error {
+	_, err := q.db.Exec(ctx, lockSpaceAssignment, key)
+	return err
+}
+
 const lockUserForBooking = `-- name: LockUserForBooking :one
 select status, deleted_at from users where id = $1 for share
 `
@@ -1657,6 +1669,74 @@ func (q *Queries) LockUserForBooking(ctx context.Context, id int64) (LockUserFor
 	row := q.db.QueryRow(ctx, lockUserForBooking, id)
 	var i LockUserForBookingRow
 	err := row.Scan(&i.Status, &i.DeletedAt)
+	return i, err
+}
+
+const pickSpace = `-- name: PickSpace :one
+select s.id, s.code, lv.code as level_code, lv.name as level_name, b.code as block_code, b.name as block_name
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = $1
+  and s.retired_at is null
+  and s.status <> 'out_of_service'
+  and s.kind = $2::text
+  and s.id <> $3::bigint
+  and (not $4::boolean or s.status = 'free')
+  and not exists (
+      select 1 from reservations o
+      where o.space_id = s.id
+        and o.status in ('confirmed', 'checked_in')
+        and o.id <> $5::bigint
+        and o.hold_window && tstzrange($6::timestamptz, $7::timestamptz, '[)'))
+order by lv.sort, lv.code, b.sort, b.code, s.code
+limit 1
+`
+
+type PickSpaceParams struct {
+	LotID         int64
+	Kind          string
+	ExcludeID     int64
+	FreeNow       bool
+	ReservationID int64
+	WindowStart   pgtype.Timestamptz
+	WindowEnd     pgtype.Timestamptz
+}
+
+type PickSpaceRow struct {
+	ID        int64
+	Code      string
+	LevelCode string
+	LevelName string
+	BlockCode string
+	BlockName string
+}
+
+// The first space in map order (level sort and code, block sort and code, space
+// code) that a reservation of @window can take (D2): live, not out of service,
+// of the requested kind, not @exclude_id, free right now when @free_now, and
+// held by no other confirmed or checked_in reservation over an overlapping
+// window (the predicate of reservations_space_overlap_excl). Unlocked reads:
+// the caller holds the advisory lock of the lot.
+func (q *Queries) PickSpace(ctx context.Context, arg PickSpaceParams) (PickSpaceRow, error) {
+	row := q.db.QueryRow(ctx, pickSpace,
+		arg.LotID,
+		arg.Kind,
+		arg.ExcludeID,
+		arg.FreeNow,
+		arg.ReservationID,
+		arg.WindowStart,
+		arg.WindowEnd,
+	)
+	var i PickSpaceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.LevelCode,
+		&i.LevelName,
+		&i.BlockCode,
+		&i.BlockName,
+	)
 	return i, err
 }
 

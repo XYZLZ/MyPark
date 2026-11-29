@@ -129,6 +129,17 @@ type Repo interface {
 	LockForApply(ctx context.Context, id int64) (ApplyRow, error)
 	// Confirm moves a pending_payment reservation to confirmed with a new QR nonce.
 	Confirm(ctx context.Context, id int64, nonce [16]byte, now time.Time) error
+	// LockSpaceAssignment takes the lot's transaction-scoped advisory lock that
+	// serializes every choice of a space (D3). Call it after the reservation row
+	// lock and before PickSpace.
+	LockSpaceAssignment(ctx context.Context, lotID int64) error
+	// PickSpace returns the first space in map order the input allows (D2); ok
+	// is false when there is none. Call it under LockSpaceAssignment.
+	PickSpace(ctx context.Context, in PickInput) (Assignment, bool, error)
+	// OpenSpaceUnassignedAlert opens the staff alert of a reservation that waits
+	// for a space, once per reservation (an open one makes it a no-op). reason is
+	// no_space or no_accessible_space.
+	OpenSpaceUnassignedAlert(ctx context.Context, lotID int64, reservationPublicID uuid.UUID, reason string, now time.Time) error
 	// ExpireUnpaidLate moves a pending_payment reservation to expired_unpaid
 	// with the given refund reason (late success, design 9.4); "" stores null.
 	ExpireUnpaidLate(ctx context.Context, id int64, refundReason string, now time.Time) error

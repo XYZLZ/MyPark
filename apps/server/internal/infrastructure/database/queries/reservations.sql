@@ -435,3 +435,36 @@ select (
           and (rv.status in ('confirmed', 'checked_in')
                or (rv.status = 'pending_payment' and rv.payment_due_at > @now::timestamptz)))
 )::int as free;
+
+
+-- name: LockSpaceAssignment :exec
+-- The per-lot assignment point (D3): every choice of a space takes it after the
+-- reservation row lock and before it reads spaces. Transaction-scoped, so it is
+-- released at commit or rollback. The key is reservations.SpaceAssignKey.
+select pg_advisory_xact_lock(@key::bigint);
+
+-- name: PickSpace :one
+-- The first space in map order (level sort and code, block sort and code, space
+-- code) that a reservation of @window can take (D2): live, not out of service,
+-- of the requested kind, not @exclude_id, free right now when @free_now, and
+-- held by no other confirmed or checked_in reservation over an overlapping
+-- window (the predicate of reservations_space_overlap_excl). Unlocked reads:
+-- the caller holds the advisory lock of the lot.
+select s.id, s.code, lv.code as level_code, lv.name as level_name, b.code as block_code, b.name as block_name
+from spaces s
+join lot_blocks b on b.id = s.block_id
+join lot_levels lv on lv.id = b.level_id
+where s.lot_id = @lot_id
+  and s.retired_at is null
+  and s.status <> 'out_of_service'
+  and s.kind = @kind::text
+  and s.id <> @exclude_id::bigint
+  and (not @free_now::boolean or s.status = 'free')
+  and not exists (
+      select 1 from reservations o
+      where o.space_id = s.id
+        and o.status in ('confirmed', 'checked_in')
+        and o.id <> @reservation_id::bigint
+        and o.hold_window && tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)'))
+order by lv.sort, lv.code, b.sort, b.code, s.code
+limit 1;

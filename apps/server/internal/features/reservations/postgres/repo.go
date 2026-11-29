@@ -842,3 +842,45 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 	}
 	return out, nil
 }
+
+// LockSpaceAssignment implements reservations.Repo. The query is one
+// pg_advisory_xact_lock; SetTxLimits' lock_timeout bounds the wait (preflight F31).
+func (r *Repo) LockSpaceAssignment(ctx context.Context, lotID int64) error {
+	if err := r.q(ctx).LockSpaceAssignment(ctx, reservations.SpaceAssignKey(lotID)); err != nil {
+		return fmt.Errorf("reservations: lock space assignment of lot %d: %w", lotID, err)
+	}
+	return nil
+}
+
+// PickSpace implements reservations.Repo.
+func (r *Repo) PickSpace(ctx context.Context, in reservations.PickInput) (reservations.Assignment, bool, error) {
+	kind := "standard"
+	if in.Accessible {
+		kind = "accessible"
+	}
+	row, err := r.q(ctx).PickSpace(ctx, dbgen.PickSpaceParams{
+		LotID: in.LotID, Kind: kind, ExcludeID: in.ExcludeSpaceID, FreeNow: in.FreeNow,
+		ReservationID: in.ReservationID, WindowStart: ts(in.Window.Start), WindowEnd: ts(in.Window.End),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.Assignment{}, false, nil
+	}
+	if err != nil {
+		return reservations.Assignment{}, false, fmt.Errorf("reservations: pick space for reservation %d: %w", in.ReservationID, err)
+	}
+	return reservations.Assignment{
+		SpaceID: row.ID, Code: row.Code, LevelCode: row.LevelCode, LevelName: row.LevelName,
+		BlockCode: row.BlockCode, BlockName: row.BlockName,
+	}, true, nil
+}
+
+// OpenSpaceUnassignedAlert implements reservations.Repo.
+func (r *Repo) OpenSpaceUnassignedAlert(ctx context.Context, lotID int64, reservationPublicID uuid.UUID, reason string, now time.Time) error {
+	err := r.q(ctx).OpenSpaceUnassignedAlert(ctx, dbgen.OpenSpaceUnassignedAlertParams{
+		LotID: lotID, ReservationPublicID: reservationPublicID.String(), Reason: reason, Now: ts(now),
+	})
+	if err != nil {
+		return fmt.Errorf("reservations: open space_unassigned alert: %w", err)
+	}
+	return nil
+}

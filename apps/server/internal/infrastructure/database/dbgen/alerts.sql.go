@@ -99,6 +99,34 @@ func (q *Queries) OpenSensorDriftAlert(ctx context.Context, arg OpenSensorDriftA
 	return result.RowsAffected(), nil
 }
 
+const openSpaceUnassignedAlert = `-- name: OpenSpaceUnassignedAlert :exec
+insert into reconciliation_alerts (lot_id, kind, details, opened_at)
+values ($1, 'space_unassigned',
+        jsonb_build_object('reservation_id', $2::text, 'reason', $3::text),
+        $4)
+on conflict ((details->>'reservation_id')) where resolved_at is null and kind = 'space_unassigned' do nothing
+`
+
+type OpenSpaceUnassignedAlertParams struct {
+	LotID               int64
+	ReservationPublicID string
+	Reason              string
+	Now                 pgtype.Timestamptz
+}
+
+// A confirmed reservation that waits for a space (U-15): one open alert per
+// reservation. details.reservation_id is the public id as text. The conflict
+// target repeats the expression and predicate of reconciliation_alerts_open_space_key.
+func (q *Queries) OpenSpaceUnassignedAlert(ctx context.Context, arg OpenSpaceUnassignedAlertParams) error {
+	_, err := q.db.Exec(ctx, openSpaceUnassignedAlert,
+		arg.LotID,
+		arg.ReservationPublicID,
+		arg.Reason,
+		arg.Now,
+	)
+	return err
+}
+
 const openStayOverrunAlerts = `-- name: OpenStayOverrunAlerts :execrows
 insert into reconciliation_alerts (lot_id, kind, details, opened_at)
 select s.lot_id, 'stay_overrun',
