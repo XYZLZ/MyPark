@@ -5,7 +5,7 @@
 {{template "brand_header"}}
 <div style="padding:24px">
 <p>Hello{{with .first_name}} {{.}}{{end}},</p>
-<p>Your reservation is still confirmed and your QR code is still valid. All spaces are taken right now; we will let you know as soon as we assign you one.</p>
+<p>Your reservation is still confirmed and your QR code is still valid. {{if .accessible}}No accessible space is free right now{{else}}No space is free right now{{end}}; we will let you know as soon as we assign you one.</p>
 <p>Arrival: <strong>{{.arrival_at}}</strong><br>
 Entry window: <strong>{{.window}}</strong><br>
 <span style="color:#6b7280">(Santo Domingo time)</span></p>

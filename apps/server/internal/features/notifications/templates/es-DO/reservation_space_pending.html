@@ -5,7 +5,7 @@
 {{template "brand_header"}}
 <div style="padding:24px">
 <p>Hola{{with .first_name}} {{.}}{{end}},</p>
-<p>Tu reserva sigue confirmada y tu código QR sigue siendo válido. Todos los espacios están ocupados en este momento; te avisaremos en cuanto te asignemos uno.</p>
+<p>Tu reserva sigue confirmada y tu código QR sigue siendo válido. {{if .accessible}}No hay un espacio accesible libre en este momento{{else}}No hay un espacio libre en este momento{{end}}; te avisaremos en cuanto te asignemos uno.</p>
 <p>Llegada: <strong>{{.arrival_at}}</strong><br>
 Ventana de entrada: <strong>{{.window}}</strong><br>
 <span style="color:#6b7280">(hora de Santo Domingo)</span></p>

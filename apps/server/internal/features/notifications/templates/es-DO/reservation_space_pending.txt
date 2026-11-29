@@ -1,6 +1,6 @@
 Hola{{with .first_name}} {{.}}{{end}},
 
-Tu reserva sigue confirmada y tu código QR sigue siendo válido. Todos los espacios están ocupados en este momento; te avisaremos en cuanto te asignemos uno.
+Tu reserva sigue confirmada y tu código QR sigue siendo válido. {{if .accessible}}No hay un espacio accesible libre en este momento{{else}}No hay un espacio libre en este momento{{end}}; te avisaremos en cuanto te asignemos uno.
 
 Llegada: {{.arrival_at}}
 Ventana de entrada: {{.window}}

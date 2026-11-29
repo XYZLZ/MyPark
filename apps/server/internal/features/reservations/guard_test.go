@@ -335,6 +335,9 @@ func TestGuard_AccessibleWaitsForAccessible(t *testing.T) {
 	if open, reason := e.alert(id); open != 1 || reason != "no_accessible_space" {
 		t.Errorf("alert = %d %q, want one open no_accessible_space", open, reason)
 	}
+	if p := e.outbox(id, "reservation_space_pending"); len(p) != 1 || p[0]["accessible"] != "1" {
+		t.Errorf("waiting email data = %+v, want one carrying accessible=1", p)
+	}
 	e.done()
 }
 

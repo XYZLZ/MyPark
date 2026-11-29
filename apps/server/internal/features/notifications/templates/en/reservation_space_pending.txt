@@ -1,6 +1,6 @@
 Hello{{with .first_name}} {{.}}{{end}},
 
-Your reservation is still confirmed and your QR code is still valid. All spaces are taken right now; we will let you know as soon as we assign you one.
+Your reservation is still confirmed and your QR code is still valid. {{if .accessible}}No accessible space is free right now{{else}}No space is free right now{{end}}; we will let you know as soon as we assign you one.
 
 Arrival: {{.arrival_at}}
 Entry window: {{.window}}

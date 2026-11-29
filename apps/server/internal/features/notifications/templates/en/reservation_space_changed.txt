@@ -1,6 +1,6 @@
 Hello{{with .first_name}} {{.}}{{end}},
 
-{{if .from_code}}Your space {{.from_code}} became occupied or out of service.{{else}}A space has been freed up for you.{{end}} Your new space is {{.to_code}} · {{.level_name}} · {{.block_name}}. Your QR code stays the same.
+{{if .from_code}}Your space {{.from_code}} is no longer available.{{else}}A space has been freed up for you.{{end}} Your new space is {{.to_code}} · {{.level_name}} · {{.block_name}}. Your QR code stays the same.
 
 Arrival: {{.arrival_at}}
 Entry window: {{.window}}

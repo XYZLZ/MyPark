@@ -303,8 +303,8 @@ func TestTemplates_SpaceChanged(t *testing.T) {
 		locale, withFrom, withoutFrom string
 		bodyFrom                      string
 	}{
-		{"es-DO", "Tu espacio cambió: E121", "Ya tienes espacio: E121", "Tu espacio E087 quedó ocupado o fuera de servicio"},
-		{"en", "Your space changed: E121", "You have a space: E121", "Your space E087 became occupied or out of service"},
+		{"es-DO", "Tu espacio cambió: E121", "Ya tienes espacio: E121", "Tu espacio E087 ya no está disponible"},
+		{"en", "Your space changed: E121", "You have a space: E121", "Your space E087 is no longer available"},
 	}
 	for _, c := range cases {
 		t.Run(c.locale, func(t *testing.T) {
@@ -364,6 +364,30 @@ func TestTemplates_SpacePending(t *testing.T) {
 	}
 	if subjects["es-DO"] != "Tu espacio se asignará al liberarse uno" || subjects["es-DO"] == subjects["en"] {
 		t.Errorf("subjects = %v", subjects)
+	}
+}
+
+func TestTemplates_SpacePendingNamesAccessibleWait(t *testing.T) {
+	cases := []struct{ locale, standard, accessible string }{
+		{"es-DO", "No hay un espacio libre en este momento", "No hay un espacio accesible libre en este momento"},
+		{"en", "No space is free right now", "No accessible space is free right now"},
+	}
+	for _, c := range cases {
+		for name, data := range map[string]map[string]string{"standard": {}, "accessible": {"accessible": "1"}} {
+			_, text, html, err := notifications.Render(notifications.TplReservationSpacePending, c.locale, data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, other := c.standard, c.accessible
+			if name == "accessible" {
+				want, other = c.accessible, c.standard
+			}
+			for kind, body := range map[string]string{"text": text, "html": html} {
+				if !strings.Contains(body, want) || (name == "standard" && strings.Contains(body, "accesible")) || (name == "accessible" && strings.Contains(body, other)) {
+					t.Errorf("%s %s %s: want %q: %s", c.locale, name, kind, want, body)
+				}
+			}
+		}
 	}
 }
 

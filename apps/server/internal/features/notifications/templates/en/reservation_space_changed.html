@@ -5,7 +5,7 @@
 {{template "brand_header"}}
 <div style="padding:24px">
 <p>Hello{{with .first_name}} {{.}}{{end}},</p>
-<p>{{if .from_code}}Your space {{.from_code}} became occupied or out of service.{{else}}A space has been freed up for you.{{end}} Your new space is <strong>{{.to_code}} · {{.level_name}} · {{.block_name}}</strong>. Your QR code stays the same.</p>
+<p>{{if .from_code}}Your space {{.from_code}} is no longer available.{{else}}A space has been freed up for you.{{end}} Your new space is <strong>{{.to_code}} · {{.level_name}} · {{.block_name}}</strong>. Your QR code stays the same.</p>
 <p>Arrival: <strong>{{.arrival_at}}</strong><br>
 Entry window: <strong>{{.window}}</strong><br>
 <span style="color:#6b7280">(Santo Domingo time)</span></p>

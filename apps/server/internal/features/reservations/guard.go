@@ -309,6 +309,9 @@ func (g *Guard) wait(ctx context.Context, row GuardRow, open bool, now time.Time
 			"arrival_at":     lotTime(row.ArrivalAt),
 			"window":         lotTime(row.Window.Start) + " - " + lotTime(row.Window.End),
 		}
+		if row.Accessible {
+			data["accessible"] = "1"
+		}
 		key := dedupeKey(notifications.TplReservationSpacePending, row, now)
 		if err := g.s.send(ctx, row.ApplyRow, notifications.TplReservationSpacePending, data, key); err != nil {
 			return res, err
