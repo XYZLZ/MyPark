@@ -68,7 +68,8 @@ alter table stays add column issued_channel text not null default 'device'
 alter table stays add column issued_by bigint references users (id);
 alter table stays add column plate_display text check (char_length(plate_display) between 2 and 15);
 alter table stays add constraint stays_desk_check
-    check ((issued_channel = 'desk') = (issued_by is not null and plate_display is not null));
+    check ((issued_channel = 'desk') = (issued_by is not null)
+           and (issued_channel = 'desk') = (plate_display is not null));
 alter table stays add constraint stays_desk_ticket_check
     check (issued_channel <> 'desk' or credential_kind = 'ticket');
 create index stays_desk_idx on stays (lot_id, accepted_at desc, id desc) where issued_channel = 'desk';

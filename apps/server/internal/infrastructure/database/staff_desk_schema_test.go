@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"io/fs"
+	"strings"
 	"testing"
 	"time"
 
@@ -266,6 +267,8 @@ func TestStays_DeskColumns(t *testing.T) {
 	run("desk without issued_by", sqlStateCheckViolation, "stays_desk_check", "ticket", "desk", nil, "A123456")
 	run("desk without plate_display", sqlStateCheckViolation, "stays_desk_check", "ticket", "desk", f.adminID, nil)
 	run("desk with employee_card", sqlStateCheckViolation, "stays_desk_ticket_check", "employee_card", "desk", f.adminID, "A123456")
+	run("device with plate_display only", sqlStateCheckViolation, "stays_desk_check", "ticket", "device", nil, "A123456")
+	run("device with issued_by only", sqlStateCheckViolation, "stays_desk_check", "ticket", "device", f.adminID, nil)
 	run("device with issued_by and plate_display", sqlStateCheckViolation, "stays_desk_check", "ticket", "device", f.adminID, "A123456")
 	run("plate_display too short", sqlStateCheckViolation, "stays_plate_display_check", "ticket", "desk", f.adminID, "A")
 	run("unknown channel", sqlStateCheckViolation, "stays_issued_channel_check", "ticket", "kiosk", nil, nil)
@@ -332,11 +335,11 @@ func TestOverflowPasses_StatusChecks(t *testing.T) {
 func TestOutbox_StaffDeskTemplatesAllowed(t *testing.T) {
 	f := newM3Fixture(t)
 	n := 0
-	insert := func(template string) string {
+	const ins = `insert into outbox_messages (template, locale, to_address, payload, dedupe_key)
+		values ($1, 'en', 'a@x.do', '{}'::jsonb, $2)`
+	next := func(template string) (string, string) {
 		n++
-		_, err := f.pool.Exec(t.Context(), `insert into outbox_messages (template, locale, to_address, payload, dedupe_key)
-			values ($1, 'en', 'a@x.do', '{}'::jsonb, $2)`, template, template+string(rune('a'+n)))
-		return sqlStateOf(t, err)
+		return template, template + string(rune('a'+n))
 	}
 	for _, tpl := range []string{
 		"verify_email", "password_reset", "password_changed", "account_exists", "admin_invite",
@@ -344,11 +347,34 @@ func TestOutbox_StaffDeskTemplatesAllowed(t *testing.T) {
 		"refund_succeeded", "reservation_space_changed", "reservation_space_pending",
 		"reservation_reopened", "desk_ticket", "overflow_pass", "attendant_invite",
 	} {
-		if got := insert(tpl); got != "" {
-			t.Errorf("template %s: SQLSTATE %q, want none", tpl, got)
-		}
+		tp, key := next(tpl)
+		wantConstraint(t, f.pool, "template "+tpl, "", "", ins, tp, key)
 	}
-	if got := insert("nope"); got != sqlStateCheckViolation {
-		t.Errorf("unknown template: SQLSTATE %q, want %s", got, sqlStateCheckViolation)
+	tp, key := next("nope")
+	wantConstraint(t, f.pool, "unknown template", sqlStateCheckViolation, "outbox_messages_template_check", ins, tp, key)
+}
+
+func TestStaffDesk_PartialIndexPredicates(t *testing.T) {
+	f := newM3Fixture(t)
+	for index, predicate := range map[string]string{
+		"stays_desk_idx":                     "issued_channel = 'desk'",
+		"overflow_passes_open_idx":           "status = ANY",
+		"users_attendant_place_idx":          "attendant_place_id IS NOT NULL",
+		"arrival_exceptions_lot_created_idx": "",
+	} {
+		var def string
+		if err := f.pool.QueryRow(t.Context(), `select indexdef from pg_indexes where indexname = $1`, index).Scan(&def); err != nil {
+			t.Fatalf("index %s: %v", index, err)
+		}
+		hasWhere := strings.Contains(def, " WHERE ")
+		if predicate == "" {
+			if hasWhere {
+				t.Errorf("%s = %s, want no predicate", index, def)
+			}
+			continue
+		}
+		if !hasWhere || !strings.Contains(def, predicate) {
+			t.Errorf("%s = %s, want a WHERE containing %q", index, def, predicate)
+		}
 	}
 }
