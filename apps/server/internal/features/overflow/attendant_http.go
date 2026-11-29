@@ -82,9 +82,9 @@ func validateInvite(v *validation.Validator, req attendantInviteRequest) error {
 	}
 	// The names reach an email greeting: no control or bidi characters.
 	var bad []validation.FieldError
-	for field, val := range map[string]string{"first_name": req.FirstName, "last_name": req.LastName} {
-		if strings.ContainsFunc(val, unsafeText) {
-			bad = append(bad, validation.FieldError{Field: field, Rule: "pattern"})
+	for _, f := range []struct{ field, val string }{{"first_name", req.FirstName}, {"last_name", req.LastName}} {
+		if strings.ContainsFunc(f.val, unsafeText) {
+			bad = append(bad, validation.FieldError{Field: f.field, Rule: "pattern"})
 		}
 	}
 	if len(bad) > 0 {

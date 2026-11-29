@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -199,43 +198,85 @@ func TestInviteAttendant_RetiredOrInactivePlace(t *testing.T) {
 	}
 }
 
-func TestInviteAttendant_ConcurrentSameEmail(t *testing.T) {
-	e := newAdminLotEnv(t)
-	place := e.newPlace("Parqueo Norte")
-	codes := make([]int, 2)
-	var wg sync.WaitGroup
-	for i := range codes {
-		wg.Go(func() {
-			rec := e.serve(jsonReq("POST", attendantsPath(place), inviteBody("race@example.com")), e.admin.token)
-			codes[i] = rec.Code
-		})
+// racedInvite holds an uncommitted users row for race@example.com bound to
+// holderPlace, starts an invite of the same address to invitePlace, waits until
+// that invite's insert is blocked on the held transaction (so its LockUserByEmail
+// already saw no row), then commits the held row. It returns the invite status.
+func (e *adminLotEnv) racedInvite(holderPlace, invitePlace string) int {
+	e.t.Helper()
+	ctx := e.t.Context()
+	tx, err := e.db.Super.Begin(ctx)
+	if err != nil {
+		e.t.Fatal(err)
 	}
-	wg.Wait()
-	slices.Sort(codes)
-	if codes[0] != http.StatusOK || codes[1] != http.StatusCreated {
-		t.Fatalf("statuses = %v, want one 200 and one 201", codes)
+	defer func() { _ = tx.Rollback(ctx) }()
+	// No FK trigger: the held row must not take a key-share lock on its place,
+	// or the invite would wait on the place lock instead of on the insert.
+	if _, err := tx.Exec(ctx, `set local session_replication_role = replica`); err != nil {
+		e.t.Fatal(err)
 	}
-	if n := e.count(`select count(*) from users where email = 'race@example.com'`); n != 1 {
-		t.Errorf("%d users", n)
+	if _, err := tx.Exec(ctx, `insert into users (email, first_name, last_name, locale, role, status, attendant_place_id)
+		select 'race@example.com', 'Held', 'Row', 'en', 'attendant', 'pending_verification', id
+		from overflow_places where public_id = $1::uuid`, holderPlace); err != nil {
+		e.t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		done <- e.serve(jsonReq("POST", attendantsPath(invitePlace), inviteBody("race@example.com")), e.admin.token).Code
+	}()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		var waiting int
+		if err := e.db.Super.QueryRow(ctx, `select count(*) from pg_stat_activity
+			where wait_event_type = 'Lock' and query ilike '%insert into users%' and pid <> pg_backend_pid()`).Scan(&waiting); err != nil {
+			e.t.Fatal(err)
+		}
+		if waiting > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatal("the invite never blocked on the held insert")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		e.t.Fatal(err)
+	}
+	select {
+	case code := <-done:
+		return code
+	case <-time.After(20 * time.Second):
+		e.t.Fatal("the invite did not finish")
+		return 0
 	}
 }
 
-// Two places racing to invite one address: the loser's insert fails once and
-// its retry sees the winner's row, so the answer is a 409, never a 500.
-func TestInviteAttendant_ConcurrentOtherPlaces(t *testing.T) {
+// F5: the loser's insert fails with 23505 once; the retry runs in a fresh
+// transaction and sees the winner's row, so another place answers 409 and never 500.
+func TestInviteAttendant_RaceOtherPlaceRetries(t *testing.T) {
 	e := newAdminLotEnv(t)
-	north, south := e.newPlace("Parqueo Norte"), e.newPlace("Parqueo Sur")
-	codes := make([]int, 2)
-	var wg sync.WaitGroup
-	for i, place := range []string{north, south} {
-		wg.Go(func() {
-			codes[i] = e.serve(jsonReq("POST", attendantsPath(place), inviteBody("race@example.com")), e.admin.token).Code
-		})
+	a, b := e.newPlace("Parqueo Norte"), e.newPlace("Parqueo Sur")
+	if got := e.racedInvite(b, a); got != http.StatusConflict {
+		t.Fatalf("status = %d, want 409 user.email_taken", got)
 	}
-	wg.Wait()
-	slices.Sort(codes)
-	if codes[0] != http.StatusCreated || codes[1] != http.StatusConflict {
-		t.Fatalf("statuses = %v, want one 201 and one 409", codes)
+	if n := e.count(`select count(*) from outbox_messages where template = 'attendant_invite'`); n != 0 {
+		t.Errorf("%d invite emails for a refused invite", n)
+	}
+}
+
+// The same place: the retry sees the pending attendant of this place and
+// re-issues the invitation (200).
+func TestInviteAttendant_RaceSamePlaceReissues(t *testing.T) {
+	e := newAdminLotEnv(t)
+	a := e.newPlace("Parqueo Norte")
+	if got := e.racedInvite(a, a); got != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (reissue)", got)
+	}
+	if n := e.count(`select count(*) from outbox_messages where template = 'attendant_invite'`); n != 1 {
+		t.Errorf("%d invite emails, want 1", n)
+	}
+	if rows := e.layoutAudits("attendant.invitation_reissued"); len(rows) != 1 {
+		t.Errorf("reissue audits = %d", len(rows))
 	}
 }
 

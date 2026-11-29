@@ -73,12 +73,13 @@ type Admin struct {
 	pool  *pgxpool.Pool
 	audit audit.Recorder
 	clk   clock.Clock
-	// inviter creates and revokes attendant accounts through auth.
+	// inviter creates attendant invitees through auth. Revoke needs no port: it
+	// updates the users row directly.
 	inviter AttendantInviter
 }
 
 // NewAdmin returns an Admin that reads through pool and writes in tx. inviter
-// serves the attendant invite and revoke.
+// serves the attendant invite.
 func NewAdmin(tx database.TxRunnerPort, pool *pgxpool.Pool, rec audit.Recorder, clk clock.Clock, inviter AttendantInviter) *Admin {
 	return &Admin{tx: tx, pool: pool, audit: rec, clk: clk, inviter: inviter}
 }

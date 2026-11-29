@@ -100,11 +100,14 @@ func (s *Service) rotate(ctx context.Context, hash []byte) (refreshed, error) {
 			return refreshed{}, err
 		}
 	case RefreshUserInactive:
-		// Only a deleted account is revoked here. A suspension revokes every
-		// session in its own transaction (account_suspended), so any session
-		// still live on a suspended or pending account is refused without a
-		// write. Reactivation never restores a session: the driver signs in
-		// again.
+		// Only a deleted account is revoked here. A driver suspension revokes
+		// every session in its own transaction (account_suspended), so any
+		// session still live on a suspended or pending account is refused
+		// without a write. An attendant revoke does NOT sweep sessions (D21: the
+		// per-request status check answers 403 account_suspended), so a live
+		// attendant session can sit on a suspended account. That is safe only
+		// because nothing reactivates an attendant: a future reactivation path
+		// must revoke those sessions first, or the old tokens work again.
 		if row.Snapshot.UserStatus == StatusDeleted {
 			if _, err := s.d.Repo.RevokeSession(ctx, row.SessionID, ReasonAccountDeleted, now); err != nil {
 				return refreshed{}, err
