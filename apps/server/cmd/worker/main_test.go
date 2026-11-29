@@ -468,6 +468,7 @@ func TestWorkerJobs(t *testing.T) {
 	}{
 		{"lot_closure_boundary", 30 * time.Second},
 		{"service_heartbeat", 15 * time.Second},
+		{"assigned_space_guard", 30 * time.Second},
 		{"occupancy_snapshot", 30 * time.Second},
 		{"reconciliation", time.Minute},
 	} {
