@@ -1453,6 +1453,8 @@
       "dwell": "Minutos dentro",
       "dwellRange": "(1–600)",
       "dwellPlaceholder": "Al azar",
+      "space": "Espacio (opcional)",
+      "spacePlaceholder": "Espacio libre al azar",
       "submit": "Agregar carro",
       "added": "Carro {id} agregado."
     },

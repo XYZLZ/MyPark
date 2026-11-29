@@ -19,6 +19,9 @@ const CREDENTIALS = [
 /** An empty text box means "not given", so the contract's own rules (`required`, `pattern`) decide. */
 const blankToUndefined = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? undefined : value);
 
+/** The contract takes upper-case codes only, so the form trims and upper-cases what the operator typed. */
+const normalizeSpace = (value: unknown) => (typeof value === 'string' ? value.trim().toUpperCase() || undefined : value);
+
 /** Works while idle too: the simulator starts an implicit idle session (M2B-44). `reason` says why it is disabled. */
 export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disabled: boolean; reason?: string } & ActionHooks) {
   const addHeld = useConsoleStore((state) => state.addHeld);
@@ -51,6 +54,7 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
   const qrError = fieldMessage('qr');
   const cardError = fieldMessage('card');
   const dwellError = fieldMessage('dwell_minutes');
+  const spaceError = fieldMessage('space');
 
   return (
     <form noValidate onSubmit={onSubmit} aria-labelledby="sim-inject-title" className="rounded-panel bg-surface p-5">
@@ -122,6 +126,21 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
           <Field.Error message={dwellError} />
         </Field.Root>
       </div>
+      <Field.Root name="space" invalid={Boolean(spaceError)}>
+        <Field.Label>{t('simulator.inject.space')}</Field.Label>
+        <Field.Control>
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={10}
+            placeholder={t('simulator.inject.spacePlaceholder')}
+            className={`${inputClass} font-mono uppercase`}
+            {...register('space', { setValueAs: (value: unknown) => normalizeSpace(blankToUndefined(value)) })}
+          />
+        </Field.Control>
+        <Field.Error message={spaceError} />
+      </Field.Root>
       <label className="mb-4 flex min-h-11 items-center gap-2 text-ink">
         <input type="checkbox" className="size-5 accent-brand-navy" {...register('hold')} />
         {t('simulator.inject.hold')}
