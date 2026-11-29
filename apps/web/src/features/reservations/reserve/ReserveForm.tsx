@@ -247,6 +247,7 @@ export function ReserveForm({ lotId, now = Date.now }: { lotId: string; now?: ()
               checked={accessible}
               onChange={(event) => change(() => setAccessible(event.target.checked))}
               aria-describedby={noAccessible ? accessibleErrorId : undefined}
+              aria-invalid={noAccessible || undefined}
             />
             {noAccessible && failure ? (
               <p id={accessibleErrorId} role="alert" className="mt-1 flex gap-2 text-sm font-semibold text-danger">

@@ -238,7 +238,7 @@ describe('ReserveForm quote', () => {
 });
 
 describe('ReserveForm accessible request', () => {
-  test('reserve form sends accessible true when checked, false by default', async () => {
+  test('reserve form sends accessible false by default', async () => {
     const bodies: Array<Record<string, unknown>> = [];
     api({
       create: (body) => {
@@ -281,6 +281,7 @@ describe('ReserveForm accessible request', () => {
     const message = esDO.errors.reservation.no_accessible_space;
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: R.accessible })).toHaveAccessibleDescription(message);
+    expect(screen.getByRole('checkbox', { name: R.accessible })).toBeInvalid();
     expect(minuteSelect().value).toBe('45');
     expect(next()).toBeEnabled();
     // Unchecking clears the refusal.

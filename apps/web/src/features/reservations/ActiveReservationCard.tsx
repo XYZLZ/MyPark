@@ -172,7 +172,7 @@ function ReservationCard({ reservation, later, now }: { reservation: Reservation
           {t('window', { from: formatClockAt(window.starts_at, locale), to: formatClockAt(window.ends_at, locale) })}
         </p>
       ) : null}
-      <AssignedSpace reservation={reservation} />
+      {phase === 'before' ? <AssignedSpace reservation={reservation} /> : null}
       <Link href="/reservations" className={CTA}>
         {tReserve('activeLink')}
       </Link>

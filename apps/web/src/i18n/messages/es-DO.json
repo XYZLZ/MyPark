@@ -1902,7 +1902,8 @@
       "map": "Ver en el mapa",
       "note": "Si alguien lo ocupa, te asignamos otro y te avisamos",
       "assigning": "Asignando espacio…",
-      "waiting": "Tu espacio se asignará al liberarse uno"
+      "waiting": "Tu espacio se asignará al liberarse uno",
+      "mapLabel": "Ver en el mapa: {code}"
     }
   },
   "reserve": {

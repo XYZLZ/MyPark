@@ -177,14 +177,19 @@ describe('window toast', () => {
     await card(list(reservationConfirmedFixture), STARTS - 60 * 60_000);
     expect(normalize(screen.getByText(/Tu espacio:/).textContent)).toBe('Tu espacio: E087 · Nivel 2 · Bloque A');
     expect(screen.getByText('Si alguien lo ocupa, te asignamos otro y te avisamos')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver en el mapa' })).toHaveAttribute('href', '/es-DO?level=N2&space=E087#lot-map');
+    expect(screen.getByRole('link', { name: 'Ver en el mapa: E087' })).toHaveAttribute('href', '/es-DO?level=N2&space=E087#lot-map');
   });
 
   test('card shows "Asignando espacio…" and the waiting note for a confirmed reservation without a space', async () => {
     await card(list(reservationAssigningFixture), STARTS - 60 * 60_000);
     expect(screen.getByText('Asignando espacio…')).toBeInTheDocument();
     expect(screen.getByText('Tu espacio se asignará al liberarse uno')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Ver en el mapa' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver en el mapa: E087' })).not.toBeInTheDocument();
+  });
+
+  test('a confirmed reservation after its window shows no space line', async () => {
+    await card(list(reservationConfirmedFixture), ENDS + 60_000);
+    expect(screen.queryByText(/Tu espacio:|Asignando espacio/)).not.toBeInTheDocument();
   });
 
   test('checked-in and pending reservations show no space line', async () => {

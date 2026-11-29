@@ -577,7 +577,8 @@
       "map": "See on the map",
       "note": "If someone takes it, we assign you another and let you know",
       "assigning": "Assigning a space…",
-      "waiting": "Your space will be assigned as soon as one frees up"
+      "waiting": "Your space will be assigned as soon as one frees up",
+      "mapLabel": "See on the map: {{code}}"
     }
   },
   "reserve": {

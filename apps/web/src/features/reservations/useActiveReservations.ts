@@ -56,6 +56,8 @@ export function useActiveReservations({ lotId, origin, now = Date.now }: ActiveO
   useEffect(() => {
     if (!live || lotId === undefined) return;
     const key = lotQueryKeys.availability(lotId);
+    // The key changes shape when a window opens or closes, so the first frame after each edge differs once
+    // and costs one extra refetch (the edge timer refetches too); harmless and throttled.
     const windowOpen = () => listRef.current.some((r) => r.status === 'confirmed' && holdWindowOpen(r, nowRef.current()));
     const read = (a: Availability | undefined) =>
       a ? `${a.available}:${a.effective_holds}${windowOpen() ? `:${a.version}` : ''}` : null;
