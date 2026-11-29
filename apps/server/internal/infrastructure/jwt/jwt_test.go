@@ -283,3 +283,56 @@ func TestSigner_FormattingIsRedacted(t *testing.T) {
 		}
 	}
 }
+
+func TestSign_AudienceFollowsRole(t *testing.T) {
+	f := newFixture(t)
+	for _, tc := range []struct {
+		role authz.Role
+		want string
+	}{
+		{authz.RoleDriver, "mypark"},
+		{authz.RoleAdmin, "mypark"},
+		{authz.RoleAttendant, "mypark-attendant"},
+	} {
+		t.Run(string(tc.role), func(t *testing.T) {
+			if got := jwt.AudienceFor(tc.role); got != tc.want {
+				t.Errorf("AudienceFor = %q; want %q", got, tc.want)
+			}
+			tok, _, err := f.s.Sign(uuid.New(), uuid.New(), tc.role)
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			c, err := f.v.Verify(tok)
+			if err != nil {
+				t.Fatalf("Verify: %v", err)
+			}
+			if c.Audience != tc.want || c.Role != tc.role {
+				t.Errorf("claims = aud %q role %q; want aud %q role %q", c.Audience, c.Role, tc.want, tc.role)
+			}
+		})
+	}
+}
+
+func TestVerify_RefusesUnknownAudience(t *testing.T) {
+	f := newFixture(t)
+	for _, aud := range []any{
+		"other",
+		"mypark-attendant-x",
+		[]string{"mypark", "mypark-attendant"},
+		[]string{"other", "mypark"},
+		[]string{},
+	} {
+		c := f.validClaims()
+		c["aud"] = aud
+		if _, err := f.v.Verify(f.forge(t, "dev-1", c)); !errors.Is(err, jwt.ErrInvalid) {
+			t.Errorf("aud %v: err = %v; want ErrInvalid", aud, err)
+		}
+	}
+	// A single attendant audience is accepted.
+	c := f.validClaims()
+	c["aud"] = jwt.AttendantAudience
+	c["role"] = "attendant"
+	if _, err := f.v.Verify(f.forge(t, "dev-1", c)); err != nil {
+		t.Errorf("attendant audience: %v", err)
+	}
+}

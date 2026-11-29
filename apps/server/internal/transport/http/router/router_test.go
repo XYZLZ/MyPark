@@ -266,3 +266,35 @@ func TestHandle_PanicsOnDevicePathWithoutDevicePolicy(t *testing.T) {
 		rt.Handle("POST /v1/devices/events", router.Policy{Public: true}, noop)
 	})
 }
+
+func TestRouter_AttendantPrefixRules(t *testing.T) {
+	newRT := func() *router.Router { return router.New(http.NewServeMux(), (&recorder{}).middlewares()) }
+	mustPanic(t, "/v1/attendant/x", func() {
+		newRT().Handle("GET /v1/attendant/x", router.Policy{Roles: router.AnyRole}, noop)
+	})
+	mustPanic(t, "/v1/attendant/x", func() {
+		newRT().Handle("GET /v1/attendant/x", router.Policy{Roles: router.AdminOnly}, noop)
+	})
+	mustPanic(t, "/v1/attendant/x", func() {
+		newRT().Handle("GET /v1/attendant/x", router.Policy{Roles: router.AnySession}, noop)
+	})
+	mustPanic(t, "/v1/attendant/x", func() {
+		newRT().Handle("GET /v1/attendant/x", router.Policy{Public: true}, noop)
+	})
+	mustPanic(t, "AttendantOnly", func() {
+		newRT().Handle("GET /v1/me", router.Policy{Roles: router.AttendantOnly}, noop)
+	})
+	mustPanic(t, "/v1/admin/x", func() {
+		newRT().Handle("GET /v1/admin/x", router.Policy{Roles: router.AttendantOnly}, noop)
+	})
+	mustPanic(t, "AnySession", func() {
+		newRT().Handle("GET /v1/me", router.Policy{Roles: router.AnySession}, noop)
+	})
+	mustPanic(t, "AnySession", func() {
+		newRT().Handle("POST /v1/auth/logout-all/x", router.Policy{Roles: router.AnySession}, noop)
+	})
+	rt := newRT()
+	rt.Handle("GET /v1/attendant/x", router.Policy{Roles: router.AttendantOnly}, noop)
+	rt.Handle("POST /v1/auth/logout", router.Policy{Roles: router.AnySession, LegalExempt: true}, noop)
+	rt.Handle("POST /v1/auth/logout-all", router.Policy{Roles: router.AnySession, LegalExempt: true}, noop)
+}

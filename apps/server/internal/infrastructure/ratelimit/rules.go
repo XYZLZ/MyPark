@@ -51,3 +51,11 @@ var AdminStreamUser = Rule{Name: "admin_stream_user", Limit: 10, Window: time.Mi
 // admin reaches the API through the BFF IP (P19). It fails open: the audit row
 // of a CSV, not the limiter, is the control.
 var AnalyticsReadUser = Rule{Name: "analytics_read_user", Limit: 30, Window: time.Minute, Key: KeyUser, Prefix: "anl:", FailOpen: true}
+
+// AttendantScanUser throttles pass scans per attendant (design §10, D15). The
+// code is 80 random bits, so the limit makes guessing pointless. It fails closed.
+var AttendantScanUser = Rule{Name: "attendant_scan_user", Limit: 30, Window: time.Minute, Key: KeyUser, Prefix: "att_scan:"}
+
+// AttendantWriteUser throttles the other attendant writes per attendant. It
+// fails closed.
+var AttendantWriteUser = Rule{Name: "attendant_write_user", Limit: 60, Window: time.Minute, Key: KeyUser, Prefix: "att_w:"}

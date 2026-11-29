@@ -17,11 +17,16 @@ var (
 	DriverOnly = []authz.Role{authz.RoleDriver}
 	AdminOnly  = []authz.Role{authz.RoleAdmin}
 	AnyRole    = []authz.Role{authz.RoleDriver, authz.RoleAdmin}
+	// AttendantOnly is valid only under /v1/attendant/, which requires it.
+	AttendantOnly = []authz.Role{authz.RoleAttendant}
+	// AnySession is every signed-in role. Only the logout endpoints use it.
+	AnySession = []authz.Role{authz.RoleDriver, authz.RoleAdmin, authz.RoleAttendant}
 )
 
 const (
-	adminPrefix  = "/v1/admin/"
-	devicePrefix = "/v1/devices/"
+	adminPrefix     = "/v1/admin/"
+	attendantPrefix = "/v1/attendant/"
+	devicePrefix    = "/v1/devices/"
 )
 
 // Policy is the mandatory access policy of a route: exactly one of Public,
@@ -135,6 +140,18 @@ func (r *Router) validate(pattern string, p Policy) {
 	if isUnder(pattern, adminPrefix) && (p.Public || !slices.Equal(p.Roles, AdminOnly)) {
 		fail("admin path requires AdminOnly roles")
 	}
+	if isUnder(pattern, attendantPrefix) && (p.Public || !slices.Equal(p.Roles, AttendantOnly)) {
+		fail("attendant path requires AttendantOnly roles")
+	}
+	if slices.Equal(p.Roles, AttendantOnly) && !isUnder(pattern, attendantPrefix) {
+		fail("AttendantOnly is valid only under /v1/attendant/")
+	}
+	if slices.Equal(p.Roles, AnySession) && !sessionPatterns[pattern] {
+		fail("AnySession is valid only on the logout endpoints")
+	}
+	if slices.Contains(p.Roles, authz.RoleAttendant) && !slices.Equal(p.Roles, AttendantOnly) && !slices.Equal(p.Roles, AnySession) {
+		fail("the attendant role is valid only as AttendantOnly or AnySession")
+	}
 	if p.Limit != nil && p.Limit.Key != ratelimit.KeyIP && p.Limit.Key != ratelimit.KeyUser {
 		fail("route policy Limit must be KeyIP or KeyUser; handler-keyed rules belong in handlers")
 	}
@@ -196,4 +213,11 @@ func isUnder(pattern, prefix string) bool {
 // limiter is wired, so limited routes can register without panicking.
 func PassthroughRateLimit(ratelimit.Rule) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler { return next }
+}
+
+// sessionPatterns are the only routes an attendant shares with drivers and
+// admins: ending a session must work for every role.
+var sessionPatterns = map[string]bool{
+	"POST /v1/auth/logout":     true,
+	"POST /v1/auth/logout-all": true,
 }
