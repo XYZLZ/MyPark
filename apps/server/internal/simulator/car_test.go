@@ -823,3 +823,37 @@ func TestFleetSim_RetiredSpaceRejectIsLogged(t *testing.T) {
 		t.Errorf("the car did not carry on and leave: inside=%d active=%d", r.sim.Inside(), r.sim.Active())
 	}
 }
+
+func TestPark_WantedSpaceWhenFree(t *testing.T) {
+	r := newRig(t, 21, nil)
+	car := &Car{Cred: CredTicket, Dwell: time.Minute, WantSpace: "E087"}
+	r.sim.Arrive(car)
+	r.run(t)
+	evs := r.api.payloads("sensor.space_changed")
+	if len(evs) == 0 || evs[0]["space_code"] != "E087" || evs[0]["occupied"] != true {
+		t.Errorf("sensor events = %v, want the first to occupy E087", evs)
+	}
+	if car.Space != "E087" {
+		t.Errorf("car.Space = %q, want E087", car.Space)
+	}
+}
+
+func TestPark_WantedSpaceTakenFallsBack(t *testing.T) {
+	r := newRig(t, 22, nil)
+	first := &Car{Cred: CredTicket, Hold: true, WantSpace: "E087"}
+	r.sim.Arrive(first)
+	r.run(t)
+	second := &Car{Cred: CredTicket, Hold: true, WantSpace: "E087"}
+	r.sim.Arrive(second)
+	r.run(t)
+	if first.Space != "E087" || second.Space == "" || second.Space == "E087" {
+		t.Errorf("spaces = %q and %q, want E087 then another free space", first.Space, second.Space)
+	}
+}
+
+func TestFleetSim_KnowsSpace(t *testing.T) {
+	r := newRig(t, 23, nil)
+	if !r.sim.KnowsSpace("E087") || r.sim.KnowsSpace("ZZ9") {
+		t.Error("KnowsSpace must be true for a listed code and false for another")
+	}
+}

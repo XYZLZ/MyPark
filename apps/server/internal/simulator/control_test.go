@@ -389,3 +389,23 @@ func firstField(body string) string {
 	}
 	return "qr"
 }
+
+func TestControl_InjectSpacePattern(t *testing.T) {
+	c := newControlRig(t)
+	// Trimmed and upper-cased: the lenient input is this endpoint's, not the contract's.
+	r := c.call(t, http.MethodPost, "/control/cars", `{"credential":"ticket","hold":true,"space":" e087 "}`)
+	if r.status != http.StatusAccepted {
+		t.Fatalf("inject space e087 = %d %s", r.status, r.raw)
+	}
+	for _, tc := range []struct{ body, rule string }{
+		{`{"credential":"ticket","space":"E-0123456789"}`, "pattern"},
+		{`{"credential":"ticket","space":""}`, "pattern"},
+		{`{"credential":"ticket","space":"E 087"}`, "pattern"},
+		{`{"credential":"ticket","space":"ZZ9"}`, "known_space"}, // matches the pattern, but the lot lacks it
+	} {
+		r := c.call(t, http.MethodPost, "/control/cars", tc.body)
+		if r.status != 422 || r.code() != "validation.failed" || !strings.Contains(r.raw, `"rule":"`+tc.rule+`"`) || !strings.Contains(r.raw, `"field":"space"`) {
+			t.Errorf("inject %s = %d %s, want 422 %s on space", tc.body, r.status, r.raw, tc.rule)
+		}
+	}
+}

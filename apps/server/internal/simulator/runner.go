@@ -50,6 +50,9 @@ const (
 
 var cardPattern = regexp.MustCompile(`^EMP-[0-9]{3}$`)
 
+// spacePattern is a space code as the contract publishes it.
+var spacePattern = regexp.MustCompile(`^[A-Z0-9-]{1,10}$`)
+
 // qrPattern is a reservation QR token: 64 bytes of base64url without padding.
 // Go's $ matches only at the end of the text, so a trailing newline fails.
 var qrPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{86}$`)
@@ -80,10 +83,14 @@ type Status struct {
 // needs a card label (default EMP-001), reservation_qr the token in QR. A car
 // that is not held stays DwellMinutes (default 30).
 type InjectParams struct {
-	Cred         CredentialKind
-	Card         string
-	QR           secret.String
-	Hold         bool
+	Cred CredentialKind
+	Card string
+	QR   secret.String
+	Hold bool
+	// Space asks the car to park in this space code (already upper-case); empty
+	// leaves the choice to the fleet. A code the lot lacks is ErrUnknownSpace; a
+	// listed code that is taken when the car parks falls back to a random free one.
+	Space        string
 	DwellMinutes int
 }
 
@@ -519,6 +526,12 @@ func (r *Runner) Inject(p InjectParams) (string, error) {
 	s, err := r.activeOrImplicit()
 	if err != nil {
 		return "", err
+	}
+	if p.Space != "" {
+		if !s.fleet.KnowsSpace(p.Space) {
+			return "", fmt.Errorf("%w: %q", ErrUnknownSpace, p.Space)
+		}
+		car.WantSpace = p.Space
 	}
 	if !s.admit(car) {
 		return "", ErrNotRunning
