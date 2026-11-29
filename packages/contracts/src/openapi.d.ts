@@ -2998,7 +2998,7 @@ export interface components {
             space: components["schemas"]["ReservationSpace"] | null;
             /** @description True when the driver asked for an accessible space. */
             accessible: boolean;
-            /** @description Every change of the assigned space, oldest first. */
+            /** @description The latest 50 changes of the assigned space, oldest first. */
             space_history: components["schemas"]["SpaceHistoryEntry"][];
         };
         AdminStay: {

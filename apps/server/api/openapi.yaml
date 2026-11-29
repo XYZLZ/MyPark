@@ -5500,7 +5500,7 @@ components:
         accessible: { type: boolean, description: True when the driver asked for an accessible space. }
         space_history:
           type: array
-          description: Every change of the assigned space, oldest first.
+          description: The latest 50 changes of the assigned space, oldest first.
           items: { $ref: "#/components/schemas/SpaceHistoryEntry" }
     AdminStay:
       type: object
