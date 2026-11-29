@@ -33,6 +33,6 @@ const KIND_KEYS: Record<AlertKind, string> = {
 /** The `admin.alerts.kinds.*` key of an alert's title. An unknown reason falls back to the kind's title. */
 export function alertTitleKey(kind: AlertKind, reason: string | null): string {
   const reasons = kind === 'refund_failed' ? REFUND_REASON_KEYS : kind === 'space_unassigned' ? SPACE_REASON_KEYS : null;
-  const key = (reason !== null && reasons?.[reason]) || KIND_KEYS[kind];
+  const key = reason !== null && reasons && Object.hasOwn(reasons, reason) ? reasons[reason] : KIND_KEYS[kind];
   return `admin.alerts.kinds.${key}`;
 }

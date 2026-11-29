@@ -205,6 +205,12 @@ describe('AlertDetailView', () => {
     expect(await screen.findByText(label)).toBeInTheDocument();
   });
 
+  test('a typed note that names an Object.prototype member shows raw', async () => {
+    stubFetch(detail({ ...alertResolvedFixture, resolution_note: 'constructor' }));
+    renderWithProviders(<AlertDetailView id={alertResolvedFixture.id} />);
+    expect(await screen.findByText('constructor')).toBeInTheDocument();
+  });
+
   test('a load failure shows the translated error and a retry', async () => {
     stubFetch(jsonResponse(404, errorBody('alert.not_found')));
     renderWithProviders(<AlertDetailView id={ID} />);

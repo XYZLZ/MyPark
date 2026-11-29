@@ -64,8 +64,7 @@ function DetailBody({ alert }: { alert: AlertDetail }) {
   const t = useTranslations();
   const tA = useTranslations('admin.alerts');
   const resolutionNote = (note: string | null) => {
-    const key = note === null ? undefined : RESOLUTION_NOTE_KEYS[note];
-    return key ? tA(`notes.${key}`) : note;
+    return note !== null && Object.hasOwn(RESOLUTION_NOTE_KEYS, note) ? tA(`notes.${RESOLUTION_NOTE_KEYS[note]}`) : note;
   };
   const locale = useLocale() as Locale;
   const titleRef = useRef<HTMLHeadingElement | null>(null);

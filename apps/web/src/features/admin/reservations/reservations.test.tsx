@@ -173,6 +173,7 @@ describe('ReservationDetail', () => {
     expect(rows[1]).toHaveTextContent('E121 → E130');
     expect(rows[1]).toHaveTextContent('Cambió el tipo del espacio');
     expect(within(region).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Hora', 'Cambio', 'Motivo']);
+    expect(within(region).getByRole('table', { name: 'Cambios de espacio' })).toBeInTheDocument();
     expect(rows[0]!.querySelector('time')).toHaveAttribute('datetime', '2026-11-30T14:00:00Z');
   });
 
@@ -198,7 +199,7 @@ describe('ReservationDetail', () => {
     stubFetch(jsonResponse(200, successBody(detail)));
     renderWithProviders(<ReservationDetail id={detail.id} />);
     await screen.findByRole('heading', { level: 1, name: /Reserva 0191a2b3/ });
-    expect(screen.getByRole('row', { name: /E117 → —/ })).toHaveTextContent('Espacio retirado');
+    expect(screen.getByRole('row', { name: /E117 → sin espacio/ })).toHaveTextContent('Espacio retirado');
   });
 
   test('a missing reservation shows the translated error', async () => {

@@ -155,7 +155,13 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
 /** The changes of the assigned space since confirmation, oldest first. The confirm-time assignment is not audited, so an empty list is normal. */
 function SpaceHistory({ history, when }: { history: AdminReservationDetail['space_history']; when: (at: string) => string }) {
   const t = useTranslations('admin.reservations.spaceHistory');
-  const dash = t('none');
+  const code = (value: string | null) =>
+    value ?? (
+      <>
+        <span aria-hidden="true">{t('none')}</span>
+        <span className="sr-only">{t('noSpace')}</span>
+      </>
+    );
   return (
     <section aria-labelledby="admin-res-space-history" className={PANEL}>
       <h2 id="admin-res-space-history" className="mb-3 text-lg font-bold text-brand-navy">
@@ -165,6 +171,7 @@ function SpaceHistory({ history, when }: { history: AdminReservationDetail['spac
         <p className="text-sm text-ink-muted">{t('empty')}</p>
       ) : (
         <table className="w-full border-collapse text-left">
+          <caption className="sr-only">{t('title')}</caption>
           <thead>
             <tr className="text-sm text-ink-muted">
               <th scope="col" className="py-2 pr-3 font-semibold">
@@ -184,7 +191,7 @@ function SpaceHistory({ history, when }: { history: AdminReservationDetail['spac
                 <td className="py-2 pr-3 text-sm tabular-nums">
                   <time dateTime={h.at}>{when(h.at)}</time>
                 </td>
-                <td className="py-2 pr-3 font-semibold break-words tabular-nums">{t('arrow', { from: h.from ?? dash, to: h.to ?? dash })}</td>
+                <td className="py-2 pr-3 font-semibold break-words tabular-nums">{code(h.from)} → {code(h.to)}</td>
                 <td className="py-2 break-words">{t(`reason.${h.reason}`)}</td>
               </tr>
             ))}

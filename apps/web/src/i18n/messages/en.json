@@ -471,7 +471,6 @@
         "time": "Time",
         "change": "Change",
         "reasonColumn": "Reason",
-        "arrow": "{from} → {to}",
         "none": "—",
         "reason": {
           "initial": "Initial assignment",
@@ -480,7 +479,8 @@
           "retired": "Space retired",
           "space_freed": "A space was freed",
           "kind_changed": "Space type changed"
-        }
+        },
+        "noSpace": "no space"
       }
     },
     "alerts": {
