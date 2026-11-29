@@ -85,7 +85,7 @@ const M3_CODES = ERROR_CODES.filter((c) => /^(reservation|payment|idempotency)\.
 const fallbackText = { 'es-DO': 'Algo salió mal. Inténtalo de nuevo.', en: 'Something went wrong. Please try again.' };
 
 describe('M3 error copy', () => {
-  test('there are 17 M3 codes', () => expect(M3_CODES).toHaveLength(17));
+  test('there are 18 M3 codes', () => expect(M3_CODES).toHaveLength(18));
 
   test.each(['es-DO', 'en'] as const)('every M3 code has its own %s message', (locale) => {
     const tr = locale === 'en' ? tEn : t;
