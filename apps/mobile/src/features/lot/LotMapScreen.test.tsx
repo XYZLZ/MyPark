@@ -151,8 +151,8 @@ test('route params level=N2 and space=E087 open Nivel 2 and highlight E087', asy
   await screen.findByTestId('space-E087', hidden);
   expect(screen.getByRole('tab', { name: 'Nivel 2 · E071–E140' }).props.accessibilityState).toMatchObject({ selected: true });
   expect(within(screen.getByTestId('space-E087', hidden)).getByTestId('yours-mark', hidden)).toBeTruthy();
-  expect(screen.getByText('Tu espacio')).toBeOnTheScreen();
-  // A signed-out visitor gets a plain highlight: the text line names only an assigned space.
+  // A signed-out visitor gets a plain ring: neither the legend entry nor the text line says "your space".
+  expect(screen.queryByText('Tu espacio')).toBeNull();
   expect(screen.queryByText('Tu espacio: E087')).toBeNull();
 });
 
@@ -166,14 +166,16 @@ test.each([
   await renderScreen(<LotMapScreen edge="tabBar" />, { language: 'es-DO' });
   expect((await screen.findByRole('tab', { name: selectedTab })).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.queryByTestId('yours-mark', hidden) !== null).toBe(highlighted);
-  expect(screen.queryByText('Tu espacio') !== null).toBe(highlighted);
+  // The legend entry belongs to an assigned space only, so a param-only highlight never shows it.
+  expect(screen.queryByText('Tu espacio')).toBeNull();
 });
 
 test('the Tu espacio legend and line show only while the space is on the selected level', async () => {
+  signedInDriver([reservationConfirmedFixture]);
   mockParams.level = 'N2';
-  mockParams.space = 'E087';
   await renderScreen(<LotMapScreen edge="tabBar" />, { language: 'es-DO' });
-  await screen.findByTestId('space-E087', hidden);
+  expect(await screen.findByText('Tu espacio: E087')).toBeOnTheScreen();
+  expect(screen.getByText('Tu espacio')).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('tab', { name: 'Nivel 1 · E001–E070' }));
   expect(screen.queryByText('Tu espacio')).toBeNull();
   expect(screen.queryByText('Tu espacio: E087')).toBeNull();

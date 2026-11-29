@@ -52,7 +52,7 @@ export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
             </View>
           ) : null}
           <SpaceMap layout={layout} ready={mapReady} level={level?.code} highlight={own} onLevelChange={setLevelCode} />
-          <MapLegend showYours={ownOnLevel} />
+          <MapLegend showYours={ownOnLevel && mine} />
           {layout ? <SpacesSummary level={level} layout={layout} highlight={mine ? own : undefined} /> : null}
         </View>
       )}

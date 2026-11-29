@@ -131,7 +131,7 @@ export function LotLive({ variant, lotId, apiOrigin, snapshot, actions, reservat
   const mapReady = connection.spacesReady || connection.status === 'connecting' || connection.status === 'unavailable';
   const mapDetails = (
     <>
-      <MapLegend showYours={ownOnLevel} />
+      <MapLegend showYours={ownOnLevel && mine} />
       <SpacesSummary level={level} layout={layout} highlight={mine ? own : undefined} />
       <FreeSpacesList level={level} />
     </>

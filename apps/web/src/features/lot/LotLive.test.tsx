@@ -185,7 +185,8 @@ describe('LotLive home', () => {
     );
     expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
     expect(container.querySelector('[data-code="E087"]')).toHaveAttribute('data-yours');
-    expect(screen.getByText('Tu espacio')).toBeInTheDocument();
+    // A param-only highlight is a plain ring: no "Tu espacio" legend entry for a visitor.
+    expect(screen.queryByText('Tu espacio')).toBeNull();
     expect(document.getElementById('lot-map')).not.toBeNull();
   });
 
@@ -406,8 +407,10 @@ describe('LotLive map arrival and own space', () => {
     expect(screen.getByRole('tab', { name: /^Nivel 2/ })).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('the Tu espacio legend entry follows the selected level', () => {
-    home({ highlight: 'E087' });
+  test('the Tu espacio legend entry follows the selected level', async () => {
+    stubFetch(jsonResponse(200, listBody([reservationConfirmedFixture], 5)));
+    home({ signedIn: true });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     expect(screen.getByText('Tu espacio')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /^Nivel 1/ }));
     expect(screen.queryByText('Tu espacio')).toBeNull();
