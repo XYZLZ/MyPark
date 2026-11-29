@@ -221,7 +221,7 @@ func TestGuard_DebounceAndGap(t *testing.T) {
 
 func TestGuard_OutOfServiceAndRetired(t *testing.T) {
 	e := newGuardEnv(t)
-	now := e.open("E001", 0) // assigned this instant: the gap never applies to these reasons
+	oos := e.open("E001", 0) // assigned this instant: the gap never applies to these reasons
 	testsupport.SetSpaceStatus(t, e.db, e.lot, "E001", "out_of_service", e.clk.Now())
 	future := e.confirmedUntil(e.clk.Now().Add(3*time.Hour), "E010", 0)
 	e.exec(`update spaces set retired_at = $2 where lot_id = $1 and code = 'E010'`, e.lot, e.clk.Now())
@@ -229,11 +229,11 @@ func TestGuard_OutOfServiceAndRetired(t *testing.T) {
 	if r := e.tick(); r.Reassigned != 2 {
 		t.Fatalf("result = %+v, want two reassignments", r)
 	}
-	e.wantSpace(now, "E002")
+	e.wantSpace(oos, "E002")
 	if got, _ := e.spaceOf(future); got == "" || got == "E010" || got == "E001" {
 		t.Errorf("future space = %q, want a live space", got)
 	}
-	if a := e.audits(now); len(a) != 1 || a[0].after["reason"] != "out_of_service" {
+	if a := e.audits(oos); len(a) != 1 || a[0].after["reason"] != "out_of_service" {
 		t.Errorf("audit = %+v, want reason out_of_service", a)
 	}
 	if a := e.audits(future); len(a) != 1 || a[0].after["reason"] != "retired" || a[0].before["space"] != "E010" {
@@ -256,6 +256,7 @@ func TestGuard_KindChanged(t *testing.T) {
 	if a := e.audits(id); len(a) != 1 || a[0].after["reason"] != "kind_changed" {
 		t.Errorf("audit = %+v, want reason kind_changed (F13)", a)
 	}
+	e.done()
 }
 
 func TestGuard_WaitingThenFreed(t *testing.T) {
@@ -315,6 +316,7 @@ func TestGuard_WaitingThenFreed(t *testing.T) {
 	if by != nil || note != "space_assigned" {
 		t.Errorf("resolved_by = %v note = %q, want null and space_assigned", by, note)
 	}
+	e.done()
 }
 
 func TestGuard_AccessibleWaitsForAccessible(t *testing.T) {
@@ -333,6 +335,7 @@ func TestGuard_AccessibleWaitsForAccessible(t *testing.T) {
 	if open, reason := e.alert(id); open != 1 || reason != "no_accessible_space" {
 		t.Errorf("alert = %d %q, want one open no_accessible_space", open, reason)
 	}
+	e.done()
 }
 
 func TestGuard_BackfillsSilently(t *testing.T) {
@@ -351,6 +354,7 @@ func TestGuard_BackfillsSilently(t *testing.T) {
 	if open, _ := e.alert(id); open != 0 {
 		t.Error("an alert was opened for a silent backfill")
 	}
+	e.done()
 }
 
 func TestGuard_ResolvesStaleAlerts(t *testing.T) {
@@ -426,5 +430,151 @@ func TestGuard_SpaceChanged(t *testing.T) {
 	e.wantSpace(id, "E002")
 	if a := e.audits(id); len(a) != 1 || a[0].after["reason"] != "retired" {
 		t.Errorf("audit = %+v, want reason retired", a)
+	}
+	e.done()
+}
+
+// The guard-versus-guard serialization on a future window, where no lot lock
+// stands in the way: two unassigned rows compete for the last usable space
+// while a test connection holds the lot's assignment lock. Both ticks must queue
+// on it (one locks a row, the other skips it and takes the second), and after
+// the release exactly one row gets the space. Without the advisory lock the
+// waiters never appear, and without it and skip locked both rows could take it.
+func TestGuard_RaceFutureWindowAdvisoryLock(t *testing.T) {
+	e := newGuardEnv(t)
+	e.exec(`update spaces set status = 'out_of_service' where lot_id = $1 and code <> 'E001'`, e.lot)
+	end := e.clk.Now().Add(3 * time.Hour)
+	a, b := e.confirmedUntil(end, "", 0), e.confirmedUntil(end, "", 0)
+
+	tx, err := e.db.App.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `select pg_advisory_xact_lock($1)`, reservations.SpaceAssignKey(e.lot)); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Go(func() { _, errs[i] = e.guard.Tick(t.Context(), e.clk.Now()) })
+	}
+	deadline := time.Now().Add(700 * time.Millisecond) // inside the 1 s lock_timeout
+	for {
+		var waiting int
+		if err := e.db.Super.QueryRow(t.Context(),
+			`select count(*) from pg_locks where locktype = 'advisory' and not granted`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d ticks waiting on the advisory lock, want 2", waiting)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Errorf("Tick: %v", err)
+		}
+	}
+	ca, _ := e.spaceOf(a)
+	cb, _ := e.spaceOf(b)
+	if (ca == "E001") == (cb == "E001") {
+		t.Errorf("spaces = %q and %q, want exactly one row on E001", ca, cb)
+	}
+	if n := e.count(`select count(*) from audit_log where action = 'reservation.space_reassigned'`); n != 1 {
+		t.Errorf("audit rows = %d, want 1", n)
+	}
+	e.done()
+}
+
+// A waiting row that is admitted and then voided back to confirmed (M3B-60)
+// keeps its waiting state; the sweep closed its alert meanwhile, so the guard
+// opens one again, without a second email.
+func TestGuard_WaitingAfterVoidedCheckIn(t *testing.T) {
+	e := newGuardEnv(t)
+	id := e.open("E001", 2*time.Minute)
+	e.occupyAll()
+	e.tick()
+	e.exec(`update reservations set status = 'checked_in', checked_in_at = $2 where id = $1`, id, e.clk.Now())
+	e.clk.Advance(30 * time.Second)
+	if r := e.tick(); r.Resolved != 1 {
+		t.Fatalf("result = %+v, want the alert resolved", r)
+	}
+	if open, _ := e.alert(id); open != 0 {
+		t.Fatalf("open alerts = %d, want 0", open)
+	}
+	e.exec(`update reservations set status = 'confirmed', checked_in_at = null where id = $1`, id)
+	e.clk.Advance(30 * time.Second)
+	e.tick()
+	if open, reason := e.alert(id); open != 1 || reason != "no_space" {
+		t.Errorf("alert = %d %q, want one open no_space again", open, reason)
+	}
+	e.clk.Advance(30 * time.Second)
+	e.tick()
+	if open, _ := e.alert(id); open != 1 {
+		t.Errorf("open alerts after another tick = %d, want 1", open)
+	}
+	if n := len(e.outbox(id, "reservation_space_pending")); n != 1 {
+		t.Errorf("pending emails = %d, want 1", n)
+	}
+	e.done()
+}
+
+// A future-window retire with no replacement clears the space silently: an
+// audit row, no email, no alert, no waiting state.
+func TestGuard_FutureRetireWithoutReplacementClearsSilently(t *testing.T) {
+	e := newGuardEnv(t)
+	e.exec(`update spaces set status = 'out_of_service' where lot_id = $1 and code <> 'E001'`, e.lot)
+	id := e.confirmedUntil(e.clk.Now().Add(3*time.Hour), "E001", 0)
+	e.exec(`update spaces set retired_at = $2 where lot_id = $1 and code = 'E001'`, e.lot, e.clk.Now())
+	if r := e.tick(); r != (reservations.GuardResult{}) {
+		t.Fatalf("result = %+v, want nothing counted", r)
+	}
+	code, waiting := e.spaceOf(id)
+	if code != "" || waiting != nil {
+		t.Errorf("space = %q waiting = %v, want none and not waiting", code, waiting)
+	}
+	if a := e.audits(id); len(a) != 1 || a[0].before["space"] != "E001" || a[0].after["space"] != nil || a[0].after["reason"] != "retired" {
+		t.Errorf("audit = %+v, want E001 -> null retired", a)
+	}
+	if n := len(e.outbox(id, "reservation_space_changed")) + len(e.outbox(id, "reservation_space_pending")); n != 0 {
+		t.Errorf("emails = %d, want none", n)
+	}
+	if open, _ := e.alert(id); open != 0 {
+		t.Error("an alert was opened for a future window")
+	}
+	e.done()
+}
+
+// An out-of-service space matters only while the window is open (D7 d).
+func TestGuard_OutOfServiceFutureWindowStays(t *testing.T) {
+	e := newGuardEnv(t)
+	id := e.confirmedUntil(e.clk.Now().Add(3*time.Hour), "E001", 0)
+	testsupport.SetSpaceStatus(t, e.db, e.lot, "E001", "out_of_service", e.clk.Now())
+	if r := e.tick(); r != (reservations.GuardResult{}) {
+		t.Errorf("result = %+v, want nothing", r)
+	}
+	e.wantSpace(id, "E001")
+}
+
+// The sensor hook right after an occupied event moves nothing: the debounce
+// has not passed (D12).
+func TestGuard_SpaceChangedBeforeDebounce(t *testing.T) {
+	e := newGuardEnv(t)
+	id := e.open("E001", 2*time.Minute)
+	e.occupy("E001", 5*time.Second)
+	if err := e.guard.SpaceChanged(t.Context(), e.lot, "E001"); err != nil {
+		t.Fatalf("SpaceChanged: %v", err)
+	}
+	e.wantSpace(id, "E001")
+	if n := len(e.audits(id)); n != 0 {
+		t.Errorf("audit rows = %d, want 0", n)
 	}
 }

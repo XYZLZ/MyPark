@@ -74,4 +74,4 @@ update reconciliation_alerts a
 set resolved_at = @now, resolution_note = 'reservation_closed'
 where a.kind = 'space_unassigned' and a.resolved_at is null
   and not exists (select 1 from reservations r
-                  where r.public_id::text = a.details->>'reservation_id' and r.status = 'confirmed');
+                  where r.public_id = (a.details->>'reservation_id')::uuid and r.status = 'confirmed');

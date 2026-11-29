@@ -86,7 +86,9 @@ func (g *Guard) Tick(ctx context.Context, now time.Time) (GuardResult, error) {
 	for {
 		ids, err := g.s.repo.ListGuardCandidates(ctx, now, after, guardBatch)
 		if err != nil {
-			return res, errors.Join(append(errs, err)...)
+			// The stale-alert sweep below still runs: it does not depend on the list.
+			errs = append(errs, err)
+			break
 		}
 		r, err := g.each(ctx, ids, now)
 		res.add(r)
@@ -220,8 +222,10 @@ func (g *Guard) apply(ctx context.Context, row GuardRow, open bool, now time.Tim
 	case found:
 		return g.assign(ctx, row, asg, open, now)
 	case row.Reason == reasonSpaceFree:
-		// Already waiting (F5): keep waiting_since, send nothing, open nothing.
-		return GuardResult{}, nil
+		// Already waiting (F5): keep waiting_since and send no email. The alert
+		// call is idempotent and re-opens one a check-in sweep closed before the
+		// stay was voided back to confirmed.
+		return GuardResult{}, g.s.repo.OpenSpaceUnassignedAlert(ctx, row.LotID, row.PublicID, noSpaceReason(row.Accessible), now)
 	case row.SpaceID == nil && !open:
 		// Unassigned with a future window: the guard keeps trying (D4).
 		return GuardResult{}, nil
