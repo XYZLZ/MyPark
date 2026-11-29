@@ -43,3 +43,10 @@ set retired_at = @now, updated_at = @now
 where id = @id
 returning id, public_id, lot_id, name, address, maps_url, latitude, longitude, capacity, active,
           created_at, updated_at, retired_at;
+
+-- name: GetOverflowPlace :one
+-- A place of the lot by public id, live or retired, without a lock (reads).
+select id, public_id, lot_id, name, address, maps_url, latitude, longitude, capacity, active,
+       created_at, updated_at, retired_at
+from overflow_places
+where public_id = @public_id and lot_id = @lot_id;

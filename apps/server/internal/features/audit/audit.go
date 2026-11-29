@@ -94,6 +94,14 @@ const (
 	OverflowPlaceUpdated = "overflow_place.updated"
 	OverflowPlaceRetired = "overflow_place.retired"
 
+	// Client changes slice 3: overflow place attendants (entity type "user", the
+	// public id). The invite and revoke rows carry the admin's reason; the
+	// invite also has after {place_id}.
+	AttendantInvited            = "attendant.invited"
+	AttendantInvitationReissued = "attendant.invitation_reissued"
+	AttendantInvitationAccepted = "attendant.invitation_accepted"
+	AttendantRevoked            = "attendant.revoked"
+
 	// Client changes slice 2: the system moves a confirmed reservation to another
 	// space (entity type "reservation", the public id). before {space}, after
 	// {space, reason}; a space is a code, or null for none.

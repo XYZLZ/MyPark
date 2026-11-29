@@ -41,7 +41,7 @@ const getAdminUser = `-- name: GetAdminUser :one
 select id, public_id, email, first_name, last_name, phone, role, status, locale,
        email_verified_at, reservation_blocked_until, created_at
 from users
-where public_id = $1
+where public_id = $1 and role in ('driver', 'admin')
 `
 
 type GetAdminUserRow struct {
@@ -59,7 +59,9 @@ type GetAdminUserRow struct {
 	CreatedAt               pgtype.Timestamptz
 }
 
-// One user by public id, in any status. No password data.
+// One driver or admin by public id, in any status. No password data. An
+// attendant is managed only through its overflow place, so it is not found
+// here (the admin user screens read only driver and admin).
 func (q *Queries) GetAdminUser(ctx context.Context, publicID uuid.UUID) (GetAdminUserRow, error) {
 	row := q.db.QueryRow(ctx, getAdminUser, publicID)
 	var i GetAdminUserRow
@@ -299,6 +301,51 @@ func (q *Queries) ListAdmins(ctx context.Context, arg ListAdminsParams) ([]ListA
 	return items, nil
 }
 
+const listAttendantsOfPlace = `-- name: ListAttendantsOfPlace :many
+select public_id, email, first_name, last_name, status, created_at
+from users
+where role = 'attendant' and attendant_place_id = $1 and deleted_at is null
+order by created_at desc, id desc
+`
+
+type ListAttendantsOfPlaceRow struct {
+	PublicID  uuid.UUID
+	Email     string
+	FirstName string
+	LastName  string
+	Status    string
+	CreatedAt pgtype.Timestamptz
+}
+
+// Every attendant bound to the overflow place, in any non-deleted status,
+// newest first.
+func (q *Queries) ListAttendantsOfPlace(ctx context.Context, placeID pgtype.Int8) ([]ListAttendantsOfPlaceRow, error) {
+	rows, err := q.db.Query(ctx, listAttendantsOfPlace, placeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAttendantsOfPlaceRow{}
+	for rows.Next() {
+		var i ListAttendantsOfPlaceRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Email,
+			&i.FirstName,
+			&i.LastName,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveVehiclesOfUser = `-- name: ListLiveVehiclesOfUser :many
 select public_id, plate_display, make, model, color
 from vehicles
@@ -338,6 +385,43 @@ func (q *Queries) ListLiveVehiclesOfUser(ctx context.Context, userID int64) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAttendantByPublicID = `-- name: LockAttendantByPublicID :one
+select id, public_id, email, first_name, last_name, status, created_at,
+       coalesce(attendant_place_id, 0)::bigint as attendant_place_id
+from users
+where public_id = $1 and role = 'attendant' and deleted_at is null
+for update
+`
+
+type LockAttendantByPublicIDRow struct {
+	ID               int64
+	PublicID         uuid.UUID
+	Email            string
+	FirstName        string
+	LastName         string
+	Status           string
+	CreatedAt        pgtype.Timestamptz
+	AttendantPlaceID int64
+}
+
+// The revoke lock: a live attendant row FOR UPDATE. Any other role, a deleted
+// account and an unknown id return no row.
+func (q *Queries) LockAttendantByPublicID(ctx context.Context, publicID uuid.UUID) (LockAttendantByPublicIDRow, error) {
+	row := q.db.QueryRow(ctx, lockAttendantByPublicID, publicID)
+	var i LockAttendantByPublicIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Email,
+		&i.FirstName,
+		&i.LastName,
+		&i.Status,
+		&i.CreatedAt,
+		&i.AttendantPlaceID,
+	)
+	return i, err
 }
 
 const lockUserForAdmin = `-- name: LockUserForAdmin :one
@@ -395,6 +479,26 @@ func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (i
 		arg.ID,
 		arg.FromStatus,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const suspendAttendant = `-- name: SuspendAttendant :execrows
+update users
+set status = 'suspended', updated_at = $1
+where id = $2 and role = 'attendant' and status in ('pending_verification', 'active')
+`
+
+type SuspendAttendantParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+// Fenced on the pending or active status the caller read under the lock.
+func (q *Queries) SuspendAttendant(ctx context.Context, arg SuspendAttendantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, suspendAttendant, arg.Now, arg.ID)
 	if err != nil {
 		return 0, err
 	}

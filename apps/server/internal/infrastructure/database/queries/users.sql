@@ -72,11 +72,13 @@ order by created_at desc, public_id desc
 limit @page_size;
 
 -- name: GetAdminUser :one
--- One user by public id, in any status. No password data.
+-- One driver or admin by public id, in any status. No password data. An
+-- attendant is managed only through its overflow place, so it is not found
+-- here (the admin user screens read only driver and admin).
 select id, public_id, email, first_name, last_name, phone, role, status, locale,
        email_verified_at, reservation_blocked_until, created_at
 from users
-where public_id = @public_id;
+where public_id = @public_id and role in ('driver', 'admin');
 
 -- name: ListLiveVehiclesOfUser :many
 select public_id, plate_display, make, model, color
@@ -121,3 +123,26 @@ select
         join reservations r on r.id = p.reservation_id
         where r.user_id = @user_id and f.status = 'pending'
     ) as pending_refund;
+
+-- name: ListAttendantsOfPlace :many
+-- Every attendant bound to the overflow place, in any non-deleted status,
+-- newest first.
+select public_id, email, first_name, last_name, status, created_at
+from users
+where role = 'attendant' and attendant_place_id = @place_id and deleted_at is null
+order by created_at desc, id desc;
+
+-- name: LockAttendantByPublicID :one
+-- The revoke lock: a live attendant row FOR UPDATE. Any other role, a deleted
+-- account and an unknown id return no row.
+select id, public_id, email, first_name, last_name, status, created_at,
+       coalesce(attendant_place_id, 0)::bigint as attendant_place_id
+from users
+where public_id = @public_id and role = 'attendant' and deleted_at is null
+for update;
+
+-- name: SuspendAttendant :execrows
+-- Fenced on the pending or active status the caller read under the lock.
+update users
+set status = 'suspended', updated_at = @now
+where id = @id and role = 'attendant' and status in ('pending_verification', 'active');

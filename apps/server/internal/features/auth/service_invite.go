@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/google/uuid"
 
@@ -14,11 +15,14 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/secret"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/audit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/notifications"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
 )
 
-// InviteInput is an admin invitation. Locale defaults to es-DO.
+// InviteInput is an admin or attendant invitation. Locale defaults to es-DO.
+// PlaceName is the overflow place named in an attendant invitation email and
+// is ignored for an admin.
 type InviteInput struct {
-	Email, FirstName, LastName, Locale string
+	Email, FirstName, LastName, Locale, PlaceName string
 }
 
 // InviteResult is the invited account. Created is false when an existing
@@ -106,7 +110,7 @@ func (s *Service) inviteAdmin(ctx context.Context, actor authz.Principal, a NewA
 	if res.User, err = s.d.Repo.GetUserView(ctx, u.ID); err != nil {
 		return InviteResult{}, err
 	}
-	if err := s.sendInvite(ctx, u, res.User); err != nil {
+	if err := s.sendInvite(ctx, u, res.User, notifications.TplAdminInvite, nil); err != nil {
 		return InviteResult{}, err
 	}
 	actorID := actor.UserID
@@ -120,31 +124,78 @@ func (s *Service) inviteAdmin(ctx context.Context, actor authz.Principal, a NewA
 	return res, nil
 }
 
+// InviteAttendantTx implements Accounts. It runs in the caller's transaction
+// and has no retry of its own: a failed insert aborts that transaction, so the
+// caller owns the retry loop (see overflow.Admin.InviteAttendant). It writes
+// no audit row; the caller records the one row that carries the reason.
+func (a accounts) InviteAttendantTx(ctx context.Context, actor authz.Principal, placeID int64, in InviteInput) (InviteResult, error) {
+	s := a.s
+	if !actor.Is(authz.RoleAdmin) {
+		return InviteResult{}, apperr.Forbidden(errcodes.AuthForbidden)
+	}
+	if _, err := database.MustTx(ctx); err != nil {
+		return InviteResult{}, err
+	}
+	in.Email = NormalizeEmail(in.Email)
+	in.Locale = cmp.Or(in.Locale, defaultLocale)
+	n := NewAdmin{Email: in.Email, FirstName: in.FirstName, LastName: in.LastName, Locale: in.Locale, Now: s.d.Clock.Now()}
+	u, found, err := s.d.Repo.LockUserByEmail(ctx, n.Email)
+	if err != nil {
+		return InviteResult{}, err
+	}
+	var res InviteResult
+	switch {
+	case !found:
+		if u, err = s.d.Repo.InsertInvitedAttendant(ctx, n, placeID); err != nil {
+			return InviteResult{}, err
+		}
+		res.Created = true
+	case u.Role == RoleAttendant && u.Status == StatusPending && u.AttendantPlaceID == placeID:
+		// The invitee already exists at this place; only the code is renewed.
+	default:
+		// Any other account, a pending driver registration included, is
+		// refused. Unlike the admin invite (OC-39) there is no takeover.
+		return InviteResult{}, apperr.Conflict(errcodes.UserEmailTaken)
+	}
+	// The stored row is the source of truth for the greeting.
+	if res.User, err = s.d.Repo.GetUserView(ctx, u.ID); err != nil {
+		return InviteResult{}, err
+	}
+	err = s.sendInvite(ctx, u, res.User, notifications.TplAttendantInvite, map[string]string{"place_name": in.PlaceName})
+	if err != nil {
+		return InviteResult{}, err
+	}
+	return res, nil
+}
+
 // sendInvite issues the 48 h admin_invite code, consuming the live one, and
-// enqueues the email in the invitee's locale.
-func (s *Service) sendInvite(ctx context.Context, u UserRow, v UserView) error {
+// enqueues the invitation email (tpl) in the invitee's locale. extra adds the
+// template data keys of an attendant invitation.
+func (s *Service) sendInvite(ctx context.Context, u UserRow, v UserView, tpl notifications.Template, extra map[string]string) error {
 	code, codeID, err := s.issueCode(ctx, u, PurposeAdminInvite, InviteTTL)
 	if err != nil {
 		return err
 	}
+	data := map[string]string{"code": code, "first_name": v.FirstName}
+	maps.Copy(data, extra)
 	uid := u.ID
 	err = s.d.Notify.Enqueue(ctx, notifications.Email{
-		Template:  notifications.TplAdminInvite,
+		Template:  tpl,
 		Locale:    u.Locale,
 		To:        v.Email,
 		UserID:    &uid,
-		Data:      map[string]string{"code": code, "first_name": v.FirstName},
-		DedupeKey: fmt.Sprintf("admin_invite:%d", codeID),
+		Data:      data,
+		DedupeKey: fmt.Sprintf("%s:%d", tpl, codeID),
 	})
 	if err != nil {
-		return fmt.Errorf("auth: enqueue admin invite: %w", err)
+		return fmt.Errorf("auth: enqueue %s: %w", tpl, err)
 	}
 	return nil
 }
 
-// AcceptInvitation sets the password of the pending admin invitee whose
-// emailed code is code and activates the account (OC-19). It accepts only
-// role='admin' rows in pending_verification; any other row, an unknown
+// AcceptInvitation sets the password of the pending admin or attendant
+// invitee whose emailed code is code and activates the account (OC-19). It
+// accepts only role 'admin' or 'attendant' rows in pending_verification; any other row, an unknown
 // address and a wrong code are all the same auth.code_invalid (OC-38).
 func (s *Service) AcceptInvitation(ctx context.Context, email string, code, password secret.String) error {
 	email = NormalizeEmail(email)
@@ -157,7 +208,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, email string, code, pass
 	accepted := false
 	// Commit first: a wrong code still persists its attempt count.
 	err = s.d.Tx.InTx(ctx, func(ctx context.Context) error {
-		u, found, err := s.d.Repo.LockPendingAdminByEmail(ctx, email)
+		u, found, err := s.d.Repo.LockPendingInviteeByEmail(ctx, email)
 		if err != nil {
 			return err
 		}
@@ -171,16 +222,20 @@ func (s *Service) AcceptInvitation(ctx context.Context, email string, code, pass
 			return err
 		}
 		now := s.d.Clock.Now()
-		activated, err := s.d.Repo.ActivateInvitedAdmin(ctx, u.ID, hash, now)
+		activated, err := s.d.Repo.ActivateInvitee(ctx, u.ID, hash, now)
 		if err != nil {
 			return err
 		}
 		if !activated {
-			return errors.New("auth: locked invitee is no longer a pending admin")
+			return errors.New("auth: locked invitee is no longer a pending invitee")
 		}
 		uid := u.ID
+		action := audit.AdminInvitationAccepted
+		if u.Role == RoleAttendant {
+			action = audit.AttendantInvitationAccepted
+		}
 		if err := s.recordAudit(ctx, audit.Entry{
-			Action: audit.AdminInvitationAccepted, Actor: audit.ActorUser, ActorUserID: &uid,
+			Action: action, Actor: audit.ActorUser, ActorUserID: &uid,
 			EntityType: "user", EntityID: u.PublicID.String(),
 		}); err != nil {
 			return err

@@ -36,7 +36,7 @@ func TestHandler_RoutesAndPolicies(t *testing.T) {
 		// Login limits per ip+email and per email in the handler, so the
 		// route itself carries no rule.
 		"POST /v1/auth/login": "",
-		// Logout is authenticated, for any role, and open to a driver with a
+		// Logout is authenticated, for any session (attendants included), and open to a driver with a
 		// pending legal re-acceptance.
 		"POST /v1/auth/logout":     "",
 		"POST /v1/auth/logout-all": "",
@@ -46,8 +46,8 @@ func TestHandler_RoutesAndPolicies(t *testing.T) {
 	for _, rt := range r.Routes() {
 		if signedIn[rt.Pattern] {
 			pol := rt.Policy
-			if pol.Public || !slices.Equal(pol.Roles, router.AnyRole) || !pol.LegalExempt || pol.Limit != nil {
-				t.Errorf("%s: policy = %+v, want AnyRole and LegalExempt", rt.Pattern, pol)
+			if pol.Public || !slices.Equal(pol.Roles, router.AnySession) || !pol.LegalExempt || pol.Limit != nil {
+				t.Errorf("%s: policy = %+v, want AnySession and LegalExempt", rt.Pattern, pol)
 			}
 			got[rt.Pattern] = ""
 			continue

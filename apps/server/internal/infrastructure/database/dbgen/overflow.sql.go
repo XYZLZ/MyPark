@@ -63,6 +63,40 @@ func (q *Queries) CreateOverflowPlace(ctx context.Context, arg CreateOverflowPla
 	return i, err
 }
 
+const getOverflowPlace = `-- name: GetOverflowPlace :one
+select id, public_id, lot_id, name, address, maps_url, latitude, longitude, capacity, active,
+       created_at, updated_at, retired_at
+from overflow_places
+where public_id = $1 and lot_id = $2
+`
+
+type GetOverflowPlaceParams struct {
+	PublicID uuid.UUID
+	LotID    int64
+}
+
+// A place of the lot by public id, live or retired, without a lock (reads).
+func (q *Queries) GetOverflowPlace(ctx context.Context, arg GetOverflowPlaceParams) (OverflowPlace, error) {
+	row := q.db.QueryRow(ctx, getOverflowPlace, arg.PublicID, arg.LotID)
+	var i OverflowPlace
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.LotID,
+		&i.Name,
+		&i.Address,
+		&i.MapsUrl,
+		&i.Latitude,
+		&i.Longitude,
+		&i.Capacity,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RetiredAt,
+	)
+	return i, err
+}
+
 const listOverflowPlaces = `-- name: ListOverflowPlaces :many
 
 select id, public_id, lot_id, name, address, maps_url, latitude, longitude, capacity, active,
