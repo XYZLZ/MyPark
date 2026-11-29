@@ -296,3 +296,50 @@ test('assigned space admin contract types', () => {
     'reservation_unadmitted' | 'refund_failed' | 'sensor_drift' | 'stay_overrun' | 'space_unassigned'
   >();
 });
+
+test('ERROR_CODES includes the staff desk codes', () => {
+  expect(ERROR_CODES).toEqual(
+    expect.arrayContaining([
+      'arrival_exception.not_eligible',
+      'arrival_exception.exists',
+      'overflow_pass.not_found',
+      'overflow_pass.place_full',
+      'overflow_pass.place_unavailable',
+      'overflow_pass.invalid_state',
+      'overflow_pass.expired',
+      'attendant.not_found',
+      'attendant.place_unavailable',
+    ]),
+  );
+});
+
+test('staff desk contract types', () => {
+  expectTypeOf<Schemas['AdminReservationDetail']['arrival_exception']>().toEqualTypeOf<Schemas['ArrivalException'] | null>();
+  expectTypeOf<Schemas['AdminReservationDetail']['reopenable_until']>().toEqualTypeOf<string | null>();
+  expectTypeOf<Schemas['OverflowPlace']['inside']>().toEqualTypeOf<number>();
+  expectTypeOf<Schemas['OverflowPlace']['issued_today']>().toEqualTypeOf<number>();
+  expectTypeOf<Schemas['PassScanResult']['outcome']>().toEqualTypeOf<'ok' | 'unknown' | 'wrong_place' | 'void' | 'exited' | 'expired'>();
+  expectTypeOf<Schemas['PassScanResult']['next_action']>().toEqualTypeOf<'check_in' | 'check_out' | null>();
+  expectTypeOf<Schemas['DeskTicketRequest']['delivery']>().toEqualTypeOf<'email' | 'print'>();
+  expectTypeOf<Schemas['OverflowPassRequest']['delivery']>().toEqualTypeOf<'email' | 'print'>();
+  expectTypeOf<Schemas['OverflowPass']['status']>().toEqualTypeOf<'issued' | 'inside' | 'exited' | 'void'>();
+  expectTypeOf<Schemas['ArrivalException']['previous_status']>().toEqualTypeOf<'confirmed' | 'expired_no_show'>();
+  expectTypeOf<Schemas['DeskEntry']['kind']>().toEqualTypeOf<'ticket' | 'pass'>();
+  expectTypeOf<Schemas['Attendant']['status']>().toEqualTypeOf<'pending_verification' | 'active' | 'suspended'>();
+  expectTypeOf<Schemas['User']['role']>().toEqualTypeOf<'driver' | 'admin' | 'attendant'>();
+  expectTypeOf<Schemas['DeskTicketResult']['stay']>().toEqualTypeOf<Schemas['AdminStayDetail']>();
+  expectTypeOf<paths['/v1/admin/reservations/{id}/arrival-exceptions']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/arrival-exceptions']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/desk/tickets']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/desk/overflow-passes']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/desk/history']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/overflow-places/{id}/passes']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/overflow-passes/{id}/void']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/overflow-places/{id}/attendants']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/overflow-places/{id}/attendants']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/admin/attendants/{id}/revoke']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/attendant/me']['get']>().not.toBeNever();
+  expectTypeOf<paths['/v1/attendant/passes/scan']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/attendant/passes/{id}/check-in']['post']>().not.toBeNever();
+  expectTypeOf<paths['/v1/attendant/passes/{id}/check-out']['post']>().not.toBeNever();
+});

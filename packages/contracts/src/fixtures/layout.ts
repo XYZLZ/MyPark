@@ -108,6 +108,8 @@ export const overflowPlacesFixture: Schemas['OverflowPlace'][] = [
     created_at: '2026-11-20T12:00:00Z',
     updated_at: '2026-11-20T12:00:00Z',
     retired_at: null,
+    inside: 0,
+    issued_today: 0,
   },
   {
     id: '0191a2b3-0f10-7000-8000-000000000002',
@@ -122,6 +124,8 @@ export const overflowPlacesFixture: Schemas['OverflowPlace'][] = [
     created_at: '2026-11-21T12:00:00Z',
     updated_at: '2026-11-22T12:00:00Z',
     retired_at: null,
+    inside: 0,
+    issued_today: 0,
   },
   {
     id: '0191a2b3-0f10-7000-8000-000000000003',
@@ -136,5 +140,7 @@ export const overflowPlacesFixture: Schemas['OverflowPlace'][] = [
     created_at: '2026-11-10T12:00:00Z',
     updated_at: '2026-11-25T12:00:00Z',
     retired_at: '2026-11-25T12:00:00Z',
+    inside: 0,
+    issued_today: 0,
   },
 ];

@@ -1696,6 +1696,21 @@
       "not_found": "We could not find that alternate place.",
       "name_taken": "An alternate place with that name already exists.",
       "retired": "That alternate place is retired."
+    },
+    "arrival_exception": {
+      "not_eligible": "This reservation cannot be reopened.",
+      "exists": "This reservation already had an arrival exception."
+    },
+    "overflow_pass": {
+      "not_found": "We could not find that pass.",
+      "place_full": "The alternate place is full ({capacity} spaces).",
+      "place_unavailable": "That alternate place is not available.",
+      "invalid_state": "The pass does not allow that action.",
+      "expired": "This pass expired at midnight."
+    },
+    "attendant": {
+      "not_found": "We could not find that attendant.",
+      "place_unavailable": "Your alternate place is no longer active. Talk to the parking staff."
     }
   },
   "validation": {

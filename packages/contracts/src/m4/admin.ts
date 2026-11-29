@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { adminLayoutRefSchema } from '../spaces/admin';
 import { availabilitySchema } from '../m2/availability';
 import { RESERVATION_STATUSES, reservationSpaceSchema } from '../m3/reservation';
+import { arrivalExceptionSchema } from '../desk/desk';
 import { openingHoursSchema } from './hours';
 
 /** Admin read models of the M4 ops slice. Strict, like every response schema: the contract cannot drift. */
@@ -95,6 +96,9 @@ export const adminReservationDetailSchema = z.strictObject({
   space: reservationSpaceSchema.nullable(),
   accessible: z.boolean(),
   space_history: z.array(spaceHistoryEntrySchema),
+  arrival_exception: arrivalExceptionSchema.nullable(),
+  /** `arrival_at` plus 2 hours while an arrival exception is possible, else null. */
+  reopenable_until: z.string().nullable(),
   payments: z.array(adminPaymentSchema),
   refunds: z.array(adminRefundSchema),
   timeline: z.array(timelineEventSchema),

@@ -67,6 +67,8 @@ export const adminReservationDetailFixture = {
   space: { code: 'E121', kind: 'standard', level: { code: 'N2', name: 'Nivel 2' }, block: { code: 'B', name: 'Bloque B' } },
   accessible: false,
   space_history: [{ at: '2026-11-30T14:00:00Z', from: 'E117', to: 'E121', reason: 'occupied' }],
+  arrival_exception: null,
+  reopenable_until: null,
   payments: [payment],
   refunds: [refund],
   timeline: [

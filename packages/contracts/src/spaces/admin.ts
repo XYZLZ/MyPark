@@ -42,6 +42,10 @@ export const overflowPlaceSchema = z.strictObject({
   created_at: z.string(),
   updated_at: z.string(),
   retired_at: z.string().nullable(),
+  /** Passes with status inside. */
+  inside: z.number(),
+  /** Passes issued and not yet expired plus those inside: what counts against capacity. */
+  issued_today: z.number(),
 });
 
 export type AdminLayoutRef = z.output<typeof adminLayoutRefSchema>;

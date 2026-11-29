@@ -28,6 +28,7 @@ export {
   type ReadinessChecks,
   type Readiness,
 } from './health';
+export * from './desk/desk';
 export * from './m1/auth';
 export * from './m1/legal';
 export * from './m1/normalize';

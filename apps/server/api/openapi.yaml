@@ -30,6 +30,8 @@ tags:
     description: The current driver's payments and receipts.
   - name: admin
     description: Admin operations (reservations, stays, lot, spaces, live stream) and admin user management.
+  - name: attendant
+    description: Overflow place attendants (audience mypark-attendant) scan, check in and check out passes.
   - name: devices
     description: Signed device events from the parking hardware.
   - name: simulator
@@ -1484,6 +1486,70 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/AdminReservationNotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/reservations/{id}/arrival-exceptions:
+    parameters:
+      - $ref: "#/components/parameters/AdminReservationId"
+    post:
+      operationId: createArrivalException
+      summary: Excuse a late arrival and reopen the reservation
+      description: >-
+        Allowed when the reservation is `expired_no_show`, or `confirmed` with a closed
+        hold window the no-show job has not expired yet; when now is not later than
+        `arrival_at` plus 2 hours; when the reservation has no arrival exception; and
+        when the driver's account is active. Otherwise 409 `arrival_exception.not_eligible`
+        with `details.reason` one of `status`, `window_open`, `too_late` or `account`,
+        or 409 `arrival_exception.exists`. The window becomes
+        `[floor5(now), ceil5(now + reopen_minutes))`, stored as the hold window, so the same
+        QR works. Capacity is checked like a new hold (409 `reservation.capacity_reached`,
+        `reservation.facility_closed`, `reservation.lot_closed`), and another live reservation
+        of the driver is 409 `reservation.active_exists`. A no-show block set by this expiry
+        is lifted. The fee stays paid. Audited as `reservation.arrival_exception`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ArrivalExceptionRequest" }
+      responses:
+        "201":
+          description: The reservation, reopened.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminReservationDetail" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AdminReservationNotFound" }
+        "409":
+          description: The reservation cannot be reopened, or the reopened window has no room.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                notEligible:
+                  value: { error: { code: arrival_exception.not_eligible, message: reservation cannot be reopened, details: { reason: too_late } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                exists:
+                  value: { error: { code: arrival_exception.exists, message: arrival exception exists, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                capacityReached:
+                  value: { error: { code: reservation.capacity_reached, message: capacity reached, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                facilityClosed:
+                  value: { error: { code: reservation.facility_closed, message: facility closed, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                lotClosed:
+                  value: { error: { code: reservation.lot_closed, message: lot closed, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                activeExists:
+                  value: { error: { code: reservation.active_exists, message: active reservation exists, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /v1/admin/reservations/{id}/cancel:
     parameters:
       - $ref: "#/components/parameters/AdminReservationId"
@@ -2519,6 +2585,500 @@ paths:
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/arrival-exceptions:
+    get:
+      operationId: listArrivalExceptions
+      summary: List arrival exceptions (admin)
+      description: >-
+        Newest first, keyset-paginated by `(created_at, id)`. `from` and `to` bound
+        `created_at` by lot-local day (`to` on or after `from`).
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      parameters:
+        - { name: from, in: query, required: false, description: "Lot-local date; the first day, inclusive.", schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }
+        - { name: to, in: query, required: false, description: "Lot-local date; the last day, inclusive. Not before from (422 after).", schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of arrival exceptions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: 
+                    type: array
+                    items: { $ref: "#/components/schemas/ArrivalException" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/desk/tickets:
+    post:
+      operationId: admitAtDesk
+      summary: Admit a walk-in at the desk with a ticket
+      description: >-
+        Inserts a ticket stay that is already `active`, under the dispenser's occupancy lock and
+        refusal rule: 409 `gate.lot_full` or `gate.lot_closed`. The 16-character `ticket_code`
+        is returned once and never stored. With `delivery = email` the `email` is required (422)
+        and the ticket is emailed; with `print` any `email` is ignored and never stored.
+        Audited as `stay.desk_admitted`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeskTicketRequest" }
+      responses:
+        "201":
+          description: The stay and the ticket code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/DeskTicketResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: The lot cannot take another car.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                lotFull:
+                  value: { error: { code: gate.lot_full, message: lot full, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                lotClosed:
+                  value: { error: { code: gate.lot_closed, message: lot closed, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/desk/overflow-passes:
+    post:
+      operationId: issueOverflowPass
+      summary: Send a driver to an overflow place with a QR pass
+      description: >-
+        Counts the place's passes `inside` plus `issued` and not expired; at `capacity` the
+        answer is 409 `overflow_pass.place_full` with `details.capacity`. A retired or inactive
+        place is 409 `overflow_pass.place_unavailable`. The pass expires at the next lot-local
+        midnight. The 16-character `pass_code` is returned once and never stored (the QR encodes
+        `MPPASS:` followed by the code). With `delivery = email` the `email` is required (422)
+        and the pass is emailed; with `print` any `email` is ignored and never stored.
+        Audited as `overflow_pass.issued`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OverflowPassRequest" }
+      responses:
+        "201":
+          description: The pass, its code and the place with its counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/OverflowPassResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/OverflowPlaceNotFound" }
+        "409":
+          description: The place is full or not available.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                placeFull:
+                  value: { error: { code: overflow_pass.place_full, message: overflow place full, details: { capacity: 60 } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                placeUnavailable:
+                  value: { error: { code: overflow_pass.place_unavailable, message: overflow place unavailable, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/desk/history:
+    get:
+      operationId: listDeskHistory
+      summary: List what the desk has issued
+      description: >-
+        Desk tickets and overflow passes in one list, newest first, keyset-paginated by
+        `(at, id)`. `kind` filters.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      parameters:
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [ticket, pass] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of desk entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: 
+                    type: array
+                    items: { $ref: "#/components/schemas/DeskEntry" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/overflow-places/{id}/passes:
+    parameters:
+      - $ref: "#/components/parameters/OverflowPlaceId"
+    get:
+      operationId: listOverflowPassesForPlace
+      summary: List the passes of an overflow place
+      description: Newest first, keyset-paginated by `(issued_at, id)`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [issued, inside, exited, void] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, required: false, description: Opaque cursor from `meta.page.next_cursor`., schema: { type: string } }
+      responses:
+        "200":
+          description: A page of passes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: 
+                    type: array
+                    items: { $ref: "#/components/schemas/OverflowPass" }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/OverflowPlaceNotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/overflow-passes/{id}/void:
+    parameters:
+      - $ref: "#/components/parameters/OverflowPassId"
+    post:
+      operationId: voidOverflowPass
+      summary: Void an overflow pass
+      description: >-
+        An `issued` or `inside` pass becomes `void`; any other status is 409
+        `overflow_pass.invalid_state` with `details.status`. Audited as `overflow_pass.voided`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The pass.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/OverflowPass" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/OverflowPassNotFound" }
+        "409":
+          description: The pass cannot be voided.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                invalidState:
+                  value: { error: { code: overflow_pass.invalid_state, message: overflow pass invalid state, details: { status: exited } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/overflow-places/{id}/attendants:
+    parameters:
+      - $ref: "#/components/parameters/OverflowPlaceId"
+    get:
+      operationId: listPlaceAttendants
+      summary: List the attendants of an overflow place
+      description: Every attendant bound to the place, newest first.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      responses:
+        "200":
+          description: The attendants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: 
+                    type: array
+                    items: { $ref: "#/components/schemas/Attendant" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/OverflowPlaceNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      operationId: inviteAttendant
+      summary: Invite an attendant to an overflow place
+      description: >-
+        Sends an invitation email (48 hours) like an admin invitation. A pending attendant of the
+        same place is re-issued (200). Any other existing account answers 409 `user.email_taken`,
+        and a retired place 409 `overflow_place.retired`. Audited as `attendant.invited` or
+        `attendant.invitation_reissued`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AttendantInviteRequest" }
+      responses:
+        "201":
+          description: The invited attendant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Attendant" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "200":
+          description: The invitation was re-issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Attendant" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/OverflowPlaceNotFound" }
+        "409":
+          description: The email belongs to another account, or the place is retired.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                emailTaken:
+                  value: { error: { code: user.email_taken, message: email taken, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                retired:
+                  value: { error: { code: overflow_place.retired, message: overflow place retired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/admin/attendants/{id}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/AttendantId"
+    post:
+      operationId: revokeAttendant
+      summary: Revoke an attendant
+      description: >-
+        Sets the account to `suspended`; the attendant's next request is refused. Repeating the
+        call is a `200`. Audited as `attendant.revoked`.
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: The attendant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Attendant" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/AttendantNotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/AdminValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/attendant/me:
+    get:
+      operationId: getAttendantMe
+      summary: The attendant and the overflow place they work at
+      description: >-
+        Re-reads the place on every call: a retired or inactive place is 403
+        `attendant.place_unavailable`. An attendant has no access to `/v1/me`.
+      tags: [attendant]
+      security: [{ attendantAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      responses:
+        "200":
+          description: The attendant and the place.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AttendantMe" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/AttendantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/attendant/passes/scan:
+    post:
+      operationId: scanPass
+      summary: Scan or type a pass code
+      description: >-
+        Always answers 200 with an `outcome` so every scan is audited
+        (`overflow_pass.scanned`). `pass` is filled only for the outcomes `ok`, `void`,
+        `exited` and `expired` of a pass of the attendant's own place; a wrong place never
+        learns the plate. `code` is the 16-character pass code, with or without the `MPPASS:`
+        prefix and grouping; any other text is `unknown`.
+      tags: [attendant]
+      security: [{ attendantAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PassScanRequest" }
+      responses:
+        "200":
+          description: The scan outcome.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/PassScanResult" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/AttendantForbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/attendant/passes/{id}/check-in:
+    parameters:
+      - $ref: "#/components/parameters/OverflowPassId"
+    post:
+      operationId: checkInPass
+      summary: Check a pass in
+      description: >-
+        `issued` to `inside`, only before `expires_at` (409 `overflow_pass.expired` after).
+        Any other status is 409 `overflow_pass.invalid_state` with `details.status`. A pass of
+        another place is 404 `overflow_pass.not_found`. Audited as `overflow_pass.checked_in`.
+      tags: [attendant]
+      security: [{ attendantAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      responses:
+        "200":
+          description: The pass.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AttendantPass" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/AttendantForbidden" }
+        "404": { $ref: "#/components/responses/OverflowPassNotFound" }
+        "409":
+          description: The pass cannot be checked in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                invalidState:
+                  value: { error: { code: overflow_pass.invalid_state, message: overflow pass invalid state, details: { status: inside } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+                expired:
+                  value: { error: { code: overflow_pass.expired, message: overflow pass expired, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /v1/attendant/passes/{id}/check-out:
+    parameters:
+      - $ref: "#/components/parameters/OverflowPassId"
+    post:
+      operationId: checkOutPass
+      summary: Check a pass out
+      description: >-
+        `inside` to `exited`, at any time, including after midnight. Any other status is 409
+        `overflow_pass.invalid_state` with `details.status`. A pass of another place is 404
+        `overflow_pass.not_found`. Audited as `overflow_pass.checked_out`.
+      tags: [attendant]
+      security: [{ attendantAuth: [] }]
+      x-mypark-pending: client-staff-desk
+      responses:
+        "200":
+          description: The pass.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/AttendantPass" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/AttendantForbidden" }
+        "404": { $ref: "#/components/responses/OverflowPassNotFound" }
+        "409":
+          description: The pass cannot be checked out.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                invalidState:
+                  value: { error: { code: overflow_pass.invalid_state, message: overflow pass invalid state, details: { status: issued } }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
   /v1/admin/spaces/{code}/out-of-service:
@@ -4477,7 +5037,7 @@ components:
         first_name: { type: string, minLength: 1, maxLength: 60 }
         last_name: { type: string, minLength: 1, maxLength: 80 }
         phone: { type: [string, "null"], description: E.164. }
-        role: { type: string, enum: [driver, admin] }
+        role: { type: string, enum: [driver, admin, attendant] }
         status: { type: string, enum: [pending_verification, active, suspended] }
         locale: { type: string, enum: [es-DO, en] }
         email_verified_at: { type: [string, "null"], format: date-time }
@@ -5464,6 +6024,8 @@ components:
         - space
         - accessible
         - space_history
+        - arrival_exception
+        - reopenable_until
       properties:
         id: { type: string, format: uuid }
         status:
@@ -5502,6 +6064,15 @@ components:
           type: array
           description: The latest 50 changes of the assigned space, oldest first.
           items: { $ref: "#/components/schemas/SpaceHistoryEntry" }
+        arrival_exception:
+          description: The arrival exception of this reservation, or null.
+          oneOf: [{ $ref: "#/components/schemas/ArrivalException" }, { type: "null" }]
+        reopenable_until:
+          type: [string, "null"]
+          format: date-time
+          description: >-
+            `arrival_at` plus 2 hours while the status, timing and no-exception rules of an
+            arrival exception hold at read time, else null. The driver's account is checked only on POST.
     AdminStay:
       type: object
       additionalProperties: false
@@ -5760,7 +6331,7 @@ components:
     OverflowPlace:
       type: object
       additionalProperties: false
-      required: [id, name, address, maps_url, latitude, longitude, map_url, capacity, active, created_at, updated_at, retired_at]
+      required: [id, name, address, maps_url, latitude, longitude, map_url, capacity, active, created_at, updated_at, retired_at, inside, issued_today]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, minLength: 1, maxLength: 80 }
@@ -5774,6 +6345,242 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         retired_at: { type: [string, "null"], format: date-time }
+        inside:
+          type: integer
+          minimum: 0
+          description: Passes with status `inside`.
+        issued_today:
+          type: integer
+          minimum: 0
+          description: Passes `issued` and not yet expired plus those `inside`, the number that counts against `capacity`.
+    NamedRef:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    ArrivalException:
+      type: object
+      additionalProperties: false
+      description: One excused late arrival. A reservation has at most one.
+      required:
+        - id
+        - created_at
+        - reservation_id
+        - arrival_at
+        - plate_display
+        - driver_name
+        - reason
+        - reopen_minutes
+        - reopened_window
+        - previous_status
+        - created_by
+        - reservation_status
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        reservation_id: { type: string, format: uuid }
+        arrival_at: { type: string, format: date-time }
+        plate_display: { type: string }
+        driver_name: { type: string, description: Empty for a deleted account. }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        reopen_minutes: { type: integer, enum: [5, 10, 15, 20, 25, 30] }
+        reopened_window:
+          type: object
+          additionalProperties: false
+          required: [start, end]
+          properties:
+            start: { type: string, format: date-time }
+            end: { type: string, format: date-time }
+        previous_status: { type: string, enum: [confirmed, expired_no_show] }
+        created_by: { $ref: "#/components/schemas/NamedRef" }
+        reservation_status:
+          type: string
+          description: The reservation's status now.
+          enum: [pending_payment, confirmed, checked_in, completed, cancelled, expired_unpaid, expired_no_show]
+    ArrivalExceptionRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500, description: Trimmed. A failure is `admin.reason_required`. }
+        reopen_minutes:
+          type: integer
+          enum: [5, 10, 15, 20, 25, 30]
+          default: 15
+          description: Another value is 422 `validation.failed` (rule `oneof`).
+    DeskTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [plate, delivery, reason]
+      properties:
+        plate: { type: string, minLength: 2, maxLength: 15 }
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Required with `delivery = email`. Ignored with `print`. Never kept beyond the outbox.
+        locale: { type: string, enum: [es-DO, en], default: es-DO }
+        delivery: { type: string, enum: [email, print] }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    DeskTicketResult:
+      type: object
+      additionalProperties: false
+      description: The ticket code is shown once. Clients never store or log it.
+      required: [stay, ticket_code]
+      properties:
+        stay: { $ref: "#/components/schemas/AdminStayDetail" }
+        ticket_code: { type: string, description: 16 Crockford characters. }
+    OverflowPassRequest:
+      type: object
+      additionalProperties: false
+      required: [place_id, plate, delivery, reason]
+      properties:
+        place_id: { type: string, format: uuid }
+        plate: { type: string, minLength: 2, maxLength: 15 }
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Required with `delivery = email`. Ignored with `print`. Never kept beyond the outbox.
+        locale: { type: string, enum: [es-DO, en], default: es-DO }
+        delivery: { type: string, enum: [email, print] }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    OverflowPass:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - place_id
+        - plate_display
+        - delivery
+        - status
+        - issued_at
+        - expires_at
+        - checked_in_at
+        - checked_out_at
+        - voided_at
+        - issued_by
+      properties:
+        id: { type: string, format: uuid }
+        place_id: { type: string, format: uuid }
+        plate_display: { type: string }
+        delivery: { type: string, enum: [email, print] }
+        status: { type: string, enum: [issued, inside, exited, void] }
+        issued_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: The next lot-local midnight after issue. }
+        checked_in_at: { type: [string, "null"], format: date-time }
+        checked_out_at: { type: [string, "null"], format: date-time }
+        voided_at: { type: [string, "null"], format: date-time }
+        issued_by: { $ref: "#/components/schemas/NamedRef" }
+    OverflowPassResult:
+      type: object
+      additionalProperties: false
+      description: The pass code is shown once. Clients never store or log it.
+      required: [pass, pass_code, place]
+      properties:
+        pass: { $ref: "#/components/schemas/OverflowPass" }
+        pass_code:
+          type: string
+          description: 16 Crockford characters. The QR encodes `MPPASS:` followed by them.
+        place: { $ref: "#/components/schemas/OverflowPlace" }
+    DeskEntry:
+      type: object
+      additionalProperties: false
+      description: A desk ticket or an overflow pass in the desk history.
+      required: [kind, id, at, plate_display, delivery, status, place, issued_by]
+      properties:
+        kind: { type: string, enum: [ticket, pass] }
+        id: { type: string, format: uuid, description: The stay id for a ticket and the pass id for a pass. }
+        at: { type: string, format: date-time }
+        plate_display: { type: string }
+        delivery: { type: string, enum: [email, print] }
+        status:
+          type: string
+          description: A stay status for a ticket and a pass status for a pass.
+          enum: [entry_pending, active, paid, exited, voided, issued, inside, void]
+        place:
+          description: The overflow place of a pass. Null for a ticket.
+          oneOf: [{ $ref: "#/components/schemas/NamedRef" }, { type: "null" }]
+        issued_by: { $ref: "#/components/schemas/NamedRef" }
+    Attendant:
+      type: object
+      additionalProperties: false
+      required: [id, email, first_name, last_name, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        first_name: { type: string }
+        last_name: { type: string }
+        status: { type: string, enum: [pending_verification, active, suspended] }
+        created_at: { type: string, format: date-time }
+    AttendantInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [email, first_name, last_name, reason]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        first_name: { type: string, minLength: 1, maxLength: 60 }
+        last_name: { type: string, minLength: 1, maxLength: 80 }
+        locale: { type: string, enum: [es-DO, en], default: es-DO }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    AttendantMe:
+      type: object
+      additionalProperties: false
+      required: [user, place]
+      properties:
+        user:
+          type: object
+          additionalProperties: false
+          required: [id, first_name, last_name]
+          properties:
+            id: { type: string, format: uuid }
+            first_name: { type: string }
+            last_name: { type: string }
+        place:
+          type: object
+          additionalProperties: false
+          required: [id, name, address, map_url, capacity, inside, issued_today]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            address: { type: string }
+            map_url: { type: string }
+            capacity: { type: integer, minimum: 1 }
+            inside: { type: integer, minimum: 0 }
+            issued_today: { type: integer, minimum: 0 }
+    PassScanRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 40, description: The scanned text or the typed code. }
+    AttendantPass:
+      type: object
+      additionalProperties: false
+      required: [id, plate_display, status, issued_at, expires_at, checked_in_at, checked_out_at]
+      properties:
+        id: { type: string, format: uuid }
+        plate_display: { type: string }
+        status: { type: string, enum: [issued, inside, exited, void] }
+        issued_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        checked_in_at: { type: [string, "null"], format: date-time }
+        checked_out_at: { type: [string, "null"], format: date-time }
+    PassScanResult:
+      type: object
+      additionalProperties: false
+      required: [outcome, pass, next_action]
+      properties:
+        outcome: { type: string, enum: [ok, unknown, wrong_place, void, exited, expired] }
+        pass:
+          description: Filled only for `ok`, `void`, `exited` and `expired`, for a pass of the attendant's place.
+          oneOf: [{ $ref: "#/components/schemas/AttendantPass" }, { type: "null" }]
+        next_action:
+          type: [string, "null"]
+          enum: [check_in, check_out, null]
+          description: "`check_in` for an issued pass, `check_out` for an inside one, else null."
     OverflowPlaceRequest:
       type: object
       description: >-
@@ -6427,6 +7234,18 @@ components:
       required: true
       description: Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found.
       schema: { type: string, format: uuid }
+    OverflowPassId:
+      name: id
+      in: path
+      required: true
+      description: Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found.
+      schema: { type: string, format: uuid }
+    AttendantId:
+      name: id
+      in: path
+      required: true
+      description: Attendant public id. A malformed or unknown id is answered 404 attendant.not_found.
+      schema: { type: string, format: uuid }
     AdminDeviceId:
       name: id
       in: path
@@ -6491,6 +7310,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    attendantAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Audience mypark-attendant. A token of another audience is 401 `auth.session_revoked`.
     deviceId:
       type: apiKey
       in: header
@@ -6825,6 +7649,28 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
           example: { error: { code: card.not_found, message: card not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    OverflowPassNotFound:
+      description: The pass does not exist (or belongs to another place, for an attendant), or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: overflow_pass.not_found, message: overflow pass not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    AttendantNotFound:
+      description: The attendant does not exist, or the id is malformed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: attendant.not_found, message: attendant not found, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+    AttendantForbidden:
+      description: The role is not allowed, the account is suspended, or the attendant's place is retired or inactive.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            forbidden:
+              value: { error: { code: auth.forbidden, message: forbidden, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
+            placeUnavailable:
+              value: { error: { code: attendant.place_unavailable, message: attendant place unavailable, details: {} }, meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 } }
     AdminUserNotFound:
       description: The user does not exist, or the id is malformed.
       content:
