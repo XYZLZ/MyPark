@@ -11,6 +11,7 @@ const spaceAssignPrefix = 0x4D505341
 
 // SpaceAssignKey is the advisory lock key that serializes the choice of a
 // space in one lot (design D3): 0x4D505341<<32 | lotID. It is exported for
+// A lot id above 2^32 folds into the prefix bits (a negligible collision).
 // the Postgres repository, which takes the lock, and for tests that hold it.
 func SpaceAssignKey(lotID int64) int64 {
 	return spaceAssignPrefix<<32 | lotID
@@ -54,6 +55,11 @@ type Assignment struct {
 // reservation row lock and run inside a transaction: the lock is released at
 // commit or rollback, and a statement that starts after it sees the commit of
 // the assignment it waited for (READ COMMITTED).
+//
+// Confirm then takes a key-share lock on the chosen space row (the foreign key
+// of reservations.space_id). Rule: no code path may lock a space row FOR UPDATE
+// and then take the space-assignment advisory lock, or it can deadlock with a
+// confirm that holds the advisory lock and waits for that row.
 func (s *Service) pick(ctx context.Context, in PickInput) (Assignment, bool, error) {
 	if err := s.repo.LockSpaceAssignment(ctx, in.LotID); err != nil {
 		return Assignment{}, false, err

@@ -1,6 +1,7 @@
 package reservations_test
 
 import (
+	"github.com/google/uuid"
 	"testing"
 	"time"
 
@@ -150,4 +151,18 @@ func TestPickSpace_ExcludeSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.wantCode(reservations.PickInput{Window: window(0, time.Hour), ExcludeSpaceID: id}, "E002")
+}
+
+func TestOpenSpaceUnassignedAlert_OncePerReservation(t *testing.T) {
+	e := newPickEnv(t)
+	id := uuid.New()
+	for i := range 2 {
+		if err := e.repo.OpenSpaceUnassignedAlert(t.Context(), e.lot, id, "no_space", jobsNow); err != nil {
+			t.Fatalf("call %d: %v", i+1, err)
+		}
+	}
+	if n := e.count(`select count(*) from reconciliation_alerts where kind = 'space_unassigned' and resolved_at is null
+	                 and details->>'reservation_id' = $1 and details->>'reason' = 'no_space'`, id.String()); n != 1 {
+		t.Errorf("open alerts = %d, want 1", n)
+	}
 }

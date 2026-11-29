@@ -119,7 +119,8 @@ func TestConfirm_InWindowFullLotWaits(t *testing.T) {
 	if n, reason := e.spaceAlerts(id); n != 1 || reason != "no_space" {
 		t.Errorf("alerts = %d reason %q, want one no_space", n, reason)
 	}
-	if mail := e.confirmedEmail(id); mail["space_pending"] != "1" || mail["space_code"] != nil {
+	if mail := e.confirmedEmail(id); mail["space_pending"] != "1" || mail["space_code"] != nil ||
+		mail["level_code"] != nil || mail["level_name"] != nil || mail["block_name"] != nil {
 		t.Errorf("email = %v, want space_pending 1 and no space_code", mail)
 	}
 	testsupport.AssertSlotInvariant(t, e.db.App, e.lotID)
