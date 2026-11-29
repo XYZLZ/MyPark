@@ -136,6 +136,11 @@ describe('Inicio reservation card', () => {
     expect(screen.queryByText(/Tu espacio:|Asignando espacio/)).toBeNull();
   });
 
+  test('a confirmed reservation whose window has closed shows no space line', async () => {
+    await home(reply(200, page(reservationConfirmedFixture)), ENDS + 60_000);
+    expect(screen.queryByText(/Tu espacio:|Asignando espacio/)).toBeNull();
+  });
+
   test('window open: Ver QR, and the card moves there by the clock', async () => {
     await home(reply(200, page(reservationConfirmedFixture)), STARTS - 60_000);
     expect(screen.queryByRole('button', { name: 'Ver QR' })).toBeNull();

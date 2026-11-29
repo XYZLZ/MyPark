@@ -8,8 +8,10 @@ import {
   reservationCheckedInFixture,
   reservationConfirmedFixture,
 } from '@mypark/contracts/fixtures';
-import { fireEvent, screen } from '@testing-library/react-native';
-import { View } from 'react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
+
+import { initI18n } from '@/lib/i18n';
 
 import { renderScreen } from '@/testing/render';
 import esDO from '@/lib/i18n/locales/es-DO.json';
@@ -163,6 +165,24 @@ describe('AssignedSpace', () => {
   test('the full instance is one polite live region', async () => {
     await renderScreen(<AssignedSpace reservation={reservationConfirmedFixture} />, { language: 'es-DO' });
     expect(JSON.stringify(screen.toJSON())).toContain('"accessibilityLiveRegion":"polite"');
+  });
+
+  test('iOS announces a change of the line once, never on mount or an identical rerender', async () => {
+    initI18n('es-DO');
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    try {
+      const { rerender } = await render(<AssignedSpace reservation={reservationAssigningFixture} />);
+      expect(announce).not.toHaveBeenCalled();
+      await rerender(<AssignedSpace reservation={{ ...reservationAssigningFixture }} />);
+      expect(announce).not.toHaveBeenCalled();
+      await rerender(<AssignedSpace reservation={reservationConfirmedFixture} />);
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(announce).toHaveBeenCalledWith('Tu espacio: E087 · Nivel 2 · Bloque A');
+    } finally {
+      announce.mockRestore();
+      jest.restoreAllMocks();
+    }
   });
 
   test('renders nothing once the car is inside', async () => {

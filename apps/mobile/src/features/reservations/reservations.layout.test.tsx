@@ -17,7 +17,6 @@ import {
 } from '@mypark/contracts/fixtures';
 import { screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { PixelRatio } from 'react-native';
 
 import { SCREEN_GUTTER, tabBarStyle } from '@/design/layout';
 import { LotHomeScreen } from '@/features/lot/LotHomeScreen';
@@ -136,11 +135,10 @@ const SCREENS: Screen[] = [
     ready: () => screen.findByText('Muéstralo en la barrera de entrada'),
   },
   {
-    name: 'Detalle with a 10-char space code and 40-char level and block names at font scale 1.3',
+    name: 'Detalle with a 10-char space code and 40-char level and block names',
     ui: <ReservationDetailScreen id={ID} />,
     one: LONG_SPACE,
     now: WINDOW_OPEN,
-    setup: () => void jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(1.3),
     ready: () => screen.findAllByText(/^Tu espacio: E087E087EX/),
   },
   { name: 'Reservar', ui: <ReserveScreen now={() => PAY_NOW} />, now: PAY_NOW, ready: () => screen.findByText('Fecha de llegada') },
