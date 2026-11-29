@@ -43,6 +43,7 @@ let releaseDriver: () => void;
 let announce: jest.SpyInstance;
 
 beforeEach(() => {
+  useAuthStore.setState({ status: 'signedOut', user: null });
   jest.useFakeTimers({ now: NOW });
   restoreNotify = notifyQuerySynchronously();
   request.mockReset();
@@ -60,6 +61,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  useAuthStore.setState({ status: 'signedOut', user: null });
   await cleanup();
   releaseDriver();
   resetLiveLotsForTests();
@@ -294,7 +296,6 @@ test('the home preview shows the driver level with their space highlighted', asy
   expect(screen.getByText('Nivel 2 · E071–E140')).toBeOnTheScreen();
   expect(within(screen.getByTestId('space-E087', hidden)).getByTestId('yours-mark', hidden)).toBeTruthy();
   expect(screen.queryByTestId('space-E001', hidden)).toBeNull();
-  useAuthStore.setState({ status: 'signedOut', user: null });
 });
 
 test('the home preview of a signed-out visitor is Nivel 1 with no highlight and no reservations request', async () => {

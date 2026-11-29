@@ -25,8 +25,14 @@ export function LotMapScreen({ edge }: { edge: ScreenEdge }) {
   const { availability, layout, connection, mapReady, loadError, retry, snapshotAt } = useLotData();
   // `level` and `space` come from the "Ver en el mapa" link; anything that is not a code is ignored.
   const params = useLocalSearchParams<{ level?: string; space?: string }>();
-  const [levelCode, setLevelCode] = useState<string | undefined>(() => codeParam(params.level));
-  const { level, own, ownOnLevel } = useMapFocus(layout, levelCode, codeParam(params.space));
+  const levelParam = codeParam(params.level);
+  const spaceParam = codeParam(params.space);
+  // A tab choice belongs to the params it was made under: new params (the screen reused by another "Ver en el mapa") reset it.
+  const paramsKey = `${levelParam ?? ''}|${spaceParam ?? ''}`;
+  const [choice, setChoice] = useState<{ key: string; code: string } | null>(null);
+  const levelCode = choice?.key === paramsKey ? choice.code : levelParam;
+  const setLevelCode = (code: string) => setChoice({ key: paramsKey, code });
+  const { level, own, ownOnLevel } = useMapFocus(layout, levelCode, spaceParam);
 
   return (
     <ScreenScroll edge={edge} header="stack">

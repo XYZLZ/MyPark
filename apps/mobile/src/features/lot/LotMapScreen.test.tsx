@@ -1,5 +1,7 @@
 import { listBody, reservationAssigningFixture, reservationConfirmedFixture, spacesFixture, userFixture } from '@mypark/contracts/fixtures';
-import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { useState } from 'react';
+import { Pressable } from 'react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import { http } from '@/services/runtime';
 import { useAuthStore } from '@/store/auth';
@@ -197,6 +199,7 @@ test('a driver still assigning highlights nothing', async () => {
   signedInDriver([reservationAssigningFixture]);
   await renderScreen(<LotMapScreen edge="tabBar" />, { language: 'es-DO' });
   await screen.findByTestId('space-E001', hidden);
+  await waitFor(() => expect(jest.mocked(http.request).mock.calls.some(([r]) => r.path === '/v1/reservations')).toBe(true));
   await act(async () => {});
   expect(screen.queryByTestId('yours-mark', hidden)).toBeNull();
 });
@@ -205,4 +208,32 @@ test('a signed-out visitor makes no reservations request', async () => {
   await renderScreen(<LotMapScreen edge="screen" />, { language: 'es-DO' });
   await screen.findByTestId('space-E001', hidden);
   expect(jest.mocked(http.request).mock.calls.filter(([r]) => r.path === '/v1/reservations')).toHaveLength(0);
+});
+
+test('new route params reset an earlier tab choice, and a later tab choice still wins', async () => {
+  function Host() {
+    const [, force] = useState(0);
+    return (
+      <>
+        <LotMapScreen edge="tabBar" />
+        <Pressable testID="reparam" onPress={() => force((n) => n + 1)} />
+      </>
+    );
+  }
+  mockParams.level = 'N2';
+  mockParams.space = 'E087';
+  await renderScreen(<Host />, { language: 'es-DO' });
+  await screen.findByTestId('space-E087', hidden);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Nivel 1 · E001–E070' }));
+  expect(screen.queryByTestId('space-E087', hidden)).toBeNull();
+
+  // "Ver en el mapa" pushes other params onto the same screen.
+  mockParams.level = 'N3';
+  mockParams.space = 'E150';
+  await fireEvent.press(screen.getByTestId('reparam'));
+  expect(screen.getByRole('tab', { name: 'Nivel 3 · E141–E210' }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(within(screen.getByTestId('space-E150', hidden)).getByTestId('yours-mark', hidden)).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Nivel 1 · E001–E070' }));
+  expect(screen.getByRole('tab', { name: 'Nivel 1 · E001–E070' }).props.accessibilityState).toMatchObject({ selected: true });
 });
