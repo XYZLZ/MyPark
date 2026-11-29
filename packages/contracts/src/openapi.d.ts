@@ -166,7 +166,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke the current session
-         * @description A second logout with an already revoked session answers 401 auth.session_revoked, not 204.
+         * @description A second logout with an already revoked session answers 401 auth.session_revoked, not 204. An attendant session (`attendantAuth`) can log out too.
          */
         post: operations["logout"];
         delete?: never;
@@ -184,7 +184,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke every session of the current user */
+        /**
+         * Revoke every session of the current user
+         * @description An attendant session (`attendantAuth`) can do this too.
+         */
         post: operations["logoutAll"];
         delete?: never;
         options?: never;
@@ -253,7 +256,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the current user */
+        /**
+         * Get the current user
+         * @description Driver and admin only. An attendant is 403 `auth.forbidden` and reads `GET /v1/attendant/me` instead.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -1249,7 +1255,7 @@ export interface paths {
         };
         /**
          * List arrival exceptions (admin)
-         * @description Newest first, keyset-paginated by `(created_at, id)`. `from` and `to` bound `created_at` by lot-local day (`to` on or after `from`).
+         * @description Newest first, keyset-paginated by `(created_at, id)`. `from` and `to` bound `created_at` by lot-local day. `to` before `from` is 422 `validation.failed` with field `to`, rule `after` and param `from`.
          */
         get: operations["listArrivalExceptions"];
         put?: never;
@@ -5313,7 +5319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Correct password, but the account cannot log in. */
+            /** @description Correct password, but the account cannot log in. An attendant who logs in from the mobile client is refused with `auth.forbidden`. */
             403: {
                 headers: {
                     [name: string]: unknown;

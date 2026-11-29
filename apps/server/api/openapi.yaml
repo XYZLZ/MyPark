@@ -238,7 +238,9 @@ paths:
                 error: { code: auth.invalid_credentials, message: invalid credentials, details: {} }
                 meta: { request_id: 01HZX3V8Q2W9K7M4N5P6R7S8T9 }
         "403":
-          description: Correct password, but the account cannot log in.
+          description: >-
+            Correct password, but the account cannot log in. An attendant who logs in from
+            the mobile client is refused with `auth.forbidden`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -311,9 +313,9 @@ paths:
       summary: Revoke the current session
       description: >-
         A second logout with an already revoked session answers 401
-        auth.session_revoked, not 204.
+        auth.session_revoked, not 204. An attendant session (`attendantAuth`) can log out too.
       tags: [auth]
-      security: [{ bearerAuth: [] }]
+      security: [{ bearerAuth: [] }, { attendantAuth: [] }]
       responses:
         "204": { description: Session revoked. No body. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -323,8 +325,9 @@ paths:
     post:
       operationId: logoutAll
       summary: Revoke every session of the current user
+      description: An attendant session (`attendantAuth`) can do this too.
       tags: [auth]
-      security: [{ bearerAuth: [] }]
+      security: [{ bearerAuth: [] }, { attendantAuth: [] }]
       responses:
         "204": { description: All sessions revoked. No body. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -392,6 +395,9 @@ paths:
     get:
       operationId: getMe
       summary: Get the current user
+      description: >-
+        Driver and admin only. An attendant is 403 `auth.forbidden` and reads
+        `GET /v1/attendant/me` instead.
       tags: [me]
       security: [{ bearerAuth: [] }]
       responses:
@@ -2593,7 +2599,8 @@ paths:
       summary: List arrival exceptions (admin)
       description: >-
         Newest first, keyset-paginated by `(created_at, id)`. `from` and `to` bound
-        `created_at` by lot-local day (`to` on or after `from`).
+        `created_at` by lot-local day. `to` before `from` is 422 `validation.failed` with
+        field `to`, rule `after` and param `from`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
       x-mypark-pending: client-staff-desk
