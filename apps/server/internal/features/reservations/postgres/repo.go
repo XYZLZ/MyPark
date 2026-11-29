@@ -874,7 +874,14 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 	if err != nil {
 		return out, fmt.Errorf("reservations: admin space history: %w", err)
 	}
-	for _, h := range hist {
+	// The query returns the newest 50 first; the answer is oldest first.
+	for i := len(hist) - 1; i >= 0; i-- {
+		h := hist[i]
+		if h.Reason == "" {
+			// An audit row without a reason is not a contract entry: the strict
+			// client enum would reject the whole detail.
+			continue
+		}
 		out.SpaceHistory = append(out.SpaceHistory, reservations.SpaceHistoryEntry{
 			At: h.OccurredAt.Time.UTC(), From: emptyNil(h.FromSpace), To: emptyNil(h.ToSpace), Reason: h.Reason,
 		})

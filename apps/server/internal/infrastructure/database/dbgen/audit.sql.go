@@ -53,7 +53,7 @@ select occurred_at, coalesce(before->>'space', '')::text as from_space, coalesce
 from audit_log
 where entity_type = 'reservation' and entity_id = $1::text
   and action = 'reservation.space_reassigned'
-order by occurred_at, id
+order by occurred_at desc, id desc
 limit 50
 `
 
@@ -64,7 +64,7 @@ type ListReservationSpaceHistoryRow struct {
 	Reason     string
 }
 
-// The space changes of one reservation, oldest first (D9, D15): the guard's
+// The space changes of one reservation, the newest 50, newest first (D9, D15; the repo reverses them): the guard's
 // reservation.space_reassigned rows. before.space and after.space are space
 // codes or JSON null (read back as ”); after.reason is one of the contract's history reasons.
 func (q *Queries) ListReservationSpaceHistory(ctx context.Context, publicID string) ([]ListReservationSpaceHistoryRow, error) {

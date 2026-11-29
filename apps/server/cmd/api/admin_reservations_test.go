@@ -355,3 +355,21 @@ func TestAdminReservationDetail_SpaceAndHistory(t *testing.T) {
 		t.Error("space_history[1] must carry the key to, as null")
 	}
 }
+
+func TestAdminReservationDetail_Accessible(t *testing.T) {
+	e := newQREnv(t)
+	testsupport.SetSpaceKind(t, e.db, e.lotID, "E001", "accessible")
+	d := testsupport.SeedDrivers(t, e.db, 1)[0]
+	code, body := (&rsvEnv{lotEnv: e.lotEnv}).post(e.token(d), "/v1/reservations",
+		map[string]any{"lot_id": e.publicID, "vehicle_id": d.VehicleID.String(), "arrival_at": arrivalInWindow, "accessible": true})
+	if code != http.StatusCreated {
+		t.Fatalf("reserve = %d %v", code, body)
+	}
+	id := field(body, "data.id").(string)
+	e.wantPay(e.token(d), id, "key-admin-detail-acc")
+	rec := e.serve(jsonReq(http.MethodGet, "/v1/admin/reservations/"+id, nil), e.adminToken())
+	got := decodeBody(t, rec)
+	if rec.Code != http.StatusOK || field(got, "data.accessible") != true || field(got, "data.space.kind") != "accessible" {
+		t.Errorf("detail = %d %v, want accessible true on an accessible space", rec.Code, got["data"])
+	}
+}
