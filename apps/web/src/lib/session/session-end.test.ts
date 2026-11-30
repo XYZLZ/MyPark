@@ -22,6 +22,18 @@ describe('handleSessionEnd', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ['es-DO', '/es-DO/attendant', '/es-DO/attendant/login', '/es-DO/attendant'],
+    ['en', '/en/admin/stays?x=1', '/en/admin/login', '/en/admin/stays?x=1'],
+    ['es-DO', '/es-DO/attendantship', '/es-DO/login', null],
+  ])('next %s ends at the login of its area and carries next only for admin and attendant', async (locale, next, loginPath, carried) => {
+    stubFetch(jsonResponse(401, errorBody('auth.session_revoked')));
+    const res = await handleSessionEnd(end({ locale, next }, LIVE));
+    expect(to(res).pathname).toBe(loginPath);
+    expect(to(res).searchParams.get('reason')).toBe('session_expired');
+    expect(to(res).searchParams.get('next')).toBe(carried);
+  });
+
   test('session_revoked clears both cookies and redirects to login', async () => {
     stubFetch(jsonResponse(401, errorBody('auth.session_revoked')));
     const res = await handleSessionEnd(end({}, LIVE));

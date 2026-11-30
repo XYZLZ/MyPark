@@ -19,6 +19,16 @@ function redirectTo(location: string): NextResponse {
   return new NextResponse(null, { status: 307, headers: { Location: location, 'Cache-Control': 'no-store' } });
 }
 
+/**
+ * The login page of the area `next` belongs to: /admin and /attendant have their own, and get
+ * `next` back so the sign-in lands where the person was. Everything else is the driver login.
+ */
+function loginFor(locale: string, next: string): string {
+  const area = /^\/[^/?#]+\/(admin|attendant)(?:[/?#]|$)/.exec(next)?.[1];
+  const base = area ? `/${locale}/${area}/login` : `/${locale}/login`;
+  return `${base}?reason=session_expired${area ? `&next=${encodeURIComponent(next)}` : ''}`;
+}
+
 async function upstreamStatus(request: NextRequest, access: string): Promise<{ status: number; code?: string } | null> {
   const headers: Record<string, string> = { Accept: 'application/json', Authorization: `Bearer ${access}` };
   const forwarded = request.headers.get('x-forwarded-for');
@@ -50,8 +60,8 @@ async function upstreamStatus(request: NextRequest, access: string): Promise<{ s
 export async function handleSessionEnd(request: NextRequest): Promise<NextResponse> {
   const params = request.nextUrl.searchParams;
   const locale = resolveLocale(params.get('locale') ?? undefined);
-  const login = `/${locale}/login?reason=session_expired`;
   const next = safeNext(params.get('next')) ?? `/${locale}`;
+  const login = loginFor(locale, next);
   const marked = Boolean(request.cookies.get(SESSION_RETRY_COOKIE)?.value);
 
   const finish = (location: string, mutate?: (res: NextResponse) => void) => {
