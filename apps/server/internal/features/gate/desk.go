@@ -51,10 +51,10 @@ func deskFields(fields ...validation.FieldError) error {
 	return apperr.Invalid(errcodes.ValidationFailed).WithDetails(map[string]any{"fields": fields})
 }
 
-// parseDesk validates the input in the documented order (reason, plate,
+// ParseDesk validates the input in the documented order (reason, plate,
 // delivery, email, locale) and returns the normalized plate display, email and
 // locale. It runs before any transaction.
-func parseDesk(in DeskAdmitInput) (plate, email, locale, reason string, err error) {
+func ParseDesk(in DeskAdmitInput) (plate, email, locale, reason string, err error) {
 	if reason, err = admin.ParseReason(in.Reason); err != nil {
 		return "", "", "", "", err
 	}
@@ -97,7 +97,7 @@ func (a *Admin) AdmitAtDesk(ctx context.Context, p authz.Principal, lotID int64,
 	if err := admin.Require(p); err != nil {
 		return DeskAdmitResult{}, err
 	}
-	plate, email, locale, reason, err := parseDesk(in)
+	plate, email, locale, reason, err := ParseDesk(in)
 	if err != nil {
 		return DeskAdmitResult{}, err
 	}

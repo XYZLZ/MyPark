@@ -315,6 +315,16 @@ var matrix = map[string]matrixEntry{
 		return jsonReq("POST", "/v1/admin/desk/tickets",
 			map[string]any{"plate": "A123456", "delivery": "print", "reason": "Cliente sin reserva"})
 	}},
+	"POST /v1/admin/desk/overflow-passes": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/desk/overflow-passes",
+			map[string]any{"place_id": matrixPlace(f), "plate": "A123456", "delivery": "print", "reason": "Matrix pass"})
+	}},
+	"GET /v1/admin/overflow-places/{id}/passes": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/admin/overflow-places/"+matrixPlace(f)+"/passes", nil)
+	}},
+	"POST /v1/admin/overflow-passes/{id}/void": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/overflow-passes/"+matrixPass(f)+"/void", map[string]any{"reason": "Matrix void"})
+	}},
 	"GET /v1/admin/tariffs": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/tariffs", nil)
@@ -859,6 +869,9 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/reservations/{id}/arrival-exceptions": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/arrival-exceptions":                    {access: "admin"},
 	"POST /v1/admin/desk/tickets":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/desk/overflow-passes":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/overflow-places/{id}/passes":           {access: "admin"},
+	"POST /v1/admin/overflow-passes/{id}/void":            {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/tariffs":                               {access: "admin"},
 	"POST /v1/admin/tariffs":                              {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/devices":                               {access: "admin"},
@@ -1164,6 +1177,22 @@ func matrixLayout(f *fixture) (level, block string) {
 
 // matrixPlace returns the public id of an overflow place, creating it once, so
 // the edit and retire routes act on a real row.
+// matrixPass seeds an issued pass at the matrix place and returns its public
+// id. Each call adds a pass, so a void in one row leaves the next row its own.
+func matrixPass(f *fixture) string {
+	f.env.t.Helper()
+	place := matrixPlace(f)
+	var id string
+	err := f.env.db.Super.QueryRow(f.env.t.Context(), `
+		insert into overflow_passes (place_id, lot_id, plate_display, code_hash, delivery, status, issued_by, issued_at, expires_at, updated_at)
+		select id, lot_id, 'M-1', sha256(gen_random_uuid()::text::bytea), 'print', 'issued', $2, $3, $4, $3 from overflow_places where public_id = $1
+		returning public_id::text`, place, f.admin.userID, f.env.clk.Now(), f.env.clk.Now().Add(time.Hour)).Scan(&id)
+	if err != nil {
+		f.env.t.Fatalf("matrix pass: %v", err)
+	}
+	return id
+}
+
 func matrixPlace(f *fixture) string {
 	f.env.t.Helper()
 	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)

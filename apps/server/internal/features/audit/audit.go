@@ -104,6 +104,16 @@ const (
 	AttendantInvitationAccepted = "attendant.invitation_accepted"
 	AttendantRevoked            = "attendant.revoked"
 
+	// Client changes slice 3: overflow passes (entity type "overflow_pass", the
+	// public id). Issue and void carry the admin's reason; the attendant actions
+	// have none. The rows hold ids, statuses and channels only, never a plate,
+	// an email or the code.
+	OverflowPassIssued     = "overflow_pass.issued"
+	OverflowPassVoided     = "overflow_pass.voided"
+	OverflowPassCheckedIn  = "overflow_pass.checked_in"
+	OverflowPassCheckedOut = "overflow_pass.checked_out"
+	OverflowPassScanned    = "overflow_pass.scanned"
+
 	// Client changes slice 2: the system moves a confirmed reservation to another
 	// space (entity type "reservation", the public id). before {space}, after
 	// {space, reason}; a space is a code, or null for none.

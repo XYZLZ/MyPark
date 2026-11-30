@@ -348,7 +348,8 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	})
 	gateAdmin := gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, notifier, d.clock)
 	gate.NewAdminHandler(gateAdmin, pilot, d.log).Register(r)
-	desk.NewHandler(gateAdmin, pilot, d.log).Register(r)
+	passes := overflow.NewPasses(tx, d.pool, auditRec, notifier, d.clock, rand.Reader)
+	desk.NewHandler(gateAdmin, passes, pilot, d.log).Register(r)
 	gate.NewCardsHandler(gate.NewCards(tx, d.pool, gateAdmin, d.cfg.CardUIDPepper(), auditRec, d.clock), d.log).Register(r)
 	devices.NewHandler(devices.HandlerDeps{
 		Tx:         tx,
@@ -406,7 +407,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	users.NewHandler(usersSvc, validation.New(), d.log).Register(r)
 	users.NewDirectoryHandler(users.NewDirectory(tx, d.pool, reservationSvc, auth.NewAccounts(authSvc), auditRec, d.clock), pilot, d.log).Register(r)
 	// The overflow attendant invite and revoke reach auth through a port.
-	overflow.NewHandler(overflow.NewAdmin(tx, d.pool, auditRec, d.clock, auth.NewAccounts(authSvc)), validation.New(), d.log).Register(r)
+	overflow.NewHandler(overflow.NewAdmin(tx, d.pool, auditRec, d.clock, auth.NewAccounts(authSvc)), passes, validation.New(), d.log).Register(r)
 
 	return httpserver.NewHandler(d.log, mux, d.cfg.CORSAllowedOrigins()), r.Routes()
 }

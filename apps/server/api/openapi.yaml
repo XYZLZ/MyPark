@@ -2684,7 +2684,6 @@ paths:
         Audited as `overflow_pass.issued`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       requestBody:
         required: true
         content:
@@ -2760,7 +2759,6 @@ paths:
       description: Newest first, keyset-paginated by `(issued_at, id)`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [issued, inside, exited, void] } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -2794,7 +2792,6 @@ paths:
         `overflow_pass.invalid_state` with `details.status`. Audited as `overflow_pass.voided`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       requestBody:
         required: true
         content:
