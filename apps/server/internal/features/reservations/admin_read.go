@@ -84,6 +84,8 @@ type AdminReservationDetailRow struct {
 	Space                                            *SpaceRef
 	Accessible                                       bool
 	SpaceHistory                                     []SpaceHistoryEntry
+	// ArrivalException is the reservation's arrival exception, nil without one.
+	ArrivalException *ArrivalExceptionView
 }
 
 // SpaceHistoryEntry is one change of a reservation's assigned space, read from
@@ -106,6 +108,10 @@ type AdminReservationDetail struct {
 	Space        *spaceDTO           `json:"space"`
 	Accessible   bool                `json:"accessible"`
 	SpaceHistory []SpaceHistoryEntry `json:"space_history"`
+	// ArrivalException and ReopenableUntil are D8: the exception, or nil, and
+	// when an arrival exception can still be logged, or nil.
+	ArrivalException *ArrivalExceptionView `json:"arrival_exception"`
+	ReopenableUntil  *time.Time            `json:"reopenable_until"`
 }
 
 // AdminFilter selects one page of the admin list. From is the inclusive and To
@@ -265,5 +271,7 @@ func (s *Service) adminDetail(ctx context.Context, lotID int64, id uuid.UUID) (A
 		AdminReservation: row.AdminReservation, Payments: row.Payments, Refunds: row.Refunds,
 		Timeline: BuildTimeline(row), Accessible: row.Accessible,
 		Space: toSpaceDTO(row.Space), SpaceHistory: row.SpaceHistory,
+		ArrivalException: row.ArrivalException,
+		ReopenableUntil:  reopenableUntil(row, row.ArrivalException != nil, s.clock.Now()),
 	}, nil
 }

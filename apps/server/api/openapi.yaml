@@ -2602,7 +2602,6 @@ paths:
         field `to`, rule `after` and param `from`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       parameters:
         - { name: from, in: query, required: false, description: "Lot-local date; the first day, inclusive.", schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }
         - { name: to, in: query, required: false, description: "Lot-local date; the last day, inclusive. Not before from (422 after).", schema: { type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } }

@@ -1531,7 +1531,7 @@ func (q *Queries) ListReservationsOfUser(ctx context.Context, arg ListReservatio
 const lockDueNoShow = `-- name: LockDueNoShow :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status, r.policy_version_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.fee_cents
+       r.arrival_at, r.fee_cents, r.reopened_at
 from reservations r
 where r.id = $1 and r.status = 'confirmed' and upper(r.hold_window) <= $2::timestamptz
 for update skip locked
@@ -1553,6 +1553,7 @@ type LockDueNoShowRow struct {
 	WindowEnd       pgtype.Timestamptz
 	ArrivalAt       pgtype.Timestamptz
 	FeeCents        int64
+	ReopenedAt      pgtype.Timestamptz
 }
 
 func (q *Queries) LockDueNoShow(ctx context.Context, arg LockDueNoShowParams) (LockDueNoShowRow, error) {
@@ -1569,6 +1570,7 @@ func (q *Queries) LockDueNoShow(ctx context.Context, arg LockDueNoShowParams) (L
 		&i.WindowEnd,
 		&i.ArrivalAt,
 		&i.FeeCents,
+		&i.ReopenedAt,
 	)
 	return i, err
 }

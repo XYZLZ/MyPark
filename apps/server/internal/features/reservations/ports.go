@@ -255,6 +255,10 @@ type ApplyRow struct {
 	// Set by the due-row locks of the expiry jobs only.
 	PolicyVersionID int64
 
+	// ReopenedAt is set by LockDueNoShow only: when an arrival exception
+	// reopened the reservation, nil otherwise (D7).
+	ReopenedAt *time.Time
+
 	// Set by LockForApply (and the due-row locks): what the emails show.
 	ArrivalAt    time.Time
 	FeeCents     int64
@@ -357,6 +361,9 @@ type AdminRepo interface {
 	// AdminDetail reads one reservation of the lot with its payments, refunds
 	// and stay times; ErrNotFound when the lot has no such reservation.
 	AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (AdminReservationDetailRow, error)
+	// ListArrivalExceptions returns at most q.Limit arrival exceptions of the
+	// lot, newest first.
+	ListArrivalExceptions(ctx context.Context, lotID int64, q ArrivalExceptionQuery) ([]ArrivalExceptionView, error)
 	// InLot is an unlocked read of the lot's reservation (ForApply's fields);
 	// ErrNotFound when the lot has none.
 	InLot(ctx context.Context, lotID int64, id uuid.UUID) (ApplyRow, error)

@@ -490,3 +490,175 @@ func (e *feeEnv) priorNoShows(id string) {
 		}
 	}
 }
+
+// detail reads the admin detail of id.
+func (c adminRsvCalls) detail(id string) map[string]any {
+	c.e.t.Helper()
+	code, body := c.get("/v1/admin/reservations/" + id)
+	if code != http.StatusOK {
+		c.e.t.Fatalf("detail %s = %d %v, want 200", id, code, body)
+	}
+	return body
+}
+
+func (e *feeEnv) arrivalAt(id string) time.Time {
+	e.t.Helper()
+	var at time.Time
+	if err := e.db.Super.QueryRow(e.t.Context(), `select arrival_at from reservations where public_id = $1`, id).Scan(&at); err != nil {
+		e.t.Fatal(err)
+	}
+	return at
+}
+
+func TestAdminDetail_ReopenableUntil(t *testing.T) {
+	t.Run("expired_no_show then excused", func(t *testing.T) {
+		e := newQREnv(t)
+		d := testsupport.SeedDrivers(t, e.db, 1)[0]
+		id, _ := e.missed(d, true, missedNow)
+		arrival := e.arrivalAt(id)
+		e.clk.Set(arrival.Add(time.Hour))
+		c := newAdminRsvCalls(e.feeEnv)
+		body := c.detail(id)
+		if got, want := field(body, "data.reopenable_until"), arrival.Add(2*time.Hour).UTC().Format(time.RFC3339); got != want {
+			t.Errorf("reopenable_until = %v, want %s", got, want)
+		}
+		if got := field(body, "data.arrival_exception"); got != nil {
+			t.Errorf("arrival_exception = %v, want null", got)
+		}
+		if code, b := c.reopen(id, 15); code != http.StatusCreated {
+			t.Fatalf("reopen = %d %v", code, b)
+		}
+		body = c.detail(id)
+		if got := field(body, "data.reopenable_until"); got != nil {
+			t.Errorf("reopenable_until after the exception = %v, want null", got)
+		}
+		if field(body, "data.arrival_exception.reason") != reopenReason || field(body, "data.arrival_exception.previous_status") != "expired_no_show" ||
+			field(body, "data.arrival_exception.reopen_minutes") != float64(15) || field(body, "data.arrival_exception.reservation_id") != id {
+			t.Errorf("arrival_exception = %v", field(body, "data.arrival_exception"))
+		}
+		if field(body, "data.arrival_exception.created_by.id") != c.admin.public.String() {
+			t.Errorf("created_by = %v, want the admin", field(body, "data.arrival_exception.created_by"))
+		}
+		// The POST answer carries the same fields.
+		if st := field(body, "data.arrival_exception.reservation_status"); st != "confirmed" {
+			t.Errorf("reservation_status = %v, want confirmed", st)
+		}
+	})
+	t.Run("confirmed with a closed window", func(t *testing.T) {
+		e := newQREnv(t)
+		d := testsupport.SeedDrivers(t, e.db, 1)[0]
+		id, _ := e.missed(d, false, missedNow)
+		body := newAdminRsvCalls(e.feeEnv).detail(id)
+		if got := field(body, "data.reopenable_until"); got == nil {
+			t.Errorf("reopenable_until = null, want arrival + 2h for a closed confirmed window")
+		}
+	})
+	t.Run("confirmed with an open window", func(t *testing.T) {
+		e := newQREnv(t)
+		d := testsupport.SeedDrivers(t, e.db, 1)[0]
+		id, _ := e.missed(d, false, rsvNow)
+		if got := field(newAdminRsvCalls(e.feeEnv).detail(id), "data.reopenable_until"); got != nil {
+			t.Errorf("reopenable_until = %v, want null while the window is open", got)
+		}
+	})
+	t.Run("past arrival + 2h", func(t *testing.T) {
+		e := newQREnv(t)
+		d := testsupport.SeedDrivers(t, e.db, 1)[0]
+		id, _ := e.missed(d, true, time.Date(2026, 12, 1, 16, 6, 0, 0, time.UTC))
+		if got := field(newAdminRsvCalls(e.feeEnv).detail(id), "data.reopenable_until"); got != nil {
+			t.Errorf("reopenable_until = %v, want null after arrival + 2h", got)
+		}
+	})
+	t.Run("checked in", func(t *testing.T) {
+		e := newQREnv(t)
+		d := testsupport.SeedDrivers(t, e.db, 1)[0]
+		id, qr := e.missed(d, false, rsvNow)
+		wantQROpen(t, e.present(qr))
+		body := newAdminRsvCalls(e.feeEnv).detail(id)
+		if field(body, "data.status") != "checked_in" || field(body, "data.reopenable_until") != nil {
+			t.Errorf("checked-in detail = %v %v, want null reopenable_until", field(body, "data.status"), field(body, "data.reopenable_until"))
+		}
+	})
+}
+
+func TestListArrivalExceptions(t *testing.T) {
+	e := newQREnv(t)
+	ds := testsupport.SeedDrivers(t, e.db, 2)
+	first, _ := e.missed(ds[0], true, missedNow)
+	// The second driver is booked and missed in the same run, then excused a bit later.
+	e.clk.Set(rsvNow)
+	second := e.reserve(ds[1], arrivalInWindow)
+	e.wantPay(e.token(ds[1]), second, "key-reopen-0002")
+	e.clk.Set(jobNow)
+	if n := e.expireNoShows(); n != 1 {
+		t.Fatalf("expired = %d, want 1", n)
+	}
+	c := newAdminRsvCalls(e.feeEnv)
+	e.clk.Set(missedNow)
+	if code, b := c.reopen(first, 15); code != http.StatusCreated {
+		t.Fatalf("reopen first = %d %v", code, b)
+	}
+	e.clk.Set(missedNow.Add(2 * time.Minute))
+	if code, b := c.reopen(second, 15); code != http.StatusCreated {
+		t.Fatalf("reopen second = %d %v", code, b)
+	}
+
+	code, body := c.get("/v1/admin/arrival-exceptions")
+	if code != http.StatusOK {
+		t.Fatalf("list = %d %v, want 200", code, body)
+	}
+	rows, _ := body["data"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("rows = %v, want 2", body["data"])
+	}
+	r0, _ := rows[0].(map[string]any)
+	r1, _ := rows[1].(map[string]any)
+	if r0["reservation_id"] != second || r1["reservation_id"] != first {
+		t.Errorf("order = %v, %v; want the newest (second) first", r0["reservation_id"], r1["reservation_id"])
+	}
+	var given, family string
+	if err := e.db.Super.QueryRow(t.Context(), `select first_name, last_name from users where id = $1`, ds[1].UserID).Scan(&given, &family); err != nil {
+		t.Fatal(err)
+	}
+	if r0["driver_name"] != given+" "+family {
+		t.Errorf("driver_name = %v, want %q", r0["driver_name"], given+" "+family)
+	}
+	if field(r0, "created_by.name") != "Fixture User" || field(r0, "created_by.id") != c.admin.public.String() {
+		t.Errorf("created_by = %v, want the admin Fixture User", r0["created_by"])
+	}
+	if r0["reason"] != reopenReason || r0["previous_status"] != "expired_no_show" || r0["reservation_status"] != "confirmed" ||
+		field(r0, "reopened_window.start") == nil || field(r0, "reopened_window.end") == nil || r0["plate_display"] == "" {
+		t.Errorf("row = %v", r0)
+	}
+
+	// The lot day of both is 2026-12-01 (10:31 lot time).
+	if code, body := c.get("/v1/admin/arrival-exceptions?from=2026-12-01&to=2026-12-01"); code != http.StatusOK || len(ids(body)) != 2 {
+		t.Errorf("day filter = %d %v, want both", code, body)
+	}
+	for _, q := range []string{"?from=2026-12-02", "?to=2026-11-30"} {
+		if code, body := c.get("/v1/admin/arrival-exceptions" + q); code != http.StatusOK || len(ids(body)) != 0 {
+			t.Errorf("filter %s = %d %v, want none", q, code, body)
+		}
+	}
+	// Paging: one row a page, the cursor leads to the other.
+	code, p1 := c.get("/v1/admin/arrival-exceptions?limit=1")
+	cur, _ := field(p1, "meta.page.next_cursor").(string)
+	if code != http.StatusOK || len(ids(p1)) != 1 || cur == "" {
+		t.Fatalf("page 1 = %d %v, want 1 row and a cursor", code, p1)
+	}
+	code, p2 := c.get("/v1/admin/arrival-exceptions?limit=1&cursor=" + cur)
+	if code != http.StatusOK || len(ids(p2)) != 1 || ids(p2)[0] == ids(p1)[0] || field(p2, "meta.page.next_cursor") != nil {
+		t.Errorf("page 2 = %d %v, want the other row and no cursor", code, p2)
+	}
+	// to before from is 422 on to, rule after, param from.
+	code, bad := c.get("/v1/admin/arrival-exceptions?from=2026-12-02&to=2026-12-01")
+	d, _ := bad["error"].(map[string]any)["details"].(map[string]any)
+	fs, _ := d["fields"].([]any)
+	f0, _ := fs[0].(map[string]any)
+	if code != http.StatusUnprocessableEntity || errCode(bad) != "validation.failed" || f0["field"] != "to" || f0["rule"] != "after" || f0["param"] != "from" {
+		t.Errorf("to before from = %d %v, want 422 field to rule after param from", code, bad)
+	}
+	if code, bad := c.get("/v1/admin/arrival-exceptions?cursor=zzz"); code != http.StatusUnprocessableEntity {
+		t.Errorf("bad cursor = %d %v, want 422", code, bad)
+	}
+}

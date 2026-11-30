@@ -155,7 +155,7 @@ func (j *Jobs) expireNoShowOne(ctx context.Context, id int64, now time.Time) (ex
 			}
 			data["blocked_until"] = lotTime(until)
 		}
-		if err := j.s.enqueue(ctx, rsv, notifications.TplReservationNoShow, data); err != nil {
+		if err := j.sendNoShow(ctx, rsv, data); err != nil {
 			return fmt.Errorf("reservations: no-show email: %w", err)
 		}
 		expired = true
@@ -321,4 +321,15 @@ func (b *HoldBoundary) publish(ctx context.Context, lotID int64, now time.Time, 
 		return nil
 	})
 	return published, err
+}
+
+// sendNoShow queues the no-show email. A reservation an arrival exception
+// reopened expires a second time, and its second email gets its own dedupe key:
+// the per-reservation key of enqueue would drop it as a duplicate (D7).
+func (j *Jobs) sendNoShow(ctx context.Context, rsv ApplyRow, data map[string]string) error {
+	if rsv.ReopenedAt == nil {
+		return j.s.enqueue(ctx, rsv, notifications.TplReservationNoShow, data)
+	}
+	key := string(notifications.TplReservationNoShow) + ":" + rsv.PublicID.String() + ":reopened"
+	return j.s.send(ctx, rsv, notifications.TplReservationNoShow, data, key)
 }

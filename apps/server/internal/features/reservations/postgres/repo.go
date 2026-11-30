@@ -671,8 +671,10 @@ func (r *Repo) LockDueNoShow(ctx context.Context, id int64, now time.Time) (rese
 	if err != nil {
 		return reservations.ApplyRow{}, false, fmt.Errorf("reservations: lock due no-show %d: %w", id, err)
 	}
-	return dueRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.PolicyVersionID,
-		row.WindowStart, row.WindowEnd, row.ArrivalAt, row.FeeCents), true, nil
+	out := dueRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.PolicyVersionID,
+		row.WindowStart, row.WindowEnd, row.ArrivalAt, row.FeeCents)
+	out.ReopenedAt = optTime(row.ReopenedAt)
+	return out, true, nil
 }
 
 // ExpireNoShow implements reservations.Repo.
@@ -885,6 +887,15 @@ func (r *Repo) AdminDetail(ctx context.Context, lotID int64, id uuid.UUID) (rese
 		out.SpaceHistory = append(out.SpaceHistory, reservations.SpaceHistoryEntry{
 			At: h.OccurredAt.Time.UTC(), From: emptyNil(h.FromSpace), To: emptyNil(h.ToSpace), Reason: h.Reason,
 		})
+	}
+	ex, err := q.GetArrivalExceptionOfReservation(ctx, x.ID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return out, fmt.Errorf("reservations: admin arrival exception: %w", err)
+	default:
+		v := arrivalView(dbgen.ListArrivalExceptionsRow(ex))
+		out.ArrivalException = &v
 	}
 	refs, err := q.ListAdminReservationRefunds(ctx, rid)
 	if err != nil {
@@ -1148,4 +1159,41 @@ func (r *Repo) LiftBlockIfSetAt(ctx context.Context, userID int64, expiredAt tim
 		return false, fmt.Errorf("reservations: lift block of user %d: %w", userID, err)
 	}
 	return n == 1, nil
+}
+
+// arrivalView maps the row of the exceptions queries.
+func arrivalView(x dbgen.ListArrivalExceptionsRow) reservations.ArrivalExceptionView {
+	return reservations.ArrivalExceptionView{
+		ID: x.PublicID, CreatedAt: x.CreatedAt.Time.UTC(), ReservationID: x.ReservationPublicID,
+		ArrivalAt: x.ArrivalAt.Time.UTC(), PlateDisplay: x.PlateDisplay, DriverName: x.DriverName,
+		Reason: x.Reason, ReopenMinutes: int(x.ReopenMinutes),
+		ReopenedWindow:    reservations.ReopenedWindow{Start: x.ReopenedStart.Time.UTC(), End: x.ReopenedEnd.Time.UTC()},
+		PreviousStatus:    reservations.Status(x.PreviousStatus),
+		CreatedBy:         reservations.NamedRef{ID: x.CreatedByID, Name: x.CreatedByName},
+		ReservationStatus: reservations.Status(x.ReservationStatus), RowID: x.RowID,
+	}
+}
+
+// ListArrivalExceptions implements reservations.Repo.
+func (r *Repo) ListArrivalExceptions(ctx context.Context, lotID int64, q reservations.ArrivalExceptionQuery) ([]reservations.ArrivalExceptionView, error) {
+	p := dbgen.ListArrivalExceptionsParams{LotID: lotID, PageSize: int32(q.Limit)}
+	if q.From != nil {
+		p.FromAt = ts(*q.From)
+	}
+	if q.To != nil {
+		p.ToAt = ts(*q.To)
+	}
+	if q.After != nil {
+		p.AfterAt = ts(q.After.CreatedAt)
+		p.AfterID = pgtype.Int8{Int64: q.After.RowID, Valid: true}
+	}
+	rows, err := r.q(ctx).ListArrivalExceptions(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("reservations: list arrival exceptions: %w", err)
+	}
+	out := make([]reservations.ArrivalExceptionView, len(rows))
+	for i, x := range rows {
+		out[i] = arrivalView(x)
+	}
+	return out, nil
 }

@@ -43,6 +43,7 @@ func NewAdminHandler(svc *Service, pilot PilotFunc, log *slog.Logger) *AdminHand
 func (h *AdminHandler) Register(r *router.Router) {
 	r.Handle("GET /v1/admin/reservations", router.Policy{Roles: router.AdminOnly}, h.list)
 	r.Handle("GET /v1/admin/reservations/{id}", router.Policy{Roles: router.AdminOnly}, h.get)
+	r.Handle("GET /v1/admin/arrival-exceptions", router.Policy{Roles: router.AdminOnly}, h.listArrivalExceptions)
 	r.Handle("POST /v1/admin/reservations/{id}/cancel",
 		router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.cancel)
 	r.Handle("POST /v1/admin/reservations/{id}/arrival-exceptions",
