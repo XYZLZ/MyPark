@@ -13,7 +13,7 @@ export type LogoutOutcome = 'revoked' | 'failed';
 export type SessionService = {
   /** App start: read the stored token and exchange it (spec 6.4). Never throws. */
   restore(): Promise<void>;
-  /** Login result: persist the refresh token, then set the in-memory session. An admin account is signed out instead, with notice `admin_web_only`. */
+  /** Login result: persist the refresh token, then set the in-memory session. An admin or attendant account is signed out instead, with notice `admin_web_only`. */
   applyTokens(tokens: TokenResponse): Promise<void>;
   /** Single-flight: concurrent callers share one request, because refresh tokens are single-use. */
   refresh(): Promise<RefreshResult>;
@@ -99,11 +99,11 @@ export function createSessionService(deps: SessionDeps): SessionService {
 
   /**
    * The write lands before state changes and before the caller resumes (single-use tokens).
-   * Returns false when the result was discarded: an admin account, or a sign-out that happened meanwhile.
+   * Returns false when the result was discarded: a non-driver account, or a sign-out that happened meanwhile.
    */
   async function commit(tokens: TokenResponse, applyLocale: boolean, startedEpoch: number): Promise<boolean> {
-    if (tokens.user.role === 'admin') {
-      // The driver app has nothing for admins: they use the web admin area (ruling T9).
+    if (tokens.user.role !== 'driver') {
+      // The driver app has nothing for admins (they use the web admin area, ruling T9) and an attendant never becomes a driver session (D14).
       await signOutLocal('admin_web_only');
       return false;
     }
