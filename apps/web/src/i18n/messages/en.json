@@ -21,6 +21,7 @@
       "adminReservations": "Reservations",
       "monitoring": "Monitoring",
       "alerts": "Alerts",
+      "arrivalExceptions": "Arrival exceptions",
       "stays": "Stays",
       "settings": "Settings",
       "settingsLot": "Lot",
@@ -638,6 +639,46 @@
         "reservationClosed": "The reservation closed without a space."
       },
       "openedSince": "Since {at}"
+    },
+    "arrivalExceptions": {
+      "open": "Log arrival exception",
+      "title": "Log arrival exception",
+      "confirm": "Log arrival exception",
+      "consequence": "The reservation is confirmed again and its QR code works for {minutes} minutes. The fee is not refunded.",
+      "minutes": "Minutes",
+      "notEligible": {
+        "too_late": "More than 2 hours have passed since the arrival.",
+        "window_open": "The arrival window is still open. No exception is needed yet.",
+        "status": "The reservation status does not allow reopening it.",
+        "account": "The driver account is not active."
+      },
+      "section": {
+        "title": "Arrival exception",
+        "date": "Logged",
+        "admin": "Admin",
+        "reason": "Reason",
+        "minutes": "Minutes",
+        "reopenedUntil": "Reopened until {time}"
+      },
+      "listTitle": "Arrival exceptions",
+      "loading": "Loading exceptions…",
+      "empty": "There are no arrival exceptions in this range.",
+      "error": "Could not load the arrival exceptions.",
+      "deletedDriver": "Deleted account",
+      "rangeError": "The start date cannot be after the end date.",
+      "filters": {
+        "from": "From",
+        "to": "To"
+      },
+      "table": {
+        "date": "Date",
+        "reservation": "Reservation",
+        "driver": "Driver",
+        "plate": "Plate",
+        "reason": "Reason",
+        "admin": "Admin",
+        "status": "Status"
+      }
     },
     "audit": {
       "title": "Audit log",

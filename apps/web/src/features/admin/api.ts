@@ -21,6 +21,8 @@ import {
   suspendResultSchema,
   tariffVersionSchema,
   adminReservationDetailSchema,
+  arrivalExceptionSchema,
+  type ArrivalException,
   adminReservationSchema,
   adminLevelSchema,
   adminBlockSchema,
@@ -111,6 +113,7 @@ export type SpaceFilters = { status?: AdminSpace['status'] | 'retired'; q?: stri
 export type PlaceState = 'live' | 'retired';
 
 type Schemas = components['schemas'];
+export type ArrivalExceptionRequest = Schemas['ArrivalExceptionRequest'];
 export type CreateLevelBody = Schemas['CreateLevelRequest'];
 export type UpdateLevelBody = Schemas['UpdateLevelRequest'];
 export type CreateBlockBody = Schemas['CreateBlockRequest'];
@@ -139,6 +142,7 @@ export type Cursor = { cursor?: string | null; limit?: number; signal?: AbortSig
 const parseDashboard = parseEnvelope(adminDashboardSchema);
 const parseReservations = parseListEnvelope(adminReservationSchema);
 const parseReservationDetail = parseEnvelope(adminReservationDetailSchema);
+const parseArrivalExceptions = parseListEnvelope(arrivalExceptionSchema);
 const parseStays = parseListEnvelope(adminStaySchema);
 const parseStayDetail = parseEnvelope(adminStayDetailSchema);
 const parseLostTicket = parseEnvelope(lostTicketResultSchema);
@@ -202,6 +206,19 @@ export function getReservation(id: string, signal?: AbortSignal): Promise<AdminR
 
 export function cancelReservation(id: string, body: AdminCancelRequest): Promise<AdminReservationDetail> {
   return apiFetch(`${idPath('reservations', id)}/cancel`, parseReservationDetail, { method: 'POST', body });
+}
+
+/** A 409 `arrival_exception.not_eligible` carries `details.reason`; `reservation.capacity_reached` and `reservation.active_exists` can also come. */
+export function createArrivalException(id: string, body: ArrivalExceptionRequest): Promise<AdminReservationDetail> {
+  return apiFetch(`${idPath('reservations', id)}/arrival-exceptions`, parseReservationDetail, { method: 'POST', body });
+}
+
+/** `from` and `to` are inclusive lot-local dates, `YYYY-MM-DD`. */
+export type ArrivalExceptionFilters = { from?: string; to?: string };
+
+export function listArrivalExceptions(params: ArrivalExceptionFilters & Cursor = {}): Promise<Paged<ArrivalException>> {
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/arrival-exceptions${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseArrivalExceptions, { signal });
 }
 
 export function listStays(params: StayFilters & Cursor = {}): Promise<Paged<AdminStay>> {

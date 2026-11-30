@@ -48,6 +48,12 @@ describe('Sidebar groups', () => {
     expect(screen.getByRole('link', { name: nav.alerts })).toBeVisible();
   });
 
+  test('Arrival exceptions is listed under Monitoring', () => {
+    renderSidebar();
+    fireEvent.click(group(nav.monitoring));
+    expect(screen.getByRole('link', { name: nav.arrivalExceptions })).toHaveAttribute('href', '/en/admin/arrival-exceptions');
+  });
+
   test('on /admin/stays/123 Monitoreo is open, Estadías is the current page, Usuarios and Configuración are closed', () => {
     usePathname.mockReturnValue('/admin/stays/123');
     renderSidebar();

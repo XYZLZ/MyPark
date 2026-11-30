@@ -25,6 +25,8 @@ type Props = {
   pending?: boolean;
   /** The failure of the last attempt. `admin.reason_required` lands on the field, anything else in a banner. */
   error?: ApiError | null;
+  /** A caller's own line for an error (for example a detail reason); undefined falls back to the code's copy. */
+  errorMessage?: (error: ApiError) => string | undefined;
   /** Extra controls above the reason, for example the refund choice of a cancel. */
   children?: ReactNode;
 };
@@ -41,6 +43,7 @@ export function ReasonDialog({
   onClose,
   pending = false,
   error = null,
+  errorMessage,
   children,
 }: Props) {
   const t = useTranslations('admin.common');
@@ -94,7 +97,7 @@ export function ReasonDialog({
           </Field.Control>
           <Field.Error message={fieldMessage} />
         </Field.Root>
-        {error && !reasonMissing ? <Banner tone="error">{translateError(tr, withWait(error))}</Banner> : null}
+        {error && !reasonMissing ? <Banner tone="error">{errorMessage?.(error) ?? translateError(tr, withWait(error))}</Banner> : null}
         <div className="flex flex-wrap justify-end gap-3">
           <Button variant="outline" onClick={onClose}>
             {t('cancel')}

@@ -56,6 +56,12 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
     </>
   ),
   alerts: <path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0" />,
+  arrivalExceptions: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v4l2 2M5 3 3 5M19 3l2 2" />
+    </>
+  ),
   stays: <rect x="4" y="4" width="16" height="16" rx="2" />,
   users: (
     <>

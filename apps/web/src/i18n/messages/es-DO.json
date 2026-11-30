@@ -21,6 +21,7 @@
       "adminReservations": "Reservas",
       "monitoring": "Monitoreo",
       "alerts": "Alertas",
+      "arrivalExceptions": "Excepciones de llegada",
       "stays": "Estadías",
       "settings": "Configuración",
       "settingsLot": "Parqueo",
@@ -638,6 +639,46 @@
         "reservationClosed": "La reserva se cerró sin espacio."
       },
       "openedSince": "Desde {at}"
+    },
+    "arrivalExceptions": {
+      "open": "Registrar excepción de llegada",
+      "title": "Registrar excepción de llegada",
+      "confirm": "Registrar excepción de llegada",
+      "consequence": "La reserva vuelve a confirmarse y su código QR funciona por {minutes} minutos. La tarifa no se reembolsa.",
+      "minutes": "Minutos",
+      "notEligible": {
+        "too_late": "Pasaron más de 2 horas desde la llegada.",
+        "window_open": "La ventana de llegada sigue abierta. Aún no hace falta una excepción.",
+        "status": "El estado de la reserva no permite reabrirla.",
+        "account": "La cuenta del conductor no está activa."
+      },
+      "section": {
+        "title": "Excepción de llegada",
+        "date": "Registrada",
+        "admin": "Administrador",
+        "reason": "Motivo",
+        "minutes": "Minutos",
+        "reopenedUntil": "Reabierta hasta las {time}"
+      },
+      "listTitle": "Excepciones de llegada",
+      "loading": "Cargando excepciones…",
+      "empty": "No hay excepciones de llegada en este rango.",
+      "error": "No se pudieron cargar las excepciones de llegada.",
+      "deletedDriver": "Cuenta eliminada",
+      "rangeError": "La fecha inicial no puede ser posterior a la final.",
+      "filters": {
+        "from": "Desde",
+        "to": "Hasta"
+      },
+      "table": {
+        "date": "Fecha",
+        "reservation": "Reserva",
+        "driver": "Conductor",
+        "plate": "Placa",
+        "reason": "Motivo",
+        "admin": "Admin",
+        "status": "Estado"
+      }
     },
     "audit": {
       "title": "Auditoría",

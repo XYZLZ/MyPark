@@ -10,6 +10,7 @@ export type NavKey =
   | 'adminReservations'
   | 'monitoring'
   | 'alerts'
+  | 'arrivalExceptions'
   | 'stays'
   | 'users'
   | 'drivers'
@@ -34,6 +35,7 @@ export type NavHref =
   | '/admin'
   | '/admin/reservations'
   | '/admin/alerts'
+  | '/admin/arrival-exceptions'
   | '/admin/stays'
   | '/admin/simulator'
   | '/admin/users'
@@ -66,6 +68,7 @@ const ADMIN_ITEMS: readonly NavItem[] = [
     key: 'monitoring',
     children: [
       { key: 'alerts', href: '/admin/alerts' },
+      { key: 'arrivalExceptions', href: '/admin/arrival-exceptions' },
       { key: 'stays', href: '/admin/stays' },
       { key: 'simulator', href: '/admin/simulator' },
     ],
