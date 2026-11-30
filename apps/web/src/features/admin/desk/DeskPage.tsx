@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { AdmitForm } from './AdmitForm';
+import { DeskHistory } from './DeskHistory';
 import { SEND_KEY, SendForm } from './SendForm';
 
 /** Monitoreo › Mostrador (design §7.6): admit a driver here, or send one to an alternate place. */
@@ -43,6 +44,7 @@ export function DeskPage() {
           <SendForm key={prefill.nonce} initialPlate={prefill.plate} />
         </section>
       </div>
+      <DeskHistory />
     </>
   );
 }

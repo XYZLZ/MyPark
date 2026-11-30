@@ -24,6 +24,13 @@ import {
   arrivalExceptionSchema,
   deskTicketResultSchema,
   overflowPassResultSchema,
+  overflowPassSchema,
+  deskEntrySchema,
+  attendantSchema,
+  type Attendant,
+  type AttendantInviteRequest,
+  type DeskEntry,
+  type OverflowPass,
   type DeskTicketRequest,
   type DeskTicketResult,
   type OverflowPassRequest,
@@ -117,6 +124,8 @@ export type DeviceFilters = { kind?: DeviceKind; status?: 'active' | 'revoked' }
 export type SpaceFilters = { status?: AdminSpace['status'] | 'retired'; q?: string; level?: string; block?: string };
 /** `live` is the server default. */
 export type PlaceState = 'live' | 'retired';
+export type DeskKind = DeskEntry['kind'];
+export type PassStatusFilter = OverflowPass['status'];
 
 type Schemas = components['schemas'];
 export type ArrivalExceptionRequest = Schemas['ArrivalExceptionRequest'];
@@ -165,6 +174,15 @@ const parsePlaces = parseListEnvelope(overflowPlaceSchema);
 const parsePlace = parseEnvelope(overflowPlaceSchema);
 const parseDeskTicket = parseEnvelope(deskTicketResultSchema);
 const parseOverflowPass = parseEnvelope(overflowPassResultSchema);
+const parseDeskHistory = parseListEnvelope(deskEntrySchema);
+const parsePlacePasses = parseListEnvelope(overflowPassSchema);
+const parsePass = parseEnvelope(overflowPassSchema);
+/** Not paged: the answer is every attendant of the place. */
+const parseAttendants = parseEnvelope(z.array(attendantSchema));
+const parseAttendant = parseEnvelope(attendantSchema);
+/** 201 is a new invitation, 200 the same pending one sent again with a new code. */
+const parseAttendantInvite = (body: unknown, status?: number): AttendantInvite => ({ attendant: parseAttendant(body, status), resent: status === 200 });
+export type AttendantInvite = { attendant: Attendant; resent: boolean };
 
 const parseTariffs = parseListEnvelope(tariffVersionSchema);
 const parseTariff = parseEnvelope(tariffVersionSchema);
@@ -338,6 +356,44 @@ export function createDeskTicket(body: DeskTicketRequest): Promise<DeskTicketRes
 /** The answer carries the pass code once. A 409 `overflow_pass.place_full` carries `details.capacity`. */
 export function createOverflowPass(body: OverflowPassRequest): Promise<OverflowPassResult> {
   return apiFetch(`${BASE}/desk/overflow-passes`, parseOverflowPass, { method: 'POST', body });
+}
+
+/** What the desk issued, tickets and passes together, newest first. Entries carry no code. */
+export function listDeskHistory(params: { kind?: DeskKind } & Cursor = {}): Promise<Paged<DeskEntry>> {
+  const { signal, cursor, limit, kind } = params;
+  return apiFetch(`${BASE}/desk/history${queryString({ kind, cursor, limit: limitParam(limit) })}`, parseDeskHistory, { signal });
+}
+
+/** The detail page has no single-place read: it finds the place in the live list, then in the retired one. */
+export async function getPlace(id: string, signal?: AbortSignal): Promise<OverflowPlace | null> {
+  for (const state of ['live', 'retired'] as const) {
+    const { items } = await listPlaces({ state, limit: 100, signal });
+    const found = items.find((place) => place.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function listPlacePasses(placeId: string, params: { status?: PassStatusFilter } & Cursor = {}): Promise<Paged<OverflowPass>> {
+  const { signal, cursor, limit, status } = params;
+  return apiFetch(`${idPath('overflow-places', placeId)}/passes${queryString({ status, cursor, limit: limitParam(limit) })}`, parsePlacePasses, { signal });
+}
+
+export function voidOverflowPass(id: string, reason: string): Promise<OverflowPass> {
+  return apiFetch(`${idPath('overflow-passes', id)}/void`, parsePass, { method: 'POST', body: { reason } });
+}
+
+export async function listPlaceAttendants(placeId: string, signal?: AbortSignal): Promise<Attendant[]> {
+  return apiFetch(`${idPath('overflow-places', placeId)}/attendants`, parseAttendants, { signal });
+}
+
+/** The invitation code goes by email; the answer never carries it. */
+export function inviteAttendant(placeId: string, body: AttendantInviteRequest): Promise<AttendantInvite> {
+  return apiFetch(`${idPath('overflow-places', placeId)}/attendants`, parseAttendantInvite, { method: 'POST', body });
+}
+
+export function revokeAttendant(id: string, reason: string): Promise<Attendant> {
+  return apiFetch(`${idPath('attendants', id)}/revoke`, parseAttendant, { method: 'POST', body: { reason } });
 }
 
 export function createPlace(body: OverflowPlaceBody): Promise<OverflowPlace> {

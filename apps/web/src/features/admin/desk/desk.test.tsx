@@ -25,6 +25,7 @@ function stubApi(routes: Record<string, Route> = {}) {
     const found = routes[key];
     if (found !== undefined) return typeof found === 'function' ? found() : found.clone();
     if (key === 'GET /api/admin/v1/overflow-places') return page(PLACES);
+    if (key === 'GET /api/admin/v1/desk/history') return page([]);
     return jsonResponse(500, errorBody('internal.unexpected'));
   });
 }

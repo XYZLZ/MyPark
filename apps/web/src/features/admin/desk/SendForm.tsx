@@ -44,6 +44,7 @@ export function SendForm({ initialPlate = '' }: Props) {
     onSettled: () => {
       inFlight.current = false;
       void queryClient.invalidateQueries({ queryKey: adminKeys.placesAll });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.deskHistoryAll });
     },
   });
   const { form, message, banner } = useDeskForm({ withPlace: true, plate: initialPlate, error: mutation.error });

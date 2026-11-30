@@ -54,6 +54,12 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
   // Staff desk: the codes come back once in the answer, so both are POST only.
   { method: 'POST', path: 'desk/tickets' },
   { method: 'POST', path: 'desk/overflow-passes' },
+  { method: 'GET', path: 'desk/history', query: { kind: /^(ticket|pass)$/, ...PAGE } },
+  { method: 'GET', path: `overflow-places/${ID}/passes`, query: { status: /^(issued|inside|exited|void)$/, ...PAGE } },
+  { method: 'POST', path: `overflow-passes/${ID}/void` },
+  { method: 'GET', path: `overflow-places/${ID}/attendants` },
+  { method: 'POST', path: `overflow-places/${ID}/attendants` },
+  { method: 'POST', path: `attendants/${ID}/revoke` },
   {
     method: 'GET',
     path: 'stays',

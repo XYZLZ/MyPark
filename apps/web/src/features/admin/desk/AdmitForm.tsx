@@ -33,6 +33,7 @@ export function AdmitForm({ onSendInstead, sendDisabled = false }: Props) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.staysAll });
       void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.deskHistoryAll });
     },
   });
   const { form, message, banner } = useDeskForm({ withPlace: false, plate: '', error: mutation.error });

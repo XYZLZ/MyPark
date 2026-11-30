@@ -735,6 +735,37 @@
         "ticketLine": "Paga en la estación de pago antes de salir",
         "entry": "Entrada: {time}",
         "passValid": "Válido hasta {time}"
+      },
+      "history": {
+        "title": "Historial del mostrador",
+        "loading": "Cargando el historial…",
+        "error": "No pudimos cargar el historial.",
+        "empty": "El mostrador todavía no ha emitido nada.",
+        "filter": "Tipo",
+        "kind": {
+          "ticket": "Ticket",
+          "pass": "Pase"
+        },
+        "delivery": {
+          "email": "Por correo",
+          "print": "Impreso"
+        },
+        "noPlace": "—",
+        "columns": {
+          "at": "Hora",
+          "kind": "Tipo",
+          "plate": "Placa",
+          "place": "Lugar",
+          "delivery": "Entrega",
+          "admin": "Admin",
+          "status": "Estado"
+        },
+        "passStatus": {
+          "issued": "Emitido",
+          "inside": "Dentro",
+          "exited": "Salió",
+          "void": "Anulado"
+        }
       }
     },
     "audit": {
@@ -1323,7 +1354,9 @@
         "address": "Dirección",
         "capacity": "Capacidad",
         "status": "Estado",
-        "map": "Mapa"
+        "map": "Mapa",
+        "inside": "Adentro",
+        "issuedToday": "Emitidos hoy"
       },
       "status": {
         "active": "Activo",
@@ -1367,6 +1400,77 @@
           "latitude": "La latitud va de -90 a 90.",
           "longitude": "La longitud va de -180 a 180.",
           "capacity": "La capacidad va de 1 a 10000."
+        }
+      },
+      "detail": {
+        "back": "Volver a lugares alternos",
+        "loading": "Cargando el lugar…",
+        "error": "No pudimos cargar el lugar.",
+        "notFound": "No encontramos ese lugar alterno.",
+        "counts": "Adentro {inside} · Emitidos hoy {issued} de {capacity}",
+        "retiredNotice": "Este lugar está retirado. Solo puedes ver sus pases y anularlos.",
+        "inactiveNotice": "Este lugar está inactivo. Actívalo para invitar encargados.",
+        "link": {
+          "title": "Enlace de ingreso de los encargados",
+          "hint": "Compártelo con quien invites: es la página donde inicia sesión.",
+          "copy": "Copiar enlace",
+          "copied": "Copiado"
+        }
+      },
+      "passes": {
+        "title": "Pases",
+        "caption": "Pases de {name}",
+        "loading": "Cargando los pases…",
+        "error": "No pudimos cargar los pases.",
+        "empty": "No hay pases.",
+        "filter": "Estado del pase",
+        "columns": {
+          "issuedAt": "Emisión",
+          "plate": "Placa",
+          "delivery": "Entrega",
+          "expiresAt": "Vence",
+          "status": "Estado",
+          "issuedBy": "Emitido por"
+        },
+        "status": {
+          "issued": "Emitido",
+          "inside": "Dentro",
+          "exited": "Salió",
+          "void": "Anulado"
+        },
+        "delivery": {
+          "email": "Por correo",
+          "print": "Impreso"
+        },
+        "void": {
+          "action": "Anular pase",
+          "title": "Anular pase",
+          "consequence": "El pase deja de servir para entrar.",
+          "confirm": "Anular pase"
+        }
+      },
+      "attendants": {
+        "title": "Encargados",
+        "loading": "Cargando los encargados…",
+        "error": "No pudimos cargar los encargados.",
+        "empty": "Este lugar no tiene encargados.",
+        "invite": "Invitar encargado",
+        "revoke": "Revocar acceso",
+        "revokeLabel": "Revocar acceso: {name}",
+        "form": {
+          "title": "Invitar encargado",
+          "hint": "Recibirá un correo con un código para activar su cuenta. Si ya tiene una invitación pendiente en este lugar, se envía un código nuevo.",
+          "email": "Correo",
+          "firstName": "Nombre",
+          "lastName": "Apellidos",
+          "submit": "Enviar invitación"
+        },
+        "sent": "Invitación enviada",
+        "resent": "Se envió un código nuevo",
+        "revokeDialog": {
+          "title": "Revocar acceso",
+          "consequence": "La persona no podrá registrar entradas ni salidas.",
+          "confirm": "Revocar acceso"
         }
       }
     },

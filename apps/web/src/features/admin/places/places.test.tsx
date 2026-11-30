@@ -57,6 +57,19 @@ afterEach(() => {
 });
 
 describe('PlacesPage', () => {
+  test('places list shows Adentro and Emitidos hoy and links to the detail', async () => {
+    stubApi({}, overflowPlacesFixture.map((row, index) => (index === 0 ? { ...row, inside: 4, issued_today: 9 } : row)));
+    renderWithProviders(<PlacesPage />);
+
+    await screen.findByText('Parqueo Plaza Colonial');
+    const plaza = within(rowOf('Parqueo Plaza Colonial'));
+    expect(screen.getByRole('columnheader', { name: 'Adentro' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Emitidos hoy' })).toBeInTheDocument();
+    expect(plaza.getByText('4')).toBeInTheDocument();
+    expect(plaza.getByText('9')).toBeInTheDocument();
+    expect(plaza.getByRole('link', { name: 'Parqueo Plaza Colonial' })).toHaveAttribute('href', `/es-DO/admin/settings/places/${PLAZA.id}`);
+  });
+
   test('lists live places with an Abrir en mapas link that opens safely', async () => {
     const fetchMock = stubApi();
     renderWithProviders(<PlacesPage />);
@@ -78,8 +91,6 @@ describe('PlacesPage', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(within(rowOf('Lote Calle El Conde')).getByRole('link', { name: /Abrir en mapas/ })).toHaveAttribute('href', CONDE.map_url);
-    // The inside count is not part of this slice.
-    expect(screen.queryByText(/dentro/i)).not.toBeInTheDocument();
   });
 
   test('retired tab lists retired places without actions', async () => {
