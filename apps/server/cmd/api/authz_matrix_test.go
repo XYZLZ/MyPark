@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -474,6 +475,18 @@ var matrix = map[string]matrixEntry{
 		_, victim := testsupport.SeedAttendant(f.env.t, f.env.db, testsupport.SeedPilotLot(f.env.t, f.env.db), "", f.env.clk.Now(), nil)
 		return jsonReq("POST", "/v1/admin/attendants/"+victim.PublicID.String()+"/revoke", map[string]any{"reason": "Matrix revoke"})
 	}},
+	"GET /v1/attendant/me": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/attendant/me", nil)
+	}},
+	"POST /v1/attendant/passes/scan": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/attendant/passes/scan", map[string]any{"code": "MPPASS:0000-0000-0000-0000"})
+	}},
+	"POST /v1/attendant/passes/{id}/check-in": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/attendant/passes/"+matrixAttendantPass(f, "issued")+"/check-in", nil)
+	}},
+	"POST /v1/attendant/passes/{id}/check-out": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/attendant/passes/"+matrixAttendantPass(f, "inside")+"/check-out", nil)
+	}},
 	"GET /v1/admin/dashboard": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/dashboard", nil)
@@ -913,6 +926,10 @@ var specPolicy = map[string]struct {
 	"GET /v1/admin/overflow-places/{id}/attendants":       {access: "admin"},
 	"POST /v1/admin/overflow-places/{id}/attendants":      {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/attendants/{id}/revoke":               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/attendant/me":                                {access: "attendant"},
+	"POST /v1/attendant/passes/scan":                      {access: "attendant", limit: &ratelimit.AttendantScanUser},
+	"POST /v1/attendant/passes/{id}/check-in":             {access: "attendant", limit: &ratelimit.AttendantWriteUser},
+	"POST /v1/attendant/passes/{id}/check-out":            {access: "attendant", limit: &ratelimit.AttendantWriteUser},
 	"GET /v1/admin/dashboard":                             {access: "admin"},
 	"GET /v1/admin/stream":                                {access: "admin", limit: &ratelimit.AdminStreamUser},
 	"GET /v1/admin/analytics/occupancy":                   {access: "admin", limit: &ratelimit.AnalyticsReadUser},
@@ -1211,6 +1228,28 @@ func matrixPlace(f *fixture) string {
 	if err := f.env.db.Super.QueryRow(ctx,
 		`select public_id::text from overflow_places where lot_id = $1 and name = 'Matrix place' and retired_at is null`, lot).Scan(&id); err != nil {
 		f.env.t.Fatalf("matrix place id: %v", err)
+	}
+	return id
+}
+
+// matrixAttendantPass seeds a pass of the fixture attendant's place in the
+// given status (a fresh one for every request).
+func matrixAttendantPass(f *fixture, status string) string {
+	f.env.t.Helper()
+	var hash [32]byte
+	if _, err := rand.Read(hash[:]); err != nil {
+		f.env.t.Fatal(err)
+	}
+	now := f.env.clk.Now()
+	var id string
+	err := f.env.db.Super.QueryRow(f.env.t.Context(), `
+		insert into overflow_passes (place_id, lot_id, plate_display, code_hash, delivery, status, issued_by, issued_at, expires_at, updated_at,
+		                             checked_in_at, checked_in_by)
+		select pl.id, pl.lot_id, 'M-1', $2, 'print', $3::text, $4::bigint, $5::timestamptz, $6, $5::timestamptz, case when $3::text = 'inside' then $5::timestamptz end, case when $3::text = 'inside' then $4::bigint end
+		from overflow_places pl where pl.id = $1 returning public_id::text`,
+		f.attendantPlace, hash[:], status, f.attendant.userID, now, now.Add(time.Hour)).Scan(&id)
+	if err != nil {
+		f.env.t.Fatalf("matrix attendant pass: %v", err)
 	}
 	return id
 }

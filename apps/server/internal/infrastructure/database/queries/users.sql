@@ -146,3 +146,12 @@ for update;
 update users
 set status = 'suspended', updated_at = @now
 where id = @id and role = 'attendant' and status in ('pending_verification', 'active');
+
+-- name: AttendantPlace :one
+-- The attendant's own name and the overflow place it is bound to, read on every
+-- attendant request (D14). Retired or inactive is the caller's check, so one
+-- read answers both.
+select u.public_id as user_public_id, u.first_name, u.last_name, sqlc.embed(pl)
+from users u
+join overflow_places pl on pl.id = u.attendant_place_id
+where u.id = @user_id and u.role = 'attendant' and u.deleted_at is null;

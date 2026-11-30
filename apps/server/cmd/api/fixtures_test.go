@@ -221,22 +221,23 @@ func (e *apiEnv) mint(s userSpec) principal {
 // owned vehicle and token variants. Every route gets a fresh one, so a
 // destructive request (logout, delete) never disturbs the next.
 type fixture struct {
-	env           *apiEnv
-	owner         principal // active driver, owns vehicleID
-	other         principal // active driver who owns nothing here
-	admin         principal
-	attendant     principal // active attendant of a seeded overflow place
-	pending       principal // active driver who owes a legal re-acceptance
-	suspended     principal
-	revoked       principal // driver whose session is revoked
-	vehicleID     uuid.UUID
-	reservationID uuid.UUID // the owner's confirmed reservation, when seeded
-	paymentID     uuid.UUID // the owner's succeeded fee payment, when seeded
-	alertID       string    // the open alert of the monitoring matrix routes, when seeded
-	tampered      string    // owner token with a corrupted signature
-	expired       string    // owner token past its expiry
-	algNone       string    // owner claims, "alg":"none", no signature
-	uniq          int64
+	env            *apiEnv
+	owner          principal // active driver, owns vehicleID
+	other          principal // active driver who owns nothing here
+	admin          principal
+	attendant      principal // active attendant of a seeded overflow place
+	attendantPlace int64     // the overflow place row of the attendant
+	pending        principal // active driver who owes a legal re-acceptance
+	suspended      principal
+	revoked        principal // driver whose session is revoked
+	vehicleID      uuid.UUID
+	reservationID  uuid.UUID // the owner's confirmed reservation, when seeded
+	paymentID      uuid.UUID // the owner's succeeded fee payment, when seeded
+	alertID        string    // the open alert of the monitoring matrix routes, when seeded
+	tampered       string    // owner token with a corrupted signature
+	expired        string    // owner token past its expiry
+	algNone        string    // owner claims, "alg":"none", no signature
+	uniq           int64
 }
 
 func (e *apiEnv) newFixture() *fixture {
@@ -246,12 +247,13 @@ func (e *apiEnv) newFixture() *fixture {
 	f.owner = e.mint(active)
 	f.other = e.mint(active)
 	f.admin = e.mint(userSpec{role: authz.RoleAdmin, status: "active"})
-	_, att := testsupport.SeedAttendant(e.t, e.db, testsupport.SeedPilotLot(e.t, e.db), e.hash, e.clk.Now(),
+	attPlace, att := testsupport.SeedAttendant(e.t, e.db, testsupport.SeedPilotLot(e.t, e.db), e.hash, e.clk.Now(),
 		func(sub, sid uuid.UUID) (string, error) {
 			tok, _, err := e.signer.Sign(sub, sid, authz.RoleAttendant)
 			return tok, err
 		})
 	f.attendant = principal{userID: att.ID, public: att.PublicID, session: att.SessionID, email: att.Email, token: att.Token}
+	f.attendantPlace = attPlace
 	f.pending = e.mint(userSpec{role: authz.RoleDriver, status: "active"})
 	f.suspended = e.mint(userSpec{role: authz.RoleDriver, status: "suspended", legalOK: true})
 	f.revoked = e.mint(userSpec{role: authz.RoleDriver, status: "active", legalOK: true, revoked: true})

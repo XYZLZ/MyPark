@@ -44,6 +44,14 @@ func (h *Handler) Register(r *router.Router) {
 	r.Handle("GET /v1/admin/overflow-places/{id}/attendants", router.Policy{Roles: router.AdminOnly}, h.listAttendants)
 	r.Handle("POST /v1/admin/overflow-places/{id}/attendants", write, h.inviteAttendant)
 	r.Handle("POST /v1/admin/attendants/{id}/revoke", write, h.revokeAttendant)
+
+	// The attendant surface (D14): AttendantOnly, a live place check on every call.
+	scan := router.Policy{Roles: router.AttendantOnly, Limit: &ratelimit.AttendantScanUser}
+	attendantWrite := router.Policy{Roles: router.AttendantOnly, Limit: &ratelimit.AttendantWriteUser}
+	r.Handle("GET /v1/attendant/me", router.Policy{Roles: router.AttendantOnly}, h.attendantMe)
+	r.Handle("POST /v1/attendant/passes/scan", scan, h.scanPass)
+	r.Handle("POST /v1/attendant/passes/{id}/check-in", attendantWrite, h.transitionPass(h.passes.CheckIn))
+	r.Handle("POST /v1/attendant/passes/{id}/check-out", attendantWrite, h.transitionPass(h.passes.CheckOut))
 }
 
 // placeRequest is the create and PATCH body (PATCH is a full replacement).

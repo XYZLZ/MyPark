@@ -37,6 +37,47 @@ func (q *Queries) AnonymizeUserProfile(ctx context.Context, arg AnonymizeUserPro
 	return result.RowsAffected(), nil
 }
 
+const attendantPlace = `-- name: AttendantPlace :one
+select u.public_id as user_public_id, u.first_name, u.last_name, pl.id, pl.public_id, pl.lot_id, pl.name, pl.address, pl.maps_url, pl.latitude, pl.longitude, pl.capacity, pl.active, pl.created_at, pl.updated_at, pl.retired_at
+from users u
+join overflow_places pl on pl.id = u.attendant_place_id
+where u.id = $1 and u.role = 'attendant' and u.deleted_at is null
+`
+
+type AttendantPlaceRow struct {
+	UserPublicID  uuid.UUID
+	FirstName     string
+	LastName      string
+	OverflowPlace OverflowPlace
+}
+
+// The attendant's own name and the overflow place it is bound to, read on every
+// attendant request (D14). Retired or inactive is the caller's check, so one
+// read answers both.
+func (q *Queries) AttendantPlace(ctx context.Context, userID int64) (AttendantPlaceRow, error) {
+	row := q.db.QueryRow(ctx, attendantPlace, userID)
+	var i AttendantPlaceRow
+	err := row.Scan(
+		&i.UserPublicID,
+		&i.FirstName,
+		&i.LastName,
+		&i.OverflowPlace.ID,
+		&i.OverflowPlace.PublicID,
+		&i.OverflowPlace.LotID,
+		&i.OverflowPlace.Name,
+		&i.OverflowPlace.Address,
+		&i.OverflowPlace.MapsUrl,
+		&i.OverflowPlace.Latitude,
+		&i.OverflowPlace.Longitude,
+		&i.OverflowPlace.Capacity,
+		&i.OverflowPlace.Active,
+		&i.OverflowPlace.CreatedAt,
+		&i.OverflowPlace.UpdatedAt,
+		&i.OverflowPlace.RetiredAt,
+	)
+	return i, err
+}
+
 const getAdminUser = `-- name: GetAdminUser :one
 select id, public_id, email, first_name, last_name, phone, role, status, locale,
        email_verified_at, reservation_blocked_until, created_at

@@ -1,12 +1,16 @@
 package overflow
 
 import (
+	"context"
 	"net/http"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/apperr"
+	"github.com/XYZLZ/MyPark/apps/server/internal/domain/authz"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/auth"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/validation"
@@ -114,4 +118,75 @@ func (h *Handler) revokeAttendant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.OK(w, r, http.StatusOK, out)
+}
+
+// scanMaxChars bounds the scanned text. A reservation QR (86 characters) is
+// longer than a pass code on purpose: it must reach the scan as `unknown`
+// and be audited, not be refused before it.
+const scanMaxChars = 200
+
+type scanRequest struct {
+	Code string `json:"code"`
+}
+
+func (h *Handler) attendantMe(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.passes.Me(r.Context(), p)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusOK, out)
+}
+
+func (h *Handler) scanPass(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[scanRequest](r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	code := strings.TrimSpace(req.Code)
+	switch {
+	case code == "":
+		httpx.WriteError(w, r, h.log, httpx.InvalidFields(validation.FieldError{Field: "code", Rule: "required"}))
+		return
+	case utf8.RuneCountInString(code) > scanMaxChars:
+		httpx.WriteError(w, r, h.log, httpx.InvalidFields(validation.FieldError{Field: "code", Rule: "max", Param: strconv.Itoa(scanMaxChars)}))
+		return
+	}
+	out, err := h.passes.Scan(r.Context(), p, code)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusOK, out)
+}
+
+// transitionPass reads the pass id before anything else; a malformed id is
+// the same 404 as an unknown one.
+func (h *Handler) transitionPass(move func(context.Context, authz.Principal, uuid.UUID) (AttendantPass, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, ok := h.principal(w, r)
+		if !ok {
+			return
+		}
+		id, err := uuid.Parse(r.PathValue("id"))
+		if err != nil {
+			httpx.WriteError(w, r, h.log, passNotFound())
+			return
+		}
+		out, err := move(r.Context(), p, id)
+		if err != nil {
+			httpx.WriteError(w, r, h.log, err)
+			return
+		}
+		response.OK(w, r, http.StatusOK, out)
+	}
 }

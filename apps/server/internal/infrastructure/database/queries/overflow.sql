@@ -96,3 +96,29 @@ where (sqlc.narg('pass_id')::bigint is null or p.id = sqlc.narg('pass_id')::bigi
        or (p.issued_at, p.id) < (sqlc.narg('after_issued')::timestamptz, sqlc.narg('after_id')::bigint))
 order by p.issued_at desc, p.id desc
 limit @lim;
+
+-- name: GetOverflowPassByCode :one
+-- A scan: the pass behind a code hash, with the public id of its place (no
+-- lock; the outcome is a snapshot, and a transition re-reads under its lock).
+select p.id, p.public_id, p.place_id, pl.public_id as place_public_id, p.status, p.expires_at
+from overflow_passes p
+join overflow_places pl on pl.id = p.place_id
+where p.code_hash = @code_hash;
+
+-- name: LockAttendantPass :one
+-- A pass of the attendant's own place by public id, locked for a status
+-- transition. A pass of another place is the same no-row as a missing one.
+select id, status, expires_at
+from overflow_passes
+where public_id = @public_id and place_id = @place_id
+for update;
+
+-- name: CheckInOverflowPass :exec
+update overflow_passes
+set status = 'inside', checked_in_at = @now, checked_in_by = @checked_in_by, updated_at = @now
+where id = @id;
+
+-- name: CheckOutOverflowPass :exec
+update overflow_passes
+set status = 'exited', checked_out_at = @now, checked_out_by = @checked_out_by, updated_at = @now
+where id = @id;

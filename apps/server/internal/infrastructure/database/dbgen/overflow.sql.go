@@ -12,6 +12,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const checkInOverflowPass = `-- name: CheckInOverflowPass :exec
+update overflow_passes
+set status = 'inside', checked_in_at = $1, checked_in_by = $2, updated_at = $1
+where id = $3
+`
+
+type CheckInOverflowPassParams struct {
+	Now         pgtype.Timestamptz
+	CheckedInBy pgtype.Int8
+	ID          int64
+}
+
+func (q *Queries) CheckInOverflowPass(ctx context.Context, arg CheckInOverflowPassParams) error {
+	_, err := q.db.Exec(ctx, checkInOverflowPass, arg.Now, arg.CheckedInBy, arg.ID)
+	return err
+}
+
+const checkOutOverflowPass = `-- name: CheckOutOverflowPass :exec
+update overflow_passes
+set status = 'exited', checked_out_at = $1, checked_out_by = $2, updated_at = $1
+where id = $3
+`
+
+type CheckOutOverflowPassParams struct {
+	Now          pgtype.Timestamptz
+	CheckedOutBy pgtype.Int8
+	ID           int64
+}
+
+func (q *Queries) CheckOutOverflowPass(ctx context.Context, arg CheckOutOverflowPassParams) error {
+	_, err := q.db.Exec(ctx, checkOutOverflowPass, arg.Now, arg.CheckedOutBy, arg.ID)
+	return err
+}
+
 const createOverflowPlace = `-- name: CreateOverflowPlace :one
 insert into overflow_places (lot_id, name, address, maps_url, latitude, longitude, capacity, active, created_at, updated_at)
 values ($1, $2, $3, $4, $5, $6,
@@ -59,6 +93,38 @@ func (q *Queries) CreateOverflowPlace(ctx context.Context, arg CreateOverflowPla
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.RetiredAt,
+	)
+	return i, err
+}
+
+const getOverflowPassByCode = `-- name: GetOverflowPassByCode :one
+select p.id, p.public_id, p.place_id, pl.public_id as place_public_id, p.status, p.expires_at
+from overflow_passes p
+join overflow_places pl on pl.id = p.place_id
+where p.code_hash = $1
+`
+
+type GetOverflowPassByCodeRow struct {
+	ID            int64
+	PublicID      uuid.UUID
+	PlaceID       int64
+	PlacePublicID uuid.UUID
+	Status        string
+	ExpiresAt     pgtype.Timestamptz
+}
+
+// A scan: the pass behind a code hash, with the public id of its place (no
+// lock; the outcome is a snapshot, and a transition re-reads under its lock).
+func (q *Queries) GetOverflowPassByCode(ctx context.Context, codeHash []byte) (GetOverflowPassByCodeRow, error) {
+	row := q.db.QueryRow(ctx, getOverflowPassByCode, codeHash)
+	var i GetOverflowPassByCodeRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.PlaceID,
+		&i.PlacePublicID,
+		&i.Status,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -282,6 +348,33 @@ func (q *Queries) ListOverflowPlaces(ctx context.Context, arg ListOverflowPlaces
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAttendantPass = `-- name: LockAttendantPass :one
+select id, status, expires_at
+from overflow_passes
+where public_id = $1 and place_id = $2
+for update
+`
+
+type LockAttendantPassParams struct {
+	PublicID uuid.UUID
+	PlaceID  int64
+}
+
+type LockAttendantPassRow struct {
+	ID        int64
+	Status    string
+	ExpiresAt pgtype.Timestamptz
+}
+
+// A pass of the attendant's own place by public id, locked for a status
+// transition. A pass of another place is the same no-row as a missing one.
+func (q *Queries) LockAttendantPass(ctx context.Context, arg LockAttendantPassParams) (LockAttendantPassRow, error) {
+	row := q.db.QueryRow(ctx, lockAttendantPass, arg.PublicID, arg.PlaceID)
+	var i LockAttendantPassRow
+	err := row.Scan(&i.ID, &i.Status, &i.ExpiresAt)
+	return i, err
 }
 
 const lockOverflowPass = `-- name: LockOverflowPass :one

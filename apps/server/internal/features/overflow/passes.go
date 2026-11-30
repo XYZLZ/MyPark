@@ -30,6 +30,7 @@ import (
 const (
 	passIssued = "issued"
 	passInside = "inside"
+	passExited = "exited"
 	passVoid   = "void"
 )
 
@@ -288,7 +289,7 @@ func (s *Passes) ListForPlace(ctx context.Context, p authz.Principal, placeID uu
 	params := dbgen.ListOverflowPassesParams{Lim: int32(f.Limit + 1)}
 	switch f.Status {
 	case "":
-	case passIssued, passInside, "exited", passVoid:
+	case passIssued, passInside, passExited, passVoid:
 		params.Status = pgtype.Text{String: f.Status, Valid: true}
 	default:
 		return nil, "", keyset.FieldError("status", "oneof", "issued inside exited void")
@@ -328,4 +329,243 @@ func (s *Passes) ListForPlace(ctx context.Context, p authz.Principal, placeID uu
 		out[i] = passOf(r)
 	}
 	return out, next, nil
+}
+
+// Scan outcomes and next actions, as the contract names them.
+const (
+	scanOK         = "ok"
+	scanUnknown    = "unknown"
+	scanWrongPlace = "wrong_place"
+	scanVoid       = "void"
+	scanExited     = "exited"
+	scanExpired    = "expired"
+
+	actionCheckIn  = "check_in"
+	actionCheckOut = "check_out"
+)
+
+// AttendantUser is the attendant as /v1/attendant/me shows them.
+type AttendantUser struct {
+	ID        uuid.UUID `json:"id"`
+	FirstName string    `json:"first_name"`
+	LastName  string    `json:"last_name"`
+}
+
+// PlaceSummary is the attendant's place with its live counts.
+type PlaceSummary struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	Address     string    `json:"address"`
+	MapURL      string    `json:"map_url"`
+	Capacity    int       `json:"capacity"`
+	Inside      int       `json:"inside"`
+	IssuedToday int       `json:"issued_today"`
+}
+
+// AttendantMe is the answer of GET /v1/attendant/me.
+type AttendantMe struct {
+	User  AttendantUser `json:"user"`
+	Place PlaceSummary  `json:"place"`
+}
+
+// AttendantPass is a pass as the attendant sees it: the plate and the times,
+// never the code, the delivery or the issuer.
+type AttendantPass struct {
+	ID           uuid.UUID  `json:"id"`
+	PlateDisplay string     `json:"plate_display"`
+	Status       string     `json:"status"`
+	IssuedAt     time.Time  `json:"issued_at"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	CheckedInAt  *time.Time `json:"checked_in_at"`
+	CheckedOutAt *time.Time `json:"checked_out_at"`
+}
+
+// ScanResult is the answer of a scan: always a result, never an error, so the
+// audit row of a refused scan commits (D22). Pass is set only for a pass of
+// the attendant's own place.
+type ScanResult struct {
+	Outcome    string         `json:"outcome"`
+	Pass       *AttendantPass `json:"pass"`
+	NextAction *string        `json:"next_action"`
+}
+
+func attendantPassOf(p Pass) AttendantPass {
+	return AttendantPass{
+		ID: p.ID, PlateDisplay: p.PlateDisplay, Status: p.Status, IssuedAt: p.IssuedAt, ExpiresAt: p.ExpiresAt,
+		CheckedInAt: p.CheckedInAt, CheckedOutAt: p.CheckedOutAt,
+	}
+}
+
+// attendantPlace is the first step of every attendant request (D14): the
+// attendant's own place, read live. A retired or inactive place is 403
+// attendant.place_unavailable, so a retirement takes effect on the next call.
+func attendantPlace(ctx context.Context, q *dbgen.Queries, p authz.Principal) (dbgen.AttendantPlaceRow, error) {
+	if !p.Is(authz.RoleAttendant) {
+		return dbgen.AttendantPlaceRow{}, apperr.Forbidden(errcodes.AuthForbidden)
+	}
+	row, err := q.AttendantPlace(ctx, p.UserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbgen.AttendantPlaceRow{}, apperr.Forbidden(errcodes.AuthForbidden)
+	}
+	if err != nil {
+		return dbgen.AttendantPlaceRow{}, fmt.Errorf("overflow: attendant place: %w", err)
+	}
+	if row.OverflowPlace.RetiredAt.Valid || !row.OverflowPlace.Active {
+		return dbgen.AttendantPlaceRow{}, apperr.Forbidden(errcodes.AttendantPlaceUnavailable)
+	}
+	return row, nil
+}
+
+// recordUser writes the audit row of an attendant action. The entity is a pass
+// public id; an empty id stores null (a scan that matched no pass of this
+// place). Before and After never carry a code, a hash or a plate.
+func (s *Passes) recordUser(ctx context.Context, p authz.Principal, action, entityID string, before, after map[string]any) error {
+	uid := p.UserID
+	return s.audit.Record(ctx, audit.Entry{
+		Action: action, Actor: audit.ActorUser, ActorUserID: &uid,
+		EntityType: "overflow_pass", EntityID: entityID, Before: before, After: after,
+	})
+}
+
+// Me answers who the attendant is and how full their place is.
+func (s *Passes) Me(ctx context.Context, p authz.Principal) (AttendantMe, error) {
+	q := dbgen.New(database.Conn(ctx, s.pool))
+	row, err := attendantPlace(ctx, q, p)
+	if err != nil {
+		return AttendantMe{}, err
+	}
+	pl, err := withCounts(ctx, q, s.now(), row.OverflowPlace)
+	if err != nil {
+		return AttendantMe{}, err
+	}
+	return AttendantMe{
+		User: AttendantUser{ID: row.UserPublicID, FirstName: row.FirstName, LastName: row.LastName},
+		Place: PlaceSummary{
+			ID: pl.ID, Name: pl.Name, Address: pl.Address, MapURL: pl.MapURL,
+			Capacity: pl.Capacity, Inside: pl.Inside, IssuedToday: pl.IssuedToday,
+		},
+	}, nil
+}
+
+// Scan looks a scanned or typed code up and says what the attendant can do
+// with it (D22). It always answers, and always writes one overflow_pass.scanned
+// row in the same transaction; the row names the pass only when it belongs to
+// the attendant's place, and never holds the code or its hash. A pass of
+// another place is never described. The expiry refuses a check-in only, so an
+// inside pass after midnight still offers check_out.
+func (s *Passes) Scan(ctx context.Context, p authz.Principal, raw string) (ScanResult, error) {
+	var out ScanResult
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		if err := admin.SetTxLimits(ctx); err != nil {
+			return err
+		}
+		q := dbgen.New(database.Conn(ctx, s.pool))
+		place, err := attendantPlace(ctx, q, p)
+		if err != nil {
+			return err
+		}
+		out = ScanResult{Outcome: scanUnknown}
+		entity := ""
+		if code, ok := ParsePassCode(raw); ok {
+			row, err := q.GetOverflowPassByCode(ctx, HashPassCode(code))
+			switch {
+			case errors.Is(err, pgx.ErrNoRows):
+			case err != nil:
+				return fmt.Errorf("overflow: scan: %w", err)
+			case row.PlaceID != place.OverflowPlace.ID:
+				out.Outcome = scanWrongPlace
+			default:
+				pass, err := passByID(ctx, q, row.ID)
+				if err != nil {
+					return err
+				}
+				ap := attendantPassOf(pass)
+				out.Pass, entity = &ap, row.PublicID.String()
+				out.Outcome, out.NextAction = scanOutcome(row.Status, row.ExpiresAt.Time, s.now())
+			}
+		}
+		return s.recordUser(ctx, p, audit.OverflowPassScanned, entity, nil, map[string]any{"outcome": out.Outcome})
+	})
+	if err != nil {
+		return ScanResult{}, err
+	}
+	return out, nil
+}
+
+// scanOutcome maps a pass of the attendant's place to its outcome and next
+// action.
+func scanOutcome(status string, expires, now time.Time) (string, *string) {
+	next := func(a string) *string { return &a }
+	switch status {
+	case passVoid:
+		return scanVoid, nil
+	case passExited:
+		return scanExited, nil
+	case passInside:
+		return scanOK, next(actionCheckOut)
+	}
+	if !now.Before(expires) {
+		return scanExpired, nil
+	}
+	return scanOK, next(actionCheckIn)
+}
+
+// CheckIn records the arrival of an issued pass of the attendant's place. The
+// pass row is locked and its status re-read, so two scans of one pass run one
+// after the other and only the first wins (D13). It is refused from the
+// expiry on.
+func (s *Passes) CheckIn(ctx context.Context, p authz.Principal, id uuid.UUID) (AttendantPass, error) {
+	return s.move(ctx, p, id, passIssued, passInside, audit.OverflowPassCheckedIn)
+}
+
+// CheckOut records the exit of an inside pass of the attendant's place, at any
+// time: a car that came in before midnight can leave after it.
+func (s *Passes) CheckOut(ctx context.Context, p authz.Principal, id uuid.UUID) (AttendantPass, error) {
+	return s.move(ctx, p, id, passInside, passExited, audit.OverflowPassCheckedOut)
+}
+
+func (s *Passes) move(ctx context.Context, p authz.Principal, id uuid.UUID, from, to, action string) (AttendantPass, error) {
+	var out AttendantPass
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		if err := admin.SetTxLimits(ctx); err != nil {
+			return err
+		}
+		q := dbgen.New(database.Conn(ctx, s.pool))
+		place, err := attendantPlace(ctx, q, p)
+		if err != nil {
+			return err
+		}
+		cur, err := q.LockAttendantPass(ctx, dbgen.LockAttendantPassParams{PublicID: id, PlaceID: place.OverflowPlace.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return passNotFound()
+		}
+		if err != nil {
+			return fmt.Errorf("overflow: lock pass: %w", err)
+		}
+		if cur.Status != from {
+			return apperr.Conflict(errcodes.OverflowPassInvalidState).WithDetails(map[string]any{"status": cur.Status})
+		}
+		now := s.now()
+		if to == passInside {
+			if !now.Before(cur.ExpiresAt.Time) {
+				return apperr.Conflict(errcodes.OverflowPassExpired)
+			}
+			err = q.CheckInOverflowPass(ctx, dbgen.CheckInOverflowPassParams{ID: cur.ID, Now: stamp(now), CheckedInBy: pgInt8(p.UserID)})
+		} else {
+			err = q.CheckOutOverflowPass(ctx, dbgen.CheckOutOverflowPassParams{ID: cur.ID, Now: stamp(now), CheckedOutBy: pgInt8(p.UserID)})
+		}
+		if err != nil {
+			return fmt.Errorf("overflow: %s pass: %w", action, err)
+		}
+		pass, err := passByID(ctx, q, cur.ID)
+		if err != nil {
+			return err
+		}
+		out = attendantPassOf(pass)
+		return s.recordUser(ctx, p, action, pass.ID.String(), map[string]any{"status": from}, map[string]any{"status": to})
+	})
+	if err != nil {
+		return AttendantPass{}, err
+	}
+	return out, nil
 }

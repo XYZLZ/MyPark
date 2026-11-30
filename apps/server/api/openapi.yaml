@@ -2951,7 +2951,6 @@ paths:
         `attendant.place_unavailable`. An attendant has no access to `/v1/me`.
       tags: [attendant]
       security: [{ attendantAuth: [] }]
-      x-mypark-pending: client-staff-desk
       responses:
         "200":
           description: The attendant and the place.
@@ -2978,7 +2977,6 @@ paths:
         prefix and grouping; any other text is `unknown`.
       tags: [attendant]
       security: [{ attendantAuth: [] }]
-      x-mypark-pending: client-staff-desk
       requestBody:
         required: true
         content:
@@ -3015,7 +3013,6 @@ paths:
         another place is 404 `overflow_pass.not_found`. Audited as `overflow_pass.checked_in`.
       tags: [attendant]
       security: [{ attendantAuth: [] }]
-      x-mypark-pending: client-staff-desk
       responses:
         "200":
           description: The pass.
@@ -3054,7 +3051,6 @@ paths:
         `overflow_pass.not_found`. Audited as `overflow_pass.checked_out`.
       tags: [attendant]
       security: [{ attendantAuth: [] }]
-      x-mypark-pending: client-staff-desk
       responses:
         "200":
           description: The pass.
@@ -6553,7 +6549,7 @@ components:
       additionalProperties: false
       required: [code]
       properties:
-        code: { type: string, minLength: 1, maxLength: 40, description: The scanned text or the typed code. }
+        code: { type: string, minLength: 1, maxLength: 200, description: The scanned text or the typed code. A longer text than a pass code (a reservation QR) is answered `unknown`, and audited. }
     AttendantPass:
       type: object
       additionalProperties: false
