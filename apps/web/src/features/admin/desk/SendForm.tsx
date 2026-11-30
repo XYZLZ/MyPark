@@ -3,7 +3,7 @@
 import { ApiError, type OverflowPassResult, type OverflowPlace } from '@mypark/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { useId } from 'react';
+import { useRef } from 'react';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Field, inputClass } from '@/components/ui/Field';
@@ -17,6 +17,9 @@ import { DeskResultDialog } from './DeskResultDialog';
 /** `issued_today` already counts the passes inside, so it alone is what counts against the capacity. */
 const isFull = (place: OverflowPlace) => place.issued_today >= place.capacity;
 
+/** DeskPage watches this key to keep the form mounted while a pass request is out. */
+export const SEND_KEY = ['admin', 'desk', 'send'] as const;
+
 type Props = { initialPlate?: string };
 
 /** "Enviar a un lugar alterno": a pass for a live place, valid until the lot's midnight. */
@@ -25,7 +28,7 @@ export function SendForm({ initialPlate = '' }: Props) {
   const tr: Translator = useTranslations();
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
-  const placeId = useId();
+  const inFlight = useRef(false);
 
   const places = useQuery({
     queryKey: adminKeys.deskPlaces,
@@ -35,9 +38,13 @@ export function SendForm({ initialPlate = '' }: Props) {
 
   const mutation = useMutation<OverflowPassResult, ApiError, DeskValues>({
     mutationFn: ({ place_id, ...values }) => createOverflowPass({ place_id, ...commonBody(values, locale) }),
+    mutationKey: SEND_KEY,
     gcTime: 0,
     // Counts changed (or the place went away): read the picker again whatever the answer was.
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: adminKeys.placesAll }),
+    onSettled: () => {
+      inFlight.current = false;
+      void queryClient.invalidateQueries({ queryKey: adminKeys.placesAll });
+    },
   });
   const { form, message, banner } = useDeskForm({ withPlace: true, plate: initialPlate, error: mutation.error });
 
@@ -53,7 +60,7 @@ export function SendForm({ initialPlate = '' }: Props) {
     <Field.Root name="place_id" invalid={message('place_id') !== undefined}>
       <Field.Label>{t('form.place')}</Field.Label>
       <Field.Control>
-        <select className={inputClass} {...form.register('place_id')} id={placeId}>
+        <select className={inputClass} {...form.register('place_id')}>
           <option value="">{t('form.placeChoose')}</option>
           {(places.data ?? []).map((place) => {
             const label = t('form.placeCount', { name: place.name, count: place.issued_today, capacity: place.capacity });
@@ -71,14 +78,18 @@ export function SendForm({ initialPlate = '' }: Props) {
     </Field.Root>
   );
 
+  function submit(values: DeskValues) {
+    // No idempotency key: a second submit while one is in flight would issue a second pass.
+    if (inFlight.current) return;
+    inFlight.current = true;
+    mutation.mutate(values);
+  }
+
   return (
     <>
       <form
         noValidate
-        onSubmit={form.handleSubmit((values) => {
-          // No idempotency key: a second submit while one is in flight would issue a second pass.
-          if (!mutation.isPending) mutation.mutate(values);
-        })}
+        onSubmit={(event) => void form.handleSubmit(submit)(event)}
       >
         <DeskFields form={form} message={message} before={placeField} />
         {placeFull && capacity !== null ? (

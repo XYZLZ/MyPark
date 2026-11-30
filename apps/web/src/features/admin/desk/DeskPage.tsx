@@ -1,16 +1,19 @@
 'use client';
 
+import { useIsMutating } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { AdmitForm } from './AdmitForm';
-import { SendForm } from './SendForm';
+import { SEND_KEY, SendForm } from './SendForm';
 
 /** Monitoreo › Mostrador (design §7.6): admit a driver here, or send one to an alternate place. */
 export function DeskPage() {
   const t = useTranslations('admin.desk');
   const admitId = useId();
   const sendId = useId();
+  // Remounting the send form mid-request would lose the once-shown pass code.
+  const sending = useIsMutating({ mutationKey: SEND_KEY }) > 0;
   const sendRef = useRef<HTMLHeadingElement | null>(null);
   // A new `nonce` remounts the send form so the plate typed in the admit form arrives prefilled.
   const [prefill, setPrefill] = useState({ plate: '', nonce: 0 });
@@ -30,7 +33,7 @@ export function DeskPage() {
             {t('admit.title')}
           </h2>
           <p className="mt-1 mb-4 text-sm text-ink-muted">{t('admit.hint')}</p>
-          <AdmitForm onSendInstead={sendInstead} />
+          <AdmitForm onSendInstead={sendInstead} sendDisabled={sending} />
         </section>
         <section aria-labelledby={sendId} className="min-w-0 rounded-panel border border-hairline bg-surface p-4 sm:p-6">
           <h2 id={sendId} ref={sendRef} tabIndex={-1} className="text-lg font-semibold outline-none">

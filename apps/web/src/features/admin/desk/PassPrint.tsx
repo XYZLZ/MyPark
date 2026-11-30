@@ -1,11 +1,12 @@
 'use client';
 
 import { groupCode, type OverflowPassResult } from '@mypark/contracts';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
 /** The pass as paper: QR, code, place, map link as text, plate and validity. Rendered only inside the once-dialog's state. */
 export function PassPrint({ result, qr }: { result: OverflowPassResult; qr: string | null }) {
   const t = useTranslations('admin.desk');
+  const format = useFormatter();
   const { place, pass } = result;
   return (
     <article className="p-8 text-center text-black">
@@ -19,7 +20,7 @@ export function PassPrint({ result, qr }: { result: OverflowPassResult; qr: stri
       <p>{place.address}</p>
       <p className="text-sm break-all">{place.map_url}</p>
       <p className="mt-4 text-lg font-semibold">{pass.plate_display}</p>
-      <p className="mt-2">{t('print.passValid')}</p>
+      <p className="mt-2">{t('print.passValid', { time: format.dateTime(new Date(pass.expires_at), { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
     </article>
   );
 }

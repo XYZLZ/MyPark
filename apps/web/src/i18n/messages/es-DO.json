@@ -704,7 +704,7 @@
         "emailHint": "Se le envía el código.",
         "place": "Lugar",
         "placeChoose": "Elige un lugar",
-        "placeCount": "{name} · {count} de {capacity}",
+        "placeCount": "{name} · {count} de {capacity} ocupados",
         "placeFull": "Lleno",
         "placesError": "No se pudieron cargar los lugares alternos.",
         "noPlaces": "No hay lugares alternos activos. Actívalos en Configuración.",
@@ -721,22 +721,20 @@
       },
       "pass": {
         "title": "Pase emitido",
-        "note": "Entrégale el pase al conductor. Es válido hasta las 23:59 de hoy.",
+        "note": "Entrégale el pase al conductor. Es válido hasta {time}.",
         "qrAlt": "Código QR del pase",
         "place": "Lugar",
         "address": "Dirección",
-        "map": "Mapa",
         "plate": "Placa"
       },
       "dialog": {
         "print": "Imprimir",
-        "done": "Listo",
-        "code": "Código"
+        "done": "Listo"
       },
       "print": {
         "ticketLine": "Paga en la estación de pago antes de salir",
         "entry": "Entrada: {time}",
-        "passValid": "Válido hasta las 23:59 de hoy"
+        "passValid": "Válido hasta {time}"
       }
     },
     "audit": {

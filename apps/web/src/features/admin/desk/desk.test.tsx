@@ -130,6 +130,19 @@ describe('Admitir aquí', () => {
     expect(callsTo(fetchMock, TICKETS)).toHaveLength(1);
   });
 
+  test('two synchronous submits post once', async () => {
+    const fetchMock = stubApi({ [TICKETS]: jsonResponse(201, successBody(deskTicketResultFixture)) });
+    renderWithProviders(<DeskPage />);
+    fill(admit(), 'Placa', 'A123456');
+    fill(admit(), 'Correo', 'driver@example.com');
+    fill(admit(), 'Motivo', 'El conductor no tiene la app');
+    const form = admit().getByRole('button', { name: 'Emitir ticket' }).closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await screen.findByRole('dialog', { name: 'Ticket emitido' });
+    expect(callsTo(fetchMock, TICKETS)).toHaveLength(1);
+  });
+
   test('lot_full offers Enviar a un lugar alterno with the plate prefilled', async () => {
     stubApi({ [TICKETS]: jsonResponse(409, errorBody('gate.lot_full')) });
     renderWithProviders(<DeskPage />);
@@ -141,6 +154,7 @@ describe('Admitir aquí', () => {
     expect(await admit().findByText('El parqueo está lleno. Envía al conductor a un lugar alterno.')).toBeInTheDocument();
     fireEvent.click(admit().getByRole('button', { name: 'Enviar a un lugar alterno' }));
     expect(send().getByLabelText('Placa')).toHaveValue('A123456');
+    expect(admit().queryByText('El parqueo está lleno. Envía al conductor a un lugar alterno.')).not.toBeInTheDocument();
   });
 });
 
@@ -151,7 +165,7 @@ describe('Enviar a un lugar alterno', () => {
     const select = await send().findByLabelText('Lugar');
     await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1));
     const options = within(select).getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['Elige un lugar', 'Parqueo Plaza Colonial · 12 de 60', 'Lote Calle El Conde · 25 de 25 · Lleno']);
+    expect(options.map((o) => o.textContent)).toEqual(['Elige un lugar', 'Parqueo Plaza Colonial · 12 de 60 ocupados', 'Lote Calle El Conde · 25 de 25 ocupados · Lleno']);
     expect(options[2]).toBeDisabled();
     expect(options[1]).toBeEnabled();
   });

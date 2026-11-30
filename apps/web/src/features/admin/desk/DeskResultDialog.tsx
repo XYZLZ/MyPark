@@ -1,7 +1,7 @@
 'use client';
 
 import { groupCode, passQrPayload, type DeskTicketResult, type OverflowPassResult } from '@mypark/contracts';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import QRCode from 'qrcode';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -13,25 +13,25 @@ import { TicketPrint } from './TicketPrint';
 export type DeskResult = { kind: 'ticket'; data: DeskTicketResult } | { kind: 'pass'; data: OverflowPassResult };
 
 /** The pass QR as a data URL, made from the payload only; a failure leaves the code to be read out. */
-function usePassQr(code: string | null): string | null {
-  const [qr, setQr] = useState<string | null>(null);
+function usePassQr(code: string | null): { qr: string | null; settled: boolean } {
+  const [state, setState] = useState<{ code: string; url: string | null } | null>(null);
   useEffect(() => {
     if (code === null) return;
     let cancelled = false;
     QRCode.toDataURL(passQrPayload(code), { errorCorrectionLevel: 'M', margin: 4, width: 256 }).then(
       (url) => {
-        if (!cancelled) setQr(url);
+        if (!cancelled) setState({ code, url });
       },
       () => {
-        if (!cancelled) setQr(null);
+        if (!cancelled) setState({ code, url: null });
       },
     );
     return () => {
       cancelled = true;
-      setQr(null);
+      setState(null);
     };
   }, [code]);
-  return qr;
+  return { qr: state?.url ?? null, settled: code === null || state?.code === code };
 }
 
 /**
@@ -41,6 +41,7 @@ function usePassQr(code: string | null): string | null {
 export function DeskResultDialog({ result, onClose }: { result: DeskResult; onClose: () => void }) {
   const t = useTranslations('admin.desk');
   const tCommon = useTranslations('admin.common');
+  const format = useFormatter();
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const { ref, dialogProps } = useModalDialog(onClose, closeRef);
   const titleId = useId();
@@ -48,7 +49,9 @@ export function DeskResultDialog({ result, onClose }: { result: DeskResult; onCl
   const [printing, setPrinting] = useState(false);
   const isPass = result.kind === 'pass';
   const code = isPass ? result.data.pass_code : result.data.ticket_code;
-  const qr = usePassQr(isPass ? result.data.pass_code : null);
+  const { qr, settled } = usePassQr(isPass ? result.data.pass_code : null);
+
+  const validUntil = isPass ? format.dateTime(new Date(result.data.pass.expires_at), { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
   function print() {
     // The print view must be in the document before the browser lays the page out.
@@ -87,10 +90,10 @@ export function DeskResultDialog({ result, onClose }: { result: DeskResult; onCl
           </dl>
         ) : null}
         <p id={noteId} className="mb-4 text-sm font-medium text-ink-muted">
-          {isPass ? t('pass.note') : t('ticket.note')} {tCommon('secretOnce')}
+          {isPass ? t('pass.note', { time: validUntil }) : t('ticket.note')} {tCommon('secretOnce')}
         </p>
         <div className="flex flex-wrap justify-end gap-3">
-          <Button variant="outline" onClick={print}>
+          <Button variant="outline" onClick={print} disabled={!settled}>
             {t('dialog.print')}
           </Button>
           <Button ref={closeRef} onClick={onClose}>

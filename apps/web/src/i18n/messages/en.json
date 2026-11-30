@@ -704,7 +704,7 @@
         "emailHint": "The code is sent to this address.",
         "place": "Place",
         "placeChoose": "Choose a place",
-        "placeCount": "{name} · {count} of {capacity}",
+        "placeCount": "{name} · {count} of {capacity} in use",
         "placeFull": "Full",
         "placesError": "The alternate places could not be loaded.",
         "noPlaces": "There are no active alternate places. Activate them in Settings.",
@@ -721,22 +721,20 @@
       },
       "pass": {
         "title": "Pass issued",
-        "note": "Give the pass to the driver. It is valid until 11:59 PM today.",
+        "note": "Give the pass to the driver. It is valid until {time}.",
         "qrAlt": "Pass QR code",
         "place": "Place",
         "address": "Address",
-        "map": "Map",
         "plate": "Plate"
       },
       "dialog": {
         "print": "Print",
-        "done": "Done",
-        "code": "Code"
+        "done": "Done"
       },
       "print": {
         "ticketLine": "Pay at the payment station before you leave",
         "entry": "Entry: {time}",
-        "passValid": "Valid until 11:59 PM today"
+        "passValid": "Valid until {time}"
       }
     },
     "audit": {
