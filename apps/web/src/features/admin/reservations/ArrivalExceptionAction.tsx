@@ -52,6 +52,9 @@ function ArrivalExceptionDialog({ reservation, onClose }: { reservation: AdminRe
 
   // `details.reason` of a not_eligible refusal names the rule that failed.
   const errorMessage = (error: ApiError) => {
+    // The driver-facing copy of these two says "tú"; the admin acts for the driver.
+    if (error.code === 'reservation.active_exists') return t('activeExists');
+    if (error.code === 'reservation.capacity_reached') return t('capacityReached');
     if (error.code !== 'arrival_exception.not_eligible') return undefined;
     const found = NOT_ELIGIBLE_REASONS.find((reason) => reason === error.details.reason);
     return found ? t(`notEligible.${found}`) : undefined;

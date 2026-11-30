@@ -678,7 +678,9 @@
         "reason": "Reason",
         "admin": "Admin",
         "status": "Status"
-      }
+      },
+      "activeExists": "The driver already has an active reservation.",
+      "capacityReached": "There are no spaces left in the reopened window."
     },
     "audit": {
       "title": "Audit log",

@@ -678,7 +678,9 @@
         "reason": "Motivo",
         "admin": "Admin",
         "status": "Estado"
-      }
+      },
+      "activeExists": "El conductor ya tiene una reserva activa.",
+      "capacityReached": "No quedan espacios en la ventana reabierta."
     },
     "audit": {
       "title": "Auditoría",

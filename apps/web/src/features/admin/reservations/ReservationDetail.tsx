@@ -83,7 +83,9 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
 
   return (
     <>
-      <PageHeader title={`${t('detailTitle')} ${r.id.slice(0, 8)}`} action={
+      <PageHeader
+        title={`${t('detailTitle')} ${r.id.slice(0, 8)}`}
+        action={
           <div className="flex flex-wrap gap-3">
             <ArrivalExceptionAction reservation={r} />
             <AdminCancel reservation={r} />

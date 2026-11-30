@@ -344,11 +344,16 @@ describe('ArrivalExceptionAction', () => {
   });
 
   test.each([
-    ['arrival_exception.exists', 'Esta reserva ya tuvo una excepción de llegada.'],
-    ['reservation.capacity_reached', /No quedan espacios/],
-    ['reservation.active_exists', 'Ya tienes una reserva activa.'],
-  ])('%s is shown in the dialog', async (code, text) => {
-    stubFetch(jsonResponse(200, successBody(reopenable)), jsonResponse(409, errorBody(code)));
+    [409, 'arrival_exception.exists', {}, 'Esta reserva ya tuvo una excepción de llegada.'],
+    [409, 'reservation.capacity_reached', {}, 'No quedan espacios en la ventana reabierta.'],
+    [409, 'reservation.active_exists', {}, 'El conductor ya tiene una reserva activa.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'too_late' }, 'Pasaron más de 2 horas desde la llegada.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'window_open' }, 'La ventana de llegada sigue abierta. Aún no hace falta una excepción.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'status' }, 'El estado de la reserva no permite reabrirla.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'account' }, 'La cuenta del conductor no está activa.'],
+    [422, 'validation.failed', {}, 'Revisa los campos marcados.'],
+  ])('%i %s %j is shown in the dialog', async (status, code, details, text) => {
+    stubFetch(jsonResponse(200, successBody(reopenable)), jsonResponse(status, errorBody(code, details)));
     const dialog = await openDialog();
     submit(dialog);
     expect(await dialog.findByText(text)).toBeInTheDocument();
