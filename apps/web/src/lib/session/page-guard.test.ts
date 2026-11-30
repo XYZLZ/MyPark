@@ -23,6 +23,18 @@ describe('guardPublicAndProtected', () => {
     expect(target?.searchParams.get('next')).toBe(`${path}?x=1`);
   });
 
+  test('the attendant area redirects to its own login, which is not guarded', () => {
+    const target = location(guardPublicAndProtected(get('/es-DO/attendant?x=1')));
+    expect(target?.pathname).toBe('/es-DO/attendant/login');
+    expect(target?.searchParams.get('next')).toBe('/es-DO/attendant?x=1');
+    expect(guardPublicAndProtected(get('/es-DO/attendant/login'))).toBeNull();
+  });
+
+  test('a live access cookie on the attendant login goes to the attendant area', () => {
+    const target = location(guardPublicAndProtected(get('/en/attendant/login', 'mp_access=a; mp_refresh=r')));
+    expect(target?.pathname).toBe('/en/attendant');
+  });
+
   test('admin login itself is not guarded', () => {
     expect(guardPublicAndProtected(get('/es-DO/admin/login'))).toBeNull();
     expect(guardPublicAndProtected(get('/es-DO/login'))).toBeNull();

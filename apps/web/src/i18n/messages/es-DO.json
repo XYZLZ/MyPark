@@ -75,6 +75,7 @@
     "login": {
       "title": "Iniciar sesión",
       "adminTitle": "Inicio de sesión de administración",
+      "attendantTitle": "Ingreso de encargados",
       "submit": "Iniciar sesión",
       "submitting": "Iniciando sesión…",
       "forgot": "¿Olvidaste tu contraseña?",
@@ -200,6 +201,11 @@
     "accepting": "Aceptando…",
     "otherTitle": "¿Prefieres no aceptar?",
     "otherBody": "Puedes cerrar sesión o eliminar tu cuenta."
+  },
+  "attendant": {
+    "layout": {
+      "placeUnavailableTitle": "Tu puesto no está disponible"
+    }
   },
   "accountBlocked": {
     "title": "Tu cuenta está suspendida",

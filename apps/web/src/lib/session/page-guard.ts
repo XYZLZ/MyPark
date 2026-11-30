@@ -7,9 +7,11 @@ const PROTECTED = [
   { prefix: '/vehicles', login: '/login' },
   { prefix: '/profile', login: '/login' },
   { prefix: '/admin', login: '/admin/login' },
+  { prefix: '/attendant', login: '/attendant/login' },
 ] as const;
 const ADMIN_LOGIN = '/admin/login';
-const SIGNED_OUT_ONLY = new Set(['/login', '/register', ADMIN_LOGIN]);
+const ATTENDANT_LOGIN = '/attendant/login';
+const SIGNED_OUT_ONLY = new Set(['/login', '/register', ADMIN_LOGIN, ATTENDANT_LOGIN]);
 
 const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
@@ -46,9 +48,11 @@ export function guardPublicAndProtected(request: NextRequest): NextResponse | nu
   // bouncing it to Vehicles would restart the loop it just ended.
   const sessionEnded = request.nextUrl.searchParams.get('reason') === 'session_expired';
 
-  if (access && !sessionEnded && SIGNED_OUT_ONLY.has(path)) return redirectTo(request, `/${locale}/vehicles`);
+  if (access && !sessionEnded && SIGNED_OUT_ONLY.has(path)) {
+    return redirectTo(request, `/${locale}${path === ATTENDANT_LOGIN ? '/attendant' : '/vehicles'}`);
+  }
 
-  if (access || refresh || path === ADMIN_LOGIN) return null;
+  if (access || refresh || path === ADMIN_LOGIN || path === ATTENDANT_LOGIN) return null;
   const area = PROTECTED.find(({ prefix }) => isUnder(path, prefix));
   if (!area) return null;
 

@@ -20,10 +20,13 @@ const parseLogin = parseEnvelope(loginResultSchema);
 
 /** `user.locale` wins over the locale in the URL (FR-I18N-2). */
 function homeFor(user: User): string {
-  return user.role === 'admin' ? `/${user.locale}/admin` : `/${user.locale}/vehicles`;
+  if (user.role === 'admin') return `/${user.locale}/admin`;
+  return user.role === 'attendant' ? `/${user.locale}/attendant` : `/${user.locale}/vehicles`;
 }
 
-export function LoginForm({ heading, next, reason }: { heading: 'driver' | 'admin'; next?: string; reason?: string }) {
+const TITLE_KEY = { driver: 'login.title', admin: 'login.adminTitle', attendant: 'login.attendantTitle' } as const;
+
+export function LoginForm({ heading, next, reason }: { heading: 'driver' | 'admin' | 'attendant'; next?: string; reason?: string }) {
   const t = useTranslations('auth');
   const router = useRouter();
   const savedEmail = useAuthFlow((s) => s.email);
@@ -60,7 +63,7 @@ export function LoginForm({ heading, next, reason }: { heading: 'driver' | 'admi
   }, [prefilled, setFocus]);
 
   return (
-    <AuthPanel title={heading === 'admin' ? t('login.adminTitle') : t('login.title')}>
+    <AuthPanel title={t(TITLE_KEY[heading])}>
       {reason === 'session_expired' ? <Banner tone="status">{t('login.sessionEnded')}</Banner> : null}
       {serverError ? (
         <Banner tone="error" ref={bannerRef}>

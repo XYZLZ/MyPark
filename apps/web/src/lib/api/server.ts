@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   ApiError,
+  attendantMeSchema,
   availabilitySchema,
   legalCurrentSchema,
   lotSchema,
@@ -11,6 +12,7 @@ import {
   tariffSchema,
   userSchema,
   vehicleSchema,
+  type AttendantMe,
   type Availability,
   type LegalCurrent,
   type Lot,
@@ -86,6 +88,9 @@ export async function serverFetch<T>(
 
 /** The signed-in user, once per render. */
 export const getMe = cache(async (): Promise<User> => serverFetch('/v1/me', parseEnvelope(userSchema)));
+
+/** The signed-in attendant and their place, once per render. Go answers 403 to any other role. */
+export const getAttendantMe = cache(async (): Promise<AttendantMe> => serverFetch('/v1/attendant/me', parseEnvelope(attendantMeSchema)));
 
 export const getLegalCurrent = cache(
   async (): Promise<LegalCurrent> => serverFetch('/v1/legal/current', parseEnvelope(legalCurrentSchema), { auth: false }),

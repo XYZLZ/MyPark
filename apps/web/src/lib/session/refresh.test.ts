@@ -77,6 +77,14 @@ describe('single flight', () => {
     expect(new Set(outcomes.map(access))).toEqual(new Set(['access-1']));
   });
 
+  test('an attendant refresh keeps the session', async () => {
+    const attendant = { ...tokenResponseFixture, user: { ...tokenResponseFixture.user, role: 'attendant' } };
+    const s = setup(() => Response.json(successBody({ ...attendant, access_token: 'access-1', refresh_token: 'refresh-1' }), { status: 200 }));
+    const outcome = await s.coordinator.refresh(input());
+    expect(outcome.kind).toBe('refreshed');
+    expect(access(outcome)).toBe('access-1');
+  });
+
   test('late arrival is served from the result cache', async () => {
     const s = setup();
     const first = await s.coordinator.refresh(input());

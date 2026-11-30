@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { ApiError } from '@mypark/contracts';
-import { adminFixture, legalCurrentFixture, userFixture } from '@mypark/contracts/fixtures';
+import { adminFixture, attendantMeFixture, legalCurrentFixture, userFixture } from '@mypark/contracts/fixtures';
 import { cookies } from 'next/headers';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { getLegalCurrent, getMe } from '@/lib/api/server';
-import { requireAdmin, requireDriver } from './guards';
+import { getAttendantMe, getLegalCurrent, getMe } from '@/lib/api/server';
+import { requireAdmin, requireAttendant, requireDriver } from './guards';
 
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
     throw new Error('forbidden');
   }),
 }));
-vi.mock('@/lib/api/server', () => ({ getMe: vi.fn(), getLegalCurrent: vi.fn() }));
+vi.mock('@/lib/api/server', () => ({ getMe: vi.fn(), getLegalCurrent: vi.fn(), getAttendantMe: vi.fn() }));
 
 type Jar = Record<string, string | undefined>;
 
@@ -38,6 +38,7 @@ beforeEach(() => {
   withCookies(LIVE);
   vi.mocked(getMe).mockResolvedValue(userFixture);
   vi.mocked(getLegalCurrent).mockResolvedValue(legalCurrentFixture);
+  vi.mocked(getAttendantMe).mockResolvedValue(attendantMeFixture);
 });
 
 describe('requireDriver', () => {
@@ -72,6 +73,18 @@ describe('requireDriver', () => {
   test('admin at driver area is redirected to /admin', async () => {
     vi.mocked(getMe).mockResolvedValue(adminFixture);
     await expect(requireDriver('en')).rejects.toThrow('redirect:/en/admin');
+  });
+
+  test('requireDriver redirects a 403 auth.forbidden from /v1/me to the attendant area', async () => {
+    vi.mocked(getMe).mockRejectedValue(apiError('auth.forbidden', 403));
+    await expect(requireDriver('es-DO')).rejects.toThrow('redirect:/es-DO/attendant');
+    await expect(requireDriver('en')).rejects.toThrow('redirect:/en/attendant');
+  });
+
+  test('requireDriver is never ready for a user with the attendant role', async () => {
+    vi.mocked(getMe).mockResolvedValue({ ...userFixture, role: 'attendant' });
+    await expect(requireDriver('es-DO')).rejects.toThrow('redirect:/es-DO/attendant');
+    expect(getLegalCurrent).not.toHaveBeenCalled();
   });
 
   test('legal gate renders when a version differs', async () => {
@@ -132,5 +145,64 @@ describe('requireAdmin', () => {
     expect(await requireAdmin('es-DO')).toEqual({ state: 'suspended' });
     withCookies({ mp_refresh: 'r' });
     expect(await requireAdmin('es-DO')).toEqual({ state: 'unavailable' });
+  });
+});
+
+describe('requireAdmin and attendants', () => {
+  test('a 403 auth.forbidden from /v1/me sends an attendant to the attendant area', async () => {
+    vi.mocked(getMe).mockRejectedValue(apiError('auth.forbidden', 403));
+    await expect(requireAdmin('es-DO')).rejects.toThrow('redirect:/es-DO/attendant');
+  });
+
+  test('a user with the attendant role never gets the admin area', async () => {
+    vi.mocked(getMe).mockResolvedValue({ ...userFixture, role: 'attendant' });
+    await expect(requireAdmin('es-DO')).rejects.toThrow('forbidden');
+  });
+});
+
+describe('requireAttendant', () => {
+  test('no cookies redirects to the attendant login with next', async () => {
+    withCookies({});
+    await expect(requireAttendant('es-DO')).rejects.toThrow(
+      `redirect:/es-DO/attendant/login?next=${encodeURIComponent('/es-DO/attendant')}`,
+    );
+    expect(getAttendantMe).not.toHaveBeenCalled();
+  });
+
+  test('ready with the profile', async () => {
+    expect(await requireAttendant('es-DO')).toEqual({ state: 'ready', me: attendantMeFixture });
+    expect(getMe).not.toHaveBeenCalled();
+  });
+
+  test('access absent, refresh present is unavailable', async () => {
+    withCookies({ mp_refresh: 'r' });
+    expect(await requireAttendant('es-DO')).toEqual({ state: 'unavailable' });
+  });
+
+  test('401 goes to session end with the attendant home as next', async () => {
+    vi.mocked(getAttendantMe).mockRejectedValue(apiError('auth.session_revoked', 401));
+    const params = new URLSearchParams({ locale: 'en', next: '/en/attendant' });
+    await expect(requireAttendant('en')).rejects.toThrow(`redirect:/api/session/end?${params}`);
+  });
+
+  test('403 account_suspended is suspended', async () => {
+    vi.mocked(getAttendantMe).mockRejectedValue(apiError('auth.account_suspended', 403));
+    expect(await requireAttendant('es-DO')).toEqual({ state: 'suspended' });
+  });
+
+  test('403 attendant.place_unavailable is its own state', async () => {
+    vi.mocked(getAttendantMe).mockRejectedValue(apiError('attendant.place_unavailable', 403));
+    expect(await requireAttendant('es-DO')).toEqual({ state: 'place_unavailable' });
+  });
+
+  test('a driver or admin token (403 auth.forbidden) gets forbidden(), with no redirect loop', async () => {
+    vi.mocked(getAttendantMe).mockRejectedValue(apiError('auth.forbidden', 403));
+    await expect(requireAttendant('es-DO')).rejects.toThrow('forbidden');
+  });
+
+  test('a 5xx rethrows for error.tsx', async () => {
+    const failure = apiError('internal.unexpected', 502);
+    vi.mocked(getAttendantMe).mockRejectedValue(failure);
+    await expect(requireAttendant('es-DO')).rejects.toBe(failure);
   });
 });

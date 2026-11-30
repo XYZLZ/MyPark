@@ -57,6 +57,12 @@ describe('proxy session refresh', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  test('refreshes /api/attendant paths and the matcher lists them', async () => {
+    expect(config.matcher).toContain('/api/attendant/:path*');
+    await proxy(get('/api/attendant/v1/me', EXPIRED));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   test('does not refresh when mp_access is present', async () => {
     await proxy(get('/api/v1/vehicles', 'mp_access=a; mp_refresh=r; mp_csrf=c'));
     await proxy(get('/es-DO/vehicles', 'mp_access=a; mp_refresh=r; mp_csrf=c'));

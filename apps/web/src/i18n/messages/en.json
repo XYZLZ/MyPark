@@ -75,6 +75,7 @@
     "login": {
       "title": "Log in",
       "adminTitle": "Admin log in",
+      "attendantTitle": "Attendant log in",
       "submit": "Log in",
       "submitting": "Logging in…",
       "forgot": "Forgot your password?",
@@ -200,6 +201,11 @@
     "accepting": "Accepting…",
     "otherTitle": "Prefer not to accept?",
     "otherBody": "You can log out or delete your account."
+  },
+  "attendant": {
+    "layout": {
+      "placeUnavailableTitle": "Your desk is unavailable"
+    }
   },
   "accountBlocked": {
     "title": "Your account is suspended",
