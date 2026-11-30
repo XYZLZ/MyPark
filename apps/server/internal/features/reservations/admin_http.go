@@ -45,6 +45,8 @@ func (h *AdminHandler) Register(r *router.Router) {
 	r.Handle("GET /v1/admin/reservations/{id}", router.Policy{Roles: router.AdminOnly}, h.get)
 	r.Handle("POST /v1/admin/reservations/{id}/cancel",
 		router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.cancel)
+	r.Handle("POST /v1/admin/reservations/{id}/arrival-exceptions",
+		router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.reopen)
 }
 
 func (h *AdminHandler) principal(w http.ResponseWriter, r *http.Request) (authz.Principal, bool) {
@@ -193,4 +195,31 @@ func (h *AdminHandler) cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.OK(w, r, http.StatusOK, detail)
+}
+
+// reopenRequest is the arrival exception body; the service checks both fields.
+type reopenRequest struct {
+	Reason        string `json:"reason"`
+	ReopenMinutes int    `json:"reopen_minutes"`
+}
+
+func (h *AdminHandler) reopen(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[reopenRequest](r)
+	var lot admin.Lot
+	if err == nil {
+		lot, err = h.pilot(r.Context())
+	}
+	var detail AdminReservationDetail
+	if err == nil {
+		detail, err = h.svc.ReopenArrival(r.Context(), p, lot.ID, idOrNil(r.PathValue("id")), ReopenInput(req))
+	}
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusCreated, detail)
 }

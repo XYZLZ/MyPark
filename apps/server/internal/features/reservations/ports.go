@@ -74,6 +74,7 @@ type Repo interface {
 	ReadRepo
 	ExpiryRepo
 	AdminRepo
+	ReopenRepo
 	// SetTxLimits applies the driver-API lock and statement timeouts (M3B-55)
 	// to the current transaction.
 	SetTxLimits(ctx context.Context) error
@@ -362,4 +363,65 @@ type AdminRepo interface {
 	// LockInLot is LockForApply by lot and public id; ErrNotFound when the
 	// lot has none.
 	LockInLot(ctx context.Context, lotID int64, id uuid.UUID) (ApplyRow, error)
+}
+
+// ErrSpaceTaken means the exclusion constraint of one space, one active
+// reservation refused a space write: another reservation holds an overlapping
+// window on it. The chooser prevents it under the assignment lock; this is the
+// backstop, so the caller answers a domain error rather than a 500.
+var ErrSpaceTaken = errors.New("reservations: space taken")
+
+// ReopenRow is the locked reservation of an arrival exception: the apply row
+// (PolicyVersionID, ArrivalAt, PlateDisplay and Accessible are set) plus the
+// time it expired, nil unless it is expired_no_show.
+type ReopenRow struct {
+	ApplyRow
+	ExpiredAt *time.Time
+}
+
+// ReopenUser is the driver's own row as the reopen reads it, under FOR SHARE.
+type ReopenUser struct {
+	Status       string
+	Deleted      bool
+	BlockedUntil *time.Time
+}
+
+// NewArrivalException is the audit-trail row of one reopen.
+type NewArrivalException struct {
+	LotID, ReservationID, CreatedBy int64
+	Reason                          string
+	ReopenMinutes                   int
+	PreviousStatus                  Status
+	PreviousWindow, ReopenedWindow  Window
+	PreviousExpiredAt               *time.Time
+	PreviousBlockedUntil            *time.Time
+	Now                             time.Time
+}
+
+// ReopenRepo is the part of the storage port behind the arrival exception.
+// Like Repo, every method runs on the context transaction.
+type ReopenRepo interface {
+	// LockLotForBookingByID is LockLotForBooking by internal id (FOR SHARE).
+	LockLotForBookingByID(ctx context.Context, lotID int64) (Lot, error)
+	// LockForReopen locks the lot's reservation FOR UPDATE; ErrNotFound when
+	// the lot has none.
+	LockForReopen(ctx context.Context, lotID int64, id uuid.UUID) (ReopenRow, error)
+	// UserForReopen reads the driver's row FOR SHARE, never FOR UPDATE: users
+	// are last in the lock order. ErrNotFound when there is none.
+	UserForReopen(ctx context.Context, userID int64) (ReopenUser, error)
+	// HasOtherActive reports a pending_payment or confirmed reservation of the
+	// user other than reservationID.
+	HasOtherActive(ctx context.Context, userID, reservationID int64) (bool, error)
+	// Reopen returns an expired_no_show or confirmed reservation to confirmed
+	// with window w, expired_at null, reopened_at now and no space. It maps a
+	// 23505 on the one-active-per-driver index to ErrActiveExists.
+	Reopen(ctx context.Context, id int64, w Window, now time.Time) error
+	// ArrivalExceptionExists reports the reservation's exception row.
+	ArrivalExceptionExists(ctx context.Context, reservationID int64) (bool, error)
+	// InsertArrivalException stores the exception and returns its public id.
+	InsertArrivalException(ctx context.Context, e NewArrivalException) (uuid.UUID, error)
+	// LiftBlockIfSetAt clears the user's no-show block when it equals
+	// expiredAt + blockDays, the block the expiry at expiredAt set; ok is
+	// false when it was kept (none, or a later one).
+	LiftBlockIfSetAt(ctx context.Context, userID int64, expiredAt time.Time, blockDays int) (ok bool, err error)
 }

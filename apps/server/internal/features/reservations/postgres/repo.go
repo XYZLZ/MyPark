@@ -1004,6 +1004,9 @@ func (r *Repo) SetSpace(ctx context.Context, id int64, space *int64, waitingSinc
 		arg.AssignedAt = ts(*assignedAt)
 	}
 	n, err := r.q(ctx).SetReservationSpace(ctx, arg)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23P01" {
+		return reservations.ErrSpaceTaken
+	}
 	if err != nil {
 		return fmt.Errorf("reservations: set space of %d: %w", id, err)
 	}
@@ -1039,4 +1042,110 @@ func emptyNil(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// LockLotForBookingByID implements reservations.Repo.
+func (r *Repo) LockLotForBookingByID(ctx context.Context, lotID int64) (reservations.Lot, error) {
+	row, err := r.q(ctx).LockLotForBookingByID(ctx, lotID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.Lot{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.Lot{}, fmt.Errorf("reservations: lock lot %d: %w", lotID, err)
+	}
+	return reservations.Lot{
+		ID: row.ID, PublicID: row.PublicID, Closed: row.Status == "closed",
+		Capacity: int(row.Capacity), OutOfService: int(row.OutOfService),
+	}, nil
+}
+
+// LockForReopen implements reservations.Repo.
+func (r *Repo) LockForReopen(ctx context.Context, lotID int64, id uuid.UUID) (reservations.ReopenRow, error) {
+	row, err := r.q(ctx).LockReservationForReopen(ctx, dbgen.LockReservationForReopenParams{LotID: lotID, PublicID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.ReopenRow{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.ReopenRow{}, fmt.Errorf("reservations: lock reservation %s for reopen: %w", id, err)
+	}
+	out := dueRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.PolicyVersionID,
+		row.WindowStart, row.WindowEnd, row.ArrivalAt, row.FeeCents)
+	out.PlateDisplay, out.Accessible = row.PlateDisplay, row.AccessibleRequested
+	return reservations.ReopenRow{ApplyRow: out, ExpiredAt: optTime(row.ExpiredAt)}, nil
+}
+
+// UserForReopen implements reservations.Repo.
+func (r *Repo) UserForReopen(ctx context.Context, userID int64) (reservations.ReopenUser, error) {
+	row, err := r.q(ctx).GetUserForReopen(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reservations.ReopenUser{}, reservations.ErrNotFound
+	}
+	if err != nil {
+		return reservations.ReopenUser{}, fmt.Errorf("reservations: lock user %d for reopen: %w", userID, err)
+	}
+	return reservations.ReopenUser{Status: row.Status, Deleted: row.DeletedAt.Valid, BlockedUntil: optTime(row.ReservationBlockedUntil)}, nil
+}
+
+// HasOtherActive implements reservations.Repo.
+func (r *Repo) HasOtherActive(ctx context.Context, userID, reservationID int64) (bool, error) {
+	ok, err := r.q(ctx).HasOtherActiveReservation(ctx, dbgen.HasOtherActiveReservationParams{UserID: userID, ReservationID: reservationID})
+	if err != nil {
+		return false, fmt.Errorf("reservations: check other active of user %d: %w", userID, err)
+	}
+	return ok, nil
+}
+
+// Reopen implements reservations.Repo.
+func (r *Repo) Reopen(ctx context.Context, id int64, w reservations.Window, now time.Time) error {
+	n, err := r.q(ctx).ReopenReservation(ctx, dbgen.ReopenReservationParams{
+		ID: id, Now: ts(now), WindowStart: ts(w.Start), WindowEnd: ts(w.End),
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" && pgErr.ConstraintName == activeKey {
+		return reservations.ErrActiveExists
+	}
+	if err != nil {
+		return fmt.Errorf("reservations: reopen %d: %w", id, err)
+	}
+	if n != 1 {
+		return fmt.Errorf("reservations: reopen %d: neither confirmed nor expired_no_show", id)
+	}
+	return nil
+}
+
+// ArrivalExceptionExists implements reservations.Repo.
+func (r *Repo) ArrivalExceptionExists(ctx context.Context, reservationID int64) (bool, error) {
+	ok, err := r.q(ctx).ArrivalExceptionExists(ctx, reservationID)
+	if err != nil {
+		return false, fmt.Errorf("reservations: read arrival exception of %d: %w", reservationID, err)
+	}
+	return ok, nil
+}
+
+// InsertArrivalException implements reservations.Repo.
+func (r *Repo) InsertArrivalException(ctx context.Context, e reservations.NewArrivalException) (uuid.UUID, error) {
+	arg := dbgen.InsertArrivalExceptionParams{
+		LotID: e.LotID, ReservationID: e.ReservationID, Reason: e.Reason, ReopenMinutes: int32(e.ReopenMinutes),
+		PreviousStatus: string(e.PreviousStatus), PreviousStart: ts(e.PreviousWindow.Start), PreviousEnd: ts(e.PreviousWindow.End),
+		ReopenedStart: ts(e.ReopenedWindow.Start), ReopenedEnd: ts(e.ReopenedWindow.End), CreatedBy: e.CreatedBy, Now: ts(e.Now),
+	}
+	if e.PreviousExpiredAt != nil {
+		arg.PreviousExpiredAt = ts(*e.PreviousExpiredAt)
+	}
+	if e.PreviousBlockedUntil != nil {
+		arg.PreviousBlockedUntil = ts(*e.PreviousBlockedUntil)
+	}
+	id, err := r.q(ctx).InsertArrivalException(ctx, arg)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("reservations: insert arrival exception of %d: %w", e.ReservationID, err)
+	}
+	return id, nil
+}
+
+// LiftBlockIfSetAt implements reservations.Repo.
+func (r *Repo) LiftBlockIfSetAt(ctx context.Context, userID int64, expiredAt time.Time, blockDays int) (bool, error) {
+	n, err := r.q(ctx).LiftNoShowBlock(ctx, dbgen.LiftNoShowBlockParams{UserID: userID, ExpiredAt: ts(expiredAt), BlockDays: int32(blockDays)})
+	if err != nil {
+		return false, fmt.Errorf("reservations: lift block of user %d: %w", userID, err)
+	}
+	return n == 1, nil
 }

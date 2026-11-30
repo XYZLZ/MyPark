@@ -12,6 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const arrivalExceptionExists = `-- name: ArrivalExceptionExists :one
+select exists (select 1 from arrival_exceptions where reservation_id = $1) as found
+`
+
+func (q *Queries) ArrivalExceptionExists(ctx context.Context, reservationID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, arrivalExceptionExists, reservationID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const blockUserReservations = `-- name: BlockUserReservations :one
 update users
 set reservation_blocked_until = greatest(coalesce(reservation_blocked_until, $1::timestamptz),
@@ -763,6 +774,26 @@ func (q *Queries) GetReservationQR(ctx context.Context, arg GetReservationQRPara
 	return i, err
 }
 
+const getUserForReopen = `-- name: GetUserForReopen :one
+select status, deleted_at, reservation_blocked_until from users where id = $1 for share
+`
+
+type GetUserForReopenRow struct {
+	Status                  string
+	DeletedAt               pgtype.Timestamptz
+	ReservationBlockedUntil pgtype.Timestamptz
+}
+
+// The driver's own row FOR SHARE: never FOR UPDATE, so a create of the same
+// driver (FOR SHARE too) does not wait for it, and users stay last in the lock
+// order. The block undo UPDATE comes after everything else.
+func (q *Queries) GetUserForReopen(ctx context.Context, id int64) (GetUserForReopenRow, error) {
+	row := q.db.QueryRow(ctx, getUserForReopen, id)
+	var i GetUserForReopenRow
+	err := row.Scan(&i.Status, &i.DeletedAt, &i.ReservationBlockedUntil)
+	return i, err
+}
+
 const getVehicleForShare = `-- name: GetVehicleForShare :one
 select id, public_id, plate_display, make, model, color
 from vehicles
@@ -814,6 +845,25 @@ func (q *Queries) HasActiveReservation(ctx context.Context, userID int64) (bool,
 	return active, err
 }
 
+const hasOtherActiveReservation = `-- name: HasOtherActiveReservation :one
+select exists (
+    select 1 from reservations
+    where user_id = $1 and id <> $2 and status in ('pending_payment', 'confirmed')
+) as active
+`
+
+type HasOtherActiveReservationParams struct {
+	UserID        int64
+	ReservationID int64
+}
+
+func (q *Queries) HasOtherActiveReservation(ctx context.Context, arg HasOtherActiveReservationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOtherActiveReservation, arg.UserID, arg.ReservationID)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
 const incSlotLoads = `-- name: IncSlotLoads :exec
 update reservation_slot_loads set held = held + 1
 where lot_id = $1 and slot_start >= $2 and slot_start < $3
@@ -828,6 +878,55 @@ type IncSlotLoadsParams struct {
 func (q *Queries) IncSlotLoads(ctx context.Context, arg IncSlotLoadsParams) error {
 	_, err := q.db.Exec(ctx, incSlotLoads, arg.LotID, arg.WindowStart, arg.WindowEnd)
 	return err
+}
+
+const insertArrivalException = `-- name: InsertArrivalException :one
+insert into arrival_exceptions (
+    lot_id, reservation_id, reason, reopen_minutes, previous_status, previous_window,
+    previous_expired_at, previous_blocked_until, reopened_window, created_by, created_at)
+values (
+    $1, $2, $3, $4, $5,
+    tstzrange($6::timestamptz, $7::timestamptz, '[)'),
+    $8::timestamptz, $9::timestamptz,
+    tstzrange($10::timestamptz, $11::timestamptz, '[)'), $12, $13)
+returning public_id
+`
+
+type InsertArrivalExceptionParams struct {
+	LotID                int64
+	ReservationID        int64
+	Reason               string
+	ReopenMinutes        int32
+	PreviousStatus       string
+	PreviousStart        pgtype.Timestamptz
+	PreviousEnd          pgtype.Timestamptz
+	PreviousExpiredAt    pgtype.Timestamptz
+	PreviousBlockedUntil pgtype.Timestamptz
+	ReopenedStart        pgtype.Timestamptz
+	ReopenedEnd          pgtype.Timestamptz
+	CreatedBy            int64
+	Now                  pgtype.Timestamptz
+}
+
+func (q *Queries) InsertArrivalException(ctx context.Context, arg InsertArrivalExceptionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertArrivalException,
+		arg.LotID,
+		arg.ReservationID,
+		arg.Reason,
+		arg.ReopenMinutes,
+		arg.PreviousStatus,
+		arg.PreviousStart,
+		arg.PreviousEnd,
+		arg.PreviousExpiredAt,
+		arg.PreviousBlockedUntil,
+		arg.ReopenedStart,
+		arg.ReopenedEnd,
+		arg.CreatedBy,
+		arg.Now,
+	)
+	var public_id uuid.UUID
+	err := row.Scan(&public_id)
+	return public_id, err
 }
 
 const insertReservation = `-- name: InsertReservation :one
@@ -893,6 +992,30 @@ func (q *Queries) InsertReservation(ctx context.Context, arg InsertReservationPa
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const liftNoShowBlock = `-- name: LiftNoShowBlock :execrows
+update users
+set reservation_blocked_until = null
+where id = $1
+  and reservation_blocked_until = $2::timestamptz + $3::int * interval '1 day'
+`
+
+type LiftNoShowBlockParams struct {
+	UserID    int64
+	ExpiredAt pgtype.Timestamptz
+	BlockDays int32
+}
+
+// Clears the block only when it equals the one the expiry at @expired_at set
+// (BlockUserReservations computes now + days in SQL, so the same expression
+// gives the same microsecond): a later block of another no-show stays.
+func (q *Queries) LiftNoShowBlock(ctx context.Context, arg LiftNoShowBlockParams) (int64, error) {
+	result, err := q.db.Exec(ctx, liftNoShowBlock, arg.UserID, arg.ExpiredAt, arg.BlockDays)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listDueNoShows = `-- name: ListDueNoShows :many
@@ -1613,6 +1736,37 @@ func (q *Queries) LockLotForBooking(ctx context.Context, publicID uuid.UUID) (Lo
 	return i, err
 }
 
+const lockLotForBookingByID = `-- name: LockLotForBookingByID :one
+select l.id, l.public_id, l.status, l.capacity,
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
+from lots l
+where l.id = $1
+for share of l
+`
+
+type LockLotForBookingByIDRow struct {
+	ID           int64
+	PublicID     uuid.UUID
+	Status       string
+	Capacity     int32
+	OutOfService int32
+}
+
+// LockLotForBooking by internal id, for the admin reopen, which already knows
+// the lot: the same columns, the lot row FOR SHARE, first in the lock order.
+func (q *Queries) LockLotForBookingByID(ctx context.Context, id int64) (LockLotForBookingByIDRow, error) {
+	row := q.db.QueryRow(ctx, lockLotForBookingByID, id)
+	var i LockLotForBookingByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Status,
+		&i.Capacity,
+		&i.OutOfService,
+	)
+	return i, err
+}
+
 const lockReservationForApply = `-- name: LockReservationForApply :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
@@ -1707,6 +1861,60 @@ func (q *Queries) LockReservationForEntry(ctx context.Context, arg LockReservati
 		&i.SpaceID,
 		&i.WindowStart,
 		&i.WindowEnd,
+	)
+	return i, err
+}
+
+const lockReservationForReopen = `-- name: LockReservationForReopen :one
+select r.id, r.public_id, r.user_id, r.lot_id, r.status, r.policy_version_id,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.expired_at, r.accessible_requested, r.fee_cents, v.plate_display
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+where r.lot_id = $1 and r.public_id = $2
+for update of r
+`
+
+type LockReservationForReopenParams struct {
+	LotID    int64
+	PublicID uuid.UUID
+}
+
+type LockReservationForReopenRow struct {
+	ID                  int64
+	PublicID            uuid.UUID
+	UserID              int64
+	LotID               int64
+	Status              string
+	PolicyVersionID     int64
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	ArrivalAt           pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	AccessibleRequested bool
+	FeeCents            int64
+	PlateDisplay        string
+}
+
+// The reopen's reservation lock, by lot and public id (another lot's is not
+// found): the columns its eligibility, the block undo and the email read.
+func (q *Queries) LockReservationForReopen(ctx context.Context, arg LockReservationForReopenParams) (LockReservationForReopenRow, error) {
+	row := q.db.QueryRow(ctx, lockReservationForReopen, arg.LotID, arg.PublicID)
+	var i LockReservationForReopenRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.UserID,
+		&i.LotID,
+		&i.Status,
+		&i.PolicyVersionID,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.ArrivalAt,
+		&i.ExpiredAt,
+		&i.AccessibleRequested,
+		&i.FeeCents,
+		&i.PlateDisplay,
 	)
 	return i, err
 }
@@ -2025,6 +2233,38 @@ func (q *Queries) ReadSlotLoads(ctx context.Context, arg ReadSlotLoadsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const reopenReservation = `-- name: ReopenReservation :execrows
+update reservations
+set status = 'confirmed', expired_at = null, reopened_at = $1,
+    hold_window = tstzrange($2::timestamptz, $3::timestamptz, '[)'),
+    space_id = null, space_assigned_at = null, space_waiting_since = null, updated_at = $1
+where id = $4 and status in ('confirmed', 'expired_no_show')
+`
+
+type ReopenReservationParams struct {
+	Now         pgtype.Timestamptz
+	WindowStart pgtype.Timestamptz
+	WindowEnd   pgtype.Timestamptz
+	ID          int64
+}
+
+// Returns an expired or closed-window reservation to confirmed with the new
+// window, and clears the space columns: the caller chooses a space afterwards
+// under the assignment lock, so the space exclusion constraint cannot fire here.
+// A 23505 on reservations_user_active_key means the driver booked meanwhile.
+func (q *Queries) ReopenReservation(ctx context.Context, arg ReopenReservationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reopenReservation,
+		arg.Now,
+		arg.WindowStart,
+		arg.WindowEnd,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const reservedSpacesDigest = `-- name: ReservedSpacesDigest :one

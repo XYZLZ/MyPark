@@ -585,3 +585,69 @@ set space_id = sqlc.narg('space_id')::bigint,
     space_assigned_at = sqlc.narg('assigned_at')::timestamptz,
     updated_at = @now
 where id = @id and status = 'confirmed';
+
+-- name: LockLotForBookingByID :one
+-- LockLotForBooking by internal id, for the admin reopen, which already knows
+-- the lot: the same columns, the lot row FOR SHARE, first in the lock order.
+select l.id, l.public_id, l.status, l.capacity,
+       (select count(*) from spaces s where s.lot_id = l.id and s.status = 'out_of_service' and s.retired_at is null)::int as out_of_service
+from lots l
+where l.id = @id
+for share of l;
+
+-- name: LockReservationForReopen :one
+-- The reopen's reservation lock, by lot and public id (another lot's is not
+-- found): the columns its eligibility, the block undo and the email read.
+select r.id, r.public_id, r.user_id, r.lot_id, r.status, r.policy_version_id,
+       lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
+       r.arrival_at, r.expired_at, r.accessible_requested, r.fee_cents, v.plate_display
+from reservations r
+join vehicles v on v.id = r.vehicle_id
+where r.lot_id = @lot_id and r.public_id = @public_id
+for update of r;
+
+-- name: GetUserForReopen :one
+-- The driver's own row FOR SHARE: never FOR UPDATE, so a create of the same
+-- driver (FOR SHARE too) does not wait for it, and users stay last in the lock
+-- order. The block undo UPDATE comes after everything else.
+select status, deleted_at, reservation_blocked_until from users where id = @id for share;
+
+-- name: HasOtherActiveReservation :one
+select exists (
+    select 1 from reservations
+    where user_id = @user_id and id <> @reservation_id and status in ('pending_payment', 'confirmed')
+) as active;
+
+-- name: ReopenReservation :execrows
+-- Returns an expired or closed-window reservation to confirmed with the new
+-- window, and clears the space columns: the caller chooses a space afterwards
+-- under the assignment lock, so the space exclusion constraint cannot fire here.
+-- A 23505 on reservations_user_active_key means the driver booked meanwhile.
+update reservations
+set status = 'confirmed', expired_at = null, reopened_at = @now,
+    hold_window = tstzrange(@window_start::timestamptz, @window_end::timestamptz, '[)'),
+    space_id = null, space_assigned_at = null, space_waiting_since = null, updated_at = @now
+where id = @id and status in ('confirmed', 'expired_no_show');
+
+-- name: ArrivalExceptionExists :one
+select exists (select 1 from arrival_exceptions where reservation_id = @reservation_id) as found;
+
+-- name: InsertArrivalException :one
+insert into arrival_exceptions (
+    lot_id, reservation_id, reason, reopen_minutes, previous_status, previous_window,
+    previous_expired_at, previous_blocked_until, reopened_window, created_by, created_at)
+values (
+    @lot_id, @reservation_id, @reason, @reopen_minutes, @previous_status,
+    tstzrange(@previous_start::timestamptz, @previous_end::timestamptz, '[)'),
+    sqlc.narg('previous_expired_at')::timestamptz, sqlc.narg('previous_blocked_until')::timestamptz,
+    tstzrange(@reopened_start::timestamptz, @reopened_end::timestamptz, '[)'), @created_by, @now)
+returning public_id;
+
+-- name: LiftNoShowBlock :execrows
+-- Clears the block only when it equals the one the expiry at @expired_at set
+-- (BlockUserReservations computes now + days in SQL, so the same expression
+-- gives the same microsecond): a later block of another no-show stays.
+update users
+set reservation_blocked_until = null
+where id = @user_id
+  and reservation_blocked_until = sqlc.arg(expired_at)::timestamptz + sqlc.arg(block_days)::int * interval '1 day';

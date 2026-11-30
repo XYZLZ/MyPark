@@ -42,6 +42,7 @@ const (
 	// M4 admin actions (design 13). Every mutation carries a reason.
 	ReservationViewed           = "reservation.viewed"
 	ReservationCancelledByAdmin = "reservation.cancelled_by_admin"
+	ReservationArrivalException = "reservation.arrival_exception"
 	StayViewed                  = "stay.viewed"
 	StayForceClosed             = "stay.force_closed"
 	StayLostTicketMarked        = "stay.lost_ticket_marked"

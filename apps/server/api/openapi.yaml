@@ -1512,7 +1512,6 @@ paths:
         is lifted. The fee stays paid. Audited as `reservation.arrival_exception`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       requestBody:
         required: true
         content:
