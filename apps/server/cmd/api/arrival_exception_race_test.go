@@ -220,3 +220,69 @@ func TestReopen_TwoAdminsAtOnce(t *testing.T) {
 	}
 	testsupport.AssertSlotInvariant(t, e.db.App, e.lotID)
 }
+
+// The deterministic half of the create race (preflight F4). The create's hold
+// window overlaps the reopen's, and the test holds the shared slot rows: the
+// create has inserted its reservation and waits on the slots, uncommitted.
+// The reopen then meets the same driver. It queues on the users row the create
+// holds FOR SHARE; once the create commits it finds the driver booked
+// (HasOtherActive), and the unique index backs that check if the reopen ever
+// got as far as its status update (the 23505 mapping). Either way the answer
+// is a plain 409, never a lock error or a 500. Lock queues are FIFO, so the
+// "remove the ordering and get 40P01" demonstration cannot be reproduced here.
+func TestReopen_RaceWithCreateOverlappingWindow(t *testing.T) {
+	e := newFeeEnv(t)
+	d := testsupport.SeedDrivers(t, e.db, 1)[0]
+	id, _ := e.missed(d, true, missedNow)
+	c := newAdminRsvCalls(e)
+	tok := e.token(d)
+	start, end := time.Date(2026, 12, 1, 14, 30, 0, 0, time.UTC), time.Date(2026, 12, 1, 14, 50, 0, 0, time.UTC)
+	// The rows exist (committed), so the create's slot step waits on their lock.
+	if _, err := e.db.Super.Exec(t.Context(), `insert into reservation_slot_loads (lot_id, slot_start, held)
+		select $1, s, 0 from generate_series($2::timestamptz, $3::timestamptz - interval '5 minutes', interval '5 minutes') s
+		on conflict do nothing`, e.lotID, start, end); err != nil {
+		t.Fatal(err)
+	}
+
+	hold, err := e.db.App.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(t.Context()) }()
+	if _, err := hold.Exec(t.Context(), `select 1 from reservation_slot_loads
+		where lot_id = $1 and slot_start >= $2 and slot_start < $3 order by slot_start for update`, e.lotID, start, end); err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		wg                     sync.WaitGroup
+		reopenCode, createCode int
+		reopenBody, createResp map[string]any
+	)
+	wg.Go(func() {
+		createCode, createResp = (&rsvEnv{lotEnv: e.lotEnv}).post(tok, "/v1/reservations",
+			map[string]any{"lot_id": e.publicID, "vehicle_id": d.VehicleID.String(), "arrival_at": "2026-12-01T14:40:00Z"})
+	})
+	waitBlocked(t, e.db, 1) // the create inserted its reservation and waits on the slots
+	wg.Go(func() { reopenCode, reopenBody = c.reopen(id, 15) })
+	waitBlocked(t, e.db, 2)
+	if err := hold.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+
+	e.wantNoDeadlock()
+	if createCode != http.StatusCreated {
+		t.Fatalf("create = %d %v, want 201", createCode, createResp)
+	}
+	if reopenCode != http.StatusConflict || errCode(reopenBody) != "reservation.active_exists" {
+		t.Fatalf("reopen = %d %v, want 409 reservation.active_exists", reopenCode, reopenBody)
+	}
+	if n := e.count(`select count(*) from reservations where user_id = $1 and status in ('pending_payment', 'confirmed')`, d.UserID); n != 1 {
+		t.Errorf("live reservations of the driver = %d, want 1", n)
+	}
+	if st := e.status(id); st != "expired_no_show" || e.exceptions(id) != 0 {
+		t.Errorf("status = %s exceptions = %d, want the reopen to have written nothing", st, e.exceptions(id))
+	}
+	testsupport.AssertSlotInvariant(t, e.db.App, e.lotID)
+}

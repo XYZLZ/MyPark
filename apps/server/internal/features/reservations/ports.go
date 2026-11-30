@@ -377,9 +377,11 @@ var ErrSpaceTaken = errors.New("reservations: space taken")
 type ReopenRow struct {
 	ApplyRow
 	ExpiredAt *time.Time
+	// SpaceCode is the code of the space the row holds, "" without one.
+	SpaceCode string
 }
 
-// ReopenUser is the driver's own row as the reopen reads it, under FOR SHARE.
+// ReopenUser is the driver's own row as the reopen reads it, under FOR NO KEY UPDATE.
 type ReopenUser struct {
 	Status       string
 	Deleted      bool
@@ -406,8 +408,8 @@ type ReopenRepo interface {
 	// LockForReopen locks the lot's reservation FOR UPDATE; ErrNotFound when
 	// the lot has none.
 	LockForReopen(ctx context.Context, lotID int64, id uuid.UUID) (ReopenRow, error)
-	// UserForReopen reads the driver's row FOR SHARE, never FOR UPDATE: users
-	// are last in the lock order. ErrNotFound when there is none.
+	// UserForReopen reads the driver's row FOR NO KEY UPDATE, after the reservation
+	// row: users are last in the lock order. ErrNotFound when there is none.
 	UserForReopen(ctx context.Context, userID int64) (ReopenUser, error)
 	// HasOtherActive reports a pending_payment or confirmed reservation of the
 	// user other than reservationID.

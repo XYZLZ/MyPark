@@ -200,7 +200,7 @@ func (h *AdminHandler) cancel(w http.ResponseWriter, r *http.Request) {
 // reopenRequest is the arrival exception body; the service checks both fields.
 type reopenRequest struct {
 	Reason        string `json:"reason"`
-	ReopenMinutes int    `json:"reopen_minutes"`
+	ReopenMinutes *int   `json:"reopen_minutes"`
 }
 
 func (h *AdminHandler) reopen(w http.ResponseWriter, r *http.Request) {

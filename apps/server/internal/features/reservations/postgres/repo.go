@@ -1071,7 +1071,7 @@ func (r *Repo) LockForReopen(ctx context.Context, lotID int64, id uuid.UUID) (re
 	out := dueRow(row.ID, row.PublicID, row.UserID, row.LotID, row.Status, row.PolicyVersionID,
 		row.WindowStart, row.WindowEnd, row.ArrivalAt, row.FeeCents)
 	out.PlateDisplay, out.Accessible = row.PlateDisplay, row.AccessibleRequested
-	return reservations.ReopenRow{ApplyRow: out, ExpiredAt: optTime(row.ExpiredAt)}, nil
+	return reservations.ReopenRow{ApplyRow: out, ExpiredAt: optTime(row.ExpiredAt), SpaceCode: row.SpaceCode}, nil
 }
 
 // UserForReopen implements reservations.Repo.

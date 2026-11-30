@@ -600,17 +600,19 @@ for share of l;
 -- found): the columns its eligibility, the block undo and the email read.
 select r.id, r.public_id, r.user_id, r.lot_id, r.status, r.policy_version_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.expired_at, r.accessible_requested, r.fee_cents, v.plate_display
+       r.arrival_at, r.expired_at, r.accessible_requested, r.fee_cents, v.plate_display,
+       coalesce((select sp.code from spaces sp where sp.id = r.space_id), '')::text as space_code
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.lot_id = @lot_id and r.public_id = @public_id
 for update of r;
 
 -- name: GetUserForReopen :one
--- The driver's own row FOR SHARE: never FOR UPDATE, so a create of the same
--- driver (FOR SHARE too) does not wait for it, and users stay last in the lock
--- order. The block undo UPDATE comes after everything else.
-select status, deleted_at, reservation_blocked_until from users where id = @id for share;
+-- The driver's own row FOR NO KEY UPDATE, taken after the reservation row so
+-- users stay last in the lock order. Taking it exclusive up front means the block
+-- undo is no share-to-exclusive upgrade, and a create of the same driver (FOR
+-- SHARE) simply queues behind the reopen.
+select status, deleted_at, reservation_blocked_until from users where id = @id for no key update;
 
 -- name: HasOtherActiveReservation :one
 select exists (

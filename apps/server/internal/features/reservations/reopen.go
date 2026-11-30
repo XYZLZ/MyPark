@@ -33,10 +33,11 @@ const (
 )
 
 // ReopenInput is the arrival exception request. Reason is checked by
-// admin.ParseReason; ReopenMinutes 0 means the default.
+// admin.ParseReason; a nil ReopenMinutes means the default, and any given value
+// must be 5 to 30 in steps of 5 (an explicit 0 is 422).
 type ReopenInput struct {
 	Reason        string
-	ReopenMinutes int
+	ReopenMinutes *int
 }
 
 // ReopenWindow is D3: it starts on the current 5-minute slot and ends on the
@@ -81,15 +82,19 @@ func notEligible(reason string) error {
 // 7) with the driver's users row last:
 //
 //	lots (FOR SHARE) -> lot_occupancy -> the reservation (FOR UPDATE, re-read)
-//	-> the driver's users row (FOR SHARE) -> the status update (before any slot
+//	-> the driver's users row (FOR NO KEY UPDATE, so the block undo needs no
+//	share-to-exclusive upgrade and a create of the same driver queues behind it) -> the status update (before any slot
 //	lock, so a concurrent create of the driver collides on the unique index and
 //	not on the slots) -> slot loads, ascending -> the space assignment lock ->
-//	spaces -> the users UPDATE of the block undo (the row held FOR SHARE) ->
+//	spaces -> the users UPDATE of the block undo (the row already held) ->
 //	alerts -> arrival_exceptions -> audit_log -> outbox_messages.
 //
 // The no-show job takes the reservation, then slots, then users, in the same
 // direction, and skips a reservation this holds (SKIP LOCKED); one it already
 // holds is waited for here, and the re-read then sees expired_no_show.
+//
+// Two reopens of one driver are serialized by the lot_occupancy lock, which
+// both take before the users row.
 func (s *Service) ReopenArrival(ctx context.Context, p authz.Principal, lotID int64, id uuid.UUID, in ReopenInput) (AdminReservationDetail, error) {
 	if err := admin.Require(p); err != nil {
 		return AdminReservationDetail{}, err
@@ -98,9 +103,9 @@ func (s *Service) ReopenArrival(ctx context.Context, p authz.Principal, lotID in
 	if err != nil {
 		return AdminReservationDetail{}, err
 	}
-	minutes := in.ReopenMinutes
-	if minutes == 0 {
-		minutes = defaultReopenMinutes
+	minutes := defaultReopenMinutes
+	if in.ReopenMinutes != nil {
+		minutes = *in.ReopenMinutes
 	}
 	if minutes < 5 || minutes > 30 || minutes%5 != 0 {
 		return AdminReservationDetail{}, keyset.FieldError("reopen_minutes", "oneof", "5 10 15 20 25 30")
@@ -234,7 +239,10 @@ func (s *Service) reopenSlots(ctx context.Context, lot Lot, rsv ReopenRow, w Win
 // reopenSpace writes the chosen space (assigned now), or the waiting state and
 // its alert when none is free: the money is paid, so a missing space waits
 // like a confirm inside its window (slice 2 D4). A space the exclusion
-// constraint refuses anyway is a conflict, never a 500.
+// constraint refuses anyway is a conflict, never a 500. That backstop is
+// believed unreachable: the advisory lock held here through SetSpace is the
+// only way to choose a space, so 23P01 needs a writer that bypasses it. The
+// error aborts the transaction, so the refusal rolls the whole reopen back.
 func (s *Service) reopenSpace(ctx context.Context, rsv ReopenRow, asg Assignment, found bool, now time.Time) error {
 	if !found {
 		if err := s.repo.SetSpace(ctx, rsv.ID, nil, &now, nil, now); err != nil {
@@ -294,6 +302,9 @@ func (s *Service) reopenRecord(ctx context.Context, p authz.Principal, rsv Reope
 		return err
 	}
 	before := map[string]any{"status": string(rsv.Status), "window": windowJSON(rsv.Window), "expired_at": nil}
+	if rsv.Status == StatusConfirmed && rsv.SpaceCode != "" {
+		before["space"] = rsv.SpaceCode // released by the reopen
+	}
 	if rsv.ExpiredAt != nil {
 		before["expired_at"] = rsv.ExpiredAt.UTC().Format(time.RFC3339)
 	}

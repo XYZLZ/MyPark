@@ -181,6 +181,9 @@ func TestReopen_FromConfirmedClosedWindow(t *testing.T) {
 	if h := e.held(); h != 4 {
 		t.Errorf("slot rows holding = %d, want 4 (old window released, new held)", h)
 	}
+	if row := testsupport.AssertAudited(t, e.db.Super, "reservation.arrival_exception", id); row.Before["space"] != "E001" || row.After["space"] != "E001" {
+		t.Errorf("audit space before %v after %v, want E001 both", row.Before["space"], row.After["space"])
+	}
 	e.invariants()
 }
 
@@ -255,6 +258,12 @@ func TestReopen_Eligibility(t *testing.T) {
 		code, body := c.reopen(id, 7)
 		if code != http.StatusUnprocessableEntity || errCode(body) != "validation.failed" {
 			t.Errorf("reopen_minutes 7 = %d %v, want 422 validation.failed", code, body)
+		}
+		for _, m := range []int{0, 3, 35} {
+			code, body = c.reopenBody(id, map[string]any{"reason": reopenReason, "reopen_minutes": m})
+			if code != http.StatusUnprocessableEntity || errCode(body) != "validation.failed" {
+				t.Errorf("explicit reopen_minutes %d = %d %v, want 422 validation.failed", m, code, body)
+			}
 		}
 		code, body = c.reopenBody(id, map[string]any{"reason": "ab"})
 		if code != http.StatusUnprocessableEntity || errCode(body) != "admin.reason_required" {

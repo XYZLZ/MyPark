@@ -775,7 +775,7 @@ func (q *Queries) GetReservationQR(ctx context.Context, arg GetReservationQRPara
 }
 
 const getUserForReopen = `-- name: GetUserForReopen :one
-select status, deleted_at, reservation_blocked_until from users where id = $1 for share
+select status, deleted_at, reservation_blocked_until from users where id = $1 for no key update
 `
 
 type GetUserForReopenRow struct {
@@ -784,9 +784,10 @@ type GetUserForReopenRow struct {
 	ReservationBlockedUntil pgtype.Timestamptz
 }
 
-// The driver's own row FOR SHARE: never FOR UPDATE, so a create of the same
-// driver (FOR SHARE too) does not wait for it, and users stay last in the lock
-// order. The block undo UPDATE comes after everything else.
+// The driver's own row FOR NO KEY UPDATE, taken after the reservation row so
+// users stay last in the lock order. Taking it exclusive up front means the block
+// undo is no share-to-exclusive upgrade, and a create of the same driver (FOR
+// SHARE) simply queues behind the reopen.
 func (q *Queries) GetUserForReopen(ctx context.Context, id int64) (GetUserForReopenRow, error) {
 	row := q.db.QueryRow(ctx, getUserForReopen, id)
 	var i GetUserForReopenRow
@@ -1868,7 +1869,8 @@ func (q *Queries) LockReservationForEntry(ctx context.Context, arg LockReservati
 const lockReservationForReopen = `-- name: LockReservationForReopen :one
 select r.id, r.public_id, r.user_id, r.lot_id, r.status, r.policy_version_id,
        lower(r.hold_window)::timestamptz as window_start, upper(r.hold_window)::timestamptz as window_end,
-       r.arrival_at, r.expired_at, r.accessible_requested, r.fee_cents, v.plate_display
+       r.arrival_at, r.expired_at, r.accessible_requested, r.fee_cents, v.plate_display,
+       coalesce((select sp.code from spaces sp where sp.id = r.space_id), '')::text as space_code
 from reservations r
 join vehicles v on v.id = r.vehicle_id
 where r.lot_id = $1 and r.public_id = $2
@@ -1894,6 +1896,7 @@ type LockReservationForReopenRow struct {
 	AccessibleRequested bool
 	FeeCents            int64
 	PlateDisplay        string
+	SpaceCode           string
 }
 
 // The reopen's reservation lock, by lot and public id (another lot's is not
@@ -1915,6 +1918,7 @@ func (q *Queries) LockReservationForReopen(ctx context.Context, arg LockReservat
 		&i.AccessibleRequested,
 		&i.FeeCents,
 		&i.PlateDisplay,
+		&i.SpaceCode,
 	)
 	return i, err
 }
