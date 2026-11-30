@@ -33,7 +33,7 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const actionRef = useRef<HTMLButtonElement>(null);
-  const cameraRef = useRef<HTMLButtonElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // The server rendered `me`; every action asks for the counts again.
@@ -45,8 +45,9 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
   const showError = (failure: unknown) =>
     setError(translateError(tAll as Translator, failure instanceof ApiError ? failure : new ApiError({ code: 'client.network', message: 'failed' })));
 
-  async function run(task: () => Promise<void>) {
-    if (inFlight.current) return;
+  /** Runs one request at a time; false when another one was still going and this call did nothing. */
+  async function run(task: () => Promise<void>): Promise<boolean> {
+    if (inFlight.current) return false;
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -56,14 +57,18 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
       inFlight.current = false;
       setBusy(false);
     }
+    return true;
   }
 
   const { state: camera, start: startCamera, stop: stopCamera, videoRef } = useBarcodeScanner({ onCode: (code) => void handleCode(code), enabled: !busy });
 
-  function handleCode(code: string): Promise<void> {
-    return run(async () => {
+  /** True when the code got an answer (a pass or a refusal), false when it was ignored or the request failed. */
+  async function handleCode(code: string): Promise<boolean> {
+    let answered = false;
+    await run(async () => {
       try {
         const result = await scanPass(code);
+        answered = true;
         if (result.outcome === 'ok' && result.pass && result.next_action) {
           setView({ kind: 'ready', pass: result.pass, action: result.next_action });
         } else {
@@ -74,6 +79,7 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
         showError(failure);
       }
     });
+    return answered;
   }
 
   function handleAction(pass: AttendantPass, action: Action) {
@@ -86,7 +92,7 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
           // Someone else moved the pass: show where it stands instead of the action.
           const status = failure.details.status;
           setView(NONE);
-          setError(t('conflict', { status: typeof status === 'string' ? statusLabel(status) : '' }));
+          setError(typeof status === 'string' && t.has(`status.${status}`) ? t('conflict', { status: statusLabel(status) }) : t('conflictUnknown'));
         } else {
           showError(failure);
         }
@@ -99,8 +105,12 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
   const kind = view.kind;
   useEffect(() => {
     if (kind === 'ready') actionRef.current?.focus();
-    else if (kind === 'refused' || kind === 'done') (cameraRef.current ?? inputRef.current)?.focus();
-  }, [kind, view]);
+    else if (kind === 'refused' || kind === 'done') inputRef.current?.focus();
+  }, [kind]);
+  // A failed scan or a 409 leaves no other control to land on, so the alert takes focus.
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
   const message =
     view.kind === 'done'
@@ -120,7 +130,7 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
         {t('summary', { place: place.place.name, inside: place.place.inside, capacity: place.place.capacity })}
       </h1>
 
-      {error ? <Banner tone="error">{error}</Banner> : null}
+      {error ? <Banner ref={errorRef} tone="error">{error}</Banner> : null}
 
       <section aria-labelledby="attendant-scan" className="flex min-w-0 flex-col gap-3">
         <h2 id="attendant-scan" className="text-lg font-bold">
@@ -131,7 +141,6 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
         ) : (
           <>
             <Button
-              ref={cameraRef}
               variant={cameraOn ? 'outline' : 'primary'}
               onClick={cameraOn ? stopCamera : startCamera}
               disabled={busy && !cameraOn}
@@ -141,7 +150,7 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
             </Button>
             <video
               ref={videoRef}
-              aria-label={t('scan.videoLabel')}
+              aria-hidden="true"
               muted
               playsInline
               className={`aspect-[4/3] w-full max-w-full rounded-control bg-ink object-cover ${cameraOn ? '' : 'hidden'}`}
@@ -161,10 +170,10 @@ export function CheckInScreen({ me }: { me: AttendantMe }) {
         <h2 id="attendant-manual" className="text-lg font-bold">
           {t('manual.title')}
         </h2>
-        <ManualCodeForm onSubmit={(code) => void handleCode(code)} busy={busy && view.kind !== 'ready'} inputRef={inputRef} />
+        <ManualCodeForm onSubmit={handleCode} busy={busy} inputRef={inputRef} />
       </section>
 
-      <div role="status" className="min-w-0 break-words text-base font-semibold text-ink empty:hidden">
+      <div role="status" className="min-w-0 break-words text-base font-semibold text-ink">
         {message}
       </div>
 

@@ -80,7 +80,15 @@ export function useBarcodeScanner({ onCode, enabled }: { onCode: (code: string) 
       }
       if (run !== runRef.current) return;
       const Detector = (window as unknown as { BarcodeDetector: DetectorConstructor }).BarcodeDetector;
-      const detector = new Detector({ formats: ['qr_code'] });
+      let detector: Detector;
+      try {
+        detector = new Detector({ formats: ['qr_code'] });
+      } catch {
+        // BarcodeDetector exists but cannot read QR codes here: close the camera and fall back to typing.
+        release();
+        setPhase('error');
+        return;
+      }
       let busy = false;
       timerRef.current = setInterval(() => {
         if (busy || !videoRef.current) return;

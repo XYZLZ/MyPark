@@ -211,7 +211,6 @@
       "title": "Scan pass",
       "start": "Scan pass",
       "stop": "Stop camera",
-      "videoLabel": "Camera view",
       "starting": "Opening the camera…",
       "scanning": "Point at the pass QR code.",
       "unsupported": "This browser cannot scan. Type the pass code.",
@@ -223,7 +222,6 @@
       "label": "Pass code",
       "hint": "With or without dashes, for example ABCD-EFGH-JKMN-PQRS.",
       "submit": "Find pass",
-      "submitting": "Searching…",
       "empty": "Type the pass code."
     },
     "result": {
@@ -253,7 +251,8 @@
       "exited": "This pass has already checked out.",
       "expired": "This pass expired at midnight."
     },
-    "conflict": "The pass status changed. It is now: {status}. Scan it again."
+    "conflict": "The pass status changed. It is now: {status}. Scan it again.",
+    "conflictUnknown": "The pass status changed. Scan it again."
   },
   "accountBlocked": {
     "title": "Your account is suspended",

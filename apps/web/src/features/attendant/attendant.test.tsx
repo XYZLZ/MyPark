@@ -98,6 +98,46 @@ describe('CheckInScreen', () => {
     expect(screen.queryByRole('button', { name: 'Registrar entrada' })).not.toBeInTheDocument();
   });
 
+  test('a double click on the action sends one check-in', async () => {
+    const fetchMock = stubFetch(scan(passScanOkFixture), jsonResponse(200, successBody(done)), jsonResponse(200, successBody(meAfter)));
+    renderWithProviders(<CheckInScreen me={me} />);
+    typeCode();
+    const action = await screen.findByRole('button', { name: 'Registrar entrada' });
+    fireEvent.click(action);
+    fireEvent.click(action);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Entrada registrada'));
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/check-in'))).toHaveLength(1);
+  });
+
+  test('a failed scan keeps the typed code and focuses the alert; a refusal clears it and focuses the input', async () => {
+    stubFetch(jsonResponse(500, errorBody('internal.unexpected')), scan({ outcome: 'unknown', pass: null, next_action: null }));
+    renderWithProviders(<CheckInScreen me={me} />);
+    const input = screen.getByLabelText('Código del pase') as HTMLInputElement;
+    typeCode();
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(input.value).toBe(CODE);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar pase' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Ese código no es un pase de MyPark.'));
+    expect(input.value).toBe('');
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  test('a 409 without a known status uses the generic line', async () => {
+    stubFetch(
+      scan(passScanOkFixture),
+      jsonResponse(409, { error: { code: 'overflow_pass.invalid_state', message: 'x', details: {} }, meta: { request_id: 'r' } }),
+      jsonResponse(200, successBody(me)),
+    );
+    renderWithProviders(<CheckInScreen me={me} />);
+    typeCode();
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar entrada' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('El estado del pase cambió. Escanéalo de nuevo.');
+    expect(alert).not.toHaveTextContent('Ahora');
+  });
+
   test('without BarcodeDetector the camera button is hidden and the manual form stays', () => {
     renderWithProviders(<CheckInScreen me={me} />);
     expect(screen.queryByRole('button', { name: 'Escanear pase' })).not.toBeInTheDocument();

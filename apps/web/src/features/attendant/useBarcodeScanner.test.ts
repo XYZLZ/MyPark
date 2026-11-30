@@ -86,4 +86,36 @@ describe('useBarcodeScanner', () => {
     await act(async () => second.result.current.start());
     expect(second.result.current.state).toBe('error');
   });
+
+  test('a detector that cannot be built closes the camera and reports an error', async () => {
+    install(async () => stream);
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        constructor() {
+          throw new TypeError('qr_code unsupported');
+        }
+      },
+    );
+    const { result } = renderHook(() => useBarcodeScanner({ onCode: vi.fn(), enabled: true }));
+    result.current.videoRef.current = video();
+    track.stop.mockClear();
+    await act(async () => result.current.start());
+    expect(result.current.state).toBe('error');
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  test('stopping while the camera is still opening releases the late stream', async () => {
+    let grant!: (value: MediaStream) => void;
+    install(() => new Promise<MediaStream>((resolve) => (grant = resolve)));
+    const { result } = renderHook(() => useBarcodeScanner({ onCode: vi.fn(), enabled: true }));
+    result.current.videoRef.current = video();
+    track.stop.mockClear();
+    await act(async () => result.current.start());
+    expect(result.current.state).toBe('starting');
+    act(() => result.current.stop());
+    await act(async () => grant(stream));
+    expect(track.stop).toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+  });
 });

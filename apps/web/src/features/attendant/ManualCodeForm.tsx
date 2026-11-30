@@ -11,7 +11,8 @@ export function ManualCodeForm({
   busy,
   inputRef,
 }: {
-  onSubmit: (code: string) => void;
+  /** Resolves true when the code was used (scanned or refused), so the field can clear; false keeps what was typed. */
+  onSubmit: (code: string) => Promise<boolean>;
   busy: boolean;
   inputRef?: Ref<HTMLInputElement>;
 }) {
@@ -20,7 +21,7 @@ export function ManualCodeForm({
   const [value, setValue] = useState('');
   const [empty, setEmpty] = useState(false);
 
-  function submit(event: React.SyntheticEvent<HTMLFormElement>) {
+  async function submit(event: React.SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const code = value.trim();
@@ -29,12 +30,11 @@ export function ManualCodeForm({
       return;
     }
     setEmpty(false);
-    onSubmit(code);
-    setValue('');
+    if (await onSubmit(code)) setValue('');
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+    <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-code`} className="text-sm font-medium text-ink">
           {t('label')}
@@ -51,6 +51,7 @@ export function ManualCodeForm({
           autoCorrect="off"
           spellCheck={false}
           maxLength={200}
+          readOnly={busy}
           aria-invalid={empty || undefined}
           aria-describedby={`${id}-hint${empty ? ` ${id}-error` : ''}`}
           className={`${inputClass} font-mono tracking-wider`}
@@ -64,7 +65,7 @@ export function ManualCodeForm({
           </p>
         ) : null}
       </div>
-      <Button type="submit" loading={busy} loadingLabel={t('submitting')} className="self-start">
+      <Button type="submit" disabled={busy} className="self-start">
         {t('submit')}
       </Button>
     </form>

@@ -211,7 +211,6 @@
       "title": "Escanear pase",
       "start": "Escanear pase",
       "stop": "Detener cámara",
-      "videoLabel": "Vista de la cámara",
       "starting": "Abriendo la cámara…",
       "scanning": "Apunta al código QR del pase.",
       "unsupported": "Este navegador no puede escanear. Escribe el código del pase.",
@@ -223,7 +222,6 @@
       "label": "Código del pase",
       "hint": "Con o sin guiones, por ejemplo ABCD-EFGH-JKMN-PQRS.",
       "submit": "Buscar pase",
-      "submitting": "Buscando…",
       "empty": "Escribe el código del pase."
     },
     "result": {
@@ -253,7 +251,8 @@
       "exited": "Este pase ya registró su salida.",
       "expired": "Este pase venció a medianoche."
     },
-    "conflict": "El estado del pase cambió. Ahora está: {status}. Escanéalo de nuevo."
+    "conflict": "El estado del pase cambió. Ahora está: {status}. Escanéalo de nuevo.",
+    "conflictUnknown": "El estado del pase cambió. Escanéalo de nuevo."
   },
   "accountBlocked": {
     "title": "Tu cuenta está suspendida",
