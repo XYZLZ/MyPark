@@ -3734,7 +3734,7 @@ export interface components {
             };
         };
         PassScanRequest: {
-            /** @description The scanned text or the typed code. A longer text than a pass code (a reservation QR) is answered `unknown` */
+            /** @description The scanned text or the typed code. A longer text than a pass code (a reservation QR) is answered `unknown`, and audited. */
             code: string;
         };
         AttendantPass: {

@@ -346,10 +346,20 @@ func TestCheckOut_AfterMidnight(t *testing.T) {
 	if got := d.inside(); got != 0 {
 		t.Errorf("inside after = %d, want 0", got)
 	}
-	// A scan of it now says exited; and an inside pass past its day still scans as check_out.
+	// An inside pass past its day still scans as check_out; after the check-out it scans as exited.
+	const lateCode = "ABCDEFGHJKMNPQRS"
 	insideID := a.seed(d.placeID, "inside", now.Add(-9*time.Hour), now.Add(-8*time.Hour))
+	if _, err := e.db.Super.Exec(t.Context(), `update overflow_passes set code_hash = sha256($2::bytea) where public_id = $1`, insideID, []byte(lateCode)); err != nil {
+		t.Fatal(err)
+	}
+	if data, raw := d.scan(lateCode); data["outcome"] != "ok" || data["next_action"] != "check_out" {
+		t.Errorf("scan of an inside pass past its day = %s, want ok with next_action check_out", raw)
+	}
 	if status, _, raw := d.do(http.MethodPost, checkOutPath(insideID), nil); status != http.StatusOK {
 		t.Errorf("second late check-out = %d %s", status, raw)
+	}
+	if data, raw := d.scan(lateCode); data["outcome"] != "exited" || data["next_action"] != nil {
+		t.Errorf("scan after check-out = %s, want exited with no next action", raw)
 	}
 }
 

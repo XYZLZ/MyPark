@@ -6549,7 +6549,7 @@ components:
       additionalProperties: false
       required: [code]
       properties:
-        code: { type: string, minLength: 1, maxLength: 200, description: The scanned text or the typed code. A longer text than a pass code (a reservation QR) is answered `unknown`, and audited. }
+        code: { type: string, minLength: 1, maxLength: 200, description: "The scanned text or the typed code. A longer text than a pass code (a reservation QR) is answered `unknown`, and audited." }
     AttendantPass:
       type: object
       additionalProperties: false
