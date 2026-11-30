@@ -23,6 +23,8 @@ export const adminKeys = {
   levels: ['admin', 'levels'] as const,
   /** Prefix of every overflow places list, whatever its state. */
   placesAll: ['admin', 'places'] as const,
+  /** The desk's place picker: live places with their counts. Under `placesAll`, so a pass or a place edit refreshes it. */
+  deskPlaces: ['admin', 'places', 'desk'] as const,
   places: (state: PlaceState) => ['admin', 'places', state] as const,
   tariffs: ['admin', 'tariffs'] as const,
   policies: ['admin', 'policies'] as const,

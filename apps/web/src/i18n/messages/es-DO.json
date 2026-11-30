@@ -22,6 +22,7 @@
       "monitoring": "Monitoreo",
       "alerts": "Alertas",
       "arrivalExceptions": "Excepciones de llegada",
+      "desk": "Mostrador",
       "stays": "Estadías",
       "settings": "Configuración",
       "settingsLot": "Parqueo",
@@ -681,6 +682,62 @@
       },
       "activeExists": "El conductor ya tiene una reserva activa.",
       "capacityReached": "No quedan espacios en la ventana reabierta."
+    },
+    "desk": {
+      "title": "Mostrador",
+      "admit": {
+        "title": "Admitir aquí",
+        "hint": "Para un conductor sin reserva ni ticket: se registra su entrada ahora y recibe un ticket para pagar antes de salir.",
+        "submit": "Emitir ticket"
+      },
+      "send": {
+        "title": "Enviar a un lugar alterno",
+        "hint": "Cuando el parqueo está lleno: el conductor recibe un pase para un lugar alterno, válido hasta la medianoche.",
+        "submit": "Emitir pase"
+      },
+      "form": {
+        "plate": "Placa",
+        "delivery": "Entrega",
+        "byEmail": "Por correo",
+        "print": "Imprimir",
+        "email": "Correo",
+        "emailHint": "Se le envía el código.",
+        "place": "Lugar",
+        "placeChoose": "Elige un lugar",
+        "placeCount": "{name} · {count} de {capacity}",
+        "placeFull": "Lleno",
+        "placesError": "No se pudieron cargar los lugares alternos.",
+        "noPlaces": "No hay lugares alternos activos. Actívalos en Configuración.",
+        "working": "Emitiendo…"
+      },
+      "errors": {
+        "lotFull": "El parqueo está lleno. Envía al conductor a un lugar alterno.",
+        "sendInstead": "Enviar a un lugar alterno",
+        "placeFull": "Ese lugar alterno está lleno ({capacity} espacios)."
+      },
+      "ticket": {
+        "title": "Ticket emitido",
+        "note": "Entrégale el código al conductor. Paga en la estación de pago antes de salir."
+      },
+      "pass": {
+        "title": "Pase emitido",
+        "note": "Entrégale el pase al conductor. Es válido hasta las 23:59 de hoy.",
+        "qrAlt": "Código QR del pase",
+        "place": "Lugar",
+        "address": "Dirección",
+        "map": "Mapa",
+        "plate": "Placa"
+      },
+      "dialog": {
+        "print": "Imprimir",
+        "done": "Listo",
+        "code": "Código"
+      },
+      "print": {
+        "ticketLine": "Paga en la estación de pago antes de salir",
+        "entry": "Entrada: {time}",
+        "passValid": "Válido hasta las 23:59 de hoy"
+      }
     },
     "audit": {
       "title": "Auditoría",

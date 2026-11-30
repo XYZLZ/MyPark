@@ -62,6 +62,12 @@ const PATHS: Record<NavKey | 'logout', React.ReactNode> = {
       <path d="M12 8v4l2 2M5 3 3 5M19 3l2 2" />
     </>
   ),
+  desk: (
+    <>
+      <rect x="3" y="9" width="18" height="6" rx="1" />
+      <path d="M7 9V5h10v4M7 15v4M17 15v4" />
+    </>
+  ),
   stays: <rect x="4" y="4" width="16" height="16" rx="2" />,
   users: (
     <>

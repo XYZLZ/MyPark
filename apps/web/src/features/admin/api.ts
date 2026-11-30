@@ -22,6 +22,12 @@ import {
   tariffVersionSchema,
   adminReservationDetailSchema,
   arrivalExceptionSchema,
+  deskTicketResultSchema,
+  overflowPassResultSchema,
+  type DeskTicketRequest,
+  type DeskTicketResult,
+  type OverflowPassRequest,
+  type OverflowPassResult,
   type ArrivalException,
   adminReservationSchema,
   adminLevelSchema,
@@ -157,6 +163,8 @@ const parseLevel = parseEnvelope(adminLevelSchema);
 const parseBlock = parseEnvelope(adminBlockSchema);
 const parsePlaces = parseListEnvelope(overflowPlaceSchema);
 const parsePlace = parseEnvelope(overflowPlaceSchema);
+const parseDeskTicket = parseEnvelope(deskTicketResultSchema);
+const parseOverflowPass = parseEnvelope(overflowPassResultSchema);
 
 const parseTariffs = parseListEnvelope(tariffVersionSchema);
 const parseTariff = parseEnvelope(tariffVersionSchema);
@@ -320,6 +328,16 @@ export function retireSpace(code: string, reason: string): Promise<AdminSpace> {
 export function listPlaces(params: { state?: PlaceState } & Cursor = {}): Promise<Paged<OverflowPlace>> {
   const { signal, cursor, limit, state } = params;
   return apiFetch(`${BASE}/overflow-places${queryString({ state, cursor, limit: limitParam(limit) })}`, parsePlaces, { signal });
+}
+
+/** The answer carries the 16-character ticket code once. No idempotency key: callers keep one request in flight. */
+export function createDeskTicket(body: DeskTicketRequest): Promise<DeskTicketResult> {
+  return apiFetch(`${BASE}/desk/tickets`, parseDeskTicket, { method: 'POST', body });
+}
+
+/** The answer carries the pass code once. A 409 `overflow_pass.place_full` carries `details.capacity`. */
+export function createOverflowPass(body: OverflowPassRequest): Promise<OverflowPassResult> {
+  return apiFetch(`${BASE}/desk/overflow-passes`, parseOverflowPass, { method: 'POST', body });
 }
 
 export function createPlace(body: OverflowPlaceBody): Promise<OverflowPlace> {

@@ -22,6 +22,7 @@
       "monitoring": "Monitoring",
       "alerts": "Alerts",
       "arrivalExceptions": "Arrival exceptions",
+      "desk": "Desk",
       "stays": "Stays",
       "settings": "Settings",
       "settingsLot": "Lot",
@@ -681,6 +682,62 @@
       },
       "activeExists": "The driver already has an active reservation.",
       "capacityReached": "There are no spaces left in the reopened window."
+    },
+    "desk": {
+      "title": "Desk",
+      "admit": {
+        "title": "Admit here",
+        "hint": "For a driver with no reservation or ticket: the entry is recorded now and the driver gets a ticket to pay before leaving.",
+        "submit": "Issue ticket"
+      },
+      "send": {
+        "title": "Send to an alternate place",
+        "hint": "When the lot is full: the driver gets a pass for an alternate place, valid until midnight.",
+        "submit": "Issue pass"
+      },
+      "form": {
+        "plate": "Plate",
+        "delivery": "Delivery",
+        "byEmail": "By email",
+        "print": "Print",
+        "email": "Email",
+        "emailHint": "The code is sent to this address.",
+        "place": "Place",
+        "placeChoose": "Choose a place",
+        "placeCount": "{name} · {count} of {capacity}",
+        "placeFull": "Full",
+        "placesError": "The alternate places could not be loaded.",
+        "noPlaces": "There are no active alternate places. Activate them in Settings.",
+        "working": "Issuing…"
+      },
+      "errors": {
+        "lotFull": "The lot is full. Send the driver to an alternate place.",
+        "sendInstead": "Send to an alternate place",
+        "placeFull": "That alternate place is full ({capacity} spaces)."
+      },
+      "ticket": {
+        "title": "Ticket issued",
+        "note": "Give the code to the driver. They pay at the payment station before leaving."
+      },
+      "pass": {
+        "title": "Pass issued",
+        "note": "Give the pass to the driver. It is valid until 11:59 PM today.",
+        "qrAlt": "Pass QR code",
+        "place": "Place",
+        "address": "Address",
+        "map": "Map",
+        "plate": "Plate"
+      },
+      "dialog": {
+        "print": "Print",
+        "done": "Done",
+        "code": "Code"
+      },
+      "print": {
+        "ticketLine": "Pay at the payment station before you leave",
+        "entry": "Entry: {time}",
+        "passValid": "Valid until 11:59 PM today"
+      }
     },
     "audit": {
       "title": "Audit log",

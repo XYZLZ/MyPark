@@ -5,8 +5,8 @@ import { ADMIN_BFF_ENTRIES, matchAdminRoute } from './allowlist';
 const RES = '019a3f00-0000-7000-8000-000000000001';
 
 describe('matchAdminRoute', () => {
-  test('lists the 17 slice-1, 18 slice-2, 10 slice-3, 5 slice-4, 14 layout and place and 2 arrival exception operations and never the stream', () => {
-    expect(ADMIN_BFF_ENTRIES).toHaveLength(66);
+  test('lists the 17 slice-1, 18 slice-2, 10 slice-3, 5 slice-4, 14 layout and place, 2 arrival exception and 2 desk operations and never the stream', () => {
+    expect(ADMIN_BFF_ENTRIES).toHaveLength(68);
     expect(ADMIN_BFF_ENTRIES.some((entry) => entry.path.startsWith('stream'))).toBe(false);
     expect(matchAdminRoute('GET', ['stream'])).toBeNull();
   });
@@ -256,5 +256,14 @@ describe('arrival exceptions', () => {
     expect(buildUpstreamQuery(list, new URLSearchParams(`${search}&reopen_minutes=15`))).toEqual({ ok: true, search });
     expect(buildUpstreamQuery(list, new URLSearchParams('from=2026-1-1'))).toEqual({ ok: false, field: 'from', rule: 'pattern' });
     expect(buildUpstreamQuery(list, new URLSearchParams('limit=101'))).toEqual({ ok: false, field: 'limit', rule: 'numeric' });
+  });
+});
+
+describe('desk', () => {
+  test('forwards only the two POST routes', () => {
+    expect(matchAdminRoute('POST', ['desk', 'tickets'])?.upstreamPath).toBe('/v1/admin/desk/tickets');
+    expect(matchAdminRoute('POST', ['desk', 'overflow-passes'])?.upstreamPath).toBe('/v1/admin/desk/overflow-passes');
+    expect(matchAdminRoute('GET', ['desk', 'tickets'])).toBeNull();
+    expect(matchAdminRoute('POST', ['desk', 'history'])).toBeNull();
   });
 });
