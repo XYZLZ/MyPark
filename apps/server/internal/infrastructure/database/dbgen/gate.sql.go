@@ -644,9 +644,10 @@ func (q *Queries) InsertPayment(ctx context.Context, arg InsertPaymentParams) (i
 
 const insertStay = `-- name: InsertStay :one
 insert into stays (lot_id, credential_kind, ticket_code_hash, employee_card_id, reservation_id, status,
-                   tariff_version_id, accepted_at, entered_at, updated_at)
+                   tariff_version_id, accepted_at, entered_at, updated_at, issued_channel, issued_by, plate_display)
 values ($1, $2, $3, $4, $5, $6,
-        $7, $8::timestamptz, $9, $8::timestamptz)
+        $7, $8::timestamptz, $9, $8::timestamptz,
+        coalesce($10::text, 'device'), $11, $12)
 returning id, public_id
 `
 
@@ -660,6 +661,9 @@ type InsertStayParams struct {
 	TariffVersionID int64
 	Now             pgtype.Timestamptz
 	EnteredAt       pgtype.Timestamptz
+	IssuedChannel   pgtype.Text
+	IssuedBy        pgtype.Int8
+	PlateDisplay    pgtype.Text
 }
 
 type InsertStayRow struct {
@@ -668,7 +672,9 @@ type InsertStayRow struct {
 }
 
 // Every business timestamp is the server clock (§8.4). reservation_id is set
-// exactly for a reservation stay (stays_reservation_id_check).
+// exactly for a reservation stay (stays_reservation_id_check). A desk stay
+// carries issued_channel desk, issued_by and plate_display together
+// (stays_desk_check); every other stay is a device stay.
 func (q *Queries) InsertStay(ctx context.Context, arg InsertStayParams) (InsertStayRow, error) {
 	row := q.db.QueryRow(ctx, insertStay,
 		arg.LotID,
@@ -680,6 +686,9 @@ func (q *Queries) InsertStay(ctx context.Context, arg InsertStayParams) (InsertS
 		arg.TariffVersionID,
 		arg.Now,
 		arg.EnteredAt,
+		arg.IssuedChannel,
+		arg.IssuedBy,
+		arg.PlateDisplay,
 	)
 	var i InsertStayRow
 	err := row.Scan(&i.ID, &i.PublicID)

@@ -42,11 +42,14 @@ on conflict (card_uid_hash) do nothing;
 
 -- name: InsertStay :one
 -- Every business timestamp is the server clock (§8.4). reservation_id is set
--- exactly for a reservation stay (stays_reservation_id_check).
+-- exactly for a reservation stay (stays_reservation_id_check). A desk stay
+-- carries issued_channel desk, issued_by and plate_display together
+-- (stays_desk_check); every other stay is a device stay.
 insert into stays (lot_id, credential_kind, ticket_code_hash, employee_card_id, reservation_id, status,
-                   tariff_version_id, accepted_at, entered_at, updated_at)
+                   tariff_version_id, accepted_at, entered_at, updated_at, issued_channel, issued_by, plate_display)
 values (@lot_id, @credential_kind, sqlc.narg(ticket_code_hash), sqlc.narg(employee_card_id), sqlc.narg(reservation_id), @status,
-        @tariff_version_id, sqlc.arg(now)::timestamptz, sqlc.narg(entered_at), sqlc.arg(now)::timestamptz)
+        @tariff_version_id, sqlc.arg(now)::timestamptz, sqlc.narg(entered_at), sqlc.arg(now)::timestamptz,
+        coalesce(sqlc.narg(issued_channel)::text, 'device'), sqlc.narg(issued_by), sqlc.narg(plate_display))
 returning id, public_id;
 
 -- name: GetStayForUpdate :one

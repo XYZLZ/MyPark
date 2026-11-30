@@ -2636,7 +2636,6 @@ paths:
         Audited as `stay.desk_admitted`.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       requestBody:
         required: true
         content:

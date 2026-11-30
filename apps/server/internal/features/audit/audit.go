@@ -46,6 +46,7 @@ const (
 	StayViewed                  = "stay.viewed"
 	StayForceClosed             = "stay.force_closed"
 	StayLostTicketMarked        = "stay.lost_ticket_marked"
+	StayDeskAdmitted            = "stay.desk_admitted"
 	LotUpdated                  = "lot.updated"
 	LotClosureScheduled         = "lot.closure_scheduled"
 	LotClosureEnded             = "lot.closure_ended"

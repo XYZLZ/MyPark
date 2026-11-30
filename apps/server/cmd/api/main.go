@@ -31,6 +31,7 @@ import (
 	authpg "github.com/XYZLZ/MyPark/apps/server/internal/features/auth/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/availability"
 	availabilitypg "github.com/XYZLZ/MyPark/apps/server/internal/features/availability/postgres"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/desk"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/devices"
 	devicespg "github.com/XYZLZ/MyPark/apps/server/internal/features/devices/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
@@ -345,8 +346,9 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 		Holds: reservations.NewHolds(d.pool), CardPepper: d.cfg.CardUIDPepper(), Rand: rand.Reader,
 		Reservations: reservations.NewGateAccess(reservationSvc),
 	})
-	gateAdmin := gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, d.clock)
+	gateAdmin := gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, notifier, d.clock)
 	gate.NewAdminHandler(gateAdmin, pilot, d.log).Register(r)
+	desk.NewHandler(gateAdmin, pilot, d.log).Register(r)
 	gate.NewCardsHandler(gate.NewCards(tx, d.pool, gateAdmin, d.cfg.CardUIDPepper(), auditRec, d.clock), d.log).Register(r)
 	devices.NewHandler(devices.HandlerDeps{
 		Tx:         tx,

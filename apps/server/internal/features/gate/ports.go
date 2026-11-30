@@ -149,8 +149,19 @@ type Card struct {
 	Revoked  bool
 }
 
+// The stays.issued_channel values: a stay a device accepted, and a walk-in a
+// staff member admitted at the desk.
+const (
+	ChannelDevice = "device"
+	ChannelDesk   = "desk"
+)
+
 // NewStay is an accepted entry. TicketCodeHash is set for a ticket,
 // EmployeeCardID for an employee card, ReservationID for a reservation QR.
+// The zero Status is entry_pending, the zero IssuedChannel is "device" and
+// the zero EnteredAt is null: a device entry. A desk stay sets Status active,
+// EnteredAt, IssuedChannel "desk", IssuedBy (the admin's user id) and
+// PlateDisplay together (stays_desk_check).
 type NewStay struct {
 	LotID           int64
 	TicketCodeHash  []byte
@@ -158,6 +169,11 @@ type NewStay struct {
 	ReservationID   int64
 	TariffVersionID int64
 	AcceptedAt      time.Time
+	Status          Status
+	EnteredAt       time.Time
+	IssuedChannel   string
+	IssuedBy        int64
+	PlateDisplay    string
 }
 
 // Stay is a locked stay. EmployeeCardID is 0 for a ticket; a zero time is a

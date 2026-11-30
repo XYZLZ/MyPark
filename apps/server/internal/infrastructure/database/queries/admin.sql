@@ -67,7 +67,8 @@ order by f.created_at, f.id;
 -- name: ListAdminStays :many
 -- One page of the lot's stays for staff, newest accepted first (M4-31). from
 -- and to bound accepted_at, both inclusive.
-select sqlc.embed(s), r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id
+-- plate_display is the vehicle's, else the desk stay's, else empty (never null).
+select sqlc.embed(s), r.public_id as reservation_public_id, coalesce(v.plate_display, s.plate_display, '')::text as plate_display, c.public_id as card_public_id
 from stays s
 left join reservations r on r.id = s.reservation_id
 left join vehicles v on v.id = r.vehicle_id
@@ -85,7 +86,7 @@ limit @page_size;
 
 -- name: GetAdminStay :one
 -- One stay of the lot by public id, with its card's employee code.
-select sqlc.embed(s), r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id,
+select sqlc.embed(s), r.public_id as reservation_public_id, coalesce(v.plate_display, s.plate_display, '')::text as plate_display, c.public_id as card_public_id,
        c.employee_code
 from stays s
 left join reservations r on r.id = s.reservation_id

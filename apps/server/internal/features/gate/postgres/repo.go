@@ -164,7 +164,22 @@ func (Repo) InsertStay(ctx context.Context, s gate.NewStay) (uuid.UUID, error) {
 	}
 	p := dbgen.InsertStayParams{
 		LotID: s.LotID, CredentialKind: gate.KindTicket, TicketCodeHash: s.TicketCodeHash,
-		Status: "entry_pending", TariffVersionID: s.TariffVersionID, Now: ts(s.AcceptedAt),
+		Status: string(gate.StatusEntryPending), TariffVersionID: s.TariffVersionID, Now: ts(s.AcceptedAt),
+	}
+	if s.Status != "" {
+		p.Status = string(s.Status)
+	}
+	if !s.EnteredAt.IsZero() {
+		p.EnteredAt = ts(s.EnteredAt)
+	}
+	if s.IssuedChannel != "" {
+		p.IssuedChannel = pgtype.Text{String: s.IssuedChannel, Valid: true}
+	}
+	if s.IssuedBy != 0 {
+		p.IssuedBy = pgtype.Int8{Int64: s.IssuedBy, Valid: true}
+	}
+	if s.PlateDisplay != "" {
+		p.PlateDisplay = pgtype.Text{String: s.PlateDisplay, Valid: true}
 	}
 	switch {
 	case s.EmployeeCardID != 0:
@@ -538,13 +553,21 @@ func optText(t pgtype.Text) *string {
 	return &t.String
 }
 
+// nonEmpty is nil for the empty string: the plate query never selects null.
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 // adminStay maps the columns the list and the detail share.
-func adminStay(s dbgen.Stay, reservation pgtype.UUID, plate pgtype.Text, card pgtype.UUID) gate.AdminStay {
+func adminStay(s dbgen.Stay, reservation pgtype.UUID, plate string, card pgtype.UUID) gate.AdminStay {
 	return gate.AdminStay{
 		ID: s.PublicID, Status: gate.Status(s.Status), CredentialKind: s.CredentialKind, AcceptedAt: s.AcceptedAt.Time.UTC(),
 		EnteredAt: optTime(s.EnteredAt), PaidAt: optTime(s.PaidAt), ExitDeadlineAt: optTime(s.ExitDeadlineAt),
 		ExitedAt: optTime(s.ExitedAt), VoidedAt: optTime(s.VoidedAt), LostTicket: s.LostTicket, ClosedByAdmin: s.ClosedByAdmin,
-		ReservationID: optUUID(reservation), PlateDisplay: optText(plate), EmployeeCardID: optUUID(card),
+		ReservationID: optUUID(reservation), PlateDisplay: nonEmpty(plate), EmployeeCardID: optUUID(card),
 	}
 }
 
