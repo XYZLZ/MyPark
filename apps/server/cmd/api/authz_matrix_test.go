@@ -306,6 +306,10 @@ var matrix = map[string]matrixEntry{
 		return jsonReq("POST", "/v1/admin/reservations/"+f.reservationID.String()+"/arrival-exceptions",
 			map[string]any{"reason": "Cliente lo pidió"})
 	}},
+	"GET /v1/admin/desk/history": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/desk/history", nil)
+	}},
 	"GET /v1/admin/arrival-exceptions": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/arrival-exceptions", nil)
@@ -868,6 +872,7 @@ var specPolicy = map[string]struct {
 	"POST /v1/admin/reservations/{id}/cancel":             {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/reservations/{id}/arrival-exceptions": {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/arrival-exceptions":                    {access: "admin"},
+	"GET /v1/admin/desk/history":                          {access: "admin"},
 	"POST /v1/admin/desk/tickets":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"POST /v1/admin/desk/overflow-passes":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
 	"GET /v1/admin/overflow-places/{id}/passes":           {access: "admin"},

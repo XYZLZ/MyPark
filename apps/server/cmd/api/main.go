@@ -349,7 +349,7 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	gateAdmin := gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, notifier, d.clock)
 	gate.NewAdminHandler(gateAdmin, pilot, d.log).Register(r)
 	passes := overflow.NewPasses(tx, d.pool, auditRec, notifier, d.clock, rand.Reader)
-	desk.NewHandler(gateAdmin, passes, pilot, d.log).Register(r)
+	desk.NewHandler(gateAdmin, passes, desk.NewHistory(d.pool), pilot, d.log).Register(r)
 	gate.NewCardsHandler(gate.NewCards(tx, d.pool, gateAdmin, d.cfg.CardUIDPepper(), auditRec, d.clock), d.log).Register(r)
 	devices.NewHandler(devices.HandlerDeps{
 		Tx:         tx,

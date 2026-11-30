@@ -2728,7 +2728,6 @@ paths:
         `(at, id)`. `kind` filters.
       tags: [admin]
       security: [{ bearerAuth: [] }]
-      x-mypark-pending: client-staff-desk
       parameters:
         - { name: kind, in: query, required: false, schema: { type: string, enum: [ticket, pass] } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }

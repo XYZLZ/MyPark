@@ -14,6 +14,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/overflow"
+	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/keyset"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/ratelimit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/validation"
 	"github.com/XYZLZ/MyPark/apps/server/internal/transport/http/httpx"
@@ -24,15 +25,16 @@ import (
 // Handler serves the desk endpoints. Later tasks add the overflow passes and
 // the history.
 type Handler struct {
-	gate   *gate.Admin
-	passes *overflow.Passes
-	pilot  gate.PilotFunc
-	log    *slog.Logger
+	gate    *gate.Admin
+	passes  *overflow.Passes
+	history *History
+	pilot   gate.PilotFunc
+	log     *slog.Logger
 }
 
 // NewHandler returns a Handler.
-func NewHandler(g *gate.Admin, passes *overflow.Passes, pilot gate.PilotFunc, log *slog.Logger) *Handler {
-	return &Handler{gate: g, passes: passes, pilot: pilot, log: log}
+func NewHandler(g *gate.Admin, passes *overflow.Passes, history *History, pilot gate.PilotFunc, log *slog.Logger) *Handler {
+	return &Handler{gate: g, passes: passes, history: history, pilot: pilot, log: log}
 }
 
 // Register adds the desk routes to r.
@@ -41,6 +43,7 @@ func (h *Handler) Register(r *router.Router) {
 		router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.admit)
 	r.Handle("POST /v1/admin/desk/overflow-passes",
 		router.Policy{Roles: router.AdminOnly, Limit: &ratelimit.AdminWriteUser}, h.issuePass)
+	r.Handle("GET /v1/admin/desk/history", router.Policy{Roles: router.AdminOnly}, h.list)
 }
 
 // admitRequest is the body of a desk admit. The email is never echoed, stored
@@ -116,4 +119,35 @@ func (h *Handler) issuePass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.OK(w, r, http.StatusCreated, res)
+}
+
+// list answers one page of the desk history. An entry holds no code, hash or
+// email.
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	p, ok := authz.PrincipalFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, r, h.log, apperr.Unauthenticated(errcodes.AuthUnauthenticated))
+		return
+	}
+	q := r.URL.Query()
+	limit, err := keyset.ParseAdminLimit(q.Get("limit"))
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	lot, err := h.pilot(r.Context())
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	entries, next, err := h.history.List(r.Context(), p, lot.ID, q.Get("kind"), limit, q.Get("cursor"))
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	page := response.Page{Limit: limit}
+	if next != "" {
+		page.NextCursor = &next
+	}
+	response.List(w, r, entries, page)
 }
