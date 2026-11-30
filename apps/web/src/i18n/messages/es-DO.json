@@ -205,7 +205,55 @@
   "attendant": {
     "layout": {
       "placeUnavailableTitle": "Tu puesto no está disponible"
-    }
+    },
+    "summary": "{place} · Adentro: {inside} de {capacity}",
+    "scan": {
+      "title": "Escanear pase",
+      "start": "Escanear pase",
+      "stop": "Detener cámara",
+      "videoLabel": "Vista de la cámara",
+      "starting": "Abriendo la cámara…",
+      "scanning": "Apunta al código QR del pase.",
+      "unsupported": "Este navegador no puede escanear. Escribe el código del pase.",
+      "denied": "No pudimos usar la cámara: falta el permiso. Escribe el código del pase.",
+      "error": "La cámara no está disponible. Escribe el código del pase."
+    },
+    "manual": {
+      "title": "Escribir el código",
+      "label": "Código del pase",
+      "hint": "Con o sin guiones, por ejemplo ABCD-EFGH-JKMN-PQRS.",
+      "submit": "Buscar pase",
+      "submitting": "Buscando…",
+      "empty": "Escribe el código del pase."
+    },
+    "result": {
+      "title": "Pase",
+      "status": "Estado: {status}"
+    },
+    "status": {
+      "issued": "Emitido",
+      "inside": "Adentro",
+      "exited": "Salió",
+      "void": "Anulado"
+    },
+    "ready": "Pase {plate}: {status}.",
+    "action": {
+      "checkIn": "Registrar entrada",
+      "checkOut": "Registrar salida",
+      "working": "Registrando…"
+    },
+    "done": {
+      "checkedIn": "Entrada registrada: {plate}",
+      "checkedOut": "Salida registrada: {plate}"
+    },
+    "outcome": {
+      "unknown": "Ese código no es un pase de MyPark.",
+      "wrong_place": "Este pase es de otro lugar alterno.",
+      "void": "Este pase fue anulado.",
+      "exited": "Este pase ya registró su salida.",
+      "expired": "Este pase venció a medianoche."
+    },
+    "conflict": "El estado del pase cambió. Ahora está: {status}. Escanéalo de nuevo."
   },
   "accountBlocked": {
     "title": "Tu cuenta está suspendida",
@@ -213,7 +261,7 @@
   },
   "forbidden": {
     "title": "No tienes acceso",
-    "body": "Esta sección es solo para administradores.",
+    "body": "Tu cuenta no tiene acceso a esta sección. Puedes volver al inicio o cerrar sesión para entrar con otra cuenta.",
     "backHome": "Volver al inicio"
   },
   "errorPage": {

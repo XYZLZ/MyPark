@@ -205,7 +205,55 @@
   "attendant": {
     "layout": {
       "placeUnavailableTitle": "Your desk is unavailable"
-    }
+    },
+    "summary": "{place} · Inside: {inside} of {capacity}",
+    "scan": {
+      "title": "Scan pass",
+      "start": "Scan pass",
+      "stop": "Stop camera",
+      "videoLabel": "Camera view",
+      "starting": "Opening the camera…",
+      "scanning": "Point at the pass QR code.",
+      "unsupported": "This browser cannot scan. Type the pass code.",
+      "denied": "We could not use the camera: permission is missing. Type the pass code.",
+      "error": "The camera is not available. Type the pass code."
+    },
+    "manual": {
+      "title": "Type the code",
+      "label": "Pass code",
+      "hint": "With or without dashes, for example ABCD-EFGH-JKMN-PQRS.",
+      "submit": "Find pass",
+      "submitting": "Searching…",
+      "empty": "Type the pass code."
+    },
+    "result": {
+      "title": "Pass",
+      "status": "Status: {status}"
+    },
+    "status": {
+      "issued": "Issued",
+      "inside": "Inside",
+      "exited": "Exited",
+      "void": "Voided"
+    },
+    "ready": "Pass {plate}: {status}.",
+    "action": {
+      "checkIn": "Check in",
+      "checkOut": "Check out",
+      "working": "Saving…"
+    },
+    "done": {
+      "checkedIn": "Checked in: {plate}",
+      "checkedOut": "Checked out: {plate}"
+    },
+    "outcome": {
+      "unknown": "That code is not a MyPark pass.",
+      "wrong_place": "This pass belongs to another overflow place.",
+      "void": "This pass was voided.",
+      "exited": "This pass has already checked out.",
+      "expired": "This pass expired at midnight."
+    },
+    "conflict": "The pass status changed. It is now: {status}. Scan it again."
   },
   "accountBlocked": {
     "title": "Your account is suspended",
@@ -213,7 +261,7 @@
   },
   "forbidden": {
     "title": "You do not have access",
-    "body": "This section is only for administrators.",
+    "body": "Your account does not have access to this section. Go back home, or sign out to use another account.",
     "backHome": "Back to home"
   },
   "errorPage": {
