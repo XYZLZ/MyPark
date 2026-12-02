@@ -609,19 +609,48 @@ func TestSeedRun_ResetNeverLogsSecrets(t *testing.T) {
 	db := testsupport.NewTestDB(t)
 	env := resetEnv(db)
 	env["SEED_DEMO_PASSWORD"] = "demo-pw-s3cret-x"
+	// The test DB password is short and common ("test"), so it is no needle.
+	// application_name rides in the migrator URL and is a marker only that
+	// URL carries: if the URL ever reaches the log, the marker does too.
+	const marker = "mpk-migrator-marker-7f3a91"
+	env["MIGRATOR_DATABASE_URL"] = db.MigratorURL + "&application_name=" + marker
 	out, err := seedRunAt(t, env, demoT)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	secrets := []string{config.DevSeedAdminPassword, "demo-pw-s3cret-x", config.DevSimulatorFleetSecret, config.DevSecretboxKey}
-	if u, err := url.Parse(db.MigratorURL); err == nil {
-		if pw, ok := u.User.Password(); ok && pw != "" {
-			secrets = append(secrets, pw)
-		}
-	}
+	secrets := []string{config.DevSeedAdminPassword, "demo-pw-s3cret-x", config.DevSimulatorFleetSecret, config.DevSecretboxKey, marker, env["MIGRATOR_DATABASE_URL"]}
 	for _, s := range secrets {
 		if strings.Contains(out, s) {
 			t.Errorf("stdout leaks a secret: %q", s)
+		}
+	}
+}
+
+func TestSeedRun_ResetRefusesDifferentDatabasesWritesNothing(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	insertSentinelUser(t, db)
+	for _, tc := range []struct{ name, host, path string }{
+		{"database name differs", "", "/some_other_db"},
+		{"host differs", "other-host.invalid", ""},
+	} {
+		u, err := url.Parse(db.AppURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.host != "" {
+			u.Host = tc.host + ":" + u.Port()
+		}
+		if tc.path != "" {
+			u.Path = tc.path
+		}
+		env := resetEnv(db)
+		env["DATABASE_URL"] = u.String()
+		out, err := seedRunAt(t, env, demoT)
+		if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") || !strings.Contains(err.Error(), "MIGRATOR_DATABASE_URL") {
+			t.Errorf("%s: error = %v, want one naming both variables", tc.name, err)
+		}
+		if sentinelCount(t, db) != 1 || strings.Contains(out, "seed applied") || strings.Contains(out, "demo reset applied") {
+			t.Errorf("%s: the run wrote something (out: %s)", tc.name, out)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -385,6 +386,18 @@ func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
 			errs = append(errs, err)
 		} else {
 			out.migratorURL = url
+			// The reset empties the migrator's database and the seed then fills
+			// DATABASE_URL's: they must be the same one.
+			appURL, appErr := DatabaseURLFrom(getenv, EnvDatabaseURL)
+			appID, appOK := dbIdentity(appURL)
+			ownerID, ownerOK := dbIdentity(url)
+			switch {
+			case appErr != nil:
+				errs = append(errs, appErr)
+			case !appOK || !ownerOK || appID != ownerID:
+				errs = append(errs, fmt.Errorf("%s and %s must point at the same host, port and database to run %s",
+					EnvDatabaseURL, EnvMigratorDatabaseURL, EnvSeedDemoReset))
+			}
 		}
 		if strings.TrimSpace(getenv(EnvSeedAdminEmail)) == "" {
 			errs = append(errs, fmt.Errorf("%s is required with %s: the reset deletes every admin", EnvSeedAdminEmail, EnvSeedDemoReset))
@@ -407,4 +420,18 @@ func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
 		return SeedDemo{}, fmt.Errorf("invalid seed configuration: %w", errors.Join(errs...))
 	}
 	return out, nil
+}
+
+// dbIdentity is the part of a connection URL that names a database: host,
+// port and database name. Credentials are left out on purpose.
+func dbIdentity(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return "", false
+	}
+	port := u.Port()
+	if port == "" {
+		port = "5432"
+	}
+	return strings.ToLower(u.Hostname()) + ":" + port + "/" + strings.TrimPrefix(u.Path, "/"), true
 }

@@ -161,12 +161,13 @@ func TestLoadSeedHistory(t *testing.T) {
 }
 
 const demoMigratorURL = "postgres://mypark_migrator:m1grat0r-s3cret@db.internal:5432/mypark"
+const demoAppURL = "postgres://mypark_app:4pp-s3cret@db.internal:5432/mypark"
 
 // demoResetEnv is a complete, valid reset configuration.
 func demoResetEnv(over map[string]string) map[string]string {
 	env := map[string]string{
 		"APP_ENV": "development", "SEED_DEMO_RESET": "true",
-		"MIGRATOR_DATABASE_URL": demoMigratorURL, "SEED_ADMIN_EMAIL": "admin@mypark.local",
+		"DATABASE_URL": demoAppURL, "MIGRATOR_DATABASE_URL": demoMigratorURL, "SEED_ADMIN_EMAIL": "admin@mypark.local",
 		"SEED_SIMULATOR_FLEET": "true",
 	}
 	for k, v := range over {
@@ -286,5 +287,29 @@ func TestSeedDemo_StringRedacts(t *testing.T) {
 		if strings.Contains(out, "demo-pw-s3cret-x") || strings.Contains(out, "m1grat0r") || strings.Contains(out, "db.internal") {
 			t.Errorf("output leaks: %s", out)
 		}
+	}
+}
+
+func TestLoadSeedDemo_ResetRefusesDifferentDatabases(t *testing.T) {
+	for _, tc := range []struct{ name, appURL string }{
+		{"database name differs", "postgres://mypark_app:4pp-s3cret@db.internal:5432/other"},
+		{"host differs", "postgres://mypark_app:4pp-s3cret@prod.internal:5432/mypark"},
+		{"port differs", "postgres://mypark_app:4pp-s3cret@db.internal:6543/mypark"},
+	} {
+		_, err := config.LoadSeedDemo(seedEnv(demoResetEnv(map[string]string{"DATABASE_URL": tc.appURL})))
+		if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") || !strings.Contains(err.Error(), "MIGRATOR_DATABASE_URL") {
+			t.Errorf("%s: error = %v, want one naming both variables", tc.name, err)
+			continue
+		}
+		for _, leak := range []string{"4pp-s3cret", "m1grat0r", "prod.internal", "other"} {
+			if strings.Contains(err.Error(), leak) {
+				t.Errorf("%s: error echoes %q: %v", tc.name, leak, err)
+			}
+		}
+	}
+	// Same database with different credentials and an explicit default port is fine.
+	env := demoResetEnv(map[string]string{"DATABASE_URL": "postgres://x:y@DB.internal/mypark?sslmode=disable"})
+	if _, err := config.LoadSeedDemo(seedEnv(env)); err != nil {
+		t.Errorf("same database, other credentials: %v", err)
 	}
 }

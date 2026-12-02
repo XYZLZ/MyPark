@@ -54,7 +54,9 @@ func main() {
 // transaction and logs the lot id. With SEED_HISTORY_WEEKS it then writes the analytics history in a second
 // transaction. With SEED_DEMO_RESET it first empties the database as the table
 // owner (demo.Reset), behind the guards of config.LoadSeedDemo. All time comes
-// from clk. The admin variables are validated before
+// from clk. The reset commits before the base seed starts, so a base seed
+// that then fails leaves an empty database until the reset is run again.
+// The admin variables are validated before
 // anything is written, and the password is never logged.
 func run(ctx context.Context, getenv func(string) string, stdout io.Writer, clk clock.Clock) error {
 	url, err := config.DatabaseURLFrom(getenv, config.EnvDatabaseURL)
