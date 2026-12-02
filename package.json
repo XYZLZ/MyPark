@@ -9,6 +9,7 @@
     "packages/contracts"
   ],
   "scripts": {
+    "demo:reset": "node scripts/demo/reset.mjs",
     "test:scripts": "node --test \"scripts/**/*.test.*\"",
     "gen:contracts": "npm run gen -w packages/contracts",
     "check:layout": "node scripts/check-mobile-layout.mjs",

@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { REVIEW_ENV_FILE, parseEnvFile, reset } from './reset.mjs';
+
+const SEED_OK = [
+  '{"msg":"demo reset applied","tables":30}',
+  '{"msg":"simulator fleet seeded","inserted":6}',
+  '{"msg":"demo states seeded"}',
+].join('\n');
+
+const json = (status, data) => new Response(JSON.stringify({ data, meta: {} }), { status });
+
+/** Fake API, simulator and health endpoints. */
+function fakeFetch({ healthy = true } = {}) {
+  const calls = [];
+  const fetch = async (url, init = {}) => {
+    const key = `${init.method ?? 'GET'} ${url}`;
+    calls.push(key);
+    if (/\/(healthz|readyz)$/.test(url)) return new Response('ok', { status: healthy ? 200 : 503 });
+    if (key.endsWith('/v1/auth/login')) return json(200, { access_token: 't' });
+    if (key.includes('/v1/reservations?scope=active')) return json(200, []);
+    if (key.endsWith('/v1/lots')) return json(200, [{ id: 'lot-1' }]);
+    if (key.endsWith('/v1/vehicles')) return json(200, [{ id: 'v1', plate_normalized: 'A100003' }]);
+    if (key.endsWith('/v1/reservations')) return json(201, { id: 'res-1' });
+    if (key.endsWith('/pay')) return json(200, { id: 'res-1' });
+    if (key.includes('/control/events')) return json(200, []);
+    if (key.endsWith('/control/cars')) return json(202, { car_id: 'car-1' });
+    throw new Error(`unexpected fetch ${key}`);
+  };
+  return { fetch, calls };
+}
+
+function harness({ responders = [], fetchOpts, files } = {}) {
+  const calls = [];
+  const logs = [];
+  let clock = Date.parse('2026-12-10T15:00:00Z');
+  const exec = async (cmd, args, opts = {}) => {
+    calls.push({ cmd, args, input: opts.input, cwd: opts.cwd });
+    for (const r of responders) {
+      const out = r(cmd, args);
+      if (out) return { code: 0, stdout: '', stderr: '', ...out };
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  const fake = fakeFetch(fetchOpts);
+  const deps = {
+    exec,
+    fetch: fake.fetch,
+    log: (l) => logs.push(l),
+    sleep: async (ms) => void (clock += ms),
+    now: () => new Date(clock),
+    root: '/repo',
+    readEnvFile: async (p) => {
+      const key = p.replaceAll('\\', '/');
+      if (!files || !(key in files)) throw new Error('ENOENT');
+      return files[key];
+    },
+  };
+  return { deps, calls, logs, fake };
+}
+
+const argvs = (h) => h.calls.map((c) => [c.cmd, ...c.args].join(' '));
+
+// ---- local ------------------------------------------------------------
+
+const localSeed = (stdout = SEED_OK) => (cmd, args) => (cmd === 'docker' && args.includes('run') ? { stdout } : null);
+
+test('local runs stop, the seed with reset vars, up --wait, then prestage, in order', async () => {
+  const h = harness({ responders: [localSeed()] });
+  await reset({ venue: 'local', env: { MYPARK_MIGRATOR_PASSWORD: 'pw-x', POSTGRES_DB: 'dbx' }, ...h.deps });
+  const compose = ['compose', '-f', 'deploy/compose/docker-compose.yml'];
+  assert.deepEqual(
+    h.calls.map((c) => [c.cmd, c.args]),
+    [
+      ['docker', [...compose, 'stop', 'api', 'worker', 'simulator', 'web']],
+      [
+        'docker',
+        [
+          ...compose, 'run', '--build', '--rm',
+          '-e', 'SEED_DEMO_RESET=true', '-e', 'SEED_DEMO_STATES=true', '-e', 'SEED_HISTORY_WEEKS=8',
+          '-e', 'MIGRATOR_DATABASE_URL=postgres://mypark_migrator:pw-x@postgres:5432/dbx?sslmode=disable',
+          'seed',
+        ],
+      ],
+      ['docker', [...compose, 'up', '-d', '--build', '--wait']],
+    ],
+  );
+  assert.ok(h.fake.calls.some((c) => c.endsWith('/v1/auth/login')), 'prestage ran');
+  assert.ok(h.fake.calls.includes('POST http://localhost:8090/control/cars'), 'ticket car placed');
+  assert.match(h.logs.at(-1), /^prestage: reserved res-1/);
+});
+
+test('local migrator password defaults to dev_migrator', async () => {
+  const h = harness({ responders: [localSeed()] });
+  await reset({ venue: 'local', env: {}, ...h.deps });
+  assert.ok(h.calls[1].args.includes('MIGRATOR_DATABASE_URL=postgres://mypark_migrator:dev_migrator@postgres:5432/mypark?sslmode=disable'));
+});
+
+test('a failing step stops the run and exits non-zero without running prestage', async () => {
+  const h = harness({ responders: [(cmd, args) => (args.includes('run') ? { code: 1, stderr: 'boom' } : null)] });
+  await assert.rejects(reset({ venue: 'local', env: {}, ...h.deps }), /run the seed failed \(exit 1\)/);
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.fake.calls.length, 0);
+});
+
+test('a seed run whose stdout lacks the reset, fleet or states lines fails and skips prestage', async () => {
+  for (const missing of ['demo reset applied', 'simulator fleet seeded', 'demo states seeded']) {
+    const stdout = SEED_OK.split('\n').filter((l) => !l.includes(missing)).join('\n');
+    const h = harness({ responders: [localSeed(stdout)] });
+    await assert.rejects(reset({ venue: 'local', env: {}, ...h.deps }), /did not report the reset/);
+    assert.equal(h.fake.calls.length, 0);
+    assert.ok(!argvs(h).some((a) => a.includes('up -d')));
+  }
+});
+
+test('"demo states skipped" is accepted in place of "demo states seeded"', async () => {
+  const stdout = SEED_OK.replace('demo states seeded', 'demo states skipped: the demo accounts already exist');
+  const h = harness({ responders: [localSeed(stdout)] });
+  await reset({ venue: 'local', env: {}, ...h.deps });
+});
+
+test('refuses APP_ENV=production before running anything', async () => {
+  const h = harness();
+  await assert.rejects(reset({ venue: 'local', env: { APP_ENV: 'production' }, ...h.deps }), /APP_ENV=production/);
+  assert.equal(h.calls.length, 0);
+});
+
+// ---- review -----------------------------------------------------------
+
+const ENV_DEMO = [
+  '# review values',
+  'DATABASE_URL=postgres://app:APPPW@postgres.railway.internal:5432/railway',
+  'MIGRATOR_DATABASE_URL=postgres://mig:MIGPW@postgres.railway.internal:5432/railway',
+  'SEED_ADMIN_EMAIL=admin@example.test',
+  'SEED_ADMIN_FIRST_NAME=Ada',
+  'SEED_ADMIN_LAST_NAME=Admin',
+  'SEED_ADMIN_PASSWORD=ADMINPW-123456',
+  'SECRETBOX_KEY=SBKEY=',
+  'SECRETBOX_KEY_ID=rev-1',
+  'CARD_UID_PEPPER=PEPPER=',
+  'SEED_DEMO_PASSWORD=DEMOPW-123456',
+  'REVIEW_API_URL=https://api.example.test',
+  'REVIEW_SIMULATOR_URL=https://sim.example.test',
+].join('\n');
+const ENV_PATH = `/repo/${REVIEW_ENV_FILE}`;
+const SNAPSHOT = {
+  APP_ENV: 'development',
+  CMD: 'simulator',
+  PORT: '8090',
+  SIMULATOR_ADDR: ':8090',
+  SIMULATOR_API_URL: 'http://api.railway.internal:8080',
+  SIMULATOR_CONTROL_TOKEN: 'CTRLTOKEN',
+  SIMULATOR_FLEET_SECRET: 'FLEETSECRET',
+};
+const SECRETS = ['APPPW', 'MIGPW', 'ADMINPW-123456', 'SBKEY=', 'PEPPER=', 'DEMOPW-123456', 'CTRLTOKEN', 'FLEETSECRET'];
+
+function reviewResponders({ seedLogs = SEED_OK, failOn, deployStatus = 'SUCCESS', snapshot = SNAPSHOT, apiVars = { APP_ENV: 'development' } } = {}) {
+  return [
+    (cmd, args) => {
+      const line = args.join(' ');
+      if (failOn && line.startsWith(failOn)) return { code: 1, stderr: 'nope' };
+      if (line.startsWith('variable list --service simulator')) return { stdout: JSON.stringify({ ...snapshot, RAILWAY_ENVIRONMENT: 'production' }) };
+      if (line.startsWith('variable list --service api')) return { stdout: JSON.stringify(apiVars) };
+      if (line.startsWith('deployment list')) return { stdout: JSON.stringify([{ id: 'dep-seed', status: deployStatus }]) };
+      if (line.startsWith('logs dep-seed')) return { stdout: seedLogs };
+      return null;
+    },
+  ];
+}
+
+const TEMP_KEYS = [
+  'CMD', 'SEED_DEMO_RESET', 'SEED_DEMO_STATES', 'SEED_HISTORY_WEEKS', 'SEED_SIMULATOR_FLEET',
+  'DATABASE_URL', 'MIGRATOR_DATABASE_URL', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_FIRST_NAME', 'SEED_ADMIN_LAST_NAME',
+  'SEED_ADMIN_PASSWORD', 'SECRETBOX_KEY', 'SECRETBOX_KEY_ID', 'CARD_UID_PEPPER', 'SEED_DEMO_PASSWORD',
+];
+const set = (key) => `railway variable set ${key} --stdin --service simulator --skip-deploys`;
+const del = (key) => `railway variable delete ${key} --service simulator`;
+const UP = (svc) => `railway up apps/server --path-as-root --service ${svc} --ci`;
+
+test('review: the exact railway sequence, then readiness polls, then prestage', async () => {
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO } });
+  await reset({ venue: 'review', env: {}, ...h.deps });
+
+  const expected = [
+    'railway --version',
+    'railway variable list --service simulator --json',
+    'railway variable list --service api --json',
+    'railway down --service api --yes',
+    'railway down --service worker --yes',
+    ...TEMP_KEYS.map(set),
+    UP('simulator'),
+    'railway deployment list --service simulator --limit 1 --json',
+    'railway logs dep-seed --service simulator --deployment --lines 300',
+    // Restore: SEED_DEMO_RESET first, then the rest. The snapshot holds CMD only.
+    del('SEED_DEMO_RESET'),
+    ...TEMP_KEYS.filter((k) => k !== 'SEED_DEMO_RESET').map((k) => (k === 'CMD' ? set('CMD') : del(k))),
+    UP('simulator'),
+    'railway redeploy --service api --yes',
+    'railway redeploy --service worker --yes',
+  ];
+  assert.deepEqual(argvs(h), expected);
+  const cmdSets = h.calls.filter((c) => c.args.join(' ') === 'variable set CMD --stdin --service simulator --skip-deploys');
+  assert.deepEqual(cmdSets.map((c) => c.input), ['seed', 'simulator']);
+  assert.equal(h.calls.find((c) => c.args.join(' ').startsWith('variable set DATABASE_URL')).input, 'postgres://app:APPPW@postgres.railway.internal:5432/railway');
+
+  assert.deepEqual(h.fake.calls.slice(0, 2), ['GET https://sim.example.test/healthz', 'GET https://api.example.test/readyz']);
+  assert.ok(h.fake.calls.includes('POST https://sim.example.test/control/cars'));
+  assert.match(h.logs.at(-1), /^prestage: reserved res-1/);
+});
+
+test('review refuses without deploy/review/.env.demo and names the missing file', async () => {
+  const h = harness({ responders: reviewResponders(), files: {} });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+    assert.ok(err.message.includes('deploy/review/.env.demo'));
+    return true;
+  });
+  assert.deepEqual(argvs(h), ['railway --version']);
+});
+
+test('review refuses and changes nothing when the railway CLI is missing', async () => {
+  const h = harness({ responders: [(cmd) => (cmd === 'railway' ? { code: 127, stderr: 'ENOENT' } : null)], files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /Railway CLI is required/);
+  assert.deepEqual(argvs(h), ['railway --version']);
+});
+
+test('review refuses a file that lacks required keys, naming them', async () => {
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO.replace(/^CARD_UID_PEPPER=.*$/m, '') } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /lacks CARD_UID_PEPPER/);
+  assert.ok(!argvs(h).some((a) => a.includes(' down ') || a.includes('variable set')));
+});
+
+test('review refuses production on the simulator or the api service, before any change', async () => {
+  for (const opts of [{ snapshot: { ...SNAPSHOT, APP_ENV: 'production' } }, { apiVars: { APP_ENV: 'production' } }]) {
+    const h = harness({ responders: reviewResponders(opts), files: { [ENV_PATH]: ENV_DEMO } });
+    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /APP_ENV=production/);
+    assert.ok(!argvs(h).some((a) => a.includes(' down ') || a.includes('variable set') || a.startsWith('railway up')));
+  }
+});
+
+test('review restores the variables and rebuilds when the seed build fails', async () => {
+  const h = harness({ responders: reviewResponders({ failOn: 'up apps/server' }), files: { [ENV_PATH]: ENV_DEMO } });
+  // The same failing `up` serves the rebuild, so cleanup problems are reported too.
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /build the seed image failed/);
+  const lines = argvs(h);
+  assert.ok(lines.includes(del('SEED_DEMO_RESET')));
+  assert.ok(lines.includes(set('CMD')));
+  assert.ok(lines.includes('railway redeploy --service api --yes'));
+  assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  assert.equal(h.fake.calls.length, 0, 'no prestage');
+});
+
+test('review restores the variables when the seed logs never show the proof (timeout)', async () => {
+  const h = harness({ responders: reviewResponders({ seedLogs: '{"msg":"starting"}' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /timed out waiting for the seed/);
+  const lines = argvs(h);
+  assert.ok(lines.indexOf(del('SEED_DEMO_RESET')) > lines.indexOf(UP('simulator')));
+  assert.equal(lines.filter((l) => l === UP('simulator')).length, 2, 'seed build then rebuild');
+  assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  assert.equal(h.fake.calls.length, 0);
+});
+
+test('review fails fast when the seed deployment crashed', async () => {
+  const h = harness({ responders: reviewResponders({ seedLogs: '', deployStatus: 'CRASHED' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /ended CRASHED/);
+  assert.ok(argvs(h).includes(del('SEED_DEMO_RESET')));
+});
+
+test('review falls back to rebuilding a service whose redeploy fails', async () => {
+  const responders = [...reviewResponders(), (cmd, args) => (args[0] === 'redeploy' && args.includes('api') ? { code: 1 } : null)];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await reset({ venue: 'review', env: {}, ...h.deps });
+  assert.ok(argvs(h).includes(UP('api')));
+});
+
+test('no log line, error or argv contains a secret value', async () => {
+  const files = { [ENV_PATH]: ENV_DEMO };
+  const ok = harness({ responders: reviewResponders(), files });
+  await reset({ venue: 'review', env: {}, ...ok.deps });
+  const failing = harness({ responders: reviewResponders({ failOn: 'up apps/server', seedLogs: SECRETS.join(' ') }), files });
+  let message = '';
+  await reset({ venue: 'review', env: {}, ...failing.deps }).catch((e) => (message = e.message));
+  const local = harness({ responders: [localSeed()] });
+  await reset({ venue: 'local', env: { MYPARK_MIGRATOR_PASSWORD: 'MIGPW' }, ...local.deps });
+
+  for (const h of [ok, failing]) {
+    const argvText = argvs(h).join('\n');
+    for (const secret of SECRETS) {
+      assert.ok(!h.logs.join('\n').includes(secret), `a log line has ${secret}`);
+      assert.ok(!argvText.includes(secret), `an argv has ${secret}`);
+    }
+  }
+  for (const secret of SECRETS) assert.ok(!message.includes(secret), `an error has ${secret}`);
+  assert.ok(!local.logs.join('\n').includes('MIGPW'));
+});
+
+test('parseEnvFile skips comments and strips quotes', () => {
+  assert.deepEqual(parseEnvFile('# c\n\nA=1\nB="two words"\nC=x=y\r\n'), { A: '1', B: 'two words', C: 'x=y' });
+});
