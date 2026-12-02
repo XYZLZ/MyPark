@@ -124,6 +124,7 @@ func runWith(ctx context.Context, getenv func(string) string, stdout io.Writer, 
 		Log:         events,
 		Ctx:         ctx,
 		Spaces:      simulator.PublicSpaces(&http.Client{Timeout: spacesTimeout}, cfg.APIURL()),
+		SpaceStates: simulator.PublicSpaceStates(&http.Client{Timeout: spacesTimeout}, cfg.APIURL()),
 		Drivers:     driverAPI(cfg, log),
 		Logger:      log,
 	})

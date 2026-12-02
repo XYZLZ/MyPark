@@ -285,6 +285,43 @@ func (f *FleetSim) ArriveInside(car *Car) {
 	f.after(0, func(ctx context.Context) { f.park(ctx, r) })
 }
 
+// Resync sends sensor.space_changed occupied:false for each code, pausing
+// between events, except for a space a car of this fleet holds (checked right
+// before each send). A failed send is logged in the event log and skipped.
+func (f *FleetSim) Resync(ctx context.Context, codes []string, pause time.Duration) {
+	for i, code := range codes {
+		if i > 0 {
+			t := time.NewTimer(pause)
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+				t.Stop()
+				return
+			}
+		}
+		if ctx.Err() != nil || f.holds(code) {
+			continue
+		}
+		rep, err := f.c.Send(ctx, f.sensors, Outgoing{
+			EventID: uuid.New(), Type: "sensor.space_changed",
+			Payload: map[string]any{"space_code": code, "occupied": false},
+		})
+		f.log.Append(outcome(LogEntry{At: f.e.Now(), Device: f.sensors.Name, Type: "sensor.space_changed"}, rep, err))
+	}
+}
+
+// holds reports whether a car of the fleet sits in the space.
+func (f *FleetSim) holds(code string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.cars {
+		if r.car.Space == code {
+			return true
+		}
+	}
+	return false
+}
+
 // Leave sends a parked car to the pay station (or tells a car still on its way
 // to go as soon as it parks). loseTicket makes it report the ticket lost. A
 // car the server halted inside the lot starts its departure again.
