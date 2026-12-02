@@ -14,8 +14,8 @@ import * as SecureStore from 'expo-secure-store';
 import type { ReactNode } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import type { HttpRequest } from '@/services/httpClient';
 import { clock } from '@/services/clock';
+import type { HttpRequest } from '@/services/httpClient';
 import { SAVED_QR_KEY, savedQr } from '@/services/savedQr';
 import { useAuthStore } from '@/store/auth';
 import { reply } from '@/testing/response';

@@ -62,9 +62,10 @@ afterEach(() => {
 
 test('write and remove prune against the injected clock, not the wall clock', async () => {
   const farFuture = Date.parse('2032-01-01T00:00:00Z');
-  await savedQr.write(USER, later);
+  // Live under FIXED_NOW and on any wall clock before mid-2031, expired under the injected 2032 clock: only a wired call site prunes it.
+  const early = { ...later, entry_valid_until: '2031-06-01T00:00:00Z' };
+  await savedQr.write(USER, early);
   expect(stored()?.records).toHaveLength(1);
-  // Live on the wall clock (2026), expired under the injected 2032 clock: only a wired call site prunes it.
   jest.spyOn(clock, 'now').mockReturnValue(farFuture);
   await savedQr.write(USER, { ...record, entry_valid_until: '2032-01-01T10:00:00Z' });
   expect(stored()?.records.map((r) => r.reservation_id)).toEqual([record.reservation_id]);
