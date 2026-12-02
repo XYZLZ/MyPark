@@ -97,6 +97,8 @@ MyPark processes personal data under **Dominican Republic Law No. 172-13 on the 
 | Audit log | 2 years |
 | Refresh tokens / auth codes | Purged 30 days after expiry |
 | Emails in outbox | 90 days |
+| Walk-in emails (desk ticket and overflow pass) | 90 days, only in the outbox row. No table stores them (client changes slice 3) |
+| Desk plates (desk stays and overflow passes) | 5 years, kept with the stay and the pass as part of the financial and access record. They are typed by staff and belong to no account, so account deletion does not reach them |
 
 ### 1.9 Brand use
 
