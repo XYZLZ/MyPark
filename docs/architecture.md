@@ -628,6 +628,7 @@ src/
   4. Web right after the API. `AdminReservationDetail` (`arrival_exception`, `reopenable_until`) and `OverflowPlace` (`inside`, `issued_today`) are strict zod objects with new required fields, so an old admin bundle fails on the reservation detail and on "Lugares alternos" until the web is deployed. The attendant surface (`/{locale}/attendant`) arrives with this web.
   5. No APK rebuild is needed. The mobile app gained only error copy and the refusal of a non-driver session; a driver's reads did not change. Rebuild only to get the new error strings.
   The migration is safe for the running old code: every new column is nullable or defaulted, the old queries select explicit columns or never touch the new tables, and every swapped check is looser than the one it replaces. The simulator is unchanged. The migration is forward-only: roll forward, not back.
+- **Production (Phase 2 pilot):** two alternative paths, choice open: Railway (`superpowers/specs/2026-11-22-production-deploy-railway-design.md`) and one VPS (`superpowers/specs/2026-11-22-production-deploy-vps-design.md`).
 
 ---
 
