@@ -313,3 +313,35 @@ func TestLoadSeedDemo_ResetRefusesDifferentDatabases(t *testing.T) {
 		t.Errorf("same database, other credentials: %v", err)
 	}
 }
+
+// pgx applies query parameters after the URL's netloc, so these keys can send
+// the connection somewhere the netloc does not show: the guard fails closed.
+func TestLoadSeedDemo_ResetRefusesConnectionOverridesInTheQuery(t *testing.T) {
+	const app, owner = "postgres://mypark_app:4pp-s3cret@db.internal:5432/mypark", demoMigratorURL
+	for _, tc := range []struct{ name, appURL, ownerURL string }{
+		{"host on one side", app + "?host=prod.internal", owner},
+		{"host on the owner side", app, owner + "?host=prod.internal"},
+		{"port", app + "?port=6543", owner},
+		{"hostaddr", app, owner + "?hostaddr=10.0.0.9"},
+		{"dbname", app + "?dbname=other", owner},
+		{"database", app, owner + "?database=other"},
+		{"service", app + "?service=prod", owner},
+		{"same host on both sides", app + "?host=prod.internal", owner + "?host=prod.internal"},
+		{"key case", app + "?HOST=prod.internal", owner},
+		{"after other params", app + "?sslmode=disable&Port=6543", owner},
+		{"unix socket", app, "postgres:///mypark?host=/var/run/postgresql"},
+	} {
+		_, err := config.LoadSeedDemo(seedEnv(demoResetEnv(map[string]string{
+			"DATABASE_URL": tc.appURL, "MIGRATOR_DATABASE_URL": tc.ownerURL,
+		})))
+		if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") || !strings.Contains(err.Error(), "MIGRATOR_DATABASE_URL") {
+			t.Errorf("%s: error = %v, want one naming both variables", tc.name, err)
+			continue
+		}
+		for _, leak := range []string{"4pp-s3cret", "m1grat0r", "prod.internal", "6543", "10.0.0.9", "/var/run"} {
+			if strings.Contains(err.Error(), leak) {
+				t.Errorf("%s: error echoes %q: %v", tc.name, leak, err)
+			}
+		}
+	}
+}

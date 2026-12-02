@@ -382,15 +382,15 @@ func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
 		if strings.TrimSpace(getenv(EnvAppEnv)) != "development" {
 			errs = append(errs, fmt.Errorf("%s must be set to development explicitly to run %s", EnvAppEnv, EnvSeedDemoReset))
 		}
-		if url, err := DatabaseURLFrom(getenv, EnvMigratorDatabaseURL); err != nil {
+		if ownerURL, err := DatabaseURLFrom(getenv, EnvMigratorDatabaseURL); err != nil {
 			errs = append(errs, err)
 		} else {
-			out.migratorURL = url
+			out.migratorURL = ownerURL
 			// The reset empties the migrator's database and the seed then fills
 			// DATABASE_URL's: they must be the same one.
 			appURL, appErr := DatabaseURLFrom(getenv, EnvDatabaseURL)
 			appID, appOK := dbIdentity(appURL)
-			ownerID, ownerOK := dbIdentity(url)
+			ownerID, ownerOK := dbIdentity(ownerURL)
 			switch {
 			case appErr != nil:
 				errs = append(errs, appErr)
@@ -424,10 +424,22 @@ func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
 
 // dbIdentity is the part of a connection URL that names a database: host,
 // port and database name. Credentials are left out on purpose.
+//
+// It fails closed (ok=false, so the reset is refused) whenever the netloc is
+// not the whole story: pgx applies query parameters after it, so host,
+// hostaddr, port, dbname, database or service in the query (any case) can
+// send the connection elsewhere. Unix-socket URLs, which have no TCP host,
+// are refused too, since the demo target is TCP.
 func dbIdentity(raw string) (string, bool) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" {
+	if err != nil || u.Hostname() == "" || strings.HasPrefix(u.Hostname(), "/") {
 		return "", false
+	}
+	for key := range u.Query() {
+		switch strings.ToLower(key) {
+		case "host", "hostaddr", "port", "dbname", "database", "service":
+			return "", false
+		}
 	}
 	port := u.Port()
 	if port == "" {
