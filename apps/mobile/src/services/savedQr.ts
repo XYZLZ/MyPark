@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { useAuthStore } from '@/store/auth';
 
+import { clock } from './clock';
 import { readTokenOwner } from './tokenStorage';
 
 /** One fixed key (M3C-16): SecureStore cannot list keys, so per-user keys could not be cleared. The payload carries `user_id`. */
@@ -99,7 +100,7 @@ async function loadValid(userId: string | null, now: number): Promise<{ userId: 
 
 /** The current user's records, or an empty list when the stored value is absent, invalid or another user's. */
 async function recordsOf(userId: string): Promise<SavedQrRecord[]> {
-  return (await loadValid(userId, Date.now()))?.records ?? [];
+  return (await loadValid(userId, clock.now()))?.records ?? [];
 }
 
 const checkedInFirst = (records: SavedQrRecord[]) =>
@@ -188,7 +189,7 @@ export const savedQr = {
   remove(reservationId: string, userId?: string): Promise<void> {
     return guarded('remove', undefined, async () => {
       if (userId) gone.add(`${userId}:${reservationId}`);
-      const loaded = await loadValid(null, Date.now());
+      const loaded = await loadValid(null, clock.now());
       if (!loaded) return;
       const next = loaded.records.filter((r) => r.reservation_id !== reservationId);
       if (next.length !== loaded.records.length) await store(loaded.userId, next);

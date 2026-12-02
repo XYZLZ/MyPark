@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { clock } from '@/services/clock';
 import { savedQr } from '@/services/savedQr';
 import { useAuthStore } from '@/store/auth';
 
@@ -41,7 +42,7 @@ async function rememberQr(userId: string, reservation: Reservation, qr: Reservat
     arrival_at: reservation.arrival_at,
     plate_display: reservation.vehicle.plate_display,
     status: reservation.status,
-    saved_at: new Date().toISOString(),
+    saved_at: new Date(clock.now()).toISOString(),
   });
   // Not stored (skipped or failed): a later trigger may fetch again once the reservation is active.
   if (!saved) fetched.delete(key);

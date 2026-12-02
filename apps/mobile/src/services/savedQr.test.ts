@@ -11,6 +11,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { useAuthStore } from '@/store/auth';
 
+import { clock } from './clock';
 import { SAVED_QR_KEY, savedQr } from './savedQr';
 import { REFRESH_TOKEN_KEY, tokenStorage } from './tokenStorage';
 
@@ -30,7 +31,7 @@ const USER = userFixture.id;
 const TOKEN = reservationQrFixture.token;
 const record: SavedQrRecord = savedQrPayloadFixture.records[0];
 const UNTIL = Date.parse(record.entry_valid_until);
-const NOW = Date.parse('2026-12-01T15:00:00Z');
+const FIXED_NOW = Date.parse('2026-11-30T14:05:00Z');
 const DAY = 24 * 3_600_000;
 
 const later: SavedQrRecord = {
@@ -52,12 +53,29 @@ beforeEach(async () => {
   memory.clear();
   jest.clearAllMocks();
   warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  jest.spyOn(clock, 'now').mockReturnValue(FIXED_NOW);
 });
-afterEach(() => warn.mockRestore());
+afterEach(() => {
+  warn.mockRestore();
+  jest.restoreAllMocks();
+});
+
+test('write and remove prune against the injected clock, not the wall clock', async () => {
+  const farFuture = Date.parse('2032-01-01T00:00:00Z');
+  await savedQr.write(USER, later);
+  expect(stored()?.records).toHaveLength(1);
+  // Live on the wall clock (2026), expired under the injected 2032 clock: only a wired call site prunes it.
+  jest.spyOn(clock, 'now').mockReturnValue(farFuture);
+  await savedQr.write(USER, { ...record, entry_valid_until: '2032-01-01T10:00:00Z' });
+  expect(stored()?.records.map((r) => r.reservation_id)).toEqual([record.reservation_id]);
+  jest.spyOn(clock, 'now').mockReturnValue(farFuture + 2 * DAY);
+  await savedQr.remove('00000000-0000-0000-0000-000000000000');
+  expect(stored()).toBeNull();
+});
 
 test('write then read returns the record', async () => {
   await savedQr.write(USER, record);
-  await expect(savedQr.read(USER, NOW)).resolves.toEqual([record]);
+  await expect(savedQr.read(USER, FIXED_NOW)).resolves.toEqual([record]);
   expect(stored()).toEqual(savedQrPayloadFixture);
   expect(SecureStore.setItemAsync).toHaveBeenCalledWith(SAVED_QR_KEY, expect.any(String), {
     keychainAccessible: 'unlocked-this-device',
@@ -73,7 +91,7 @@ test.each<[string, unknown]>([
   ['an extra field', { ...savedQrPayloadFixture, records: [{ ...record, extra: 1 }] }],
 ])('read deletes a corrupt, foreign or wrong-version payload: %s', async (_name, value) => {
   seed(value);
-  await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+  await expect(savedQr.read(USER, FIXED_NOW)).resolves.toEqual([]);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(SAVED_QR_KEY, expect.anything());
   expect(memory.has(SAVED_QR_KEY)).toBe(false);
 });
@@ -110,9 +128,9 @@ describe('another user signed in (an old session finishing late)', () => {
   test("sync, write and read for user A leave B's payload alone", async () => {
     await savedQr.sync(USER, []);
     await savedQr.write(USER, record);
-    await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+    await expect(savedQr.read(USER, FIXED_NOW)).resolves.toEqual([]);
     expect(stored()).toEqual(payloadB);
-    await expect(savedQr.read(B, NOW)).resolves.toEqual([later]);
+    await expect(savedQr.read(B, FIXED_NOW)).resolves.toEqual([later]);
   });
 });
 
@@ -149,7 +167,7 @@ test('an id missing from one list and active again can be saved; a terminal id s
 
 test('read returns the checked_in record first', async () => {
   seed({ ...savedQrPayloadFixture, records: [later, inside] });
-  await expect(savedQr.read(USER, NOW)).resolves.toEqual([inside, later]);
+  await expect(savedQr.read(USER, FIXED_NOW)).resolves.toEqual([inside, later]);
 });
 
 test('write keeps the checked_in record and the newest other, at most two', async () => {
@@ -201,7 +219,7 @@ test('a clear whose delete fails leaves a tombstone that the next read deletes',
   jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error('keystore locked'));
   await savedQr.clear();
   expect(memory.get(SAVED_QR_KEY)).toBe('');
-  await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+  await expect(savedQr.read(USER, FIXED_NOW)).resolves.toEqual([]);
   expect(memory.has(SAVED_QR_KEY)).toBe(false);
 });
 
@@ -209,11 +227,11 @@ test('a write failure keeps working and never logs the token', async () => {
   jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error(`cannot store ${TOKEN}`));
   await expect(savedQr.write(USER, record)).resolves.toBe(false);
   jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error(TOKEN));
-  await expect(savedQr.read(USER, NOW)).resolves.toEqual([]);
+  await expect(savedQr.read(USER, FIXED_NOW)).resolves.toEqual([]);
   expect(warn.mock.calls).toEqual([['saved_qr.write_failed'], ['saved_qr.read_failed']]);
   // The queue keeps going after a failure.
   await savedQr.write(USER, record);
-  await expect(savedQr.read(USER, NOW)).resolves.toEqual([record]);
+  await expect(savedQr.read(USER, FIXED_NOW)).resolves.toEqual([record]);
   expect(JSON.stringify(warn.mock.calls)).not.toContain(TOKEN);
 });
 
@@ -233,7 +251,7 @@ describe('readForColdStart (session not known yet, ruling C12)', () => {
   test("a failed restore reads the token owner's payload, checked_in first", async () => {
     await restoreFailed('last-user');
     seed({ ...savedQrPayloadFixture, user_id: 'last-user', records: [later, inside] });
-    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([inside, later]);
+    await expect(savedQr.readForColdStart(FIXED_NOW)).resolves.toEqual([inside, later]);
   });
 
   test.each<[string, unknown]>([
@@ -243,7 +261,7 @@ describe('readForColdStart (session not known yet, ruling C12)', () => {
   ])('it deletes a corrupt payload through the same validation: %s', async (_name, value) => {
     await restoreFailed();
     seed(value);
-    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    await expect(savedQr.readForColdStart(FIXED_NOW)).resolves.toEqual([]);
     expect(memory.has(SAVED_QR_KEY)).toBe(false);
   });
 
@@ -257,7 +275,7 @@ describe('readForColdStart (session not known yet, ruling C12)', () => {
   test("another user's payload is deleted and not returned when the stored token is B's (R1)", async () => {
     await restoreFailed('user-b');
     seed(savedQrPayloadFixture);
-    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    await expect(savedQr.readForColdStart(FIXED_NOW)).resolves.toEqual([]);
     expect(memory.has(SAVED_QR_KEY)).toBe(false);
   });
 
@@ -268,19 +286,19 @@ describe('readForColdStart (session not known yet, ruling C12)', () => {
     if (raw !== null) memory.set(REFRESH_TOKEN_KEY, raw);
     useAuthStore.getState().setStatus('restoreFailed');
     seed(savedQrPayloadFixture);
-    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    await expect(savedQr.readForColdStart(FIXED_NOW)).resolves.toEqual([]);
     expect(memory.has(SAVED_QR_KEY)).toBe(true);
   });
 
   test('signed in, it reads only the signed-in user', async () => {
     seed(savedQrPayloadFixture);
     useAuthStore.getState().setSession({ accessToken: 'a', user: { ...userFixture, id: 'user-b' }, legalPending: false });
-    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    await expect(savedQr.readForColdStart(FIXED_NOW)).resolves.toEqual([]);
   });
 
   test.each(['signedOut', 'restoring'] as const)('with the status %s it shows nothing', async (status) => {
     seed(savedQrPayloadFixture);
     useAuthStore.getState().setStatus(status);
-    await expect(savedQr.readForColdStart(NOW)).resolves.toEqual([]);
+    await expect(savedQr.readForColdStart(FIXED_NOW)).resolves.toEqual([]);
   });
 });

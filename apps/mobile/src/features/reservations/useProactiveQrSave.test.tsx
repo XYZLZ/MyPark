@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import type { HttpRequest } from '@/services/httpClient';
+import { clock } from '@/services/clock';
 import { SAVED_QR_KEY, savedQr } from '@/services/savedQr';
 import { useAuthStore } from '@/store/auth';
 import { reply } from '@/testing/response';
@@ -37,6 +38,7 @@ jest.mock('expo-secure-store', () => {
 
 const memory = (SecureStore as unknown as { memory: Map<string, string> }).memory;
 const TOKEN = reservationQrFixture.token;
+const FIXED_NOW = Date.parse('2026-11-30T14:05:00Z');
 const QR_PATH = `/v1/reservations/${reservationConfirmedFixture.id}/qr`;
 const env = (data: unknown) => ({ data, meta: { request_id: 'r' } });
 const listEnv = (data: unknown[]) => ({ data, meta: { request_id: 'r', page: { limit: 5, next_cursor: null } } });
@@ -56,6 +58,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   mockRequest.mockReset();
   resetProactiveQrForTests();
+  jest.spyOn(clock, 'now').mockReturnValue(FIXED_NOW);
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   useAuthStore.getState().setSession({ accessToken: 'access-0', user: userFixture, legalPending: false });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
@@ -74,7 +77,7 @@ test('saves the QR once per reservation per session on Inicio load', async () =>
   await rerender({ active: [{ ...reservationConfirmedFixture }] });
   await waitFor(() => expect(stored()).toEqual({ ...savedQrPayloadFixture, records: [expect.objectContaining({ token: TOKEN })] }));
   expect(calls(QR_PATH)).toBe(1);
-  expect(stored()?.records[0]).toMatchObject({ ...savedQrPayloadFixture.records[0], saved_at: expect.any(String) });
+  expect(stored()?.records[0]).toMatchObject({ ...savedQrPayloadFixture.records[0], saved_at: new Date(FIXED_NOW).toISOString() });
 });
 
 test('saves the QR on foreground', async () => {
