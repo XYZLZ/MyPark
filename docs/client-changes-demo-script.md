@@ -1,5 +1,7 @@
 # Client changes demo script
 
+For the final presentation, use `docs/final-demo-script.md`. This file stays as the milestone record.
+
 ## Slice 1 - Spaces and places
 
 Shows the new driver map (levels, blocks and visible codes) on web and mobile, and the admin screens that change it: Niveles y bloques, Espacios and Lugares alternos. Run it from the repository root. It takes about 30 minutes.

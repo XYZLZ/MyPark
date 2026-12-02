@@ -1,5 +1,7 @@
 # M4 demo script
 
+For the final presentation, use `docs/final-demo-script.md`. This file stays as the milestone record.
+
 ## Ops (slice 1)
 
 Shows the live admin dashboard and the ops controls (space service, lot closures, stays, reservation cancel) against the real backend. Run it from the repository root. It takes about 25 minutes. Alerts and the audit log have their own section at the end. Analytics has its own section further down. Tariffs, devices, cards and drivers are in the Config section further down.
