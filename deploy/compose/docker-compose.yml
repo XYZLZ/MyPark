@@ -100,6 +100,10 @@ services:
       SEED_SIMULATOR_DRIVERS: ${SEED_SIMULATOR_DRIVERS:-true} # dev only
       # Weeks of synthetic analytics history (M4-26); 0 = off. Refused when APP_ENV=production.
       SEED_HISTORY_WEEKS: ${SEED_HISTORY_WEEKS:-0} # dev only; 8 for the demo
+      # The pre-staged demo states (accounts, place, a no-show, a ticket stay) and
+      # their shared password (at least 12 characters). Refused when APP_ENV=production.
+      SEED_DEMO_STATES: ${SEED_DEMO_STATES:-false} # dev only
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-mypark-demo-2026} # dev only
     depends_on:
       postgres:
         condition: service_healthy

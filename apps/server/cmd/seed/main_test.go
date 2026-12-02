@@ -395,6 +395,8 @@ func resetEnv(db *testsupport.TestDB) map[string]string {
 	env["SEED_DEMO_RESET"] = "true"
 	env["MIGRATOR_DATABASE_URL"] = db.MigratorURL
 	env["SEED_HISTORY_WEEKS"] = "1"
+	env["SEED_DEMO_STATES"] = "true"
+	env["SEED_DEMO_PASSWORD"] = "mypark-demo-2026"
 	return env
 }
 
@@ -470,6 +472,31 @@ func seedFingerprint(t *testing.T, db *testsupport.TestDB, now time.Time) map[st
 	offsets("users.created_at", "select created_at from users")
 	offsets("stays.entered_at", "select entered_at from stays where entered_at is not null")
 	offsets("reservations.created_at", "select created_at from reservations")
+	// The pre-staged demo states (Task 4): every time at its offset from T,
+	// plus the accounts and the place by name.
+	rowsOf := func(key, sql string) {
+		rs, err := db.Super.Query(t.Context(), sql)
+		if err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+		defer rs.Close()
+		var got []string
+		for rs.Next() {
+			var s string
+			if err := rs.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, s)
+		}
+		sort.Strings(got)
+		fp[key] = fmt.Sprint(got)
+	}
+	rowsOf("noshow", fmt.Sprintf(`select status||'|'||(extract(epoch from arrival_at - '%[1]s'::timestamptz))::bigint::text||'|'||
+		(extract(epoch from expired_at - '%[1]s'::timestamptz))::bigint::text from reservations where status = 'expired_no_show'`, now.Format(time.RFC3339)))
+	rowsOf("ticket stay", fmt.Sprintf(`select status||'|'||(extract(epoch from entered_at - '%s'::timestamptz))::bigint::text
+		from stays where credential_kind = 'ticket'`, now.Format(time.RFC3339)))
+	rowsOf("demo accounts", `select email||'|'||role||'|'||status from users where email like '%@mypark.test'`)
+	rowsOf("places", `select name||'|'||capacity::text from overflow_places`)
 	return fp
 }
 
@@ -544,6 +571,9 @@ func TestSeedRun_ResetTwiceGivesSameState(t *testing.T) {
 		if !strings.Contains(out, "demo reset applied") {
 			t.Fatalf("want a demo reset applied log, got %s", out)
 		}
+		if !strings.Contains(out, "demo states seeded") {
+			t.Fatalf("want a demo states seeded log, got %s", out)
+		}
 		prints = append(prints, seedFingerprint(t, db, demoT))
 	}
 	requireSameFingerprint(t, prints[0], prints[1])
@@ -556,6 +586,9 @@ func TestSeedRun_ResetTwiceGivesSameState(t *testing.T) {
 	}
 	if adminID != 1 || lotID != 1 {
 		t.Errorf("admin id = %d, lot id = %d, want 1 and 1 after the identity restart", adminID, lotID)
+	}
+	if prints[0]["noshow"] == "[]" || prints[0]["ticket stay"] == "[]" || prints[0]["demo accounts"] == "[]" {
+		t.Errorf("the fingerprint saw no demo states: %v", prints[0])
 	}
 	if prints[0]["users.created_at"] == "[]" || prints[0]["stays.entered_at"] == "[]" {
 		t.Errorf("the fingerprint saw no seeded rows: %v", prints[0])
@@ -652,5 +685,26 @@ func TestSeedRun_ResetRefusesDifferentDatabasesWritesNothing(t *testing.T) {
 		if sentinelCount(t, db) != 1 || strings.Contains(out, "seed applied") || strings.Contains(out, "demo reset applied") {
 			t.Errorf("%s: the run wrote something (out: %s)", tc.name, out)
 		}
+	}
+}
+
+// F12: LoadSeedDemo already refuses the states in production (D2), so this
+// passes from the start. It stays as a run-level regression guard.
+func TestSeedRun_StatesRefusedInProduction(t *testing.T) {
+	db := testsupport.NewTestDB(t)
+	env := map[string]string{
+		"DATABASE_URL": db.AppURL, "APP_ENV": "production",
+		"SEED_DEMO_STATES": "true", "SEED_DEMO_PASSWORD": "mypark-demo-2026",
+	}
+	out, err := seedRunAt(t, env, demoT)
+	if err == nil || !strings.Contains(err.Error(), "SEED_DEMO_STATES") {
+		t.Fatalf("run error = %v, want one naming SEED_DEMO_STATES", err)
+	}
+	var users int
+	if err := db.Super.QueryRow(t.Context(), "select count(*) from users").Scan(&users); err != nil {
+		t.Fatal(err)
+	}
+	if users != 0 || strings.Contains(out, "seed applied") || strings.Contains(out, "demo states") {
+		t.Errorf("a refused states run wrote something (users %d, out: %s)", users, out)
 	}
 }

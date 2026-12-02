@@ -52,7 +52,8 @@ func main() {
 // run seeds the pilot lot, the legal documents, the tariff, the simulator
 // fleet (SEED_SIMULATOR_FLEET), the simulated drivers (SEED_SIMULATOR_DRIVERS) and the first admin in one
 // transaction and logs the lot id. With SEED_HISTORY_WEEKS it then writes the analytics history in a second
-// transaction. With SEED_DEMO_RESET it first empties the database as the table
+// transaction. With SEED_DEMO_STATES it then writes the pre-staged demo states
+// (demo.SeedStates) in a third one. With SEED_DEMO_RESET it first empties the database as the table
 // owner (demo.Reset), behind the guards of config.LoadSeedDemo. All time comes
 // from clk. The reset commits before the base seed starts, so a base seed
 // that then fails leaves an empty database until the reset is run again.
@@ -175,6 +176,11 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer, clk 
 			return err
 		}
 	}
+	if demoCfg.States() {
+		if err := seedDemoStates(ctx, log, pool, deps, lotID, clk.Now(), demoCfg.Password()); err != nil {
+			return err
+		}
+	}
 	switch {
 	case !withAdmin:
 	case adminCreated:
@@ -182,6 +188,22 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer, clk 
 	default:
 		log.Info("admin seed skipped: an admin already exists")
 	}
+	return nil
+}
+
+// seedDemoStates writes the pre-staged demo states (SEED_DEMO_STATES) in their
+// own transaction, after the base seed and the history. The log carries the
+// public ids of the two rows and no account detail.
+func seedDemoStates(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, deps auth.SeedDeps, lotID int64, now time.Time, password secret.String) error {
+	res, err := demo.SeedStates(ctx, demo.StatesDeps{Tx: database.NewTxRunner(pool), Seed: deps}, lotID, now, password)
+	if err != nil {
+		return fmt.Errorf("seed: demo states: %w", err)
+	}
+	if res.Skipped {
+		log.Info("demo states skipped: the demo accounts already exist")
+		return nil
+	}
+	log.Info("demo states seeded", "no_show_id", res.NoShowID, "ticket_stay_id", res.TicketStayID)
 	return nil
 }
 
