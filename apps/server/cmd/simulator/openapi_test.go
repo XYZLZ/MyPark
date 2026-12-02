@@ -114,3 +114,30 @@ func TestSimulatorOpenAPI_InjectCarParity(t *testing.T) {
 		t.Errorf("space pattern = %q, handler enforces %q", props.Space.Pattern, simulator.SpacePattern())
 	}
 }
+
+// The ticket_code pattern in the schema is the one the handler enforces.
+func TestOpenAPI_InjectCarTicketCodePattern(t *testing.T) {
+	raw, err := os.ReadFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatalf("read openapi.yaml: %v", err)
+	}
+	var doc struct {
+		Components struct {
+			Schemas struct {
+				Inject struct {
+					Properties struct {
+						TicketCode struct {
+							Pattern string `yaml:"pattern"`
+						} `yaml:"ticket_code"`
+					} `yaml:"properties"`
+				} `yaml:"InjectCarRequest"`
+			} `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("parse openapi.yaml: %v", err)
+	}
+	if got := doc.Components.Schemas.Inject.Properties.TicketCode.Pattern; got != simulator.TicketCodePattern() {
+		t.Errorf("ticket_code pattern = %q, handler enforces %q", got, simulator.TicketCodePattern())
+	}
+}

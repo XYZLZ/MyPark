@@ -215,7 +215,8 @@ type injectRequest struct {
 	QR           *string        `json:"qr"`
 	Hold         bool           `json:"hold"`
 	DwellMinutes *int           `json:"dwell_minutes" validate:"omitnil,min=1,max=600"`
-	Space        *string        `json:"space"` // checked by hand in injectSpace
+	Space        *string        `json:"space"`       // checked by hand in injectSpace
+	TicketCode   *string        `json:"ticket_code"` // normalized and checked in injectTicketCode
 }
 
 func (c *control) inject(w http.ResponseWriter, r *http.Request) {
@@ -246,6 +247,10 @@ func (c *control) inject(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.DwellMinutes != nil {
 		p.DwellMinutes = *req.DwellMinutes
+	}
+	if err := injectTicketCode(&req, &p); err != nil {
+		c.fail(w, r, err)
+		return
 	}
 	id, err := c.run.Inject(p)
 	if errors.Is(err, ErrUnknownSpace) {
@@ -292,6 +297,30 @@ func injectSpace(req *injectRequest, p *InjectParams) error {
 	return nil
 }
 
+// injectTicketCode normalizes the optional ticket code (upper case, spaces and
+// hyphens dropped) and checks it against the published pattern. It excludes
+// the other credentials and the space and dwell, which a car already inside
+// has no use for. The error names the field and rule, never the value.
+func injectTicketCode(req *injectRequest, p *InjectParams) error {
+	if req.TicketCode == nil {
+		return nil
+	}
+	switch {
+	case req.Credential != CredTicket:
+		return httpx.InvalidFields(validation.FieldError{Field: "ticket_code", Rule: "excluded_unless", Param: "credential ticket"})
+	case req.Space != nil:
+		return httpx.InvalidFields(validation.FieldError{Field: "space", Rule: "excluded_with", Param: "ticket_code"})
+	case req.DwellMinutes != nil:
+		return httpx.InvalidFields(validation.FieldError{Field: "dwell_minutes", Rule: "excluded_with", Param: "ticket_code"})
+	}
+	code := strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(*req.TicketCode))
+	if !ticketCodePattern.MatchString(code) {
+		return httpx.InvalidFields(validation.FieldError{Field: "ticket_code", Rule: "pattern", Param: ticketCodePattern.String()})
+	}
+	p.TicketCode = code
+	return nil
+}
+
 // InjectCredentials lists the credential kinds POST /control/cars accepts, read
 // off injectRequest's validate tag, and QRPattern is the pattern of its qr
 // field; the OpenAPI parity test compares them with the schema.
@@ -307,6 +336,9 @@ func InjectCredentials() []string {
 
 // SpacePattern is the regular expression an injected space code must match.
 func SpacePattern() string { return spacePattern.String() }
+
+// TicketCodePattern is the regular expression a normalized ticket_code must match.
+func TicketCodePattern() string { return ticketCodePattern.String() }
 
 // QRPattern is the regular expression a qr value must match.
 func QRPattern() string { return qrPattern.String() }

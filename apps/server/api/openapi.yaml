@@ -4853,6 +4853,18 @@ components:
             picks the space.
           type: string
           pattern: '^[A-Z0-9-]{1,10}$'
+        ticket_code:
+          description: >-
+            The code of a ticket the server already issued (the seed's
+            pre-staged stay or a desk walk-in). The car is then already
+            inside: it parks in a free space and waits for `leave` to pay and
+            exit. Only with the `ticket` credential, and not with `space` or
+            `dwell_minutes`. Lower case, spaces and hyphens are accepted and
+            normalized before the pattern is checked, so the pattern applies
+            to the normalized form. A car injected with a code cannot be left
+            with `lose_ticket` (422).
+          type: string
+          pattern: '^[0-9A-Z]{16}$'
     InjectCarResponse:
       type: object
       additionalProperties: false

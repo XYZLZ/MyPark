@@ -55,6 +55,8 @@ var spacePattern = regexp.MustCompile(`^[A-Z0-9-]{1,10}$`)
 
 // qrPattern is a reservation QR token: 64 bytes of base64url without padding.
 // Go's $ matches only at the end of the text, so a trailing newline fails.
+var ticketCodePattern = regexp.MustCompile(`^[0-9A-Z]{16}$`)
+
 var qrPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{86}$`)
 
 // StartParams starts a scenario. Speed is 1-120 and has no default here: the
@@ -92,6 +94,10 @@ type InjectParams struct {
 	// listed code that is taken when the car parks falls back to a random free one.
 	Space        string
 	DwellMinutes int
+	// TicketCode (already normalized: 16 upper-case characters) injects a car
+	// that is already inside with that ticket. It parks, then waits for Leave to
+	// pay and exit. It is only for CredTicket and excludes Space and DwellMinutes.
+	TicketCode string
 }
 
 // RunnerDeps are the runner's collaborators.
@@ -518,6 +524,15 @@ func (r *Runner) Inject(p InjectParams) (string, error) {
 	if p.Cred == CredEmployeeCard && p.QR != "" {
 		return "", fmt.Errorf("%w: an employee car has no qr", ErrInvalidParams)
 	}
+	if p.TicketCode != "" {
+		switch {
+		case p.Cred != CredTicket || p.Space != "" || p.DwellMinutes != 0:
+			return "", fmt.Errorf("%w: a ticket code goes with a ticket car and no space or dwell", ErrInvalidParams)
+		case !ticketCodePattern.MatchString(p.TicketCode):
+			return "", fmt.Errorf("%w: malformed ticket code", ErrInvalidParams)
+		}
+		car.TicketCode = p.TicketCode
+	}
 	if p.DwellMinutes < 0 || p.DwellMinutes > int(maxInjectDwell/time.Minute) {
 		return "", fmt.Errorf("%w: dwell_minutes %d, want 1-600", ErrInvalidParams, p.DwellMinutes)
 	}
@@ -534,7 +549,11 @@ func (r *Runner) Inject(p InjectParams) (string, error) {
 		}
 		car.WantSpace = p.Space
 	}
-	if !s.admit(car) {
+	admit := s.admit
+	if p.TicketCode != "" {
+		admit = s.admitInside
+	}
+	if !admit(car) {
 		return "", ErrNotRunning
 	}
 	return car.ID, nil
@@ -702,6 +721,18 @@ func (s *session) admit(car *Car) bool {
 		return false
 	}
 	s.fleet.Arrive(car)
+	s.ids = append(s.ids, car.ID)
+	return true
+}
+
+// admitInside is admit for a car that is already inside with a ticket.
+func (s *session) admitInside(car *Car) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
+	s.fleet.ArriveInside(car)
 	s.ids = append(s.ids, car.ID)
 	return true
 }
