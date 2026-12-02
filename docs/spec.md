@@ -1167,7 +1167,8 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Desk ticket and pass issue have no idempotency key. The UI guards double submits with an in-flight ref, but a replayed API call creates a second stay (and +1 occupancy) or a second pass.
         - The place detail page has no single-place read: it looks the place up in the first 100 live places, then in the first 100 retired ones. A lot with more places than that shows "not found" for the rest.
         - A reopened reservation's card shows the original arrival time, and only the email and the admin detail show the new bound.
-        - The ticket delivery in the desk history comes from the `stay.desk_admitted` audit row (`after.delivery`), because a stay has no delivery column. A stay with no such row shows `print`.
+        - The ticket delivery in the desk history comes from the `stay.desk_admitted` audit row (`after.delivery`), because a stay has no delivery column. A stay with no such row shows `print`. Audit rows are kept 2 years and stays 5 (policies §1.8), so a desk stay older than 2 years shows `print`.
+        - The simulator console cannot pay a typed ticket code, so the demo covers the desk ticket's pay and exit with `TestDeskAdmit_PaysAndExitsAtPayStation`. A console action for it is a follow-up.
         - Camera scanning depends on `BarcodeDetector` (Chrome and Android). Safari on iOS has none, so it uses manual entry. The camera was only tested with a mock.
         - An exception for a reservation whose driver has since booked another live one is refused with `409 reservation.active_exists`; the admin waits until that booking ends.
         - Desk and pass plates are kept with the stay and the pass for the financial and access record (policies §1.8), and the walk-in email lives only in the outbox, for 90 days.
