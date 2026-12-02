@@ -1,0 +1,10 @@
+Hello{{with .first_name}} {{.}}{{end}},
+
+We recorded an arrival exception for your reservation. Your QR code works again at the entrance until {{.window_end}}.
+
+{{if .space_code}}Your space: {{.space_code}} · {{.level_name}} · {{.block_name}}
+{{else if .space_pending}}Your space will be assigned when one frees up.
+{{end}}{{if .map_url}}View on the map: {{.map_url}}
+{{end}}
+-- 
+{{template "brand"}}

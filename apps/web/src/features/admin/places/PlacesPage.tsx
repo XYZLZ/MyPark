@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { DataTable, type Column, type RowAction } from '@/components/admin/DataTable';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { Link } from '@/i18n/navigation';
 import { listPlaces, type PlaceState } from '../api';
 import { adminKeys } from '../keys';
 import { usePagedList } from '../paging/usePagedList';
@@ -49,9 +50,16 @@ export function PlacesPage() {
   }
 
   const columns: Column<OverflowPlace>[] = [
-    { id: 'name', header: t('columns.name'), rowHeader: true, priority: 1, cell: (row) => <span className="font-semibold text-ink">{row.name}</span> },
+    { id: 'name', header: t('columns.name'), rowHeader: true, priority: 1, cell: (row) => (
+        <Link href={`/admin/settings/places/${row.id}`} className={`${linkClass} break-words [overflow-wrap:anywhere]`}>
+          {row.name}
+        </Link>
+      ),
+    },
     { id: 'address', header: t('columns.address'), cell: (row) => <span className="break-words">{row.address}</span> },
     { id: 'capacity', header: t('columns.capacity'), align: 'end', cell: (row) => <span className="tabular-nums">{row.capacity}</span> },
+    { id: 'inside', header: t('columns.inside'), align: 'end', cell: (row) => <span className="tabular-nums">{row.inside}</span> },
+    { id: 'issuedToday', header: t('columns.issuedToday'), align: 'end', cell: (row) => <span className="tabular-nums">{row.issued_today}</span> },
     {
       id: 'status',
       header: t('columns.status'),

@@ -42,3 +42,10 @@ export const plateField = bounded(15, { min: 2 }).refine(isValidPlate, { error: 
 export const makeField = bounded(50);
 export const modelField = bounded(50);
 export const colorField = bounded(30);
+
+/** The reason every admin and staff mutation carries: trimmed, 3..500 characters. */
+export const reasonField = z
+  .string({ error: 'required' })
+  .trim()
+  .min(3, { error: 'min:3' })
+  .max(500, { error: 'max:500' });

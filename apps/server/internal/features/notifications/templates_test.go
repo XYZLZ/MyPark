@@ -11,6 +11,7 @@ import (
 var allTemplates = []notifications.Template{
 	notifications.TplVerifyEmail, notifications.TplPasswordReset, notifications.TplPasswordChanged,
 	notifications.TplAccountExists, notifications.TplAdminInvite,
+	notifications.TplReservationReopened, notifications.TplDeskTicket, notifications.TplOverflowPass, notifications.TplAttendantInvite,
 }
 
 const brandLine = "MyPark · Banreservas Zona Colonial"
@@ -33,7 +34,7 @@ func TestTemplates_ParityAndRender(t *testing.T) {
 				if !strings.Contains(html, "<html") {
 					t.Errorf("html is not a document: %.60q", html)
 				}
-				if hasCode := tpl == notifications.TplVerifyEmail || tpl == notifications.TplPasswordReset || tpl == notifications.TplAdminInvite; hasCode {
+				if hasCode := tpl == notifications.TplVerifyEmail || tpl == notifications.TplPasswordReset || tpl == notifications.TplAdminInvite || tpl == notifications.TplDeskTicket || tpl == notifications.TplOverflowPass || tpl == notifications.TplAttendantInvite; hasCode {
 					if !strings.Contains(text, "123456") || !strings.Contains(html, "123456") {
 						t.Errorf("code missing from text or html")
 					}
@@ -440,5 +441,133 @@ func TestTemplates_ConfirmedShowsSpaceOrPending(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestTemplates_Reopened(t *testing.T) {
+	base := map[string]string{"window_end": "10:45"}
+	subject, text, _, err := notifications.Render(notifications.TplReservationReopened, "es-DO", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject != "Tu reserva fue reabierta hasta las 10:45" {
+		t.Errorf("subject = %q", subject)
+	}
+	if !strings.Contains(text, "Registramos una excepción de llegada para tu reserva. Tu código QR vuelve a funcionar en la entrada hasta las 10:45.") {
+		t.Errorf("body: %s", text)
+	}
+	if strings.Contains(text, "Tu espacio") {
+		t.Errorf("no space line expected: %s", text)
+	}
+	space := map[string]string{"window_end": "10:45", "space_code": "E121", "level_name": "Nivel 2", "block_name": "Bloque A"}
+	for _, locale := range []string{"es-DO", "en"} {
+		_, text, html, err := notifications.Render(notifications.TplReservationReopened, locale, space)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(text, "E121 · Nivel 2 · Bloque A") || !strings.Contains(html, "E121 · Nivel 2 · Bloque A") {
+			t.Errorf("%s: space line missing: %s", locale, text)
+		}
+	}
+	_, text, html, _ := notifications.Render(notifications.TplReservationReopened, "es-DO", map[string]string{"window_end": "10:45", "space_pending": "true"})
+	if !strings.Contains(text, "Tu espacio se asignará al liberarse uno.") || !strings.Contains(html, "Tu espacio se asignará al liberarse uno.") {
+		t.Errorf("pending line missing: %s", text)
+	}
+	subject, _, _, _ = notifications.Render(notifications.TplReservationReopened, "en", base)
+	if subject != "Your reservation was reopened until 10:45" {
+		t.Errorf("en subject = %q", subject)
+	}
+}
+
+func TestTemplates_DeskTicket(t *testing.T) {
+	data := map[string]string{"code": "ABCD-EFGH-JKMN-PQRS", "plate_display": "A123456", "entered_at": "2026-12-01 11:02"}
+	subject, text, html, err := notifications.Render(notifications.TplDeskTicket, "es-DO", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject != "Tu ticket de MyPark" {
+		t.Errorf("subject = %q", subject)
+	}
+	if !strings.Contains(text, "Tu ticket: ABCD-EFGH-JKMN-PQRS — paga en la estación de pago antes de salir") ||
+		!strings.Contains(text, "Placa: A123456 · Entrada: 2026-12-01 11:02") {
+		t.Errorf("text: %s", text)
+	}
+	if !strings.Contains(html, "ABCD-EFGH-JKMN-PQRS") || !strings.Contains(html, "A123456") {
+		t.Errorf("html: %s", html)
+	}
+	subject, _, _, _ = notifications.Render(notifications.TplDeskTicket, "en", data)
+	if subject != "Your MyPark ticket" {
+		t.Errorf("en subject = %q", subject)
+	}
+}
+
+func TestTemplates_OverflowPass(t *testing.T) {
+	data := map[string]string{"place_name": "Lote <i>Norte</i>", "place_address": "Calle El Conde 1", "code": "ABCD-EFGH-JKMN-PQRS"}
+	subject, text, html, err := notifications.Render(notifications.TplOverflowPass, "es-DO", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(subject, "Tu pase para Lote") {
+		t.Errorf("subject = %q", subject)
+	}
+	if !strings.Contains(text, "Te enviamos a Lote <i>Norte</i>, Calle El Conde 1. Muestra este código QR al llegar y al salir. Código: ABCD-EFGH-JKMN-PQRS. Válido hasta las 23:59 de hoy.") {
+		t.Errorf("text: %s", text)
+	}
+	if strings.Contains(html, "<i>Norte") || !strings.Contains(html, "&lt;i&gt;Norte") {
+		t.Errorf("html did not escape place_name: %s", html)
+	}
+	if !strings.Contains(html, "cid:qr") || strings.Contains(text+html, "Abrir en mapas") {
+		t.Errorf("want the inline qr and no map line without place_map_url: %s", html)
+	}
+	data["place_map_url"] = "https://maps.example/p?q=1&r=2"
+	_, text, html, _ = notifications.Render(notifications.TplOverflowPass, "es-DO", data)
+	if !strings.Contains(text, "Abrir en mapas: https://maps.example/p?q=1&r=2") || !strings.Contains(html, "Abrir en mapas") {
+		t.Errorf("map line missing: %s", text)
+	}
+	data["place_map_url"] = "javascript:alert(1)"
+	_, _, html, _ = notifications.Render(notifications.TplOverflowPass, "en", data)
+	if strings.Contains(html, "javascript:") {
+		t.Errorf("html kept an unsafe scheme: %s", html)
+	}
+	data["qr_attached"] = "true"
+	for _, locale := range []string{"es-DO", "en"} {
+		_, text, html, _ := notifications.Render(notifications.TplOverflowPass, locale, data)
+		if strings.Contains(html, "cid:") || strings.Contains(html, "<img") || !strings.Contains(html, "qr.png") || !strings.Contains(text, "qr.png") {
+			t.Errorf("%s: attached wording wrong: %s", locale, html)
+		}
+	}
+}
+
+func TestTemplates_AttendantInvite(t *testing.T) {
+	data := map[string]string{"place_name": "Lote Norte", "code": "123456"}
+	subject, text, html, err := notifications.Render(notifications.TplAttendantInvite, "es-DO", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject != "Te invitaron como encargado de Lote Norte" {
+		t.Errorf("subject = %q", subject)
+	}
+	if !strings.Contains(text, "Te invitaron como encargado de Lote Norte en MyPark. Usa este código para activar tu cuenta y definir tu contraseña. Vence en 48 horas.\n\nTu código es:\n123456") {
+		t.Errorf("text: %s", text)
+	}
+	if !strings.Contains(html, "123456") || !strings.Contains(html, "Lote Norte") {
+		t.Errorf("html: %s", html)
+	}
+	subject, _, _, _ = notifications.Render(notifications.TplAttendantInvite, "en", data)
+	if subject != "You were invited as the attendant of Lote Norte" {
+		t.Errorf("en subject = %q", subject)
+	}
+}
+
+// A line break in place_name survives rendering: the header split is stopped
+// by the email layer (SMTP rejects CR/LF in the Subject, see smtp_test.go
+// "subject"; Brevo carries it as a JSON string), so the outbox never sends it.
+func TestTemplates_OverflowPassSubjectKeepsLineBreakForTheEmailLayer(t *testing.T) {
+	subject, _, _, err := notifications.Render(notifications.TplOverflowPass, "en", map[string]string{"place_name": "Lote\r\nBcc: evil@x.do"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.ContainsAny(subject, "\r\n") {
+		t.Errorf("subject = %q; the email layer test assumes the break reaches it", subject)
 	}
 }

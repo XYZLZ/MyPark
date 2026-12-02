@@ -19,8 +19,11 @@ import (
 const (
 	// Issuer is the iss claim of every token.
 	Issuer = "mypark-api"
-	// Audience is the aud claim of every token.
+	// Audience is the aud claim of a driver or admin token.
 	Audience = "mypark"
+	// AttendantAudience is the aud claim of an attendant token: a token minted
+	// for one surface is useless on the other (design §10).
+	AttendantAudience = "mypark-attendant"
 	// Leeway is the clock skew tolerated when checking exp and nbf.
 	Leeway = 30 * time.Second
 	// AccessTTL is the lifetime of an access token.
@@ -38,6 +41,7 @@ type Claims struct {
 	Subject   uuid.UUID
 	SessionID uuid.UUID
 	Role      authz.Role
+	Audience  string
 	IssuedAt  time.Time
 	ExpiresAt time.Time
 }
@@ -80,7 +84,7 @@ func (s *Signer) Sign(subject, session uuid.UUID, role authz.Role) (string, time
 	tok := gojwt.NewWithClaims(gojwt.SigningMethodEdDSA, wireClaims{
 		RegisteredClaims: gojwt.RegisteredClaims{
 			Issuer:    Issuer,
-			Audience:  gojwt.ClaimStrings{Audience},
+			Audience:  gojwt.ClaimStrings{AudienceFor(role)},
 			Subject:   subject.String(),
 			IssuedAt:  gojwt.NewNumericDate(now),
 			NotBefore: gojwt.NewNumericDate(now),
@@ -126,7 +130,6 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 	parser := gojwt.NewParser(
 		gojwt.WithValidMethods([]string{gojwt.SigningMethodEdDSA.Alg()}),
 		gojwt.WithIssuer(Issuer),
-		gojwt.WithAudience(Audience),
 		gojwt.WithExpirationRequired(),
 		gojwt.WithLeeway(Leeway),
 		gojwt.WithTimeFunc(v.clk.Now),
@@ -150,6 +153,10 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 	if err != nil {
 		return Claims{}, ErrInvalid
 	}
+	// Exactly one audience, and a known one: a multi-audience token is refused.
+	if len(wc.Audience) != 1 || (wc.Audience[0] != Audience && wc.Audience[0] != AttendantAudience) {
+		return Claims{}, ErrInvalid
+	}
 	role, ok := authz.ParseRole(wc.Role)
 	if !ok || wc.IssuedAt == nil || wc.ExpiresAt == nil {
 		return Claims{}, ErrInvalid
@@ -158,7 +165,16 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 		Subject:   sub,
 		SessionID: sid,
 		Role:      role,
+		Audience:  wc.Audience[0],
 		IssuedAt:  wc.IssuedAt.Time,
 		ExpiresAt: wc.ExpiresAt.Time,
 	}, nil
+}
+
+// AudienceFor returns the aud claim a token for role carries.
+func AudienceFor(role authz.Role) string {
+	if role == authz.RoleAttendant {
+		return AttendantAudience
+	}
+	return Audience
 }

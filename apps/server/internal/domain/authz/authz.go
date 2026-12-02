@@ -15,12 +15,15 @@ type Role string
 const (
 	RoleDriver Role = "driver"
 	RoleAdmin  Role = "admin"
+	// RoleAttendant is the staff-desk attendant of one overflow place. It signs
+	// in on the web only and reaches /v1/attendant/ and logout, nothing else.
+	RoleAttendant Role = "attendant"
 )
 
 // ParseRole returns the Role for s and whether s is a known role.
 func ParseRole(s string) (Role, bool) {
 	switch r := Role(s); r {
-	case RoleDriver, RoleAdmin:
+	case RoleDriver, RoleAdmin, RoleAttendant:
 		return r, true
 	}
 	return "", false

@@ -1,0 +1,10 @@
+Hello{{with .first_name}} {{.}}{{end}},
+
+We are sending you to {{.place_name}}, {{.place_address}}. Show this QR code when you arrive and when you leave. Code: {{.code}}. Valid until 23:59 today.
+{{if .place_map_url}}
+Open in maps: {{.place_map_url}}
+{{end}}
+{{if .qr_attached}}Your QR code is attached to this email as qr.png.{{else}}Show the QR code in this email when you arrive and when you leave.{{end}}
+
+-- 
+{{template "brand"}}

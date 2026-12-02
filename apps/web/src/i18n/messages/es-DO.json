@@ -21,6 +21,8 @@
       "adminReservations": "Reservas",
       "monitoring": "Monitoreo",
       "alerts": "Alertas",
+      "arrivalExceptions": "Excepciones de llegada",
+      "desk": "Mostrador",
       "stays": "Estadías",
       "settings": "Configuración",
       "settingsLot": "Parqueo",
@@ -75,6 +77,7 @@
     "login": {
       "title": "Iniciar sesión",
       "adminTitle": "Inicio de sesión de administración",
+      "attendantTitle": "Ingreso de encargados",
       "submit": "Iniciar sesión",
       "submitting": "Iniciando sesión…",
       "forgot": "¿Olvidaste tu contraseña?",
@@ -201,13 +204,65 @@
     "otherTitle": "¿Prefieres no aceptar?",
     "otherBody": "Puedes cerrar sesión o eliminar tu cuenta."
   },
+  "attendant": {
+    "layout": {
+      "placeUnavailableTitle": "Tu puesto no está disponible"
+    },
+    "summary": "{place} · Adentro: {inside} de {capacity}",
+    "scan": {
+      "title": "Escanear pase",
+      "start": "Escanear pase",
+      "stop": "Detener cámara",
+      "starting": "Abriendo la cámara…",
+      "scanning": "Apunta al código QR del pase.",
+      "unsupported": "Este navegador no puede escanear. Escribe el código del pase.",
+      "denied": "No pudimos usar la cámara: falta el permiso. Escribe el código del pase.",
+      "error": "La cámara no está disponible. Escribe el código del pase."
+    },
+    "manual": {
+      "title": "Escribir el código",
+      "label": "Código del pase",
+      "hint": "Con o sin guiones, por ejemplo ABCD-EFGH-JKMN-PQRS.",
+      "submit": "Buscar pase",
+      "empty": "Escribe el código del pase."
+    },
+    "result": {
+      "title": "Pase",
+      "status": "Estado: {status}"
+    },
+    "status": {
+      "issued": "Emitido",
+      "inside": "Adentro",
+      "exited": "Salió",
+      "void": "Anulado"
+    },
+    "ready": "Pase {plate}: {status}.",
+    "action": {
+      "checkIn": "Registrar entrada",
+      "checkOut": "Registrar salida",
+      "working": "Registrando…"
+    },
+    "done": {
+      "checkedIn": "Entrada registrada: {plate}",
+      "checkedOut": "Salida registrada: {plate}"
+    },
+    "outcome": {
+      "unknown": "Ese código no es un pase de MyPark.",
+      "wrong_place": "Este pase es de otro lugar alterno.",
+      "void": "Este pase fue anulado.",
+      "exited": "Este pase ya registró su salida.",
+      "expired": "Este pase venció a medianoche."
+    },
+    "conflict": "El estado del pase cambió. Ahora está: {status}. Escanéalo de nuevo.",
+    "conflictUnknown": "El estado del pase cambió. Escanéalo de nuevo."
+  },
   "accountBlocked": {
     "title": "Tu cuenta está suspendida",
     "body": "No puedes usar MyPark mientras tu cuenta esté suspendida. Contacta a soporte para más información."
   },
   "forbidden": {
     "title": "No tienes acceso",
-    "body": "Esta sección es solo para administradores.",
+    "body": "Tu cuenta no tiene acceso a esta sección. Puedes volver al inicio o cerrar sesión para entrar con otra cuenta.",
     "backHome": "Volver al inicio"
   },
   "errorPage": {
@@ -585,6 +640,133 @@
         "reservationClosed": "La reserva se cerró sin espacio."
       },
       "openedSince": "Desde {at}"
+    },
+    "arrivalExceptions": {
+      "open": "Registrar excepción de llegada",
+      "title": "Registrar excepción de llegada",
+      "confirm": "Registrar excepción de llegada",
+      "consequence": "La reserva vuelve a confirmarse y su código QR funciona por {minutes} minutos. La tarifa no se reembolsa.",
+      "minutes": "Minutos",
+      "notEligible": {
+        "too_late": "Pasaron más de 2 horas desde la llegada.",
+        "window_open": "La ventana de llegada sigue abierta. Aún no hace falta una excepción.",
+        "status": "El estado de la reserva no permite reabrirla.",
+        "account": "La cuenta del conductor no está activa."
+      },
+      "section": {
+        "title": "Excepción de llegada",
+        "date": "Registrada",
+        "admin": "Administrador",
+        "reason": "Motivo",
+        "minutes": "Minutos",
+        "reopenedUntil": "Reabierta hasta las {time}"
+      },
+      "listTitle": "Excepciones de llegada",
+      "loading": "Cargando excepciones…",
+      "empty": "No hay excepciones de llegada en este rango.",
+      "error": "No se pudieron cargar las excepciones de llegada.",
+      "deletedDriver": "Cuenta eliminada",
+      "rangeError": "La fecha inicial no puede ser posterior a la final.",
+      "filters": {
+        "from": "Desde",
+        "to": "Hasta"
+      },
+      "table": {
+        "date": "Fecha",
+        "reservation": "Reserva",
+        "driver": "Conductor",
+        "plate": "Placa",
+        "reason": "Motivo",
+        "admin": "Admin",
+        "status": "Estado"
+      },
+      "activeExists": "El conductor ya tiene una reserva activa.",
+      "capacityReached": "No quedan espacios en la ventana reabierta."
+    },
+    "desk": {
+      "title": "Mostrador",
+      "admit": {
+        "title": "Admitir aquí",
+        "hint": "Para un conductor sin reserva ni ticket: se registra su entrada ahora y recibe un ticket para pagar antes de salir.",
+        "submit": "Emitir ticket"
+      },
+      "send": {
+        "title": "Enviar a un lugar alterno",
+        "hint": "Cuando el parqueo está lleno: el conductor recibe un pase para un lugar alterno, válido hasta la medianoche.",
+        "submit": "Emitir pase"
+      },
+      "form": {
+        "plate": "Placa",
+        "delivery": "Entrega",
+        "byEmail": "Por correo",
+        "print": "Imprimir",
+        "email": "Correo",
+        "emailHint": "Se le envía el código.",
+        "place": "Lugar",
+        "placeChoose": "Elige un lugar",
+        "placeCount": "{name} · {count} de {capacity} ocupados",
+        "placeFull": "Lleno",
+        "placesError": "No se pudieron cargar los lugares alternos.",
+        "noPlaces": "No hay lugares alternos activos. Actívalos en Configuración.",
+        "working": "Emitiendo…"
+      },
+      "errors": {
+        "lotFull": "El parqueo está lleno. Envía al conductor a un lugar alterno.",
+        "sendInstead": "Enviar a un lugar alterno",
+        "placeFull": "Ese lugar alterno está lleno ({capacity} espacios)."
+      },
+      "ticket": {
+        "title": "Ticket emitido",
+        "note": "Entrégale el código al conductor. Paga en la estación de pago antes de salir."
+      },
+      "pass": {
+        "title": "Pase emitido",
+        "note": "Entrégale el pase al conductor. Es válido hasta {time}.",
+        "qrAlt": "Código QR del pase",
+        "place": "Lugar",
+        "address": "Dirección",
+        "plate": "Placa"
+      },
+      "dialog": {
+        "print": "Imprimir",
+        "done": "Listo"
+      },
+      "print": {
+        "ticketLine": "Paga en la estación de pago antes de salir",
+        "entry": "Entrada: {time}",
+        "passValid": "Válido hasta {time}"
+      },
+      "history": {
+        "title": "Historial del mostrador",
+        "loading": "Cargando el historial…",
+        "error": "No pudimos cargar el historial.",
+        "empty": "El mostrador todavía no ha emitido nada.",
+        "filter": "Tipo",
+        "kind": {
+          "ticket": "Ticket",
+          "pass": "Pase"
+        },
+        "delivery": {
+          "email": "Por correo",
+          "print": "Impreso"
+        },
+        "noPlace": "—",
+        "columns": {
+          "at": "Hora",
+          "kind": "Tipo",
+          "plate": "Placa",
+          "place": "Lugar",
+          "delivery": "Entrega",
+          "admin": "Admin",
+          "status": "Estado"
+        },
+        "passStatus": {
+          "issued": "Emitido",
+          "inside": "Dentro",
+          "exited": "Salió",
+          "void": "Anulado"
+        }
+      }
     },
     "audit": {
       "title": "Auditoría",
@@ -1172,7 +1354,9 @@
         "address": "Dirección",
         "capacity": "Capacidad",
         "status": "Estado",
-        "map": "Mapa"
+        "map": "Mapa",
+        "inside": "Adentro",
+        "issuedToday": "Emitidos hoy"
       },
       "status": {
         "active": "Activo",
@@ -1216,6 +1400,77 @@
           "latitude": "La latitud va de -90 a 90.",
           "longitude": "La longitud va de -180 a 180.",
           "capacity": "La capacidad va de 1 a 10000."
+        }
+      },
+      "detail": {
+        "back": "Volver a lugares alternos",
+        "loading": "Cargando el lugar…",
+        "error": "No pudimos cargar el lugar.",
+        "notFound": "No encontramos ese lugar alterno.",
+        "counts": "Adentro {inside} · Emitidos hoy {issued} de {capacity}",
+        "retiredNotice": "Este lugar está retirado. Solo puedes ver sus pases y anularlos.",
+        "inactiveNotice": "Este lugar está inactivo. Actívalo para invitar encargados.",
+        "link": {
+          "title": "Enlace de ingreso de los encargados",
+          "hint": "Compártelo con quien invites: es la página donde inicia sesión.",
+          "copy": "Copiar enlace",
+          "copied": "Copiado"
+        }
+      },
+      "passes": {
+        "title": "Pases",
+        "caption": "Pases de {name}",
+        "loading": "Cargando los pases…",
+        "error": "No pudimos cargar los pases.",
+        "empty": "No hay pases.",
+        "filter": "Estado del pase",
+        "columns": {
+          "issuedAt": "Emisión",
+          "plate": "Placa",
+          "delivery": "Entrega",
+          "expiresAt": "Vence",
+          "status": "Estado",
+          "issuedBy": "Emitido por"
+        },
+        "status": {
+          "issued": "Emitido",
+          "inside": "Dentro",
+          "exited": "Salió",
+          "void": "Anulado"
+        },
+        "delivery": {
+          "email": "Por correo",
+          "print": "Impreso"
+        },
+        "void": {
+          "action": "Anular pase",
+          "title": "Anular pase",
+          "consequence": "El pase deja de servir para entrar.",
+          "confirm": "Anular pase"
+        }
+      },
+      "attendants": {
+        "title": "Encargados",
+        "loading": "Cargando los encargados…",
+        "error": "No pudimos cargar los encargados.",
+        "empty": "Este lugar no tiene encargados.",
+        "invite": "Invitar encargado",
+        "revoke": "Revocar acceso",
+        "revokeLabel": "Revocar acceso: {name}",
+        "form": {
+          "title": "Invitar encargado",
+          "hint": "Recibirá un correo con un código para activar su cuenta. Si ya tiene una invitación pendiente en este lugar, se envía un código nuevo.",
+          "email": "Correo",
+          "firstName": "Nombre",
+          "lastName": "Apellidos",
+          "submit": "Enviar invitación"
+        },
+        "sent": "Invitación enviada",
+        "resent": "Se envió un código nuevo",
+        "revokeDialog": {
+          "title": "Revocar acceso",
+          "consequence": "La persona no podrá registrar entradas ni salidas.",
+          "confirm": "Revocar acceso"
         }
       }
     },
@@ -1696,6 +1951,21 @@
       "not_found": "No encontramos ese lugar alterno.",
       "name_taken": "Ya hay un lugar alterno con ese nombre.",
       "retired": "Ese lugar alterno está retirado."
+    },
+    "arrival_exception": {
+      "not_eligible": "Esta reserva no se puede reabrir.",
+      "exists": "Esta reserva ya tuvo una excepción de llegada."
+    },
+    "overflow_pass": {
+      "not_found": "No encontramos ese pase.",
+      "place_full": "El lugar alterno está lleno ({capacity} espacios).",
+      "place_unavailable": "Ese lugar alterno no está disponible.",
+      "invalid_state": "El pase no permite esa acción.",
+      "expired": "Este pase venció a medianoche."
+    },
+    "attendant": {
+      "not_found": "No encontramos ese encargado.",
+      "place_unavailable": "Tu lugar alterno ya no está activo. Habla con el parqueo."
     }
   },
   "validation": {

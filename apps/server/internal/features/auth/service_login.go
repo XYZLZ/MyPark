@@ -82,6 +82,12 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (TokenPair, error) {
 		return TokenPair{}, apperr.Unauthenticated(errcodes.AuthInvalidCredentials)
 	}
 
+	// The mobile app has no attendant screen (D14). Refused after the password
+	// check, so the timing matches a normal login and no failed-login row is
+	// written; a wrong password never learns the role.
+	if u.Role == RoleAttendant && in.ClientKind == ClientMobile {
+		return TokenPair{}, apperr.Forbidden(errcodes.AuthForbidden)
+	}
 	// Everything slow happens before the transaction: the upgraded hash and
 	// the legal lookup.
 	newHash := ""

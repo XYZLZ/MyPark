@@ -1,0 +1,10 @@
+Hola{{with .first_name}} {{.}}{{end}},
+
+Te enviamos a {{.place_name}}, {{.place_address}}. Muestra este código QR al llegar y al salir. Código: {{.code}}. Válido hasta las 23:59 de hoy.
+{{if .place_map_url}}
+Abrir en mapas: {{.place_map_url}}
+{{end}}
+{{if .qr_attached}}Tu código QR va adjunto a este correo como qr.png.{{else}}Muestra el código QR de este correo al llegar y al salir.{{end}}
+
+-- 
+{{template "brand"}}

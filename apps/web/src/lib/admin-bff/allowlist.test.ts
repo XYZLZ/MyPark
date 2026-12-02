@@ -5,8 +5,8 @@ import { ADMIN_BFF_ENTRIES, matchAdminRoute } from './allowlist';
 const RES = '019a3f00-0000-7000-8000-000000000001';
 
 describe('matchAdminRoute', () => {
-  test('lists the 17 slice-1, 18 slice-2, 10 slice-3, 5 slice-4 and 14 layout and place operations and never the stream', () => {
-    expect(ADMIN_BFF_ENTRIES).toHaveLength(64);
+  test('lists the 17 slice-1, 18 slice-2, 10 slice-3, 5 slice-4, 14 layout and place, 2 arrival exception, 2 desk and 6 desk-history, pass and attendant operations and never the stream', () => {
+    expect(ADMIN_BFF_ENTRIES).toHaveLength(74);
     expect(ADMIN_BFF_ENTRIES.some((entry) => entry.path.startsWith('stream'))).toBe(false);
     expect(matchAdminRoute('GET', ['stream'])).toBeNull();
   });
@@ -241,5 +241,51 @@ describe('monitoring routes', () => {
       ok: true,
       search: 'action=reservation.cancelled_by_admin&entity_type=reservation&from=2026-11-01&to=2026-11-30',
     });
+  });
+});
+
+describe('arrival exceptions', () => {
+  test('forwards the two routes and never forwards reopen_minutes in the query', () => {
+    expect(matchAdminRoute('POST', ['reservations', RES, 'arrival-exceptions'])?.upstreamPath).toBe(`/v1/admin/reservations/${RES}/arrival-exceptions`);
+    expect(matchAdminRoute('GET', ['reservations', RES, 'arrival-exceptions'])).toBeNull();
+    expect(matchAdminRoute('POST', ['arrival-exceptions'])).toBeNull();
+    const list = matchAdminRoute('GET', ['arrival-exceptions'])!;
+    expect(list.upstreamPath).toBe('/v1/admin/arrival-exceptions');
+    const search = 'from=2026-12-01&to=2026-12-02&limit=25&cursor=abc_-1';
+    expect(buildUpstreamQuery(list, new URLSearchParams(search))).toEqual({ ok: true, search });
+    expect(buildUpstreamQuery(list, new URLSearchParams(`${search}&reopen_minutes=15`))).toEqual({ ok: true, search });
+    expect(buildUpstreamQuery(list, new URLSearchParams('from=2026-1-1'))).toEqual({ ok: false, field: 'from', rule: 'pattern' });
+    expect(buildUpstreamQuery(list, new URLSearchParams('limit=101'))).toEqual({ ok: false, field: 'limit', rule: 'numeric' });
+  });
+});
+
+describe('desk', () => {
+  test('forwards only the two POST routes', () => {
+    expect(matchAdminRoute('POST', ['desk', 'tickets'])?.upstreamPath).toBe('/v1/admin/desk/tickets');
+    expect(matchAdminRoute('POST', ['desk', 'overflow-passes'])?.upstreamPath).toBe('/v1/admin/desk/overflow-passes');
+    expect(matchAdminRoute('GET', ['desk', 'tickets'])).toBeNull();
+    expect(matchAdminRoute('POST', ['desk', 'history'])).toBeNull();
+  });
+
+  test('history, place passes and attendants are allow-listed with their own methods', () => {
+    expect(matchAdminRoute('GET', ['desk', 'history'])?.upstreamPath).toBe('/v1/admin/desk/history');
+    expect(matchAdminRoute('GET', ['overflow-places', RES, 'passes'])?.upstreamPath).toBe(`/v1/admin/overflow-places/${RES}/passes`);
+    expect(matchAdminRoute('POST', ['overflow-passes', RES, 'void'])?.upstreamPath).toBe(`/v1/admin/overflow-passes/${RES}/void`);
+    expect(matchAdminRoute('GET', ['overflow-places', RES, 'attendants'])?.upstreamPath).toBe(`/v1/admin/overflow-places/${RES}/attendants`);
+    expect(matchAdminRoute('POST', ['overflow-places', RES, 'attendants'])?.upstreamPath).toBe(`/v1/admin/overflow-places/${RES}/attendants`);
+    expect(matchAdminRoute('POST', ['attendants', RES, 'revoke'])?.upstreamPath).toBe(`/v1/admin/attendants/${RES}/revoke`);
+    // Nothing else: no pass read, no attendant read, no write on history.
+    expect(matchAdminRoute('POST', ['overflow-places', RES, 'passes'])).toBeNull();
+    expect(matchAdminRoute('GET', ['overflow-passes', RES])).toBeNull();
+    expect(matchAdminRoute('GET', ['attendants', RES])).toBeNull();
+  });
+
+  test('history filters by kind and passes by status, nothing else', () => {
+    const history = matchAdminRoute('GET', ['desk', 'history'])!;
+    expect(buildUpstreamQuery(history, new URLSearchParams('kind=pass&limit=25'))).toEqual({ ok: true, search: 'kind=pass&limit=25' });
+    expect(buildUpstreamQuery(history, new URLSearchParams('kind=all'))).toEqual({ ok: false, field: 'kind', rule: 'pattern' });
+    const passes = matchAdminRoute('GET', ['overflow-places', RES, 'passes'])!;
+    expect(buildUpstreamQuery(passes, new URLSearchParams('status=inside'))).toEqual({ ok: true, search: 'status=inside' });
+    expect(buildUpstreamQuery(passes, new URLSearchParams('status=expired'))).toEqual({ ok: false, field: 'status', rule: 'pattern' });
   });
 });

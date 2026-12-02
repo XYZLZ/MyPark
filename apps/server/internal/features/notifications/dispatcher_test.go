@@ -659,3 +659,110 @@ func TestDispatcher_MapURL(t *testing.T) {
 		})
 	}
 }
+
+func TestDispatcher_OverflowPassAttachesQR(t *testing.T) {
+	const origin = "https://web.example"
+	const mapLink = "https://maps.example/p?q=1"
+	pass := func() map[string]string {
+		return map[string]string{
+			"place_name": "Lote Norte", "place_address": "Calle El Conde 1", "code": "ABCD-EFGH-JKMN-PQRS",
+			"qr_token": qrToken, "place_map_url": mapLink,
+		}
+	}
+	t.Run("inline sender", func(t *testing.T) {
+		f := newFixture(t)
+		f.enqueueData(t, notifications.TplOverflowPass, "overflow_pass:1", "es-DO", pass())
+		s := &recorder{}
+		if n, err := f.dispatcherAt(s, nil, origin).Tick(t.Context()); err != nil || n != 1 {
+			t.Fatalf("Tick = %d, %v; want 1", n, err)
+		}
+		m := s.messages()[0]
+		if len(m.Inline) != 1 || m.Inline[0].ContentID != "qr" || m.Inline[0].ContentType != "image/png" || len(m.Inline[0].Data) == 0 {
+			t.Fatalf("inline = %+v, want the qr image", m.Inline)
+		}
+		if !strings.Contains(m.HTML, "cid:qr") {
+			t.Errorf("html lacks cid:qr: %s", m.HTML)
+		}
+		if !strings.Contains(m.Text, "Abrir en mapas: "+mapLink+"\n") {
+			t.Errorf("place_map_url did not survive: %s", m.Text)
+		}
+		if r := f.row(t, "overflow_pass:1"); r.Payload["qr_token"] != "" || r.Payload["code"] != "" {
+			t.Errorf("credentials not scrubbed: %+v", r.Payload)
+		}
+	})
+	t.Run("attaching sender (Brevo)", func(t *testing.T) {
+		f := newFixture(t)
+		f.enqueueData(t, notifications.TplOverflowPass, "overflow_pass:2", "en", pass())
+		s := &attachingRecorder{}
+		if n, err := f.dispatcherAt(s, nil, origin).Tick(t.Context()); err != nil || n != 1 {
+			t.Fatalf("Tick = %d, %v; want 1", n, err)
+		}
+		m := s.messages()[0]
+		if len(m.Inline) != 1 || m.Inline[0].ContentID != "qr" {
+			t.Fatalf("inline = %+v, want the qr image to attach", m.Inline)
+		}
+		if strings.Contains(m.HTML, "cid:qr") || !strings.Contains(m.HTML, "qr.png") || !strings.Contains(m.Text, "qr.png") {
+			t.Errorf("an attaching sender must get the qr.png wording\nhtml: %s\ntext: %s", m.HTML, m.Text)
+		}
+		if !strings.Contains(m.Text, "Open in maps: "+mapLink) {
+			t.Errorf("place_map_url did not survive: %s", m.Text)
+		}
+	})
+	t.Run("payload qr_attached ignored", func(t *testing.T) {
+		f := newFixture(t)
+		d := pass()
+		d["qr_attached"] = "true"
+		f.enqueueData(t, notifications.TplOverflowPass, "overflow_pass:3", "en", d)
+		s := &recorder{}
+		if _, err := f.dispatcher(s, nil).Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if m := s.messages()[0]; !strings.Contains(m.HTML, "cid:qr") {
+			t.Errorf("a payload chose the wording: %s", m.HTML)
+		}
+	})
+	t.Run("without token fails", func(t *testing.T) {
+		f := newFixture(t)
+		d := pass()
+		delete(d, "qr_token")
+		f.enqueueData(t, notifications.TplOverflowPass, "overflow_pass:4", "en", d)
+		s := &recorder{}
+		if _, err := f.dispatcher(s, nil).Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if r := f.row(t, "overflow_pass:4"); r.Status != "pending" || !strings.Contains(r.LastError, "qr") || len(s.messages()) != 0 {
+			t.Errorf("row = %+v", r)
+		}
+	})
+}
+
+func TestDispatcher_OverflowPassDropsNonHTTPSMapLink(t *testing.T) {
+	cases := map[string]bool{
+		"https://maps.example/p?q=1": true,
+		"http://maps.example/p":      false,
+		"javascript:alert(1)":        false,
+		"//maps.example/p":           false,
+		"https://":                   false,
+		"https://x.example/a b":      false,
+	}
+	i := 0
+	for link, keep := range cases {
+		i++
+		f := newFixture(t)
+		key := fmt.Sprintf("overflow_pass:link:%d", i)
+		f.enqueueData(t, notifications.TplOverflowPass, key, "en", map[string]string{
+			"place_name": "Lote", "place_address": "Calle 1", "code": "ABCD", "qr_token": qrToken, "place_map_url": link,
+		})
+		s := &recorder{}
+		if _, err := f.dispatcher(s, nil).Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		m := s.messages()[0]
+		if got := strings.Contains(m.Text, "Open in maps"); got != keep {
+			t.Errorf("%q: link line present = %t, want %t\n%s", link, got, keep, m.Text)
+		}
+		if !keep && strings.Contains(m.Text+m.HTML, "javascript:") {
+			t.Errorf("%q reached the email", link)
+		}
+	}
+}

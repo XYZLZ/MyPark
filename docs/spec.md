@@ -63,6 +63,7 @@ MyPark (branded "MyPark · Banreservas Zona Colonial") is a real-time parking av
 |---|---|---|---|
 | **Driver** | App role `driver` | Web (driver area), mobile app | Registers, manages vehicles, checks availability, reserves, pays the reservation fee, presents the QR code |
 | **Admin** | App role `admin` | Web (admin area) | Monitors occupancy, manages reservations, tariffs, policies, devices, employee cards and users; views analytics; runs the simulator console |
+| **Attendant** | App role `attendant` | Web (attendant area, phone-first) | Partner staff at one overflow place. Scans a pass, records the car's arrival and exit, and sees that place's counts. Created by an admin invitation and bound to one place, with no access to the admin area |
 | **Employee card holder** | Credential, **not** an app role | Physical card (simulated) | A facility employee. Counts toward capacity and parks for free (RD$0). May also hold a driver account |
 | **Anonymous visitor** | No account | Web, mobile | Can view availability, rates, hours and location without logging in **(our call)** |
 | **Device** | System actor | Device API (HMAC-signed) | Podium, ticket dispenser, entry/exit barriers, pay station and sensor gateway. All simulated in Phase 1 |
@@ -1093,6 +1094,92 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Set `WEB_PUBLIC_URL` on the worker (compose, `README.md` and the Railway worker) to get the map link in emails; it is an https origin and optional.
         - Roll forward, not back: the migration is forward-only.
     8. Demo: `docs/client-changes-demo-script.md`, "Slice 2 - Assigned space" (written, not yet run). The device checklist at the bottom of that script lists what only a device or a screen reader can confirm.
+
+52. Client changes slice 3 (Staff desk), client feedback (an admin excuses a late arrival, staff admit a walk-in with a ticket or send a driver to an overflow place with a pass, and partner staff check passes in and out). Design: `docs/superpowers/specs/2026-11-28-client-changes-spaces-assignment-desk-design.md` (§6.3 to §6.5, §7.5 to §7.7, §8 to §10, U-6, U-7, U-10 to U-13, U-16, developer calls 3, 5 to 8, 10 and 11). Plan: `docs/superpowers/plans/2026-11-29-client-staff-desk.md` (D1 to D28, Q1). Branch `feat/client-staff-desk`, not merged (the user decides; no push). Builds on FR-RES-10 and FR-RES-17 (a late arrival is excused by an admin, not by the driver), and adds the actor "Attendant" (§2). How to read this item: sub-item 1 holds the developer calls, 2 the plan decisions, 3 the user decision, 4 the rulings, 5 the contract additions, 6 the known limits, 7 the deploy notes, 8 the demo.
+    1. Developer calls (design §15), as built:
+        - (3) An arrival exception reopens the reservation for 15 minutes by default (5 to 30, steps of 5), only within 2 hours of `arrival_at` (inclusive), once per reservation. The fee is kept, and the no-show is not counted toward the block when this expiry set it.
+        - (5) A place's capacity counts passes that are `inside`, plus `issued` passes that have not expired. `OverflowPlace.issued_today` is that count, and `inside` is the cars inside.
+        - (6) The `attendant` role is bound to one overflow place (`users.attendant_place_id`), with its own JWT audience and the `/v1/attendant/` route prefix. A partner never gets admin access.
+        - (7) MyPark does not charge at an overflow place. A pass is an access record only.
+        - (8) A desk ticket uses the dispenser's refusal rule (`409 gate.lot_full` or `gate.lot_closed`), so a full lot sends the driver to an overflow place instead.
+        - (10) One exception per reservation (`arrival_exceptions.reservation_id` is unique). A reopened reservation that is missed again expires again, counts once toward the block, and sends a second no-show email (dedupe key `reservation_no_show:<public_id>:reopened`).
+        - (11) The module is named "arrival exceptions" in code and "Excepciones de llegada" in the UI, to stay apart from the FR-GATE-2 "incident" alerts.
+    2. Plan decisions in effect (D1 to D28), one line each:
+        - D1: eligibility: `expired_no_show`, or `confirmed` with a closed window; at most `arrival_at + 2h`; no earlier exception; an `active` driver. Refusals are `409 arrival_exception.not_eligible` with `details.reason` `status`, `window_open`, `too_late` or `account`, and `409 arrival_exception.exists`.
+        - D2: `reopen_minutes` is 5 to 30 in steps of 5 (default 15), because slot loads are 5-minute rows.
+        - D3: the reopened window `[floor5(now), Ceil5(now + minutes))` is written to `reservations.hold_window` with `reopened_at`; the original window and status go to `arrival_exceptions`. The QR nonce is unchanged, so the same QR works, and every window-based rule keeps working.
+        - D4: one transaction: release the old slots when it was `confirmed`, take the new slots under the cap (`reservation.capacity_reached`), refuse closures (`reservation.facility_closed`, `reservation.lot_closed`) and another live reservation (`reservation.active_exists`), choose a space (or wait, with the alert), and send the email.
+        - D5: the no-show block is lifted only when the recount is below the threshold and `reservation_blocked_until` equals `previous_expired_at + block days`.
+        - D6: the reopen lock order (ruling F4, in sub-item 4).
+        - D7: re-expiry through the existing job, with its own email dedupe key.
+        - D8: `AdminReservationDetail` gains `arrival_exception` and `reopenable_until`.
+        - D9: desk admit: `LockLotOccupancy`, the dispenser refusal, a ticket stay inserted already `active`, `BumpOccupancy(+1)`, audit `stay.desk_admitted`, the `desk_ticket` email when the delivery is `email`.
+        - D10: the ticket code is the 16-character Crockford code of the pay station, shown in groups of four. Only its hash is stored.
+        - D11: pass issue under `overflow_places FOR UPDATE`, `409 overflow_pass.place_full` at capacity, expiry at the next lot midnight.
+        - D12: the pass QR is `MPPASS:` plus the 16 characters; any other text (a reservation QR) scans as `unknown`.
+        - D13: `issued → inside` only before `expires_at`; `inside → exited` at any time; `issued` or `inside → void` by an admin.
+        - D14: attendant identity; the legal gate does not apply; a mobile login of an attendant is refused (`403 auth.forbidden`); every `/v1/attendant/*` request re-reads the place (`403 attendant.place_unavailable`).
+        - D15: audience `mypark-attendant`; rate limits `attendant_scan_user` (30 per minute) and `attendant_write_user` (60 per minute).
+        - D16: migration 00016, forward-only, amended by ruling T3 (sub-item 4).
+        - D17 and D18: the `arrival_exceptions` and `overflow_passes` tables. There is no email column on either.
+        - D19: four email templates.
+        - D20: audit actions (sub-item 5).
+        - D21: the 14 operations (sub-item 5).
+        - D22: a scan answers 200 with an outcome (`ok`, `unknown`, `wrong_place`, `void`, `exited`, `expired`) and every scan is audited.
+        - D23: attendant invitation through the place, reusing the admin invitation code and accept page.
+        - D24: one desk history keyset over desk stays and passes.
+        - D25: `OverflowPlace.inside` and `issued_today`, required.
+        - D26 and D27: the web attendant surface and the camera scanner (`BarcodeDetector`).
+        - D28: print views render only from the once-dialog state and are cleared when it closes.
+    3. User decision: Q1 (the driver's "pass page"). The user approved the plan without asking for a public page, so the plan's recommendation stands: no public pass page. The driver gets the pass by email (QR attached, code in text) or as the printed sheet. If the user wants the page, it is one added task (a public read endpoint and a page); the code would then sit in a URL.
+    4. Rulings accepted while building (preflight F1 to F23 accepted as written, plus task rulings). The ones with lasting effect:
+        - D16 amended (T3): `stays_desk_check` enforces both sides, so a device stay carries neither `issued_by` nor `plate_display`, and a desk stay carries both.
+        - D6 rewritten (F4): the reopen does not take the driver's `users` row first. The order is `lots` (share) → `lot_occupancy` → the reservation → the driver's `users` row (`FOR NO KEY UPDATE`, T7, so the block undo needs no share-to-exclusive upgrade) → the status update, before any slot lock → slot loads → the space advisory lock → `spaces` → the block undo's `users` update → alerts → `arrival_exceptions` → `audit_log` → `outbox_messages`. It keeps the global rule that `users` comes after the reservation, so it cannot deadlock with the no-show job or a suspend; the plan's accepted suspend deadlock no longer exists.
+        - Q1: no public pass page (sub-item 3).
+        - T8: the server accepts the exception up to and including `arrival_at + 2h`. The web shows the action while `reopenable_until` is non-null and lets the server's `409 arrival_exception.not_eligible` (`too_late`) decide at the limit.
+        - T9: a desk stay keeps the plate as typed (`plate_display`), as vehicles do. The normalized plate is not stored.
+        - T17: the place picker label is `issued_today` (the server's capacity count) with "ocupados".
+        - Reopen window times are aligned to 5 minutes (D3). The email says "hasta las 10:45", not the minute the admin clicked.
+        - A pass's expiry (23:59 lot time) limits check-in only. Check-out works at any time (D13).
+        - The attendant has its own JWT audience and route prefix (D15). A token minted for one audience is refused on the other (`401 auth.session_revoked`), even if a role set were misconfigured.
+        - The scan code limit is 1 to 200 characters, not the plan's 1 to 40, so an 86-character reservation QR is answered `unknown` and audited instead of `422`.
+        - No pass email column (D18, policies §1.8). The email travels only in the outbox row.
+        - Ticket codes are shown in groups of four (`ABCD-EFGH-JKMN-PQRS`); the QR and the bare code are 16 characters.
+        - F2: `User.role` gains `attendant`, because the web login and refresh parse the answer with a strict schema.
+        - F9: `GET /v1/admin/users/{id}` answers `404 user.not_found` for an attendant; attendants are managed only on the place page.
+        - F6: the `overflow_pass` email carries `qr_attached` like the reservation confirmation, so Brevo mode shows an attachment note instead of a broken image.
+        - F7: the four `not_eligible` reason lines are web-only keys `admin.arrivalExceptions.notEligible.*`; only the nine `errors.*` strings are shared with mobile.
+        - F12: an attendant invite for any existing account (including a pending driver registration) answers `409 user.email_taken`; unlike the admin invite, there is no takeover.
+        - F18: the attendant web guard has a `place_unavailable` state, with a sign-out button.
+    5. Contract additions, **pending the second developer's approval** (the list for this slice):
+        - OpenAPI operations (14; each carried `x-mypark-pending: client-staff-desk` until its task served it, and none remains): `createArrivalException`, `listArrivalExceptions`, `admitAtDesk`, `issueOverflowPass`, `listDeskHistory`, `listOverflowPassesForPlace`, `voidOverflowPass`, `listPlaceAttendants`, `inviteAttendant`, `revokeAttendant`, `getAttendantMe`, `scanPass`, `checkInPass` and `checkOutPass`.
+        - OpenAPI schemas: `ArrivalException`, `ArrivalExceptionRequest`, `DeskTicketRequest`, `DeskTicketResult`, `OverflowPassRequest`, `OverflowPass`, `OverflowPassResult`, `DeskEntry`, `Attendant`, `AttendantInviteRequest`, `AttendantMe`, `PassScanRequest`, `AttendantPass`, `PassScanResult` and `NamedRef`; the path parameters `OverflowPassId` and `AttendantId`; the responses `OverflowPassNotFound`, `AttendantNotFound` and `AttendantForbidden`. `AdminReservationDetail.arrival_exception` and `reopenable_until`; `OverflowPlace.inside` and `issued_today` (required); `User.role` gains `attendant`; the security scheme `attendantAuth` (a bearer token with the attendant audience).
+        - Errcodes (nine): `arrival_exception.not_eligible`, `arrival_exception.exists`, `overflow_pass.not_found`, `overflow_pass.place_full`, `overflow_pass.place_unavailable`, `overflow_pass.invalid_state`, `overflow_pass.expired`, `attendant.not_found` and `attendant.place_unavailable`.
+        - Audit actions: `reservation.arrival_exception`, `stay.desk_admitted`, the prefix `overflow_pass.` (`issued`, `voided`, `checked_in`, `checked_out`, `scanned`; entity type `overflow_pass`) and the prefix `attendant.` (`invited`, `invitation_reissued`, `invitation_accepted`, `revoked`; entity type `user`). The role `attendant` and the JWT audience `mypark-attendant`.
+        - Email templates `reservation_reopened`, `desk_ticket`, `overflow_pass` and `attendant_invite`.
+        - `@mypark/contracts`: the desk and attendant schemas, the widened `User.role`, the `ERROR_CODES` additions (now 118) and the desk fixtures.
+    6. Known limits:
+        - Migration 00016 takes `ACCESS EXCLUSIVE` locks, with validation scans, on `users`, `reservations`, `stays` and `outbox_messages` in one transaction. Run it at low traffic. The old API can return a brief burst of lock errors (`lock_timeout` is 1 s), and the migrate job should be rerun if it hits the migrator's lock timeout.
+        - The mobile `403` for an attendant who signs in with the right password reveals that the account is an attendant. It is a UX guard: `client_kind` is set by the client, so it is not a security boundary (D14).
+        - Revoking an attendant suspends the account and does not revoke its sessions, because the per-request session check already refuses a suspended user. The address stays taken (a re-invite answers `409 user.email_taken`), and there is no reactivate path. A future reactivate path would revive the old sessions, so it must revoke them.
+        - A reopen from `expired_no_show` that lifts a block sets `reservation_blocked_until` to null. If an earlier block was still active and a later no-show extended it with `greatest`, the lift can erase the earlier block (it needs `block_days` above `window_days`). The superseded block is not restored.
+        - Passes inside a retired place cannot be checked out: retiring a place does not refuse open passes, and the retire removes attendant access (D14). An admin voids them (void allows `inside`). One attendant request already in flight can finish after a retire.
+        - Desk ticket and pass issue have no idempotency key. The UI guards double submits with an in-flight ref, but a replayed API call creates a second stay (and +1 occupancy) or a second pass.
+        - The place detail page has no single-place read: it looks the place up in the first 100 live places, then in the first 100 retired ones. A lot with more places than that shows "not found" for the rest.
+        - A reopened reservation's card shows the original arrival time, and only the email and the admin detail show the new bound.
+        - The ticket delivery in the desk history comes from the `stay.desk_admitted` audit row (`after.delivery`), because a stay has no delivery column. A stay with no such row shows `print`. Audit rows are kept 2 years and stays 5 (policies §1.8), so a desk stay older than 2 years shows `print`.
+        - The simulator console cannot pay a typed ticket code, so the demo covers the desk ticket's pay and exit with `TestDeskAdmit_PaysAndExitsAtPayStation`. A console action for it is a follow-up.
+        - Camera scanning depends on `BarcodeDetector` (Chrome and Android). Safari on iOS has none, so it uses manual entry. The camera was only tested with a mock.
+        - An exception for a reservation whose driver has since booked another live one is refused with `409 reservation.active_exists`; the admin waits until that booking ends.
+        - Desk and pass plates are kept with the stay and the pass for the financial and access record (policies §1.8), and the walk-in email lives only in the outbox, for 90 days.
+        - Carried minors (final review wave): a reopen-limit unit test at the limit and one nanosecond after; the desk history query applies its audit join after the limit but its per-branch work grows with the whole history; `getPlace` does not follow `next_cursor`; the mobile `admin_web_only` copy is shared by attendants.
+    7. Deploy notes. Order: migrate job (00016), worker, API, web right after the API. Details in `docs/architecture.md` §15.
+        - The worker goes before the API, because it must know the four new templates. An old worker marks an unknown template `dead`.
+        - The migration is safe for the running old code: every new column is nullable or defaulted and every swapped check is looser. Run it at low traffic (sub-item 6).
+        - `AdminReservationDetail` and `OverflowPlace` are strict zod objects with new required fields, so an old admin web bundle fails on the reservation detail and on "Lugares alternos" until the web is deployed.
+        - The review APK needs no rebuild. The mobile app gained only error copy and the refusal of a non-driver session (`session.ts`); a driver's reads did not change. A rebuild is advised only to get the new error strings.
+        - Roll forward, not back: the migration is forward-only.
+    8. Demo: `docs/client-changes-demo-script.md`, "Slice 3 - Staff desk" (written, not yet run). The device checklist at the bottom of that section lists what only a device, a browser print or a screen reader can confirm.
 
 ### 10.3 Open questions
 

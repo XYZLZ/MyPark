@@ -46,6 +46,10 @@ type Place struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	RetiredAt *time.Time `json:"retired_at"`
+	// Inside and IssuedToday are the live counts: passes inside, and passes
+	// inside or issued and not expired (the number that counts against Capacity).
+	Inside      int `json:"inside"`
+	IssuedToday int `json:"issued_today"`
 }
 
 // PlaceInput is a create or a full-replacement edit. Name and Address are
@@ -73,11 +77,15 @@ type Admin struct {
 	pool  *pgxpool.Pool
 	audit audit.Recorder
 	clk   clock.Clock
+	// inviter creates attendant invitees through auth. Revoke needs no port: it
+	// updates the users row directly.
+	inviter AttendantInviter
 }
 
-// NewAdmin returns an Admin that reads through pool and writes in tx.
-func NewAdmin(tx database.TxRunnerPort, pool *pgxpool.Pool, rec audit.Recorder, clk clock.Clock) *Admin {
-	return &Admin{tx: tx, pool: pool, audit: rec, clk: clk}
+// NewAdmin returns an Admin that reads through pool and writes in tx. inviter
+// serves the attendant invite.
+func NewAdmin(tx database.TxRunnerPort, pool *pgxpool.Pool, rec audit.Recorder, clk clock.Clock, inviter AttendantInviter) *Admin {
+	return &Admin{tx: tx, pool: pool, audit: rec, clk: clk, inviter: inviter}
 }
 
 func notFound() error { return apperr.NotFound(errcodes.OverflowPlaceNotFound) }
@@ -150,9 +158,17 @@ func (a *Admin) List(ctx context.Context, p authz.Principal, f Filter) ([]Place,
 		last := rows[f.Limit-1]
 		next = keyset.Encode(last.CreatedAt.Time, last.PublicID)
 	}
+	ids := make([]int64, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	counts, err := placeCounts(ctx, q, a.clk.Now(), ids...)
+	if err != nil {
+		return nil, "", err
+	}
 	out := make([]Place, len(rows))
 	for i, r := range rows {
-		out[i] = place(r)
+		out[i] = place(r).counted(counts[r.ID])
 	}
 	return out, next, nil
 }
@@ -303,7 +319,10 @@ func (a *Admin) Update(ctx context.Context, p authz.Principal, id uuid.UUID, in 
 		if cur.RetiredAt.Valid {
 			return apperr.Conflict(errcodes.OverflowPlaceRetired)
 		}
-		before := place(cur)
+		before, err := withCounts(ctx, q, a.clk.Now(), cur)
+		if err != nil {
+			return err
+		}
 		if sameFields(before, in, s) {
 			out = before
 			return nil
@@ -318,7 +337,9 @@ func (a *Admin) Update(ctx context.Context, p authz.Principal, id uuid.UUID, in 
 		if err != nil {
 			return fmt.Errorf("overflow: update: %w", err)
 		}
-		out = place(row)
+		if out, err = withCounts(ctx, q, a.clk.Now(), row); err != nil {
+			return err
+		}
 		return a.record(ctx, p, audit.OverflowPlaceUpdated, out.ID, reason, values(before), values(out))
 	})
 	if err != nil {
@@ -366,7 +387,9 @@ func (a *Admin) Retire(ctx context.Context, p authz.Principal, id uuid.UUID, raw
 		if err != nil {
 			return fmt.Errorf("overflow: retire: %w", err)
 		}
-		out = place(row)
+		if out, err = withCounts(ctx, q, a.clk.Now(), row); err != nil {
+			return err
+		}
 		return a.record(ctx, p, audit.OverflowPlaceRetired, out.ID, reason, values(place(cur)), values(out))
 	})
 	if err != nil {
@@ -400,4 +423,37 @@ func numeric(f *float64) (pgtype.Numeric, error) {
 		return n, fmt.Errorf("overflow: coordinate %v: %w", *f, err)
 	}
 	return n, nil
+}
+
+func pgInt8(v int64) pgtype.Int8 { return pgtype.Int8{Int64: v, Valid: true} }
+
+// placeCounts reads the counts of the given places in one query, by the one
+// predicate every place answer and the capacity check share. A place with no
+// open pass has no entry (the zero value).
+func placeCounts(ctx context.Context, q *dbgen.Queries, now time.Time, ids ...int64) (map[int64]dbgen.OverflowPlaceCountsRow, error) {
+	rows, err := q.OverflowPlaceCounts(ctx, dbgen.OverflowPlaceCountsParams{
+		Now: pgtype.Timestamptz{Time: now, Valid: true}, PlaceIds: ids,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("overflow: place counts: %w", err)
+	}
+	out := make(map[int64]dbgen.OverflowPlaceCountsRow, len(rows))
+	for _, r := range rows {
+		out[r.PlaceID] = r
+	}
+	return out, nil
+}
+
+// withCounts is the place answer with its live counts.
+func withCounts(ctx context.Context, q *dbgen.Queries, now time.Time, r dbgen.OverflowPlace) (Place, error) {
+	c, err := placeCounts(ctx, q, now, r.ID)
+	if err != nil {
+		return Place{}, err
+	}
+	return place(r).counted(c[r.ID]), nil
+}
+
+func (p Place) counted(c dbgen.OverflowPlaceCountsRow) Place {
+	p.Inside, p.IssuedToday = int(c.Inside), int(c.IssuedToday)
+	return p
 }

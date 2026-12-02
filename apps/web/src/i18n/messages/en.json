@@ -21,6 +21,8 @@
       "adminReservations": "Reservations",
       "monitoring": "Monitoring",
       "alerts": "Alerts",
+      "arrivalExceptions": "Arrival exceptions",
+      "desk": "Desk",
       "stays": "Stays",
       "settings": "Settings",
       "settingsLot": "Lot",
@@ -75,6 +77,7 @@
     "login": {
       "title": "Log in",
       "adminTitle": "Admin log in",
+      "attendantTitle": "Attendant log in",
       "submit": "Log in",
       "submitting": "Logging in…",
       "forgot": "Forgot your password?",
@@ -201,13 +204,65 @@
     "otherTitle": "Prefer not to accept?",
     "otherBody": "You can log out or delete your account."
   },
+  "attendant": {
+    "layout": {
+      "placeUnavailableTitle": "Your desk is unavailable"
+    },
+    "summary": "{place} · Inside: {inside} of {capacity}",
+    "scan": {
+      "title": "Scan pass",
+      "start": "Scan pass",
+      "stop": "Stop camera",
+      "starting": "Opening the camera…",
+      "scanning": "Point at the pass QR code.",
+      "unsupported": "This browser cannot scan. Type the pass code.",
+      "denied": "We could not use the camera: permission is missing. Type the pass code.",
+      "error": "The camera is not available. Type the pass code."
+    },
+    "manual": {
+      "title": "Type the code",
+      "label": "Pass code",
+      "hint": "With or without dashes, for example ABCD-EFGH-JKMN-PQRS.",
+      "submit": "Find pass",
+      "empty": "Type the pass code."
+    },
+    "result": {
+      "title": "Pass",
+      "status": "Status: {status}"
+    },
+    "status": {
+      "issued": "Issued",
+      "inside": "Inside",
+      "exited": "Exited",
+      "void": "Voided"
+    },
+    "ready": "Pass {plate}: {status}.",
+    "action": {
+      "checkIn": "Check in",
+      "checkOut": "Check out",
+      "working": "Saving…"
+    },
+    "done": {
+      "checkedIn": "Checked in: {plate}",
+      "checkedOut": "Checked out: {plate}"
+    },
+    "outcome": {
+      "unknown": "That code is not a MyPark pass.",
+      "wrong_place": "This pass belongs to another overflow place.",
+      "void": "This pass was voided.",
+      "exited": "This pass has already checked out.",
+      "expired": "This pass expired at midnight."
+    },
+    "conflict": "The pass status changed. It is now: {status}. Scan it again.",
+    "conflictUnknown": "The pass status changed. Scan it again."
+  },
   "accountBlocked": {
     "title": "Your account is suspended",
     "body": "You cannot use MyPark while your account is suspended. Contact support for more information."
   },
   "forbidden": {
     "title": "You do not have access",
-    "body": "This section is only for administrators.",
+    "body": "Your account does not have access to this section. Go back home, or sign out to use another account.",
     "backHome": "Back to home"
   },
   "errorPage": {
@@ -585,6 +640,133 @@
         "reservationClosed": "The reservation closed without a space."
       },
       "openedSince": "Since {at}"
+    },
+    "arrivalExceptions": {
+      "open": "Log arrival exception",
+      "title": "Log arrival exception",
+      "confirm": "Log arrival exception",
+      "consequence": "The reservation is confirmed again and its QR code works for {minutes} minutes. The fee is not refunded.",
+      "minutes": "Minutes",
+      "notEligible": {
+        "too_late": "More than 2 hours have passed since the arrival.",
+        "window_open": "The arrival window is still open. No exception is needed yet.",
+        "status": "The reservation status does not allow reopening it.",
+        "account": "The driver account is not active."
+      },
+      "section": {
+        "title": "Arrival exception",
+        "date": "Logged",
+        "admin": "Admin",
+        "reason": "Reason",
+        "minutes": "Minutes",
+        "reopenedUntil": "Reopened until {time}"
+      },
+      "listTitle": "Arrival exceptions",
+      "loading": "Loading exceptions…",
+      "empty": "There are no arrival exceptions in this range.",
+      "error": "Could not load the arrival exceptions.",
+      "deletedDriver": "Deleted account",
+      "rangeError": "The start date cannot be after the end date.",
+      "filters": {
+        "from": "From",
+        "to": "To"
+      },
+      "table": {
+        "date": "Date",
+        "reservation": "Reservation",
+        "driver": "Driver",
+        "plate": "Plate",
+        "reason": "Reason",
+        "admin": "Admin",
+        "status": "Status"
+      },
+      "activeExists": "The driver already has an active reservation.",
+      "capacityReached": "There are no spaces left in the reopened window."
+    },
+    "desk": {
+      "title": "Desk",
+      "admit": {
+        "title": "Admit here",
+        "hint": "For a driver with no reservation or ticket: the entry is recorded now and the driver gets a ticket to pay before leaving.",
+        "submit": "Issue ticket"
+      },
+      "send": {
+        "title": "Send to an alternate place",
+        "hint": "When the lot is full: the driver gets a pass for an alternate place, valid until midnight.",
+        "submit": "Issue pass"
+      },
+      "form": {
+        "plate": "Plate",
+        "delivery": "Delivery",
+        "byEmail": "By email",
+        "print": "Print",
+        "email": "Email",
+        "emailHint": "The code is sent to this address.",
+        "place": "Place",
+        "placeChoose": "Choose a place",
+        "placeCount": "{name} · {count} of {capacity} in use",
+        "placeFull": "Full",
+        "placesError": "The alternate places could not be loaded.",
+        "noPlaces": "There are no active alternate places. Activate them in Settings.",
+        "working": "Issuing…"
+      },
+      "errors": {
+        "lotFull": "The lot is full. Send the driver to an alternate place.",
+        "sendInstead": "Send to an alternate place",
+        "placeFull": "That alternate place is full ({capacity} spaces)."
+      },
+      "ticket": {
+        "title": "Ticket issued",
+        "note": "Give the code to the driver. They pay at the payment station before leaving."
+      },
+      "pass": {
+        "title": "Pass issued",
+        "note": "Give the pass to the driver. It is valid until {time}.",
+        "qrAlt": "Pass QR code",
+        "place": "Place",
+        "address": "Address",
+        "plate": "Plate"
+      },
+      "dialog": {
+        "print": "Print",
+        "done": "Done"
+      },
+      "print": {
+        "ticketLine": "Pay at the payment station before you leave",
+        "entry": "Entry: {time}",
+        "passValid": "Valid until {time}"
+      },
+      "history": {
+        "title": "Desk history",
+        "loading": "Loading the history…",
+        "error": "The history could not be loaded.",
+        "empty": "The desk has not issued anything yet.",
+        "filter": "Type",
+        "kind": {
+          "ticket": "Ticket",
+          "pass": "Pass"
+        },
+        "delivery": {
+          "email": "By email",
+          "print": "Printed"
+        },
+        "noPlace": "—",
+        "columns": {
+          "at": "Time",
+          "kind": "Type",
+          "plate": "Plate",
+          "place": "Place",
+          "delivery": "Delivery",
+          "admin": "Admin",
+          "status": "Status"
+        },
+        "passStatus": {
+          "issued": "Issued",
+          "inside": "Inside",
+          "exited": "Exited",
+          "void": "Voided"
+        }
+      }
     },
     "audit": {
       "title": "Audit log",
@@ -1172,7 +1354,9 @@
         "address": "Address",
         "capacity": "Capacity",
         "status": "Status",
-        "map": "Map"
+        "map": "Map",
+        "inside": "Inside",
+        "issuedToday": "Issued today"
       },
       "status": {
         "active": "Active",
@@ -1216,6 +1400,77 @@
           "latitude": "Latitude runs from -90 to 90.",
           "longitude": "Longitude runs from -180 to 180.",
           "capacity": "Capacity runs from 1 to 10000."
+        }
+      },
+      "detail": {
+        "back": "Back to alternate places",
+        "loading": "Loading the place…",
+        "error": "The place could not be loaded.",
+        "notFound": "We could not find that alternate place.",
+        "counts": "Inside {inside} · Issued today {issued} of {capacity}",
+        "retiredNotice": "This place is retired. You can only view its passes and void them.",
+        "inactiveNotice": "This place is inactive. Activate it to invite attendants.",
+        "link": {
+          "title": "Attendant sign-in link",
+          "hint": "Share it with the people you invite: it is the page where they sign in.",
+          "copy": "Copy link",
+          "copied": "Copied"
+        }
+      },
+      "passes": {
+        "title": "Passes",
+        "caption": "Passes of {name}",
+        "loading": "Loading the passes…",
+        "error": "The passes could not be loaded.",
+        "empty": "There are no passes.",
+        "filter": "Pass status",
+        "columns": {
+          "issuedAt": "Issued",
+          "plate": "Plate",
+          "delivery": "Delivery",
+          "expiresAt": "Expires",
+          "status": "Status",
+          "issuedBy": "Issued by"
+        },
+        "status": {
+          "issued": "Issued",
+          "inside": "Inside",
+          "exited": "Exited",
+          "void": "Voided"
+        },
+        "delivery": {
+          "email": "By email",
+          "print": "Printed"
+        },
+        "void": {
+          "action": "Void pass",
+          "title": "Void pass",
+          "consequence": "The pass can no longer be used to enter.",
+          "confirm": "Void pass"
+        }
+      },
+      "attendants": {
+        "title": "Attendants",
+        "loading": "Loading the attendants…",
+        "error": "The attendants could not be loaded.",
+        "empty": "This place has no attendants.",
+        "invite": "Invite attendant",
+        "revoke": "Revoke access",
+        "revokeLabel": "Revoke access: {name}",
+        "form": {
+          "title": "Invite attendant",
+          "hint": "They will get an email with a code to activate their account. If they already have a pending invitation at this place, a new code is sent.",
+          "email": "Email",
+          "firstName": "First name",
+          "lastName": "Last name",
+          "submit": "Send invitation"
+        },
+        "sent": "Invitation sent",
+        "resent": "A new code was sent",
+        "revokeDialog": {
+          "title": "Revoke access",
+          "consequence": "The person will not be able to record entries or exits.",
+          "confirm": "Revoke access"
         }
       }
     },
@@ -1696,6 +1951,21 @@
       "not_found": "We could not find that alternate place.",
       "name_taken": "An alternate place with that name already exists.",
       "retired": "That alternate place is retired."
+    },
+    "arrival_exception": {
+      "not_eligible": "This reservation cannot be reopened.",
+      "exists": "This reservation already had an arrival exception."
+    },
+    "overflow_pass": {
+      "not_found": "We could not find that pass.",
+      "place_full": "The alternate place is full ({capacity} spaces).",
+      "place_unavailable": "That alternate place is not available.",
+      "invalid_state": "The pass does not allow that action.",
+      "expired": "This pass expired at midnight."
+    },
+    "attendant": {
+      "not_found": "We could not find that attendant.",
+      "place_unavailable": "Your alternate place is no longer active. Talk to the parking staff."
     }
   },
   "validation": {

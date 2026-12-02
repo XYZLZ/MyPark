@@ -23,3 +23,18 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Print views (the desk ticket and pass): only `.print-only` content reaches the paper. */
+@media screen {
+  .print-only {
+    display: none;
+  }
+}
+@media print {
+  .print-hidden {
+    display: none !important;
+  }
+  body > :not(.print-only) {
+    display: none !important;
+  }
+}

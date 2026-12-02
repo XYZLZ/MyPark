@@ -11,8 +11,9 @@ import (
 
 // Role and status values as stored in users.role and users.status.
 const (
-	RoleDriver = "driver"
-	RoleAdmin  = "admin"
+	RoleDriver    = "driver"
+	RoleAdmin     = "admin"
+	RoleAttendant = "attendant"
 
 	StatusPending = "pending_verification"
 )
@@ -28,6 +29,9 @@ type UserRow struct {
 	Role     string
 	Status   string
 	Locale   string
+	// AttendantPlaceID is the internal id of the overflow place of an
+	// attendant, 0 for any other role.
+	AttendantPlaceID int64
 }
 
 // NewDriver holds the values of a pending driver. Phone is nil for none.
@@ -70,18 +74,22 @@ type Repo interface {
 	// ActivateUser marks a pending driver active and verified. It never
 	// touches an admin row (OC-38).
 	ActivateUser(ctx context.Context, id int64, now time.Time) error
-	// LockPendingAdminByEmail returns the non-deleted admin invitee in
-	// pending_verification with this email, locked. Drivers are never returned.
-	LockPendingAdminByEmail(ctx context.Context, email string) (UserRow, bool, error)
+	// LockPendingInviteeByEmail returns the non-deleted admin or attendant
+	// invitee in pending_verification with this email, locked. Drivers are
+	// never returned.
+	LockPendingInviteeByEmail(ctx context.Context, email string) (UserRow, bool, error)
 	// InsertInvitedAdmin creates a pending admin with no password, or
 	// returns ErrEmailTaken.
 	InsertInvitedAdmin(ctx context.Context, a NewAdmin) (UserRow, error)
+	// InsertInvitedAttendant creates a pending attendant bound to the overflow
+	// place (internal id) with no password, or returns ErrEmailTaken.
+	InsertInvitedAttendant(ctx context.Context, a NewAdmin, placeID int64) (UserRow, error)
 	// TakeOverPendingDriver turns a never-verified driver into a pending
 	// admin invitee (OC-39). It reports false when the row is no longer one.
 	TakeOverPendingDriver(ctx context.Context, id int64, a NewAdmin) (bool, error)
-	// ActivateInvitedAdmin sets the password of a pending admin invitee and
-	// activates it. It reports false when the row is not one.
-	ActivateInvitedAdmin(ctx context.Context, id int64, hash string, now time.Time) (bool, error)
+	// ActivateInvitee sets the password of a pending admin or attendant
+	// invitee and activates it. It reports false when the row is not one.
+	ActivateInvitee(ctx context.Context, id int64, hash string, now time.Time) (bool, error)
 	// GetUserView returns the live user as the API shows it.
 	GetUserView(ctx context.Context, id int64) (UserView, error)
 	// SetPassword replaces the hash of an active user and stamps

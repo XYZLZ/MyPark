@@ -48,6 +48,18 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
   },
   { method: 'GET', path: `reservations/${ID}` },
   { method: 'POST', path: `reservations/${ID}/cancel` },
+  // Staff desk (slice 3): the late-arrival exception. `reopen_minutes` is a body field, never a query value.
+  { method: 'POST', path: `reservations/${ID}/arrival-exceptions` },
+  { method: 'GET', path: 'arrival-exceptions', query: { ...RANGE, ...PAGE } },
+  // Staff desk: the codes come back once in the answer, so both are POST only.
+  { method: 'POST', path: 'desk/tickets' },
+  { method: 'POST', path: 'desk/overflow-passes' },
+  { method: 'GET', path: 'desk/history', query: { kind: /^(ticket|pass)$/, ...PAGE } },
+  { method: 'GET', path: `overflow-places/${ID}/passes`, query: { status: /^(issued|inside|exited|void)$/, ...PAGE } },
+  { method: 'POST', path: `overflow-passes/${ID}/void` },
+  { method: 'GET', path: `overflow-places/${ID}/attendants` },
+  { method: 'POST', path: `overflow-places/${ID}/attendants` },
+  { method: 'POST', path: `attendants/${ID}/revoke` },
   {
     method: 'GET',
     path: 'stays',

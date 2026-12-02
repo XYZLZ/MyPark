@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ArrivalException struct {
+	ID                   int64
+	PublicID             uuid.UUID
+	LotID                int64
+	ReservationID        int64
+	Reason               string
+	ReopenMinutes        int32
+	PreviousStatus       string
+	PreviousWindow       pgtype.Range[pgtype.Timestamptz]
+	PreviousExpiredAt    pgtype.Timestamptz
+	PreviousBlockedUntil pgtype.Timestamptz
+	ReopenedWindow       pgtype.Range[pgtype.Timestamptz]
+	CreatedBy            int64
+	CreatedAt            pgtype.Timestamptz
+}
+
 type AuditLog struct {
 	ID          int64
 	OccurredAt  pgtype.Timestamptz
@@ -187,6 +203,27 @@ type OutboxMessage struct {
 	SentAt      pgtype.Timestamptz
 }
 
+type OverflowPass struct {
+	ID           int64
+	PublicID     uuid.UUID
+	PlaceID      int64
+	LotID        int64
+	PlateDisplay string
+	CodeHash     []byte
+	Delivery     string
+	Status       string
+	IssuedBy     int64
+	IssuedAt     pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+	CheckedInAt  pgtype.Timestamptz
+	CheckedInBy  pgtype.Int8
+	CheckedOutAt pgtype.Timestamptz
+	CheckedOutBy pgtype.Int8
+	VoidedAt     pgtype.Timestamptz
+	VoidedBy     pgtype.Int8
+	UpdatedAt    pgtype.Timestamptz
+}
+
 type OverflowPlace struct {
 	ID        int64
 	PublicID  uuid.UUID
@@ -322,6 +359,7 @@ type Reservation struct {
 	AccessibleRequested bool
 	SpaceAssignedAt     pgtype.Timestamptz
 	SpaceWaitingSince   pgtype.Timestamptz
+	ReopenedAt          pgtype.Timestamptz
 }
 
 type ReservationSlotLoad struct {
@@ -384,6 +422,9 @@ type Stay struct {
 	UpdatedAt        pgtype.Timestamptz
 	ReservationID    pgtype.Int8
 	ClosedByAdmin    bool
+	IssuedChannel    string
+	IssuedBy         pgtype.Int8
+	PlateDisplay     pgtype.Text
 }
 
 type TariffVersion struct {
@@ -422,6 +463,7 @@ type User struct {
 	UpdatedAt               pgtype.Timestamptz
 	DeletedAt               pgtype.Timestamptz
 	ReservationBlockedUntil pgtype.Timestamptz
+	AttendantPlaceID        pgtype.Int8
 }
 
 type Vehicle struct {

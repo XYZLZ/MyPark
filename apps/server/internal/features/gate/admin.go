@@ -12,6 +12,7 @@ import (
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/admin"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/audit"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/notifications"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/clock"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/keyset"
@@ -95,21 +96,22 @@ type StayFilter struct {
 	Limit  int
 }
 
-// Admin is the stay use cases for staff (design 10 rule 2): reads, force-close
-// and lost ticket. It shares the Service's repo, fee calculator and
+// Admin is the stay use cases for staff (design 10 rule 2): reads, force-close,
+// lost ticket and the desk admit. It shares the Service's repo, fee calculator and
 // reservation port, so an admin action prices and moves a stay exactly as
 // the devices do.
 type Admin struct {
-	svc   *Service
-	tx    database.TxRunnerPort
-	read  AdminReadRepo
-	audit audit.Recorder
-	clk   clock.Clock
+	svc    *Service
+	tx     database.TxRunnerPort
+	read   AdminReadRepo
+	audit  audit.Recorder
+	notify notifications.Notifier
+	clk    clock.Clock
 }
 
 // NewAdmin returns an Admin (F14).
-func NewAdmin(svc *Service, tx database.TxRunnerPort, read AdminReadRepo, rec audit.Recorder, clk clock.Clock) *Admin {
-	return &Admin{svc: svc, tx: tx, read: read, audit: rec, clk: clk}
+func NewAdmin(svc *Service, tx database.TxRunnerPort, read AdminReadRepo, rec audit.Recorder, notify notifications.Notifier, clk clock.Clock) *Admin {
+	return &Admin{svc: svc, tx: tx, read: read, audit: rec, notify: notify, clk: clk}
 }
 
 // List returns one page of the lot's stays, newest accepted first, and the

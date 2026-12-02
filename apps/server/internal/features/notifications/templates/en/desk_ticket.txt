@@ -1,0 +1,6 @@
+Your ticket: {{.code}} — pay at the payment station before you leave.
+
+Plate: {{.plate_display}} · Entry: {{.entered_at}}
+
+-- 
+{{template "brand"}}

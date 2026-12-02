@@ -1,7 +1,7 @@
 -- name: LockUserByEmail :one
 -- The non-deleted account with this email, row-locked so concurrent
 -- registrations of one address serialize.
-select id, public_id, role, status, locale
+select id, public_id, role, status, locale, coalesce(attendant_place_id, 0)::bigint as attendant_place_id
 from users
 where email = @email and deleted_at is null
 for update;
@@ -41,7 +41,7 @@ where id = @id and role = 'driver' and status = 'pending_verification' and delet
 
 -- name: ActivateUser :exec
 -- Public email verification: drivers only (OC-38). An admin invitee activates
--- through ActivateInvitedAdmin and nothing else.
+-- through ActivateInvitee and nothing else.
 update users
 set status = 'active', email_verified_at = @now, updated_at = @now
 where id = @id and role = 'driver' and status = 'pending_verification';
@@ -189,13 +189,14 @@ set email = 'deleted+' || public_id::text || '@deleted.invalid',
     updated_at = @now
 where id = @id and deleted_at is null;
 
--- name: LockPendingAdminByEmail :one
--- Only an admin invitee that has not accepted yet. A driver, an active
--- account and an unknown address all return no row (OC-38).
-select id, public_id, locale
+-- name: LockPendingInviteeByEmail :one
+-- Only an admin or attendant invitee that has not accepted yet. A driver, an
+-- active or suspended account and an unknown address all return no row
+-- (OC-38).
+select id, public_id, role, locale, coalesce(attendant_place_id, 0)::bigint as attendant_place_id
 from users
 where email = @email and deleted_at is null
-  and role = 'admin' and status = 'pending_verification'
+  and role in ('admin', 'attendant') and status = 'pending_verification'
 for update;
 
 -- name: InsertInvitedAdmin :one
@@ -203,6 +204,14 @@ for update;
 -- exempt). The role is a literal, never a parameter.
 insert into users (email, first_name, last_name, locale, role, status, created_at, updated_at)
 values (@email, @first_name, @last_name, @locale, 'admin', 'pending_verification', @now, @now)
+returning id, public_id;
+
+-- name: InsertInvitedAttendant :one
+-- An attendant invitee bound to one overflow place: pending, no password, no
+-- legal versions (attendants are exempt). The role is a literal, never a
+-- parameter.
+insert into users (email, first_name, last_name, locale, role, status, attendant_place_id, created_at, updated_at)
+values (@email, @first_name, @last_name, @locale, 'attendant', 'pending_verification', @place_id, @now, @now)
 returning id, public_id;
 
 -- name: TakeOverPendingDriver :execrows
@@ -223,16 +232,16 @@ set role = 'admin',
     updated_at = @now
 where id = @id and role = 'driver' and status = 'pending_verification' and deleted_at is null;
 
--- name: ActivateInvitedAdmin :execrows
--- The only way an invitee becomes active (OC-38): admin rows that are still
--- pending, setting the password chosen at acceptance.
+-- name: ActivateInvitee :execrows
+-- The only way an invitee becomes active (OC-38): admin and attendant rows
+-- that are still pending, setting the password chosen at acceptance.
 update users
 set password_hash = @password_hash,
     password_changed_at = @now,
     status = 'active',
     email_verified_at = @now,
     updated_at = @now
-where id = @id and role = 'admin' and status = 'pending_verification' and deleted_at is null;
+where id = @id and role in ('admin', 'attendant') and status = 'pending_verification' and deleted_at is null;
 
 -- name: GetUserViewByID :one
 select id, public_id, email, first_name, last_name, phone, role, status, locale,

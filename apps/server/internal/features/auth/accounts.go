@@ -35,6 +35,15 @@ type Accounts interface {
 	// active or suspended account is user.email_taken. Created is false when
 	// the invitation was re-issued.
 	CreateInvitedAdmin(ctx context.Context, actor authz.Principal, in InviteInput) (InviteResult, error)
+	// InviteAttendantTx invites in.Email as the attendant of the overflow place
+	// (internal id) on behalf of actor: a new invitee, or a re-issued
+	// invitation to a pending attendant of the same place. Any other account,
+	// a pending driver included, is user.email_taken. It must run inside the
+	// caller's transaction (database.ErrNoTx otherwise), has no retry and
+	// writes no audit row: the caller retries the whole transaction on
+	// ErrEmailTaken and records the audit row with its reason. Created is false
+	// when the invitation was re-issued.
+	InviteAttendantTx(ctx context.Context, actor authz.Principal, placeID int64, in InviteInput) (InviteResult, error)
 }
 
 // ErrUserGone is returned by Accounts.Erase when the user does not exist or

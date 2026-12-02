@@ -31,6 +31,7 @@ import (
 	authpg "github.com/XYZLZ/MyPark/apps/server/internal/features/auth/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/availability"
 	availabilitypg "github.com/XYZLZ/MyPark/apps/server/internal/features/availability/postgres"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/desk"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/devices"
 	devicespg "github.com/XYZLZ/MyPark/apps/server/internal/features/devices/postgres"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/gate"
@@ -339,15 +340,16 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	tariffs.NewAdminHandler(tariffs.NewAdmin(tx, d.pool, auditRec, d.clock), d.log).Register(r)
 	devices.NewAdminHandler(devices.NewAdmin(tx, d.pool, d.sealer, auditRec, d.clock, rand.Reader), d.log).Register(r)
 	lots.NewClosuresHandler(lots.NewClosures(tx, d.pool, auditRec, reservationSvc, d.clock), d.log).Register(r)
-	overflow.NewHandler(overflow.NewAdmin(tx, d.pool, auditRec, d.clock), validation.New(), d.log).Register(r)
 	gateSvc := gate.NewService(gate.Deps{
 		Repo: gatepg.NewRepo(), Clock: d.clock, Log: d.log, Tariffs: tariffSvc, Audit: auditRec,
 		// Real reservation holds since M3; ticket codes come from crypto/rand.
 		Holds: reservations.NewHolds(d.pool), CardPepper: d.cfg.CardUIDPepper(), Rand: rand.Reader,
 		Reservations: reservations.NewGateAccess(reservationSvc),
 	})
-	gateAdmin := gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, d.clock)
+	gateAdmin := gate.NewAdmin(gateSvc, tx, gatepg.NewAdminRead(d.pool), auditRec, notifier, d.clock)
 	gate.NewAdminHandler(gateAdmin, pilot, d.log).Register(r)
+	passes := overflow.NewPasses(tx, d.pool, auditRec, notifier, d.clock, rand.Reader)
+	desk.NewHandler(gateAdmin, passes, desk.NewHistory(d.pool), pilot, d.log).Register(r)
 	gate.NewCardsHandler(gate.NewCards(tx, d.pool, gateAdmin, d.cfg.CardUIDPepper(), auditRec, d.clock), d.log).Register(r)
 	devices.NewHandler(devices.HandlerDeps{
 		Tx:         tx,
@@ -404,6 +406,8 @@ func newHandlerWithRoutes(d deps) (http.Handler, []router.Route) {
 	})
 	users.NewHandler(usersSvc, validation.New(), d.log).Register(r)
 	users.NewDirectoryHandler(users.NewDirectory(tx, d.pool, reservationSvc, auth.NewAccounts(authSvc), auditRec, d.clock), pilot, d.log).Register(r)
+	// The overflow attendant invite and revoke reach auth through a port.
+	overflow.NewHandler(overflow.NewAdmin(tx, d.pool, auditRec, d.clock, auth.NewAccounts(authSvc)), passes, validation.New(), d.log).Register(r)
 
 	return httpserver.NewHandler(d.log, mux, d.cfg.CORSAllowedOrigins()), r.Routes()
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -293,6 +294,42 @@ var matrix = map[string]matrixEntry{
 		return jsonReq("POST", "/v1/admin/reservations/"+f.reservationID.String()+"/cancel",
 			map[string]any{"reason": "Cliente lo pidió", "refund": "none"})
 	}},
+	"POST /v1/admin/reservations/{id}/arrival-exceptions": {reservation: true, build: func(f *fixture) *http.Request {
+		// Eligible: confirmed, the 5-minute-aligned window closed 20 minutes ago, arrival inside 2 hours.
+		if _, err := f.env.db.Super.Exec(f.env.t.Context(),
+			`update reservations set arrival_at = to_timestamp(floor(extract(epoch from $2::timestamptz) / 300) * 300) - interval '40 minutes',
+			        hold_window = tstzrange(to_timestamp(floor(extract(epoch from $2::timestamptz) / 300) * 300) - interval '55 minutes',
+			                                to_timestamp(floor(extract(epoch from $2::timestamptz) / 300) * 300) - interval '20 minutes', '[)')
+			 where public_id = $1`, f.reservationID, f.env.clk.Now()); err != nil {
+			f.env.t.Fatal(err)
+		}
+		f.holdSlots()
+		return jsonReq("POST", "/v1/admin/reservations/"+f.reservationID.String()+"/arrival-exceptions",
+			map[string]any{"reason": "Cliente lo pidió"})
+	}},
+	"GET /v1/admin/desk/history": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/desk/history", nil)
+	}},
+	"GET /v1/admin/arrival-exceptions": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("GET", "/v1/admin/arrival-exceptions", nil)
+	}},
+	"POST /v1/admin/desk/tickets": {build: func(f *fixture) *http.Request {
+		testsupport.SeedPilotLot(f.env.t, f.env.db)
+		return jsonReq("POST", "/v1/admin/desk/tickets",
+			map[string]any{"plate": "A123456", "delivery": "print", "reason": "Cliente sin reserva"})
+	}},
+	"POST /v1/admin/desk/overflow-passes": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/desk/overflow-passes",
+			map[string]any{"place_id": matrixPlace(f), "plate": "A123456", "delivery": "print", "reason": "Matrix pass"})
+	}},
+	"GET /v1/admin/overflow-places/{id}/passes": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/admin/overflow-places/"+matrixPlace(f)+"/passes", nil)
+	}},
+	"POST /v1/admin/overflow-passes/{id}/void": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/overflow-passes/"+matrixPass(f)+"/void", map[string]any{"reason": "Matrix void"})
+	}},
 	"GET /v1/admin/tariffs": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/tariffs", nil)
@@ -426,6 +463,30 @@ var matrix = map[string]matrixEntry{
 		id := matrixPlace(f)
 		return jsonReq("POST", "/v1/admin/overflow-places/"+id+"/retire", map[string]any{"reason": "Matrix retire"})
 	}},
+	"GET /v1/admin/overflow-places/{id}/attendants": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/admin/overflow-places/"+matrixPlace(f)+"/attendants", nil)
+	}},
+	"POST /v1/admin/overflow-places/{id}/attendants": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/admin/overflow-places/"+matrixPlace(f)+"/attendants", map[string]any{
+			"email": "matrix-invitee@example.test", "first_name": "Mia", "last_name": "Matrix", "reason": "Matrix invite"})
+	}},
+	"POST /v1/admin/attendants/{id}/revoke": {build: func(f *fixture) *http.Request {
+		// A separate attendant: revoking the fixture's own would suspend it for the later rows.
+		_, victim := testsupport.SeedAttendant(f.env.t, f.env.db, testsupport.SeedPilotLot(f.env.t, f.env.db), "", f.env.clk.Now(), nil)
+		return jsonReq("POST", "/v1/admin/attendants/"+victim.PublicID.String()+"/revoke", map[string]any{"reason": "Matrix revoke"})
+	}},
+	"GET /v1/attendant/me": {build: func(f *fixture) *http.Request {
+		return jsonReq("GET", "/v1/attendant/me", nil)
+	}},
+	"POST /v1/attendant/passes/scan": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/attendant/passes/scan", map[string]any{"code": "MPPASS:0000-0000-0000-0000"})
+	}},
+	"POST /v1/attendant/passes/{id}/check-in": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/attendant/passes/"+matrixAttendantPass(f, "issued")+"/check-in", nil)
+	}},
+	"POST /v1/attendant/passes/{id}/check-out": {build: func(f *fixture) *http.Request {
+		return jsonReq("POST", "/v1/attendant/passes/"+matrixAttendantPass(f, "inside")+"/check-out", nil)
+	}},
 	"GET /v1/admin/dashboard": {build: func(f *fixture) *http.Request {
 		testsupport.SeedPilotLot(f.env.t, f.env.db)
 		return jsonReq("GET", "/v1/admin/dashboard", nil)
@@ -540,6 +601,7 @@ var rows = []row{
 	{name: "suspended", token: func(f *fixture) string { return f.suspended.token }, kind: "suspended"},
 	{name: "legal-pending-driver", token: func(f *fixture) string { return f.pending.token }, role: authz.RoleDriver, kind: "active", legal: true},
 	{name: "admin", token: func(f *fixture) string { return f.admin.token }, role: authz.RoleAdmin, kind: "active"},
+	{name: "attendant", token: func(f *fixture) string { return f.attendant.token }, role: authz.RoleAttendant, kind: "active"},
 	{name: "other-driver", token: func(f *fixture) string { return f.other.token }, role: authz.RoleDriver, kind: "active"},
 	// The owner goes last: owned deletes and logouts change its state.
 	{name: "owner-driver", token: func(f *fixture) string { return f.owner.token }, role: authz.RoleDriver, kind: "active"},
@@ -774,107 +836,121 @@ var specPolicy = map[string]struct {
 	// deviceLimits are the rules a device route consults, in order.
 	deviceLimits []ratelimit.Rule
 }{
-	"GET /v1/legal/current":                       {access: "public"},
-	"GET /v1/lots":                                {access: "public", limit: &ratelimit.PublicReadIP},
-	"GET /v1/lots/{id}":                           {access: "public", limit: &ratelimit.PublicReadIP},
-	"GET /v1/lots/{id}/availability":              {access: "public", limit: &ratelimit.PublicReadIP},
-	"GET /v1/lots/{id}/spaces":                    {access: "public", limit: &ratelimit.PublicReadIP},
-	"GET /v1/lots/{id}/tariff":                    {access: "public", limit: &ratelimit.PublicReadIP},
-	streamPattern:                                 {access: "public", limit: &ratelimit.SSEConnectIP},
-	"POST /v1/auth/register":                      {access: "public", limit: &ratelimit.RegisterIP},
-	"POST /v1/auth/verify":                        {access: "public", limit: &ratelimit.CodeSubmitIP},
-	"POST /v1/auth/verify/resend":                 {access: "public", limit: &ratelimit.CodeRequestIP},
-	"POST /v1/auth/password/forgot":               {access: "public", limit: &ratelimit.CodeRequestIP},
-	"POST /v1/auth/password/reset":                {access: "public", limit: &ratelimit.CodeSubmitIP},
-	"POST /v1/auth/invitations/accept":            {access: "public", limit: &ratelimit.CodeSubmitIP},
-	"POST /v1/auth/login":                         {access: "public"},
-	"POST /v1/auth/refresh":                       {access: "public", limit: &ratelimit.RefreshIP},
-	"POST /v1/auth/logout":                        {access: "any", legalExempt: true},
-	"POST /v1/auth/logout-all":                    {access: "any", legalExempt: true},
-	"GET /v1/me":                                  {access: "any", legalExempt: true},
-	"PATCH /v1/me":                                {access: "any"},
-	"DELETE /v1/me":                               {access: "driver", legalExempt: true, limit: &ratelimit.DeleteAccountUser},
-	"POST /v1/me/legal-acceptance":                {access: "driver", legalExempt: true},
-	"GET /v1/vehicles":                            {access: "driver"},
-	"POST /v1/vehicles":                           {access: "driver", limit: &ratelimit.VehicleWriteUser},
-	"GET /v1/vehicles/{id}":                       {access: "driver"},
-	"PATCH /v1/vehicles/{id}":                     {access: "driver", limit: &ratelimit.VehicleWriteUser},
-	"DELETE /v1/vehicles/{id}":                    {access: "driver", limit: &ratelimit.VehicleWriteUser},
-	"POST /v1/reservations/quote":                 {access: "driver"},
-	"POST /v1/reservations":                       {access: "driver", limit: &ratelimit.ReservationWriteUser},
-	"GET /v1/reservations":                        {access: "driver"},
-	"GET /v1/reservations/{id}":                   {access: "driver"},
-	"PATCH /v1/reservations/{id}":                 {access: "driver", limit: &ratelimit.ReservationWriteUser},
-	"POST /v1/reservations/{id}/pay":              {access: "driver", limit: &ratelimit.ReservationPayUser},
-	"POST /v1/reservations/{id}/cancel":           {access: "driver", limit: &ratelimit.ReservationWriteUser},
-	"GET /v1/reservations/{id}/qr":                {access: "driver"},
-	"GET /v1/payments":                            {access: "driver"},
-	"GET /v1/payments/{id}":                       {access: "driver"},
-	"GET /v1/admin/admins":                        {access: "admin"},
-	"POST /v1/admin/admins":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/lot":                           {access: "admin"},
-	"PATCH /v1/admin/lot":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/lot/closures":                  {access: "admin"},
-	"POST /v1/admin/lot/closures":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/lot/closures/{id}/end":        {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/lot/closures/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/reservations":                  {access: "admin"},
-	"GET /v1/admin/reservations/{id}":             {access: "admin"},
-	"POST /v1/admin/reservations/{id}/cancel":     {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/tariffs":                       {access: "admin"},
-	"POST /v1/admin/tariffs":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/devices":                       {access: "admin"},
-	"POST /v1/admin/devices":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/devices/{id}/rotate-key":      {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/devices/{id}/disable":         {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/employee-cards":                {access: "admin"},
-	"POST /v1/admin/employee-cards":               {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/employee-cards/{id}/revoke":   {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/employee-cards/{id}/stays":     {access: "admin"},
-	"GET /v1/admin/users":                         {access: "admin"},
-	"GET /v1/admin/users/{id}":                    {access: "admin"},
-	"POST /v1/admin/users/{id}/suspend":           {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/users/{id}/reactivate":        {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/policies":                      {access: "admin"},
-	"POST /v1/admin/policies":                     {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/spaces":                        {access: "admin"},
-	"POST /v1/admin/spaces/{code}/out-of-service": {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/spaces/{code}/in-service":     {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/spaces":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"PATCH /v1/admin/spaces/{code}":               {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/spaces/{code}/retire":         {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/levels":                        {access: "admin"},
-	"POST /v1/admin/levels":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"PATCH /v1/admin/levels/{id}":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/levels/{id}/retire":           {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/blocks":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"PATCH /v1/admin/blocks/{id}":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/blocks/{id}/retire":           {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/overflow-places":               {access: "admin"},
-	"POST /v1/admin/overflow-places":              {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"PATCH /v1/admin/overflow-places/{id}":        {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/overflow-places/{id}/retire":  {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/dashboard":                     {access: "admin"},
-	"GET /v1/admin/stream":                        {access: "admin", limit: &ratelimit.AdminStreamUser},
-	"GET /v1/admin/analytics/occupancy":           {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/occupancy.csv":       {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/heatmap":             {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/heatmap.csv":         {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/peaks":               {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/peaks.csv":           {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/reservations":        {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/reservations.csv":    {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/revenue":             {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/analytics/revenue.csv":         {access: "admin", limit: &ratelimit.AnalyticsReadUser},
-	"GET /v1/admin/stays":                         {access: "admin"},
-	"GET /v1/admin/stays/{id}":                    {access: "admin"},
-	"POST /v1/admin/stays/{id}/lost-ticket":       {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/stays/{id}/force-close":       {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/reconciliation":                {access: "admin"},
-	"GET /v1/admin/reconciliation/{id}":           {access: "admin"},
-	"POST /v1/admin/reconciliation/{id}/resolve":  {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"POST /v1/admin/payments/{id}/refund":         {access: "admin", limit: &ratelimit.AdminWriteUser},
-	"GET /v1/admin/audit":                         {access: "admin"},
+	"GET /v1/legal/current":                               {access: "public"},
+	"GET /v1/lots":                                        {access: "public", limit: &ratelimit.PublicReadIP},
+	"GET /v1/lots/{id}":                                   {access: "public", limit: &ratelimit.PublicReadIP},
+	"GET /v1/lots/{id}/availability":                      {access: "public", limit: &ratelimit.PublicReadIP},
+	"GET /v1/lots/{id}/spaces":                            {access: "public", limit: &ratelimit.PublicReadIP},
+	"GET /v1/lots/{id}/tariff":                            {access: "public", limit: &ratelimit.PublicReadIP},
+	streamPattern:                                         {access: "public", limit: &ratelimit.SSEConnectIP},
+	"POST /v1/auth/register":                              {access: "public", limit: &ratelimit.RegisterIP},
+	"POST /v1/auth/verify":                                {access: "public", limit: &ratelimit.CodeSubmitIP},
+	"POST /v1/auth/verify/resend":                         {access: "public", limit: &ratelimit.CodeRequestIP},
+	"POST /v1/auth/password/forgot":                       {access: "public", limit: &ratelimit.CodeRequestIP},
+	"POST /v1/auth/password/reset":                        {access: "public", limit: &ratelimit.CodeSubmitIP},
+	"POST /v1/auth/invitations/accept":                    {access: "public", limit: &ratelimit.CodeSubmitIP},
+	"POST /v1/auth/login":                                 {access: "public"},
+	"POST /v1/auth/refresh":                               {access: "public", limit: &ratelimit.RefreshIP},
+	"POST /v1/auth/logout":                                {access: "session", legalExempt: true},
+	"POST /v1/auth/logout-all":                            {access: "session", legalExempt: true},
+	"GET /v1/me":                                          {access: "any", legalExempt: true},
+	"PATCH /v1/me":                                        {access: "any"},
+	"DELETE /v1/me":                                       {access: "driver", legalExempt: true, limit: &ratelimit.DeleteAccountUser},
+	"POST /v1/me/legal-acceptance":                        {access: "driver", legalExempt: true},
+	"GET /v1/vehicles":                                    {access: "driver"},
+	"POST /v1/vehicles":                                   {access: "driver", limit: &ratelimit.VehicleWriteUser},
+	"GET /v1/vehicles/{id}":                               {access: "driver"},
+	"PATCH /v1/vehicles/{id}":                             {access: "driver", limit: &ratelimit.VehicleWriteUser},
+	"DELETE /v1/vehicles/{id}":                            {access: "driver", limit: &ratelimit.VehicleWriteUser},
+	"POST /v1/reservations/quote":                         {access: "driver"},
+	"POST /v1/reservations":                               {access: "driver", limit: &ratelimit.ReservationWriteUser},
+	"GET /v1/reservations":                                {access: "driver"},
+	"GET /v1/reservations/{id}":                           {access: "driver"},
+	"PATCH /v1/reservations/{id}":                         {access: "driver", limit: &ratelimit.ReservationWriteUser},
+	"POST /v1/reservations/{id}/pay":                      {access: "driver", limit: &ratelimit.ReservationPayUser},
+	"POST /v1/reservations/{id}/cancel":                   {access: "driver", limit: &ratelimit.ReservationWriteUser},
+	"GET /v1/reservations/{id}/qr":                        {access: "driver"},
+	"GET /v1/payments":                                    {access: "driver"},
+	"GET /v1/payments/{id}":                               {access: "driver"},
+	"GET /v1/admin/admins":                                {access: "admin"},
+	"POST /v1/admin/admins":                               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/lot":                                   {access: "admin"},
+	"PATCH /v1/admin/lot":                                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/lot/closures":                          {access: "admin"},
+	"POST /v1/admin/lot/closures":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/lot/closures/{id}/end":                {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/lot/closures/{id}/cancel":             {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/reservations":                          {access: "admin"},
+	"GET /v1/admin/reservations/{id}":                     {access: "admin"},
+	"POST /v1/admin/reservations/{id}/cancel":             {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/reservations/{id}/arrival-exceptions": {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/arrival-exceptions":                    {access: "admin"},
+	"GET /v1/admin/desk/history":                          {access: "admin"},
+	"POST /v1/admin/desk/tickets":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/desk/overflow-passes":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/overflow-places/{id}/passes":           {access: "admin"},
+	"POST /v1/admin/overflow-passes/{id}/void":            {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/tariffs":                               {access: "admin"},
+	"POST /v1/admin/tariffs":                              {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/devices":                               {access: "admin"},
+	"POST /v1/admin/devices":                              {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/devices/{id}/rotate-key":              {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/devices/{id}/disable":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/employee-cards":                        {access: "admin"},
+	"POST /v1/admin/employee-cards":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/employee-cards/{id}/revoke":           {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/employee-cards/{id}/stays":             {access: "admin"},
+	"GET /v1/admin/users":                                 {access: "admin"},
+	"GET /v1/admin/users/{id}":                            {access: "admin"},
+	"POST /v1/admin/users/{id}/suspend":                   {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/users/{id}/reactivate":                {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/policies":                              {access: "admin"},
+	"POST /v1/admin/policies":                             {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/spaces":                                {access: "admin"},
+	"POST /v1/admin/spaces/{code}/out-of-service":         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/spaces/{code}/in-service":             {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/spaces":                               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/spaces/{code}":                       {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/spaces/{code}/retire":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/levels":                                {access: "admin"},
+	"POST /v1/admin/levels":                               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/levels/{id}":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/levels/{id}/retire":                   {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/blocks":                               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/blocks/{id}":                         {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/blocks/{id}/retire":                   {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/overflow-places":                       {access: "admin"},
+	"POST /v1/admin/overflow-places":                      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"PATCH /v1/admin/overflow-places/{id}":                {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/overflow-places/{id}/retire":          {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/overflow-places/{id}/attendants":       {access: "admin"},
+	"POST /v1/admin/overflow-places/{id}/attendants":      {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/attendants/{id}/revoke":               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/attendant/me":                                {access: "attendant"},
+	"POST /v1/attendant/passes/scan":                      {access: "attendant", limit: &ratelimit.AttendantScanUser},
+	"POST /v1/attendant/passes/{id}/check-in":             {access: "attendant", limit: &ratelimit.AttendantWriteUser},
+	"POST /v1/attendant/passes/{id}/check-out":            {access: "attendant", limit: &ratelimit.AttendantWriteUser},
+	"GET /v1/admin/dashboard":                             {access: "admin"},
+	"GET /v1/admin/stream":                                {access: "admin", limit: &ratelimit.AdminStreamUser},
+	"GET /v1/admin/analytics/occupancy":                   {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/occupancy.csv":               {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/heatmap":                     {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/heatmap.csv":                 {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/peaks":                       {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/peaks.csv":                   {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/reservations":                {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/reservations.csv":            {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/revenue":                     {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/analytics/revenue.csv":                 {access: "admin", limit: &ratelimit.AnalyticsReadUser},
+	"GET /v1/admin/stays":                                 {access: "admin"},
+	"GET /v1/admin/stays/{id}":                            {access: "admin"},
+	"POST /v1/admin/stays/{id}/lost-ticket":               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/stays/{id}/force-close":               {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/reconciliation":                        {access: "admin"},
+	"GET /v1/admin/reconciliation/{id}":                   {access: "admin"},
+	"POST /v1/admin/reconciliation/{id}/resolve":          {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"POST /v1/admin/payments/{id}/refund":                 {access: "admin", limit: &ratelimit.AdminWriteUser},
+	"GET /v1/admin/audit":                                 {access: "admin"},
 	// A device route declares no Policy.Limit: the router applies DeviceIP
 	// before DeviceAuth and the per-device rule after it.
 	"POST /v1/devices/events": {access: "device", deviceLimits: []ratelimit.Rule{
@@ -900,6 +976,10 @@ func TestRegistryMatchesSpecPolicies(t *testing.T) {
 				got = "driver"
 			case slices.Equal(rt.Policy.Roles, router.AdminOnly):
 				got = "admin"
+			case slices.Equal(rt.Policy.Roles, router.AttendantOnly):
+				got = "attendant"
+			case slices.Equal(rt.Policy.Roles, router.AnySession):
+				got = "session"
 			case slices.Equal(rt.Policy.Roles, router.AnyRole):
 				got = "any"
 			default:
@@ -1119,6 +1199,22 @@ func matrixLayout(f *fixture) (level, block string) {
 
 // matrixPlace returns the public id of an overflow place, creating it once, so
 // the edit and retire routes act on a real row.
+// matrixPass seeds an issued pass at the matrix place and returns its public
+// id. Each call adds a pass, so a void in one row leaves the next row its own.
+func matrixPass(f *fixture) string {
+	f.env.t.Helper()
+	place := matrixPlace(f)
+	var id string
+	err := f.env.db.Super.QueryRow(f.env.t.Context(), `
+		insert into overflow_passes (place_id, lot_id, plate_display, code_hash, delivery, status, issued_by, issued_at, expires_at, updated_at)
+		select id, lot_id, 'M-1', sha256(gen_random_uuid()::text::bytea), 'print', 'issued', $2, $3, $4, $3 from overflow_places where public_id = $1
+		returning public_id::text`, place, f.admin.userID, f.env.clk.Now(), f.env.clk.Now().Add(time.Hour)).Scan(&id)
+	if err != nil {
+		f.env.t.Fatalf("matrix pass: %v", err)
+	}
+	return id
+}
+
 func matrixPlace(f *fixture) string {
 	f.env.t.Helper()
 	lot := testsupport.SeedPilotLot(f.env.t, f.env.db)
@@ -1132,6 +1228,28 @@ func matrixPlace(f *fixture) string {
 	if err := f.env.db.Super.QueryRow(ctx,
 		`select public_id::text from overflow_places where lot_id = $1 and name = 'Matrix place' and retired_at is null`, lot).Scan(&id); err != nil {
 		f.env.t.Fatalf("matrix place id: %v", err)
+	}
+	return id
+}
+
+// matrixAttendantPass seeds a pass of the fixture attendant's place in the
+// given status (a fresh one for every request).
+func matrixAttendantPass(f *fixture, status string) string {
+	f.env.t.Helper()
+	var hash [32]byte
+	if _, err := rand.Read(hash[:]); err != nil {
+		f.env.t.Fatal(err)
+	}
+	now := f.env.clk.Now()
+	var id string
+	err := f.env.db.Super.QueryRow(f.env.t.Context(), `
+		insert into overflow_passes (place_id, lot_id, plate_display, code_hash, delivery, status, issued_by, issued_at, expires_at, updated_at,
+		                             checked_in_at, checked_in_by)
+		select pl.id, pl.lot_id, 'M-1', $2, 'print', $3::text, $4::bigint, $5::timestamptz, $6, $5::timestamptz, case when $3::text = 'inside' then $5::timestamptz end, case when $3::text = 'inside' then $4::bigint end
+		from overflow_places pl where pl.id = $1 returning public_id::text`,
+		f.attendantPlace, hash[:], status, f.attendant.userID, now, now.Add(time.Hour)).Scan(&id)
+	if err != nil {
+		f.env.t.Fatalf("matrix attendant pass: %v", err)
 	}
 	return id
 }

@@ -12,7 +12,7 @@ export const userSchema = z.strictObject({
   first_name: z.string(),
   last_name: z.string(),
   phone: z.string().nullable(),
-  role: z.enum(['driver', 'admin']),
+  role: z.enum(['driver', 'admin', 'attendant']),
   status: statusSchema,
   locale: localeSchema,
   email_verified_at: z.string().nullable(),

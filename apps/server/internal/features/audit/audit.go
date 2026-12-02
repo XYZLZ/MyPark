@@ -42,9 +42,11 @@ const (
 	// M4 admin actions (design 13). Every mutation carries a reason.
 	ReservationViewed           = "reservation.viewed"
 	ReservationCancelledByAdmin = "reservation.cancelled_by_admin"
+	ReservationArrivalException = "reservation.arrival_exception"
 	StayViewed                  = "stay.viewed"
 	StayForceClosed             = "stay.force_closed"
 	StayLostTicketMarked        = "stay.lost_ticket_marked"
+	StayDeskAdmitted            = "stay.desk_admitted"
 	LotUpdated                  = "lot.updated"
 	LotClosureScheduled         = "lot.closure_scheduled"
 	LotClosureEnded             = "lot.closure_ended"
@@ -93,6 +95,24 @@ const (
 	OverflowPlaceCreated = "overflow_place.created"
 	OverflowPlaceUpdated = "overflow_place.updated"
 	OverflowPlaceRetired = "overflow_place.retired"
+
+	// Client changes slice 3: overflow place attendants (entity type "user", the
+	// public id). The invite and revoke rows carry the admin's reason; the
+	// invite also has after {place_id}.
+	AttendantInvited            = "attendant.invited"
+	AttendantInvitationReissued = "attendant.invitation_reissued"
+	AttendantInvitationAccepted = "attendant.invitation_accepted"
+	AttendantRevoked            = "attendant.revoked"
+
+	// Client changes slice 3: overflow passes (entity type "overflow_pass", the
+	// public id). Issue and void carry the admin's reason; the attendant actions
+	// have none. The rows hold ids, statuses and channels only, never a plate,
+	// an email or the code.
+	OverflowPassIssued     = "overflow_pass.issued"
+	OverflowPassVoided     = "overflow_pass.voided"
+	OverflowPassCheckedIn  = "overflow_pass.checked_in"
+	OverflowPassCheckedOut = "overflow_pass.checked_out"
+	OverflowPassScanned    = "overflow_pass.scanned"
 
 	// Client changes slice 2: the system moves a confirmed reservation to another
 	// space (entity type "reservation", the public id). before {space}, after

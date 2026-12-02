@@ -15,6 +15,10 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"alert.already_resolved",
 		"alert.not_found",
 		"analytics.range_invalid",
+		"arrival_exception.exists",
+		"arrival_exception.not_eligible",
+		"attendant.not_found",
+		"attendant.place_unavailable",
 		"auth.account_suspended",
 		"auth.code_invalid",
 		"auth.email_not_verified",
@@ -71,6 +75,11 @@ func TestAll_SortedAndComplete(t *testing.T) {
 		"lot.closure_overlaps",
 		"lot.not_found",
 		"lot.space_unknown",
+		"overflow_pass.expired",
+		"overflow_pass.invalid_state",
+		"overflow_pass.not_found",
+		"overflow_pass.place_full",
+		"overflow_pass.place_unavailable",
 		"overflow_place.name_taken",
 		"overflow_place.not_found",
 		"overflow_place.retired",
@@ -455,5 +464,35 @@ func TestCatalog_ClientAssignedSpace(t *testing.T) {
 	}
 	if slices.Index(errcodes.All(), errcodes.ReservationNoAccessibleSpace) < 0 {
 		t.Errorf("%q missing from All()", errcodes.ReservationNoAccessibleSpace)
+	}
+}
+
+var clientStaffDeskCodes = []struct {
+	c    errcodes.Code
+	want string
+}{
+	{errcodes.ArrivalExceptionNotEligible, "arrival_exception.not_eligible"},
+	{errcodes.ArrivalExceptionExists, "arrival_exception.exists"},
+	{errcodes.OverflowPassNotFound, "overflow_pass.not_found"},
+	{errcodes.OverflowPassPlaceFull, "overflow_pass.place_full"},
+	{errcodes.OverflowPassPlaceUnavailable, "overflow_pass.place_unavailable"},
+	{errcodes.OverflowPassInvalidState, "overflow_pass.invalid_state"},
+	{errcodes.OverflowPassExpired, "overflow_pass.expired"},
+	{errcodes.AttendantNotFound, "attendant.not_found"},
+	{errcodes.AttendantPlaceUnavailable, "attendant.place_unavailable"},
+}
+
+func TestCatalog_ClientStaffDesk(t *testing.T) {
+	all := errcodes.All()
+	for _, tc := range clientStaffDeskCodes {
+		if string(tc.c) != tc.want {
+			t.Errorf("constant = %q, want %q", tc.c, tc.want)
+		}
+		if slices.Index(all, tc.c) < 0 {
+			t.Errorf("%q missing from All()", tc.c)
+		}
+	}
+	if len(clientStaffDeskCodes) != 9 {
+		t.Errorf("listed %d codes, want 9", len(clientStaffDeskCodes))
 	}
 }

@@ -71,6 +71,16 @@ describe('LoginForm', () => {
     expect(sentBody(fetchMock)).toEqual({ email: 'ana@example.do', password: PASSWORD });
   });
 
+  test('an attendant goes to the attendant landing page with the attendant heading', async () => {
+    stubFetch(loginOk({ ...userFixture, role: 'attendant' }));
+    renderLogin({ heading: 'attendant' });
+    expect(screen.getByRole('heading', { level: 1, name: en.auth.login.attendantTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: en.auth.login.register })).not.toBeInTheDocument();
+    fillCredentials();
+    submit();
+    await waitFor(() => expect(hardNavigate).toHaveBeenCalledExactlyOnceWith('/es-DO/attendant'));
+  });
+
   test('an admin goes to the admin landing page', async () => {
     stubFetch(loginOk(adminFixture));
     renderLogin({ heading: 'admin' });

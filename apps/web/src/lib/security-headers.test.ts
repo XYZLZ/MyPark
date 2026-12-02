@@ -12,4 +12,9 @@ describe('securityHeaders', () => {
     );
     expect(securityHeaders).toHaveLength(3);
   });
+
+  test('does not forbid the camera: the desk scans QR codes with it', () => {
+    expect(valueOf('Permissions-Policy')).toBeUndefined();
+    expect(securityHeaders.map((header) => header.value).join(' ')).not.toMatch(/camera/i);
+  });
 });

@@ -104,3 +104,13 @@ func HashTicketCode(code string) []byte {
 	sum := sha256.Sum256([]byte(code))
 	return sum[:]
 }
+
+// GroupCode shows a 16-character ticket code in groups of four
+// (ABCD-EFGH-JKMN-PQRS), the way staff print it and drivers read it. Any other
+// input is returned as given. The pay station accepts both forms.
+func GroupCode(code string) string {
+	if len(code) != 16 {
+		return code
+	}
+	return code[0:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:16]
+}

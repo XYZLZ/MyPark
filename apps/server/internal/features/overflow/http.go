@@ -21,14 +21,15 @@ import (
 
 // Handler serves the admin overflow place endpoints.
 type Handler struct {
-	svc *Admin
-	v   *validation.Validator
-	log *slog.Logger
+	svc    *Admin
+	passes *Passes
+	v      *validation.Validator
+	log    *slog.Logger
 }
 
 // NewHandler returns a Handler.
-func NewHandler(svc *Admin, v *validation.Validator, log *slog.Logger) *Handler {
-	return &Handler{svc: svc, v: v, log: log}
+func NewHandler(svc *Admin, passes *Passes, v *validation.Validator, log *slog.Logger) *Handler {
+	return &Handler{svc: svc, passes: passes, v: v, log: log}
 }
 
 // Register adds the overflow place routes to r.
@@ -38,6 +39,19 @@ func (h *Handler) Register(r *router.Router) {
 	r.Handle("POST /v1/admin/overflow-places", write, h.create)
 	r.Handle("PATCH /v1/admin/overflow-places/{id}", write, h.update)
 	r.Handle("POST /v1/admin/overflow-places/{id}/retire", write, h.retire)
+	r.Handle("GET /v1/admin/overflow-places/{id}/passes", router.Policy{Roles: router.AdminOnly}, h.listPasses)
+	r.Handle("POST /v1/admin/overflow-passes/{id}/void", write, h.voidPass)
+	r.Handle("GET /v1/admin/overflow-places/{id}/attendants", router.Policy{Roles: router.AdminOnly}, h.listAttendants)
+	r.Handle("POST /v1/admin/overflow-places/{id}/attendants", write, h.inviteAttendant)
+	r.Handle("POST /v1/admin/attendants/{id}/revoke", write, h.revokeAttendant)
+
+	// The attendant surface (D14): AttendantOnly, a live place check on every call.
+	scan := router.Policy{Roles: router.AttendantOnly, Limit: &ratelimit.AttendantScanUser}
+	attendantWrite := router.Policy{Roles: router.AttendantOnly, Limit: &ratelimit.AttendantWriteUser}
+	r.Handle("GET /v1/attendant/me", router.Policy{Roles: router.AttendantOnly}, h.attendantMe)
+	r.Handle("POST /v1/attendant/passes/scan", scan, h.scanPass)
+	r.Handle("POST /v1/attendant/passes/{id}/check-in", attendantWrite, h.transitionPass(h.passes.CheckIn))
+	r.Handle("POST /v1/attendant/passes/{id}/check-out", attendantWrite, h.transitionPass(h.passes.CheckOut))
 }
 
 // placeRequest is the create and PATCH body (PATCH is a full replacement).
@@ -234,4 +248,56 @@ func (h *Handler) retire(w http.ResponseWriter, r *http.Request) {
 func unsafeText(r rune) bool {
 	return unicode.IsControl(r) || r == ' ' || r == ' ' ||
 		(r >= '‪' && r <= '‮') || (r >= '⁦' && r <= '⁩')
+}
+
+func (h *Handler) listPasses(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id, ok := h.pathID(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	limit, err := keyset.ParseAdminLimit(q.Get("limit"))
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	passes, next, err := h.passes.ListForPlace(r.Context(), p, id, PassFilter{Status: q.Get("status"), Cursor: q.Get("cursor"), Limit: limit})
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	page := response.Page{Limit: limit}
+	if next != "" {
+		page.NextCursor = &next
+	}
+	response.List(w, r, passes, page)
+}
+
+// voidPass reads the pass id before the body; a malformed id is the same 404
+// as an unknown one.
+func (h *Handler) voidPass(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, r, h.log, passNotFound())
+		return
+	}
+	req, err := httpx.DecodeJSONStrict[reasonRequest](r)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	out, err := h.passes.Void(r.Context(), p, id, req.Reason)
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	response.OK(w, r, http.StatusOK, out)
 }

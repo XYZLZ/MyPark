@@ -67,7 +67,8 @@ order by f.created_at, f.id;
 -- name: ListAdminStays :many
 -- One page of the lot's stays for staff, newest accepted first (M4-31). from
 -- and to bound accepted_at, both inclusive.
-select sqlc.embed(s), r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id
+-- plate_display is the vehicle's, else the desk stay's, else empty (never null).
+select sqlc.embed(s), r.public_id as reservation_public_id, coalesce(v.plate_display, s.plate_display, '')::text as plate_display, c.public_id as card_public_id
 from stays s
 left join reservations r on r.id = s.reservation_id
 left join vehicles v on v.id = r.vehicle_id
@@ -85,7 +86,7 @@ limit @page_size;
 
 -- name: GetAdminStay :one
 -- One stay of the lot by public id, with its card's employee code.
-select sqlc.embed(s), r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id,
+select sqlc.embed(s), r.public_id as reservation_public_id, coalesce(v.plate_display, s.plate_display, '')::text as plate_display, c.public_id as card_public_id,
        c.employee_code
 from stays s
 left join reservations r on r.id = s.reservation_id
@@ -123,3 +124,43 @@ limit @page_size;
 -- name: GetAdminCardID :one
 -- The card's internal id in the lot, for the stays filter. Not locked.
 select id from employee_cards where lot_id = @lot_id and public_id = @public_id;
+
+-- name: ListArrivalExceptions :many
+-- One page of the pilot lot's arrival exceptions, newest first, keyset on
+-- (created_at, id) like the index. from_at is the inclusive and to_at the
+-- exclusive bound of created_at. A deleted driver has an empty name.
+select x.id as row_id, x.public_id, x.created_at, r.public_id as reservation_public_id, r.arrival_at,
+       v.plate_display,
+       (case when u.status = 'deleted' then '' else btrim(u.first_name || ' ' || u.last_name) end)::text as driver_name,
+       x.reason, x.reopen_minutes,
+       lower(x.reopened_window)::timestamptz as reopened_start, upper(x.reopened_window)::timestamptz as reopened_end,
+       x.previous_status, a.public_id as created_by_id, btrim(a.first_name || ' ' || a.last_name)::text as created_by_name,
+       r.status as reservation_status
+from arrival_exceptions x
+join reservations r on r.id = x.reservation_id
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+join users a on a.id = x.created_by
+where x.lot_id = @lot_id
+  and (sqlc.narg('from_at')::timestamptz is null or x.created_at >= sqlc.narg('from_at')::timestamptz)
+  and (sqlc.narg('to_at')::timestamptz is null or x.created_at < sqlc.narg('to_at')::timestamptz)
+  and (sqlc.narg('after_at')::timestamptz is null
+       or (x.created_at, x.id) < (sqlc.narg('after_at')::timestamptz, sqlc.narg('after_id')::bigint))
+order by x.created_at desc, x.id desc
+limit @page_size;
+
+-- name: GetArrivalExceptionOfReservation :one
+-- The arrival exception of one reservation, in the list's shape.
+select x.id as row_id, x.public_id, x.created_at, r.public_id as reservation_public_id, r.arrival_at,
+       v.plate_display,
+       (case when u.status = 'deleted' then '' else btrim(u.first_name || ' ' || u.last_name) end)::text as driver_name,
+       x.reason, x.reopen_minutes,
+       lower(x.reopened_window)::timestamptz as reopened_start, upper(x.reopened_window)::timestamptz as reopened_end,
+       x.previous_status, a.public_id as created_by_id, btrim(a.first_name || ' ' || a.last_name)::text as created_by_name,
+       r.status as reservation_status
+from arrival_exceptions x
+join reservations r on r.id = x.reservation_id
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+join users a on a.id = x.created_by
+where x.reservation_id = @reservation_id;

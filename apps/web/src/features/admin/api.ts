@@ -21,6 +21,21 @@ import {
   suspendResultSchema,
   tariffVersionSchema,
   adminReservationDetailSchema,
+  arrivalExceptionSchema,
+  deskTicketResultSchema,
+  overflowPassResultSchema,
+  overflowPassSchema,
+  deskEntrySchema,
+  attendantSchema,
+  type Attendant,
+  type AttendantInviteRequest,
+  type DeskEntry,
+  type OverflowPass,
+  type DeskTicketRequest,
+  type DeskTicketResult,
+  type OverflowPassRequest,
+  type OverflowPassResult,
+  type ArrivalException,
   adminReservationSchema,
   adminLevelSchema,
   adminBlockSchema,
@@ -109,8 +124,11 @@ export type DeviceFilters = { kind?: DeviceKind; status?: 'active' | 'revoked' }
 export type SpaceFilters = { status?: AdminSpace['status'] | 'retired'; q?: string; level?: string; block?: string };
 /** `live` is the server default. */
 export type PlaceState = 'live' | 'retired';
+export type DeskKind = DeskEntry['kind'];
+export type PassStatusFilter = OverflowPass['status'];
 
 type Schemas = components['schemas'];
+export type ArrivalExceptionRequest = Schemas['ArrivalExceptionRequest'];
 export type CreateLevelBody = Schemas['CreateLevelRequest'];
 export type UpdateLevelBody = Schemas['UpdateLevelRequest'];
 export type CreateBlockBody = Schemas['CreateBlockRequest'];
@@ -139,6 +157,7 @@ export type Cursor = { cursor?: string | null; limit?: number; signal?: AbortSig
 const parseDashboard = parseEnvelope(adminDashboardSchema);
 const parseReservations = parseListEnvelope(adminReservationSchema);
 const parseReservationDetail = parseEnvelope(adminReservationDetailSchema);
+const parseArrivalExceptions = parseListEnvelope(arrivalExceptionSchema);
 const parseStays = parseListEnvelope(adminStaySchema);
 const parseStayDetail = parseEnvelope(adminStayDetailSchema);
 const parseLostTicket = parseEnvelope(lostTicketResultSchema);
@@ -153,6 +172,17 @@ const parseLevel = parseEnvelope(adminLevelSchema);
 const parseBlock = parseEnvelope(adminBlockSchema);
 const parsePlaces = parseListEnvelope(overflowPlaceSchema);
 const parsePlace = parseEnvelope(overflowPlaceSchema);
+const parseDeskTicket = parseEnvelope(deskTicketResultSchema);
+const parseOverflowPass = parseEnvelope(overflowPassResultSchema);
+const parseDeskHistory = parseListEnvelope(deskEntrySchema);
+const parsePlacePasses = parseListEnvelope(overflowPassSchema);
+const parsePass = parseEnvelope(overflowPassSchema);
+/** Not paged: the answer is every attendant of the place. */
+const parseAttendants = parseEnvelope(z.array(attendantSchema));
+const parseAttendant = parseEnvelope(attendantSchema);
+/** 201 is a new invitation, 200 the same pending one sent again with a new code. */
+const parseAttendantInvite = (body: unknown, status?: number): AttendantInvite => ({ attendant: parseAttendant(body, status), resent: status === 200 });
+export type AttendantInvite = { attendant: Attendant; resent: boolean };
 
 const parseTariffs = parseListEnvelope(tariffVersionSchema);
 const parseTariff = parseEnvelope(tariffVersionSchema);
@@ -202,6 +232,19 @@ export function getReservation(id: string, signal?: AbortSignal): Promise<AdminR
 
 export function cancelReservation(id: string, body: AdminCancelRequest): Promise<AdminReservationDetail> {
   return apiFetch(`${idPath('reservations', id)}/cancel`, parseReservationDetail, { method: 'POST', body });
+}
+
+/** A 409 `arrival_exception.not_eligible` carries `details.reason`; `reservation.capacity_reached` and `reservation.active_exists` can also come. */
+export function createArrivalException(id: string, body: ArrivalExceptionRequest): Promise<AdminReservationDetail> {
+  return apiFetch(`${idPath('reservations', id)}/arrival-exceptions`, parseReservationDetail, { method: 'POST', body });
+}
+
+/** `from` and `to` are inclusive lot-local dates, `YYYY-MM-DD`. */
+export type ArrivalExceptionFilters = { from?: string; to?: string };
+
+export function listArrivalExceptions(params: ArrivalExceptionFilters & Cursor = {}): Promise<Paged<ArrivalException>> {
+  const { signal, cursor, limit, ...filters } = params;
+  return apiFetch(`${BASE}/arrival-exceptions${queryString({ ...filters, cursor, limit: limitParam(limit) })}`, parseArrivalExceptions, { signal });
 }
 
 export function listStays(params: StayFilters & Cursor = {}): Promise<Paged<AdminStay>> {
@@ -303,6 +346,54 @@ export function retireSpace(code: string, reason: string): Promise<AdminSpace> {
 export function listPlaces(params: { state?: PlaceState } & Cursor = {}): Promise<Paged<OverflowPlace>> {
   const { signal, cursor, limit, state } = params;
   return apiFetch(`${BASE}/overflow-places${queryString({ state, cursor, limit: limitParam(limit) })}`, parsePlaces, { signal });
+}
+
+/** The answer carries the 16-character ticket code once. No idempotency key: callers keep one request in flight. */
+export function createDeskTicket(body: DeskTicketRequest): Promise<DeskTicketResult> {
+  return apiFetch(`${BASE}/desk/tickets`, parseDeskTicket, { method: 'POST', body });
+}
+
+/** The answer carries the pass code once. A 409 `overflow_pass.place_full` carries `details.capacity`. */
+export function createOverflowPass(body: OverflowPassRequest): Promise<OverflowPassResult> {
+  return apiFetch(`${BASE}/desk/overflow-passes`, parseOverflowPass, { method: 'POST', body });
+}
+
+/** What the desk issued, tickets and passes together, newest first. Entries carry no code. */
+export function listDeskHistory(params: { kind?: DeskKind } & Cursor = {}): Promise<Paged<DeskEntry>> {
+  const { signal, cursor, limit, kind } = params;
+  return apiFetch(`${BASE}/desk/history${queryString({ kind, cursor, limit: limitParam(limit) })}`, parseDeskHistory, { signal });
+}
+
+/** The detail page has no single-place read: it finds the place in the live list, then in the retired one. */
+export async function getPlace(id: string, signal?: AbortSignal): Promise<OverflowPlace | null> {
+  for (const state of ['live', 'retired'] as const) {
+    const { items } = await listPlaces({ state, limit: 100, signal });
+    const found = items.find((place) => place.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function listPlacePasses(placeId: string, params: { status?: PassStatusFilter } & Cursor = {}): Promise<Paged<OverflowPass>> {
+  const { signal, cursor, limit, status } = params;
+  return apiFetch(`${idPath('overflow-places', placeId)}/passes${queryString({ status, cursor, limit: limitParam(limit) })}`, parsePlacePasses, { signal });
+}
+
+export function voidOverflowPass(id: string, reason: string): Promise<OverflowPass> {
+  return apiFetch(`${idPath('overflow-passes', id)}/void`, parsePass, { method: 'POST', body: { reason } });
+}
+
+export async function listPlaceAttendants(placeId: string, signal?: AbortSignal): Promise<Attendant[]> {
+  return apiFetch(`${idPath('overflow-places', placeId)}/attendants`, parseAttendants, { signal });
+}
+
+/** The invitation code goes by email; the answer never carries it. */
+export function inviteAttendant(placeId: string, body: AttendantInviteRequest): Promise<AttendantInvite> {
+  return apiFetch(`${idPath('overflow-places', placeId)}/attendants`, parseAttendantInvite, { method: 'POST', body });
+}
+
+export function revokeAttendant(id: string, reason: string): Promise<Attendant> {
+  return apiFetch(`${idPath('attendants', id)}/revoke`, parseAttendant, { method: 'POST', body: { reason } });
 }
 
 export function createPlace(body: OverflowPlaceBody): Promise<OverflowPlace> {

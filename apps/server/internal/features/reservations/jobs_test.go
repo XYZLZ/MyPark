@@ -616,3 +616,109 @@ func TestReminders_CarrySpace(t *testing.T) {
 		t.Errorf("waiting reminder = %v", p)
 	}
 }
+
+// reopen puts a reservation back to confirmed with the window [end-20m, end), its
+// slots held again, as an arrival exception leaves it (D6).
+func (e *jobEnv) reopen(id int64, end time.Time) {
+	e.t.Helper()
+	e.exec(`update reservations set status = 'confirmed', expired_at = null, reopened_at = $2,
+	            hold_window = tstzrange($2::timestamptz - interval '20 minutes', $2, '[)')
+	        where id = $1`, id, end)
+	e.exec(`insert into reservation_slot_loads (lot_id, slot_start, held)
+	        select $1, s, 1 from generate_series($2::timestamptz - interval '20 minutes', $2::timestamptz - interval '5 minutes', interval '5 minutes') s
+	        on conflict (lot_id, slot_start) do update set held = reservation_slot_loads.held + 1`, e.lot, end)
+}
+
+func TestNoShow_SkipsReopenedUntilNewWindowCloses(t *testing.T) {
+	e := newJobEnv(t, nil)
+	d := testsupport.SeedDrivers(t, e.db, 1)[0]
+	id := e.rsv(d, "confirmed", jobsNow.Add(-time.Hour), jobsNow.Add(-30*time.Minute))
+	run(t, e.jobs.ExpireNoShows, 1)
+	end := jobsNow.Add(20 * time.Minute) // the new window closes 20 minutes from the first run
+	e.reopen(id, end)
+	if n, err := e.jobs.ExpireNoShows(t.Context(), end.Add(-time.Minute)); err != nil || n != 0 {
+		t.Fatalf("job one minute before the new window closes = %d, %v; want 0", n, err)
+	}
+	if s := e.status(id); s != "confirmed" {
+		t.Fatalf("status = %s, want confirmed", s)
+	}
+	if n, err := e.jobs.ExpireNoShows(t.Context(), end); err != nil || n != 1 {
+		t.Fatalf("job at the new window end = %d, %v; want 1", n, err)
+	}
+	if s := e.status(id); s != "expired_no_show" {
+		t.Errorf("status = %s, want expired_no_show", s)
+	}
+	e.done()
+}
+
+func TestNoShow_ReopenedSendsSecondEmail(t *testing.T) {
+	e := newJobEnv(t, nil)
+	d := testsupport.SeedDrivers(t, e.db, 1)[0]
+	id := e.rsv(d, "confirmed", jobsNow.Add(-time.Hour), jobsNow.Add(-30*time.Minute))
+	run(t, e.jobs.ExpireNoShows, 1)
+	end := jobsNow.Add(20 * time.Minute)
+	e.reopen(id, end)
+	if n, err := e.jobs.ExpireNoShows(t.Context(), end); err != nil || n != 1 {
+		t.Fatalf("second expiry = %d, %v; want 1", n, err)
+	}
+	var pub string
+	if err := e.db.App.QueryRow(t.Context(), `select public_id::text from reservations where id = $1`, id).Scan(&pub); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(`select count(*) from outbox_messages where template = 'reservation_no_show' and user_id = $1`, d.UserID); n != 2 {
+		t.Fatalf("no-show emails = %d, want 2", n)
+	}
+	for _, key := range []string{"reservation_no_show:" + pub, "reservation_no_show:" + pub + ":reopened"} {
+		if n := e.count(`select count(*) from outbox_messages where dedupe_key = $1`, key); n != 1 {
+			t.Errorf("emails with key %s = %d, want 1", key, n)
+		}
+	}
+	// One reservation, counted once, however many times it expired.
+	if n := e.count(`select count(*) from reservations where user_id = $1 and status = 'expired_no_show'`, d.UserID); n != 1 {
+		t.Errorf("no-show rows = %d, want 1", n)
+	}
+	e.done()
+}
+
+func TestNoShow_ReopenedCountsOnceTowardBlock(t *testing.T) {
+	t.Run("one earlier no-show never reaches the threshold", func(t *testing.T) {
+		e := newJobEnv(t, nil)
+		d := testsupport.SeedDrivers(t, e.db, 1)[0]
+		e.seedNoShows(d, 1, 5)
+		id := e.rsv(d, "confirmed", jobsNow.Add(-time.Hour), jobsNow.Add(-30*time.Minute))
+		run(t, e.jobs.ExpireNoShows, 1)
+		end := jobsNow.Add(20 * time.Minute)
+		e.reopen(id, end)
+		if n, err := e.jobs.ExpireNoShows(t.Context(), end); err != nil || n != 1 {
+			t.Fatalf("second expiry = %d, %v; want 1", n, err)
+		}
+		if u := e.blockedUntil(d); u != nil {
+			t.Errorf("blocked until %v: the reservation counted twice (2 rows would be 3 no-shows)", u)
+		}
+		e.done()
+	})
+	t.Run("two earlier no-shows block once at the threshold", func(t *testing.T) {
+		e := newJobEnv(t, nil)
+		d := testsupport.SeedDrivers(t, e.db, 1)[0]
+		e.seedNoShows(d, 2, 5)
+		id := e.rsv(d, "confirmed", jobsNow.Add(-time.Hour), jobsNow.Add(-30*time.Minute))
+		run(t, e.jobs.ExpireNoShows, 1)
+		if u := e.blockedUntil(d); u == nil {
+			t.Fatal("the third no-show did not block the driver")
+		}
+		// The reopen lifts the block it set; the second expiry sets it again.
+		e.exec(`update users set reservation_blocked_until = null where id = $1`, d.UserID)
+		end := jobsNow.Add(20 * time.Minute)
+		e.reopen(id, end)
+		if n, err := e.jobs.ExpireNoShows(t.Context(), end); err != nil || n != 1 {
+			t.Fatalf("second expiry = %d, %v; want 1", n, err)
+		}
+		if u, want := e.blockedUntil(d), end.AddDate(0, 0, 7); u == nil || !u.Equal(want) {
+			t.Errorf("blocked until %v, want %v", u, want)
+		}
+		if n := e.count(`select count(*) from reservations where user_id = $1 and status = 'expired_no_show'`, d.UserID); n != 3 {
+			t.Errorf("no-show rows = %d, want 3 (the reopened one counts once)", n)
+		}
+		e.done()
+	})
+}

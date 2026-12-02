@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { adminLayoutRefSchema } from '../spaces/admin';
 import { availabilitySchema } from '../m2/availability';
 import { RESERVATION_STATUSES, reservationSpaceSchema } from '../m3/reservation';
+import { arrivalExceptionSchema } from '../desk/arrival';
+import { reasonField } from '../m1/fields';
 import { openingHoursSchema } from './hours';
 
 /** Admin read models of the M4 ops slice. Strict, like every response schema: the contract cannot drift. */
@@ -95,6 +97,9 @@ export const adminReservationDetailSchema = z.strictObject({
   space: reservationSpaceSchema.nullable(),
   accessible: z.boolean(),
   space_history: z.array(spaceHistoryEntrySchema),
+  arrival_exception: arrivalExceptionSchema.nullable(),
+  /** `arrival_at` plus 2 hours while an arrival exception is possible, else null. */
+  reopenable_until: z.string().nullable(),
   payments: z.array(adminPaymentSchema),
   refunds: z.array(adminRefundSchema),
   timeline: z.array(timelineEventSchema),
@@ -219,12 +224,7 @@ export const adminReservationEventSchema = z.strictObject({
 
 // Request schemas: issue messages are `rule` or `rule:param`.
 
-/** The reason every admin mutation carries: trimmed, 3..500 characters. */
-export const reasonSchema = z
-  .string({ error: 'required' })
-  .trim()
-  .min(3, { error: 'min:3' })
-  .max(500, { error: 'max:500' });
+export const reasonSchema = reasonField;
 
 export const reasonRequestSchema = z.strictObject({ reason: reasonSchema });
 

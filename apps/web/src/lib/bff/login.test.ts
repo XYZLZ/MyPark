@@ -30,6 +30,16 @@ describe('handleLogin', () => {
     expect(res.cookies.get('mp_refresh')).toMatchObject({ value: 'refresh-1', httpOnly: true, maxAge: 2_592_000 });
   });
 
+  test('an attendant token answer is 200 with cookies set', async () => {
+    const attendant = { ...tokenResponseFixture, user: { ...tokenResponseFixture.user, role: 'attendant' } };
+    fetchMock.mockImplementation(async () => Response.json(successBody(attendant), { status: 200 }));
+    const res = await login();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.user.role).toBe('attendant');
+    expect(res.cookies.get('mp_access')).toMatchObject({ value: 'access-1', httpOnly: true });
+    expect(res.cookies.get('mp_refresh')).toMatchObject({ value: 'refresh-1', httpOnly: true });
+  });
+
   test('returns only user and legal_acceptance_required', async () => {
     const res = await login();
     const body = await res.json();

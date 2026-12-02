@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#ffffff;font:16px/1.5 Arial,Helvetica,sans-serif;color:#111827">
+{{template "brand_header"}}
+<div style="padding:24px">
+<p>Your ticket:</p>
+<p style="margin:16px 0;padding:12px 16px;background:#f3f4f6;border-radius:6px;font:700 22px monospace;letter-spacing:2px;text-align:center;word-break:break-all">{{.code}}</p>
+<p>Pay at the payment station before you leave.</p>
+<p>Plate: <strong>{{.plate_display}}</strong> · Entry: <strong>{{.entered_at}}</strong></p>
+{{template "brand_footer"}}
+</div>
+</body>
+</html>

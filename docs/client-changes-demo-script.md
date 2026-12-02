@@ -48,7 +48,7 @@ Keep the driver map open on web and on the phone while you work as admin.
 ## Notes
 
 - Use the Maps Share link (`maps.app.goo.gl`). Desktop `google.com/maps/...` place links are accepted too; links with raw or odd escapes are re-copied from Maps if refused.
-- The overflow place shows no "inside" count until slice 3.
+- Since slice 3 the overflow places list shows "Adentro" and "Emitidos hoy" (zero until a pass is issued).
 - Old web bundles and the old APK cannot parse the new spaces shape (plan U1). Deploy the web right after the API and rebuild the APK.
 - Step 5 needs the simulator to refresh (every 30 s). If `S001` stays free for a minute, check the simulator logs.
 
@@ -114,3 +114,54 @@ Tick only what you saw. Only behaviour the code has is listed.
 - [ ] Web: arriving by the in-app "Ver en el mapa" link or the email link (`/es-DO?level=N1&space=E003#lot-map`) scrolls to the map with the level selected and the space ringed.
 - [ ] Web and mobile: the reserved legend shows a symbol next to its label, and the reserved fill passes for a color-blind viewer (the outline and symbol carry it).
 - [ ] The email link: with `WEB_PUBLIC_URL` set, "Ver en el mapa" in the space email opens the map; without it, the email has no link.
+
+## Slice 3 - Staff desk
+
+Shows an admin excusing a late arrival, the desk admitting a walk-in with a ticket, the desk sending a driver to an overflow place with a pass, and a partner attendant checking that pass in and out on a phone. Run it from the repository root, on the same stack as slices 1 and 2. It takes about 40 minutes.
+
+**Status:** written, not yet run. Run it once, then record the date and replace the "not yet run" Demo line in `docs/spec.md` §10.2 item 52.8 with what you saw. Tick the checklist at the bottom only for what you saw.
+
+Exit criterion (design §11): a late driver is excused and admitted with the same QR; a walk-in is admitted at the desk and pays with the emailed ticket; a pass is checked in and out at an overflow place. The console cannot pay a typed ticket code, so the "pays" part is covered by a test (step 3).
+
+## Setup
+
+Rebuild the stack so it runs migration 00016 and the new images: `POSTGRES_PORT=5433 docker compose -f deploy/compose/docker-compose.yml up -d --build`. Mailpit shows the emails at `http://localhost:8025`. This slice needs no APK rebuild.
+
+You need one driver account with a vehicle (as in `docs/m3-demo-script.md`), the admin, and a phone for the attendant that reaches the web at `http://<LAN-IP>:3000`. The camera needs a secure origin, so over plain http on the LAN use manual entry, or reach the web through an https tunnel.
+
+Slice 1 retires "Parqueo San José" and the seed has no overflow place, so create one first: Settings, "Lugares alternos", "Nuevo lugar", name "Parqueo Plaza Colonial", an address, capacity 2, a Maps link and a reason.
+
+## Steps
+
+| # | Where | Do | Expect |
+|---|---|---|---|
+| 1 | Driver, web | Book a reservation for 10:00 (or the next arrival a few minutes ahead) and pay. Do not arrive. The window closes 20 minutes after the arrival, and the no-show job expires it within 30 s. There is no shortcut: the `no_show` console scenario books as the simulator's own drivers (no known password, so step 2's same-QR check cannot be done), and the live stack has no clock to move. Run steps 3 to 5 while you wait, then come back to step 2 | The reservation shows as a no-show, and the no-show email arrives |
+| 2 | Web admin | "Reservas", open that reservation. Choose "Registrar excepción de llegada", reason "Fila en la entrada", 15 minutes, confirm | The detail shows the section "Excepción de llegada" with "Reabierta hasta las …" (a 5-minute bound, for example 10:45), and the reservation is confirmed again with a space. The action is gone (one exception per reservation). The email "Tu reserva fue reabierta hasta las …" arrives. The same QR opens the gate: press "Copiar código QR" on the reservation (dev flag on), then in the console inject a car with the credential "QR de reserva" and paste the token, as in `docs/m3-demo-script.md` step 7. "Excepciones de llegada" lists the row |
+| 3 | Web admin | "Mostrador", "Admitir aquí": plate `A123456`, delivery "Por correo", an email address, a reason. Choose "Emitir ticket" | The dialog "Ticket emitido" shows the 16-character code in groups of four, once. The email "Tu ticket de MyPark" reads "Tu ticket: … — paga en la estación de pago antes de salir". The occupancy count rises by one, "Estadías" lists the stay with plate `A123456`, and the desk history lists the ticket. The console has no form to pay a typed ticket code, so the pay and the exit are covered by `TestDeskAdmit_PaysAndExitsAtPayStation` (`apps/server/cmd/api/desk_test.go`); say so when you record the run |
+| 4 | Web admin | "Mostrador", "Enviar a un lugar alterno": place "Parqueo Plaza Colonial", plate `B654321`, delivery "Imprimir", a reason. Choose "Emitir pase", then "Imprimir" | The dialog "Pase emitido" shows the QR, the grouped code, the place, its address and the plate. The print view shows the QR, the code, the place and its address, the map link as text, the plate and "Válido hasta" with the next lot midnight and its date (for example "Válido hasta 3 dic 2026, 12:00 a. m."). The email says "válido hasta las 23:59 de hoy" instead. The place picker now reads "1 de 2 ocupados". Issue a second pass (any plate), then try a third: it is refused, "Ese lugar alterno está lleno (2 espacios)." |
+| 5 | Web admin | Settings, "Lugares alternos", open "Parqueo Plaza Colonial". Under "Encargados" choose "Invitar encargado" with a new email address, a name and a reason | The email "Te invitaron como encargado de Parqueo Plaza Colonial…" arrives with a code. Accept it at `/es-DO/accept-invitation` with that code and a password. The place page lists the attendant. Inviting the driver's address answers that the email is taken |
+| 6 | Phone (attendant) | Open `/es-DO/attendant/login` and sign in as the attendant. Choose "Escanear pase" and scan the printed QR (on iOS Safari, or without the camera, use "Escribir el código" with the code from the sheet). Choose "Registrar entrada" | The scan shows the plate and "Registrar entrada". After it, "Entrada registrada: B654321" shows, and the place line reads "Parqueo Plaza Colonial · Adentro: 1 de 2" |
+| 7 | Phone (attendant) | Scan the same pass again and choose "Registrar salida". Then scan it once more, and type a made-up 16-character code | "Salida registrada: B654321" shows and the inside count drops to 0. The next scan answers "Este pase ya registró su salida." The made-up code answers "Ese código no es un pase de MyPark.", with no plate |
+| 8 | Mobile app | Sign in with the attendant's email and password | Refused: the app has no attendant screen |
+| 9 | Web admin | "Lugares alternos" and the place page. Void the second pass with "Anular pase" and a reason. Then "Auditoría" | Before the void the list shows "Adentro" 0 and "Emitidos hoy" 1 (the unused second pass), and 0 after it. Auditoría shows `reservation.arrival_exception`, `stay.desk_admitted`, `overflow_pass.issued`, `overflow_pass.scanned`, `overflow_pass.checked_in`, `overflow_pass.checked_out`, `overflow_pass.voided`, `attendant.invited` and `attendant.invitation_accepted`, with the admin reasons |
+| 10 | Web admin, then phone | "Revocar acceso" for the attendant on the place page, with a reason. On the phone, scan again | The request is refused, because the account is now suspended, and the attendant can no longer record entries or exits |
+
+## Notes
+
+- The reopened window is aligned to 5 minutes, so the email says "hasta las 10:45", not the minute the admin clicked. The driver's card still shows the original arrival time; only the email and the admin detail show the new bound (spec §10.2 item 52.6).
+- An exception is allowed until 2 hours after the arrival, once per reservation. After that the server refuses it ("Pasaron más de 2 horas desde la llegada.").
+- A pass's 23:59 expiry limits the check-in only. A car inside after midnight can still be checked out.
+- In Brevo mode (the review deployment) the pass email carries the QR as an attachment and says so. In SMTP mode (Mailpit) it is inline.
+- Old admin web bundles fail on the reservation detail and on "Lugares alternos" until the web is deployed (strict schemas). Deploy the web right after the API.
+
+## Accessibility and device checklist
+
+Tick only what you saw. Only behaviour the code has is listed.
+
+- [ ] Attendant, Android Chrome: "Escanear pase" asks for the camera, reads the printed QR, and the camera turns off after the hit and when you leave the screen (only a mock was tested).
+- [ ] Attendant, iOS Safari: there is no camera scan (`BarcodeDetector` is missing), and "Escribir el código" works with the grouped code.
+- [ ] Attendant, 360 px: the check-in screen (scan, result, "Registrar entrada" and "Registrar salida") shows no horizontal page scroll.
+- [ ] Desk, real browser: the ticket and pass print views print alone (the rest of the page is hidden), with the QR fully drawn, through the browser's print dialog.
+- [ ] Desk, 360 px: the "Admitir aquí" and "Enviar a un lugar alterno" dialogs and the once-dialogs show no horizontal page scroll.
+- [ ] Desk, NVDA: the desk form fields, the delivery choice and the errors are announced, the once-dialog announces the code, and focus returns to the trigger when it closes.
+- [ ] Admin, NVDA: "Registrar excepción de llegada" announces its consequence line and the refusal reasons.

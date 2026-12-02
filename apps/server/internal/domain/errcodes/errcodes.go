@@ -137,6 +137,16 @@ const (
 	OverflowPlaceNameTaken Code = "overflow_place.name_taken"
 	OverflowPlaceRetired   Code = "overflow_place.retired"
 
+	ArrivalExceptionNotEligible  Code = "arrival_exception.not_eligible"
+	ArrivalExceptionExists       Code = "arrival_exception.exists"
+	OverflowPassNotFound         Code = "overflow_pass.not_found"
+	OverflowPassPlaceFull        Code = "overflow_pass.place_full"
+	OverflowPassPlaceUnavailable Code = "overflow_pass.place_unavailable"
+	OverflowPassInvalidState     Code = "overflow_pass.invalid_state"
+	OverflowPassExpired          Code = "overflow_pass.expired"
+	AttendantNotFound            Code = "attendant.not_found"
+	AttendantPlaceUnavailable    Code = "attendant.place_unavailable"
+
 	PaymentNotRefundable Code = "payment.not_refundable"
 
 	// Returned by the web BFF only.
@@ -253,6 +263,15 @@ var catalog = []Code{
 	OverflowPlaceNotFound,
 	OverflowPlaceNameTaken,
 	OverflowPlaceRetired,
+	ArrivalExceptionNotEligible,
+	ArrivalExceptionExists,
+	OverflowPassNotFound,
+	OverflowPassPlaceFull,
+	OverflowPassPlaceUnavailable,
+	OverflowPassInvalidState,
+	OverflowPassExpired,
+	AttendantNotFound,
+	AttendantPlaceUnavailable,
 }
 
 // All returns every known code, sorted ascending. The returned slice is a

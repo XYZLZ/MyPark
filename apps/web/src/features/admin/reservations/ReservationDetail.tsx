@@ -18,6 +18,7 @@ import { translateError, type Translator } from '@/lib/i18n/translate-error';
 import { getReservation } from '../api';
 import { adminKeys } from '../keys';
 import { AdminCancel } from './AdminCancel';
+import { ArrivalExceptionAction } from './ArrivalExceptionAction';
 
 const PANEL = 'min-w-0 rounded-panel bg-surface p-5 shadow-sm';
 const BACK =
@@ -82,7 +83,15 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
 
   return (
     <>
-      <PageHeader title={`${t('detailTitle')} ${r.id.slice(0, 8)}`} action={<AdminCancel reservation={r} />} />
+      <PageHeader
+        title={`${t('detailTitle')} ${r.id.slice(0, 8)}`}
+        action={
+          <div className="flex flex-wrap gap-3">
+            <ArrivalExceptionAction reservation={r} />
+            <AdminCancel reservation={r} />
+          </div>
+        }
+      />
       <section aria-label={t('detailTitle')} className={PANEL}>
         <div className="mb-4">
           <AdminStatusPill kind="reservation" status={r.status} />
@@ -102,6 +111,8 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
           {r.cancelled_by ? <Field label={t('detail.cancelledBy')}>{tBy(r.cancelled_by)}</Field> : null}
         </dl>
       </section>
+
+      {r.arrival_exception ? <ExceptionSection exception={r.arrival_exception} when={when} /> : null}
 
       <SpaceHistory history={r.space_history} when={when} />
 
@@ -149,6 +160,26 @@ function DetailView({ reservation: r }: { reservation: AdminReservationDetail })
         <Timeline events={r.timeline} />
       </section>
     </>
+  );
+}
+
+/** The late-arrival exception an admin logged: who, why, and until when the reopened window runs. */
+function ExceptionSection({ exception: e, when }: { exception: NonNullable<AdminReservationDetail['arrival_exception']>; when: (at: string) => string }) {
+  const t = useTranslations('admin.arrivalExceptions.section');
+  const locale = useLocale() as Locale;
+  return (
+    <section aria-labelledby="admin-res-exception" className={PANEL}>
+      <h2 id="admin-res-exception" className="mb-3 text-lg font-bold text-brand-navy">
+        {t('title')}
+      </h2>
+      <dl className="m-0 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label={t('date')}>{when(e.created_at)}</Field>
+        <Field label={t('admin')}>{e.created_by.name}</Field>
+        <Field label={t('minutes')}>{e.reopen_minutes}</Field>
+        <Field label={t('reason')}>{e.reason}</Field>
+      </dl>
+      <p className="mt-4 font-semibold text-ink">{t('reopenedUntil', { time: formatClock(e.reopened_window.end, locale) })}</p>
+    </section>
   );
 }
 

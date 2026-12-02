@@ -1,5 +1,5 @@
 import type { AnalyticsTable } from '@mypark/contracts';
-import type { AlertFilters, PlaceState, AnalyticsRangeQuery, AuditFilters, CardFilters, ClosureState, DeviceFilters, ReservationFilters, SpaceFilters, StayFilters, UserFilters } from './api';
+import type { AlertFilters, ArrivalExceptionFilters, PlaceState, DeskKind, PassStatusFilter, AnalyticsRangeQuery, AuditFilters, CardFilters, ClosureState, DeviceFilters, ReservationFilters, SpaceFilters, StayFilters, UserFilters } from './api';
 
 /** Query keys of the admin screens. No key ever holds a ticket code or a secret (design 9.2). The once-only device secret and card UIDs never go in a key. */
 export const adminKeys = {
@@ -23,6 +23,15 @@ export const adminKeys = {
   levels: ['admin', 'levels'] as const,
   /** Prefix of every overflow places list, whatever its state. */
   placesAll: ['admin', 'places'] as const,
+  /** The desk's place picker: live places with their counts. Under `placesAll`, so a pass or a place edit refreshes it. */
+  deskPlaces: ['admin', 'places', 'desk'] as const,
+  /** Under `placesAll`: a pass or attendant change invalidates the counts, the passes, the attendants and the desk picker together. */
+  place: (id: string) => ['admin', 'places', 'detail', id] as const,
+  placePasses: (id: string, status: PassStatusFilter | undefined) => ['admin', 'places', 'passes', id, status ?? null] as const,
+  placeAttendants: (id: string) => ['admin', 'places', 'attendants', id] as const,
+  /** Prefix of every desk history list; an issued ticket or pass invalidates it. */
+  deskHistoryAll: ['admin', 'desk-history'] as const,
+  deskHistory: (kind: DeskKind | undefined) => ['admin', 'desk-history', kind ?? null] as const,
   places: (state: PlaceState) => ['admin', 'places', state] as const,
   tariffs: ['admin', 'tariffs'] as const,
   policies: ['admin', 'policies'] as const,
@@ -43,6 +52,7 @@ export const adminKeys = {
   alertsAll: ['admin', 'alerts'] as const,
   alerts: (filters: AlertFilters) => ['admin', 'alerts', 'list', filters] as const,
   alert: (id: string) => ['admin', 'alerts', 'detail', id] as const,
+  arrivalExceptions: (filters: ArrivalExceptionFilters) => ['admin', 'arrival-exceptions', filters] as const,
   audit: (filters: AuditFilters) => ['admin', 'audit', filters] as const,
   /** `n` only applies to peaks. */
   analytics: (table: AnalyticsTable, range: AnalyticsRangeQuery, n?: number) =>

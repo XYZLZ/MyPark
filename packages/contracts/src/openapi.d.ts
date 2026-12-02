@@ -166,7 +166,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke the current session
-         * @description A second logout with an already revoked session answers 401 auth.session_revoked, not 204.
+         * @description A second logout with an already revoked session answers 401 auth.session_revoked, not 204. An attendant session (`attendantAuth`) can log out too.
          */
         post: operations["logout"];
         delete?: never;
@@ -184,7 +184,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke every session of the current user */
+        /**
+         * Revoke every session of the current user
+         * @description An attendant session (`attendantAuth`) can do this too.
+         */
         post: operations["logoutAll"];
         delete?: never;
         options?: never;
@@ -253,7 +256,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the current user */
+        /**
+         * Get the current user
+         * @description Driver and admin only. An attendant is 403 `auth.forbidden` and reads `GET /v1/attendant/me` instead.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -738,6 +744,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/reservations/{id}/arrival-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation public id. A malformed or unknown id is answered 404 reservation.not_found. */
+                id: components["parameters"]["AdminReservationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Excuse a late arrival and reopen the reservation
+         * @description Allowed when the reservation is `expired_no_show`, or `confirmed` with a closed hold window the no-show job has not expired yet; when now is not later than `arrival_at` plus 2 hours; when the reservation has no arrival exception; and when the driver's account is active. Otherwise 409 `arrival_exception.not_eligible` with `details.reason` one of `status`, `window_open`, `too_late` or `account`, or 409 `arrival_exception.exists`. The window becomes `[floor5(now), ceil5(now + reopen_minutes))`, stored as the hold window, so the same QR works. Capacity is checked like a new hold (409 `reservation.capacity_reached`, `reservation.facility_closed`, `reservation.lot_closed`), and another live reservation of the driver is 409 `reservation.active_exists`. A no-show block set by this expiry is lifted. The fee stays paid. Audited as `reservation.arrival_exception`.
+         */
+        post: operations["createArrivalException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/reservations/{id}/cancel": {
         parameters: {
             query?: never;
@@ -1211,6 +1240,268 @@ export interface paths {
          * @description A retired place frees its name and keeps its history. A retired place is 409 `overflow_place.retired`. Audited as `overflow_place.retired`.
          */
         post: operations["retireOverflowPlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/arrival-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List arrival exceptions (admin)
+         * @description Newest first, keyset-paginated by `(created_at, id)`. `from` and `to` bound `created_at` by lot-local day. `to` before `from` is 422 `validation.failed` with field `to`, rule `after` and param `from`.
+         */
+        get: operations["listArrivalExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/desk/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admit a walk-in at the desk with a ticket
+         * @description Inserts a ticket stay that is already `active`, under the dispenser's occupancy lock and refusal rule: 409 `gate.lot_full` or `gate.lot_closed`. The 16-character `ticket_code` is returned once and never stored. With `delivery = email` the `email` is required (422) and the ticket is emailed; with `print` any `email` is ignored and never stored. Audited as `stay.desk_admitted`.
+         */
+        post: operations["admitAtDesk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/desk/overflow-passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a driver to an overflow place with a QR pass
+         * @description Counts the place's passes `inside` plus `issued` and not expired; at `capacity` the answer is 409 `overflow_pass.place_full` with `details.capacity`. A retired or inactive place is 409 `overflow_pass.place_unavailable`. The pass expires at the next lot-local midnight. The 16-character `pass_code` is returned once and never stored (the QR encodes `MPPASS:` followed by the code). With `delivery = email` the `email` is required (422) and the pass is emailed; with `print` any `email` is ignored and never stored. Audited as `overflow_pass.issued`.
+         */
+        post: operations["issueOverflowPass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/desk/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what the desk has issued
+         * @description Desk tickets and overflow passes in one list, newest first, keyset-paginated by `(at, id)`. `kind` filters.
+         */
+        get: operations["listDeskHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/overflow-places/{id}/passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the passes of an overflow place
+         * @description Newest first, keyset-paginated by `(issued_at, id)`.
+         */
+        get: operations["listOverflowPassesForPlace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/overflow-passes/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found. */
+                id: components["parameters"]["OverflowPassId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void an overflow pass
+         * @description An `issued` or `inside` pass becomes `void`; any other status is 409 `overflow_pass.invalid_state` with `details.status`. Audited as `overflow_pass.voided`.
+         */
+        post: operations["voidOverflowPass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/overflow-places/{id}/attendants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the attendants of an overflow place
+         * @description Every attendant bound to the place, newest first.
+         */
+        get: operations["listPlaceAttendants"];
+        put?: never;
+        /**
+         * Invite an attendant to an overflow place
+         * @description Sends an invitation email (48 hours) like an admin invitation. A pending attendant of the same place is re-issued (200). Any other existing account answers 409 `user.email_taken`, and a retired or inactive place 409 `overflow_pass.place_unavailable`. A pending driver registration is refused too (no takeover, unlike an admin invitation). Audited as `attendant.invited` or `attendant.invitation_reissued`.
+         */
+        post: operations["inviteAttendant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/attendants/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Attendant public id. A malformed or unknown id is answered 404 attendant.not_found. */
+                id: components["parameters"]["AttendantId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an attendant
+         * @description Sets the account to `suspended`; the attendant's next request is refused. Repeating the call is a `200`. Audited as `attendant.revoked`.
+         */
+        post: operations["revokeAttendant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/attendant/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The attendant and the overflow place they work at
+         * @description Re-reads the place on every call: a retired or inactive place is 403 `attendant.place_unavailable`. An attendant has no access to `/v1/me`.
+         */
+        get: operations["getAttendantMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/attendant/passes/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan or type a pass code
+         * @description Always answers 200 with an `outcome` so every scan is audited (`overflow_pass.scanned`). `pass` is filled only for the outcomes `ok`, `void`, `exited` and `expired` of a pass of the attendant's own place; a wrong place never learns the plate. `code` is the 16-character pass code, with or without the `MPPASS:` prefix and grouping; any other text is `unknown`.
+         */
+        post: operations["scanPass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/attendant/passes/{id}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found. */
+                id: components["parameters"]["OverflowPassId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a pass in
+         * @description `issued` to `inside`, only before `expires_at` (409 `overflow_pass.expired` after). Any other status is 409 `overflow_pass.invalid_state` with `details.status`. A pass of another place is 404 `overflow_pass.not_found`. Audited as `overflow_pass.checked_in`.
+         */
+        post: operations["checkInPass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/attendant/passes/{id}/check-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found. */
+                id: components["parameters"]["OverflowPassId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a pass out
+         * @description `inside` to `exited`, at any time, including after midnight. Any other status is 409 `overflow_pass.invalid_state` with `details.status`. A pass of another place is 404 `overflow_pass.not_found`. Audited as `overflow_pass.checked_out`.
+         */
+        post: operations["checkOutPass"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2182,7 +2473,7 @@ export interface components {
             /** @description E.164. */
             phone: string | null;
             /** @enum {string} */
-            role: "driver" | "admin";
+            role: "driver" | "admin" | "attendant";
             /** @enum {string} */
             status: "pending_verification" | "active" | "suspended";
             /** @enum {string} */
@@ -3000,6 +3291,13 @@ export interface components {
             accessible: boolean;
             /** @description The latest 50 changes of the assigned space, oldest first. */
             space_history: components["schemas"]["SpaceHistoryEntry"][];
+            /** @description The arrival exception of this reservation, or null. */
+            arrival_exception: components["schemas"]["ArrivalException"] | null;
+            /**
+             * Format: date-time
+             * @description `arrival_at` plus 2 hours while the status, timing and no-exception rules of an arrival exception hold at read time, else null. The driver's account is checked only on POST.
+             */
+            reopenable_until: string | null;
         };
         AdminStay: {
             /** Format: uuid */
@@ -3247,6 +3545,223 @@ export interface components {
             updated_at: string;
             /** Format: date-time */
             retired_at: string | null;
+            /** @description Passes with status `inside`. */
+            inside: number;
+            /** @description Passes `issued` and not yet expired plus those `inside`, the number that counts against `capacity`. */
+            issued_today: number;
+        };
+        NamedRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description One excused late arrival. A reservation has at most one. */
+        ArrivalException: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            reservation_id: string;
+            /** Format: date-time */
+            arrival_at: string;
+            plate_display: string;
+            /** @description Empty for a deleted account. */
+            driver_name: string;
+            reason: string;
+            /** @enum {integer} */
+            reopen_minutes: 5 | 10 | 15 | 20 | 25 | 30;
+            reopened_window: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            };
+            /** @enum {string} */
+            previous_status: "confirmed" | "expired_no_show";
+            created_by: components["schemas"]["NamedRef"];
+            /**
+             * @description The reservation's status now.
+             * @enum {string}
+             */
+            reservation_status: "pending_payment" | "confirmed" | "checked_in" | "completed" | "cancelled" | "expired_unpaid" | "expired_no_show";
+        };
+        ArrivalExceptionRequest: {
+            /** @description Trimmed. A failure is `admin.reason_required`. */
+            reason: string;
+            /**
+             * @description Another value is 422 `validation.failed` (rule `oneof`).
+             * @default 15
+             * @enum {integer}
+             */
+            reopen_minutes: 5 | 10 | 15 | 20 | 25 | 30;
+        };
+        DeskTicketRequest: {
+            plate: string;
+            /**
+             * Format: email
+             * @description Required with `delivery = email`. Ignored with `print`. Never kept beyond the outbox.
+             */
+            email?: string;
+            /**
+             * @default es-DO
+             * @enum {string}
+             */
+            locale: "es-DO" | "en";
+            /** @enum {string} */
+            delivery: "email" | "print";
+            reason: string;
+        };
+        /** @description The ticket code is shown once. Clients never store or log it. */
+        DeskTicketResult: {
+            stay: components["schemas"]["AdminStayDetail"];
+            /** @description 16 Crockford characters. */
+            ticket_code: string;
+        };
+        OverflowPassRequest: {
+            /** Format: uuid */
+            place_id: string;
+            plate: string;
+            /**
+             * Format: email
+             * @description Required with `delivery = email`. Ignored with `print`. Never kept beyond the outbox.
+             */
+            email?: string;
+            /**
+             * @default es-DO
+             * @enum {string}
+             */
+            locale: "es-DO" | "en";
+            /** @enum {string} */
+            delivery: "email" | "print";
+            reason: string;
+        };
+        OverflowPass: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            place_id: string;
+            plate_display: string;
+            /** @enum {string} */
+            delivery: "email" | "print";
+            /** @enum {string} */
+            status: "issued" | "inside" | "exited" | "void";
+            /** Format: date-time */
+            issued_at: string;
+            /**
+             * Format: date-time
+             * @description The next lot-local midnight after issue.
+             */
+            expires_at: string;
+            /** Format: date-time */
+            checked_in_at: string | null;
+            /** Format: date-time */
+            checked_out_at: string | null;
+            /** Format: date-time */
+            voided_at: string | null;
+            issued_by: components["schemas"]["NamedRef"];
+        };
+        /** @description The pass code is shown once. Clients never store or log it. */
+        OverflowPassResult: {
+            pass: components["schemas"]["OverflowPass"];
+            /** @description 16 Crockford characters. The QR encodes `MPPASS:` followed by them. */
+            pass_code: string;
+            place: components["schemas"]["OverflowPlace"];
+        };
+        /** @description A desk ticket or an overflow pass in the desk history. */
+        DeskEntry: {
+            /** @enum {string} */
+            kind: "ticket" | "pass";
+            /**
+             * Format: uuid
+             * @description The stay id for a ticket and the pass id for a pass.
+             */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            plate_display: string;
+            /** @enum {string} */
+            delivery: "email" | "print";
+            /**
+             * @description A stay status for a ticket and a pass status for a pass.
+             * @enum {string}
+             */
+            status: "entry_pending" | "active" | "paid" | "exited" | "voided" | "issued" | "inside" | "void";
+            /** @description The overflow place of a pass. Null for a ticket. */
+            place: components["schemas"]["NamedRef"] | null;
+            issued_by: components["schemas"]["NamedRef"];
+        };
+        Attendant: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            first_name: string;
+            last_name: string;
+            /** @enum {string} */
+            status: "pending_verification" | "active" | "suspended";
+            /** Format: date-time */
+            created_at: string;
+        };
+        AttendantInviteRequest: {
+            /** Format: email */
+            email: string;
+            first_name: string;
+            last_name: string;
+            /**
+             * @default es-DO
+             * @enum {string}
+             */
+            locale: "es-DO" | "en";
+            reason: string;
+        };
+        AttendantMe: {
+            user: {
+                /** Format: uuid */
+                id: string;
+                first_name: string;
+                last_name: string;
+            };
+            place: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                address: string;
+                map_url: string;
+                capacity: number;
+                inside: number;
+                issued_today: number;
+            };
+        };
+        PassScanRequest: {
+            /** @description The scanned text or the typed code. A longer text than a pass code (a reservation QR) is answered `unknown`, and audited. */
+            code: string;
+        };
+        AttendantPass: {
+            /** Format: uuid */
+            id: string;
+            plate_display: string;
+            /** @enum {string} */
+            status: "issued" | "inside" | "exited" | "void";
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            checked_in_at: string | null;
+            /** Format: date-time */
+            checked_out_at: string | null;
+        };
+        PassScanResult: {
+            /** @enum {string} */
+            outcome: "ok" | "unknown" | "wrong_place" | "void" | "exited" | "expired";
+            /** @description Filled only for `ok`, `void`, `exited` and `expired`, for a pass of the attendant's place. */
+            pass: components["schemas"]["AttendantPass"] | null;
+            /**
+             * @description `check_in` for an issued pass, `check_out` for an inside one, else null.
+             * @enum {string|null}
+             */
+            next_action: "check_in" | "check_out" | null;
         };
         /** @description Used by create and by PATCH, which is a full replacement: omitting an optional field (`maps_url`, `latitude`, `longitude`) clears it. */
         OverflowPlaceRequest: {
@@ -4382,6 +4897,57 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description The pass does not exist (or belongs to another place, for an attendant), or the id is malformed. */
+        OverflowPassNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "overflow_pass.not_found",
+                 *         "message": "overflow pass not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The attendant does not exist, or the id is malformed. */
+        AttendantNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "attendant.not_found",
+                 *         "message": "attendant not found",
+                 *         "details": {}
+                 *       },
+                 *       "meta": {
+                 *         "request_id": "01HZX3V8Q2W9K7M4N5P6R7S8T9"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description The role is not allowed, the account is suspended, or the attendant's place is retired or inactive. */
+        AttendantForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description The user does not exist, or the id is malformed. */
         AdminUserNotFound: {
             headers: {
@@ -4470,6 +5036,10 @@ export interface components {
         AdminBlockId: string;
         /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
         OverflowPlaceId: string;
+        /** @description Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found. */
+        OverflowPassId: string;
+        /** @description Attendant public id. A malformed or unknown id is answered 404 attendant.not_found. */
+        AttendantId: string;
         /** @description Device public id. A malformed or unknown id is answered 404 device.not_found. */
         AdminDeviceId: string;
         /** @description Employee card public id. A malformed or unknown id is answered 404 card.not_found. */
@@ -4749,7 +5319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Correct password, but the account cannot log in. */
+            /** @description Correct password, but the account cannot log in. An attendant who logs in from the mobile client is refused with `auth.forbidden`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6135,6 +6705,54 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    createArrivalException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation public id. A malformed or unknown id is answered 404 reservation.not_found. */
+                id: components["parameters"]["AdminReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArrivalExceptionRequest"];
+            };
+        };
+        responses: {
+            /** @description The reservation, reopened. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminReservationDetail"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AdminReservationNotFound"];
+            /** @description The reservation cannot be reopened, or the reopened window has no room. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     cancelAdminReservation: {
         parameters: {
             query?: never;
@@ -7413,6 +8031,516 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listArrivalExceptions: {
+        parameters: {
+            query?: {
+                /** @description Lot-local date; the first day, inclusive. */
+                from?: string;
+                /** @description Lot-local date; the last day, inclusive. Not before from (422 after). */
+                to?: string;
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of arrival exceptions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ArrivalException"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    admitAtDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeskTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description The stay and the ticket code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskTicketResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The lot cannot take another car. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    issueOverflowPass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverflowPassRequest"];
+            };
+        };
+        responses: {
+            /** @description The pass, its code and the place with its counts. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OverflowPassResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["OverflowPlaceNotFound"];
+            /** @description The place is full or not available. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listDeskHistory: {
+        parameters: {
+            query?: {
+                kind?: "ticket" | "pass";
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of desk entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskEntry"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOverflowPassesForPlace: {
+        parameters: {
+            query?: {
+                status?: "issued" | "inside" | "exited" | "void";
+                limit?: number;
+                /** @description Opaque cursor from `meta.page.next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of passes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OverflowPass"][];
+                        meta: components["schemas"]["ListMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["OverflowPlaceNotFound"];
+            422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    voidOverflowPass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found. */
+                id: components["parameters"]["OverflowPassId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The pass. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OverflowPass"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["OverflowPassNotFound"];
+            /** @description The pass cannot be voided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listPlaceAttendants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attendants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Attendant"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["OverflowPlaceNotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    inviteAttendant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow place public id. A malformed or unknown id is answered 404 overflow_place.not_found. */
+                id: components["parameters"]["OverflowPlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendantInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description The invitation was re-issued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Attendant"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            /** @description The invited attendant. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Attendant"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["OverflowPlaceNotFound"];
+            /** @description The email belongs to another account, or the place is retired or inactive. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    revokeAttendant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Attendant public id. A malformed or unknown id is answered 404 attendant.not_found. */
+                id: components["parameters"]["AttendantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The attendant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Attendant"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["AttendantNotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["AdminValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getAttendantMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attendant and the place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AttendantMe"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AttendantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    scanPass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassScanRequest"];
+            };
+        };
+        responses: {
+            /** @description The scan outcome. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PassScanResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AttendantForbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    checkInPass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found. */
+                id: components["parameters"]["OverflowPassId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pass. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AttendantPass"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AttendantForbidden"];
+            404: components["responses"]["OverflowPassNotFound"];
+            /** @description The pass cannot be checked in. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    checkOutPass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Overflow pass public id. A malformed or unknown id (or one of another place, for an attendant) is answered 404 overflow_pass.not_found. */
+                id: components["parameters"]["OverflowPassId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pass. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AttendantPass"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["AttendantForbidden"];
+            404: components["responses"]["OverflowPassNotFound"];
+            /** @description The pass cannot be checked out. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };

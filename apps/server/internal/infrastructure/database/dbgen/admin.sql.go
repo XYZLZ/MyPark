@@ -131,7 +131,7 @@ func (q *Queries) GetAdminReservation(ctx context.Context, arg GetAdminReservati
 }
 
 const getAdminStay = `-- name: GetAdminStay :one
-select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id,
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, s.issued_channel, s.issued_by, s.plate_display, r.public_id as reservation_public_id, coalesce(v.plate_display, s.plate_display, '')::text as plate_display, c.public_id as card_public_id,
        c.employee_code
 from stays s
 left join reservations r on r.id = s.reservation_id
@@ -148,7 +148,7 @@ type GetAdminStayParams struct {
 type GetAdminStayRow struct {
 	Stay                Stay
 	ReservationPublicID pgtype.UUID
-	PlateDisplay        pgtype.Text
+	PlateDisplay        string
 	CardPublicID        pgtype.UUID
 	EmployeeCode        pgtype.Text
 }
@@ -177,10 +177,71 @@ func (q *Queries) GetAdminStay(ctx context.Context, arg GetAdminStayParams) (Get
 		&i.Stay.UpdatedAt,
 		&i.Stay.ReservationID,
 		&i.Stay.ClosedByAdmin,
+		&i.Stay.IssuedChannel,
+		&i.Stay.IssuedBy,
+		&i.Stay.PlateDisplay,
 		&i.ReservationPublicID,
 		&i.PlateDisplay,
 		&i.CardPublicID,
 		&i.EmployeeCode,
+	)
+	return i, err
+}
+
+const getArrivalExceptionOfReservation = `-- name: GetArrivalExceptionOfReservation :one
+select x.id as row_id, x.public_id, x.created_at, r.public_id as reservation_public_id, r.arrival_at,
+       v.plate_display,
+       (case when u.status = 'deleted' then '' else btrim(u.first_name || ' ' || u.last_name) end)::text as driver_name,
+       x.reason, x.reopen_minutes,
+       lower(x.reopened_window)::timestamptz as reopened_start, upper(x.reopened_window)::timestamptz as reopened_end,
+       x.previous_status, a.public_id as created_by_id, btrim(a.first_name || ' ' || a.last_name)::text as created_by_name,
+       r.status as reservation_status
+from arrival_exceptions x
+join reservations r on r.id = x.reservation_id
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+join users a on a.id = x.created_by
+where x.reservation_id = $1
+`
+
+type GetArrivalExceptionOfReservationRow struct {
+	RowID               int64
+	PublicID            uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	ReservationPublicID uuid.UUID
+	ArrivalAt           pgtype.Timestamptz
+	PlateDisplay        string
+	DriverName          string
+	Reason              string
+	ReopenMinutes       int32
+	ReopenedStart       pgtype.Timestamptz
+	ReopenedEnd         pgtype.Timestamptz
+	PreviousStatus      string
+	CreatedByID         uuid.UUID
+	CreatedByName       string
+	ReservationStatus   string
+}
+
+// The arrival exception of one reservation, in the list's shape.
+func (q *Queries) GetArrivalExceptionOfReservation(ctx context.Context, reservationID int64) (GetArrivalExceptionOfReservationRow, error) {
+	row := q.db.QueryRow(ctx, getArrivalExceptionOfReservation, reservationID)
+	var i GetArrivalExceptionOfReservationRow
+	err := row.Scan(
+		&i.RowID,
+		&i.PublicID,
+		&i.CreatedAt,
+		&i.ReservationPublicID,
+		&i.ArrivalAt,
+		&i.PlateDisplay,
+		&i.DriverName,
+		&i.Reason,
+		&i.ReopenMinutes,
+		&i.ReopenedStart,
+		&i.ReopenedEnd,
+		&i.PreviousStatus,
+		&i.CreatedByID,
+		&i.CreatedByName,
+		&i.ReservationStatus,
 	)
 	return i, err
 }
@@ -455,7 +516,7 @@ func (q *Queries) ListAdminStayPayments(ctx context.Context, stayID pgtype.Int8)
 }
 
 const listAdminStays = `-- name: ListAdminStays :many
-select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, r.public_id as reservation_public_id, v.plate_display, c.public_id as card_public_id
+select s.id, s.public_id, s.lot_id, s.credential_kind, s.ticket_code_hash, s.employee_card_id, s.status, s.tariff_version_id, s.accepted_at, s.entered_at, s.paid_at, s.exit_deadline_at, s.exit_authorized_at, s.exited_at, s.voided_at, s.lost_ticket, s.updated_at, s.reservation_id, s.closed_by_admin, s.issued_channel, s.issued_by, s.plate_display, r.public_id as reservation_public_id, coalesce(v.plate_display, s.plate_display, '')::text as plate_display, c.public_id as card_public_id
 from stays s
 left join reservations r on r.id = s.reservation_id
 left join vehicles v on v.id = r.vehicle_id
@@ -487,12 +548,13 @@ type ListAdminStaysParams struct {
 type ListAdminStaysRow struct {
 	Stay                Stay
 	ReservationPublicID pgtype.UUID
-	PlateDisplay        pgtype.Text
+	PlateDisplay        string
 	CardPublicID        pgtype.UUID
 }
 
 // One page of the lot's stays for staff, newest accepted first (M4-31). from
 // and to bound accepted_at, both inclusive.
+// plate_display is the vehicle's, else the desk stay's, else empty (never null).
 func (q *Queries) ListAdminStays(ctx context.Context, arg ListAdminStaysParams) ([]ListAdminStaysRow, error) {
 	rows, err := q.db.Query(ctx, listAdminStays,
 		arg.LotID,
@@ -532,9 +594,107 @@ func (q *Queries) ListAdminStays(ctx context.Context, arg ListAdminStaysParams) 
 			&i.Stay.UpdatedAt,
 			&i.Stay.ReservationID,
 			&i.Stay.ClosedByAdmin,
+			&i.Stay.IssuedChannel,
+			&i.Stay.IssuedBy,
+			&i.Stay.PlateDisplay,
 			&i.ReservationPublicID,
 			&i.PlateDisplay,
 			&i.CardPublicID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listArrivalExceptions = `-- name: ListArrivalExceptions :many
+select x.id as row_id, x.public_id, x.created_at, r.public_id as reservation_public_id, r.arrival_at,
+       v.plate_display,
+       (case when u.status = 'deleted' then '' else btrim(u.first_name || ' ' || u.last_name) end)::text as driver_name,
+       x.reason, x.reopen_minutes,
+       lower(x.reopened_window)::timestamptz as reopened_start, upper(x.reopened_window)::timestamptz as reopened_end,
+       x.previous_status, a.public_id as created_by_id, btrim(a.first_name || ' ' || a.last_name)::text as created_by_name,
+       r.status as reservation_status
+from arrival_exceptions x
+join reservations r on r.id = x.reservation_id
+join vehicles v on v.id = r.vehicle_id
+join users u on u.id = r.user_id
+join users a on a.id = x.created_by
+where x.lot_id = $1
+  and ($2::timestamptz is null or x.created_at >= $2::timestamptz)
+  and ($3::timestamptz is null or x.created_at < $3::timestamptz)
+  and ($4::timestamptz is null
+       or (x.created_at, x.id) < ($4::timestamptz, $5::bigint))
+order by x.created_at desc, x.id desc
+limit $6
+`
+
+type ListArrivalExceptionsParams struct {
+	LotID    int64
+	FromAt   pgtype.Timestamptz
+	ToAt     pgtype.Timestamptz
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.Int8
+	PageSize int32
+}
+
+type ListArrivalExceptionsRow struct {
+	RowID               int64
+	PublicID            uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	ReservationPublicID uuid.UUID
+	ArrivalAt           pgtype.Timestamptz
+	PlateDisplay        string
+	DriverName          string
+	Reason              string
+	ReopenMinutes       int32
+	ReopenedStart       pgtype.Timestamptz
+	ReopenedEnd         pgtype.Timestamptz
+	PreviousStatus      string
+	CreatedByID         uuid.UUID
+	CreatedByName       string
+	ReservationStatus   string
+}
+
+// One page of the pilot lot's arrival exceptions, newest first, keyset on
+// (created_at, id) like the index. from_at is the inclusive and to_at the
+// exclusive bound of created_at. A deleted driver has an empty name.
+func (q *Queries) ListArrivalExceptions(ctx context.Context, arg ListArrivalExceptionsParams) ([]ListArrivalExceptionsRow, error) {
+	rows, err := q.db.Query(ctx, listArrivalExceptions,
+		arg.LotID,
+		arg.FromAt,
+		arg.ToAt,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListArrivalExceptionsRow{}
+	for rows.Next() {
+		var i ListArrivalExceptionsRow
+		if err := rows.Scan(
+			&i.RowID,
+			&i.PublicID,
+			&i.CreatedAt,
+			&i.ReservationPublicID,
+			&i.ArrivalAt,
+			&i.PlateDisplay,
+			&i.DriverName,
+			&i.Reason,
+			&i.ReopenMinutes,
+			&i.ReopenedStart,
+			&i.ReopenedEnd,
+			&i.PreviousStatus,
+			&i.CreatedByID,
+			&i.CreatedByName,
+			&i.ReservationStatus,
 		); err != nil {
 			return nil, err
 		}

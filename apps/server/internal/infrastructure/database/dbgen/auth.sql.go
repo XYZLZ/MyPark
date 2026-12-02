@@ -13,26 +13,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activateInvitedAdmin = `-- name: ActivateInvitedAdmin :execrows
+const activateInvitee = `-- name: ActivateInvitee :execrows
 update users
 set password_hash = $1,
     password_changed_at = $2,
     status = 'active',
     email_verified_at = $2,
     updated_at = $2
-where id = $3 and role = 'admin' and status = 'pending_verification' and deleted_at is null
+where id = $3 and role in ('admin', 'attendant') and status = 'pending_verification' and deleted_at is null
 `
 
-type ActivateInvitedAdminParams struct {
+type ActivateInviteeParams struct {
 	PasswordHash pgtype.Text
 	Now          pgtype.Timestamptz
 	ID           int64
 }
 
-// The only way an invitee becomes active (OC-38): admin rows that are still
-// pending, setting the password chosen at acceptance.
-func (q *Queries) ActivateInvitedAdmin(ctx context.Context, arg ActivateInvitedAdminParams) (int64, error) {
-	result, err := q.db.Exec(ctx, activateInvitedAdmin, arg.PasswordHash, arg.Now, arg.ID)
+// The only way an invitee becomes active (OC-38): admin and attendant rows
+// that are still pending, setting the password chosen at acceptance.
+func (q *Queries) ActivateInvitee(ctx context.Context, arg ActivateInviteeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, activateInvitee, arg.PasswordHash, arg.Now, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -51,7 +51,7 @@ type ActivateUserParams struct {
 }
 
 // Public email verification: drivers only (OC-38). An admin invitee activates
-// through ActivateInvitedAdmin and nothing else.
+// through ActivateInvitee and nothing else.
 func (q *Queries) ActivateUser(ctx context.Context, arg ActivateUserParams) error {
 	_, err := q.db.Exec(ctx, activateUser, arg.Now, arg.ID)
 	return err
@@ -438,6 +438,43 @@ func (q *Queries) InsertInvitedAdmin(ctx context.Context, arg InsertInvitedAdmin
 	return i, err
 }
 
+const insertInvitedAttendant = `-- name: InsertInvitedAttendant :one
+insert into users (email, first_name, last_name, locale, role, status, attendant_place_id, created_at, updated_at)
+values ($1, $2, $3, $4, 'attendant', 'pending_verification', $5, $6, $6)
+returning id, public_id
+`
+
+type InsertInvitedAttendantParams struct {
+	Email     string
+	FirstName string
+	LastName  string
+	Locale    string
+	PlaceID   pgtype.Int8
+	Now       pgtype.Timestamptz
+}
+
+type InsertInvitedAttendantRow struct {
+	ID       int64
+	PublicID uuid.UUID
+}
+
+// An attendant invitee bound to one overflow place: pending, no password, no
+// legal versions (attendants are exempt). The role is a literal, never a
+// parameter.
+func (q *Queries) InsertInvitedAttendant(ctx context.Context, arg InsertInvitedAttendantParams) (InsertInvitedAttendantRow, error) {
+	row := q.db.QueryRow(ctx, insertInvitedAttendant,
+		arg.Email,
+		arg.FirstName,
+		arg.LastName,
+		arg.Locale,
+		arg.PlaceID,
+		arg.Now,
+	)
+	var i InsertInvitedAttendantRow
+	err := row.Scan(&i.ID, &i.PublicID)
+	return i, err
+}
+
 const insertPendingDriver = `-- name: InsertPendingDriver :one
 insert into users (email, password_hash, password_changed_at, first_name, last_name, phone, locale,
                    role, status, terms_version, terms_accepted_at, privacy_version,
@@ -608,29 +645,6 @@ func (q *Queries) LockLoginCredentials(ctx context.Context, id int64) (LockLogin
 	return i, err
 }
 
-const lockPendingAdminByEmail = `-- name: LockPendingAdminByEmail :one
-select id, public_id, locale
-from users
-where email = $1 and deleted_at is null
-  and role = 'admin' and status = 'pending_verification'
-for update
-`
-
-type LockPendingAdminByEmailRow struct {
-	ID       int64
-	PublicID uuid.UUID
-	Locale   string
-}
-
-// Only an admin invitee that has not accepted yet. A driver, an active
-// account and an unknown address all return no row (OC-38).
-func (q *Queries) LockPendingAdminByEmail(ctx context.Context, email string) (LockPendingAdminByEmailRow, error) {
-	row := q.db.QueryRow(ctx, lockPendingAdminByEmail, email)
-	var i LockPendingAdminByEmailRow
-	err := row.Scan(&i.ID, &i.PublicID, &i.Locale)
-	return i, err
-}
-
 const lockPendingDriverByEmail = `-- name: LockPendingDriverByEmail :one
 select id, public_id, locale
 from users
@@ -651,6 +665,38 @@ func (q *Queries) LockPendingDriverByEmail(ctx context.Context, email string) (L
 	row := q.db.QueryRow(ctx, lockPendingDriverByEmail, email)
 	var i LockPendingDriverByEmailRow
 	err := row.Scan(&i.ID, &i.PublicID, &i.Locale)
+	return i, err
+}
+
+const lockPendingInviteeByEmail = `-- name: LockPendingInviteeByEmail :one
+select id, public_id, role, locale, coalesce(attendant_place_id, 0)::bigint as attendant_place_id
+from users
+where email = $1 and deleted_at is null
+  and role in ('admin', 'attendant') and status = 'pending_verification'
+for update
+`
+
+type LockPendingInviteeByEmailRow struct {
+	ID               int64
+	PublicID         uuid.UUID
+	Role             string
+	Locale           string
+	AttendantPlaceID int64
+}
+
+// Only an admin or attendant invitee that has not accepted yet. A driver, an
+// active or suspended account and an unknown address all return no row
+// (OC-38).
+func (q *Queries) LockPendingInviteeByEmail(ctx context.Context, email string) (LockPendingInviteeByEmailRow, error) {
+	row := q.db.QueryRow(ctx, lockPendingInviteeByEmail, email)
+	var i LockPendingInviteeByEmailRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.Role,
+		&i.Locale,
+		&i.AttendantPlaceID,
+	)
 	return i, err
 }
 
@@ -727,18 +773,19 @@ func (q *Queries) LockRefreshToken(ctx context.Context, tokenHash []byte) (LockR
 }
 
 const lockUserByEmail = `-- name: LockUserByEmail :one
-select id, public_id, role, status, locale
+select id, public_id, role, status, locale, coalesce(attendant_place_id, 0)::bigint as attendant_place_id
 from users
 where email = $1 and deleted_at is null
 for update
 `
 
 type LockUserByEmailRow struct {
-	ID       int64
-	PublicID uuid.UUID
-	Role     string
-	Status   string
-	Locale   string
+	ID               int64
+	PublicID         uuid.UUID
+	Role             string
+	Status           string
+	Locale           string
+	AttendantPlaceID int64
 }
 
 // The non-deleted account with this email, row-locked so concurrent
@@ -752,6 +799,7 @@ func (q *Queries) LockUserByEmail(ctx context.Context, email string) (LockUserBy
 		&i.Role,
 		&i.Status,
 		&i.Locale,
+		&i.AttendantPlaceID,
 	)
 	return i, err
 }

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="es-DO">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#ffffff;font:16px/1.5 Arial,Helvetica,sans-serif;color:#111827">
+{{template "brand_header"}}
+<div style="padding:24px">
+<p>Hola{{with .first_name}} {{.}}{{end}},</p>
+<p>Registramos una excepción de llegada para tu reserva. Tu código QR vuelve a funcionar en la entrada hasta las <strong>{{.window_end}}</strong>.</p>
+{{if .space_code}}<p>Tu espacio: <strong>{{.space_code}} · {{.level_name}} · {{.block_name}}</strong></p>
+{{else if .space_pending}}<p>Tu espacio se asignará al liberarse uno.</p>
+{{end}}{{if .map_url}}<p><a href="{{.map_url}}">Ver en el mapa</a></p>
+{{end}}
+{{template "brand_footer"}}
+</div>
+</body>
+</html>

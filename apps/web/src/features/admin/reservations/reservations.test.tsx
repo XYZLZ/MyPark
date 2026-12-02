@@ -1,5 +1,12 @@
 import type { AdminReservationDetail } from '@mypark/contracts';
-import { adminReservationDetailFixture, adminReservationFixture, errorBody, successBody } from '@mypark/contracts/fixtures';
+import {
+  adminReservationDetailFixture,
+  adminReservationFixture,
+  arrivalExceptionFixture,
+  errorBody,
+  reopenableReservationDetailFixture,
+  successBody,
+} from '@mypark/contracts/fixtures';
 import { QueryClient } from '@tanstack/react-query';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -271,5 +278,100 @@ describe('AdminCancel', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar reserva' }));
 
     expect(await within(screen.getByRole('dialog')).findByText('Hay un pago en proceso; espera a que termine.')).toBeInTheDocument();
+  });
+});
+
+describe('ArrivalExceptionAction', () => {
+  const reopenable: AdminReservationDetail = reopenableReservationDetailFixture;
+  const reopened: AdminReservationDetail = {
+    ...reopenable,
+    status: 'confirmed',
+    reopenable_until: null,
+    arrival_exception: arrivalExceptionFixture,
+  };
+  const openDialog = async () => {
+    renderWithProviders(<ReservationDetail id={reopenable.id} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar excepción de llegada' }));
+    return within(screen.getByRole('dialog'));
+  };
+  const submit = (dialog: ReturnType<typeof within>, reason = '  Fila en la entrada ') => {
+    fireEvent.change(dialog.getByLabelText('Motivo'), { target: { value: reason } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Registrar excepción de llegada' }));
+  };
+
+  test('the action shows when reopenable_until is set and posts reason and reopen_minutes', async () => {
+    const fetchMock = stubFetch(
+      jsonResponse(200, successBody(reopenable)),
+      jsonResponse(200, successBody(reopened)),
+      jsonResponse(200, successBody(reopened)),
+    );
+    const dialog = await openDialog();
+    expect(dialog.getByLabelText('Minutos')).toHaveValue('15');
+    expect(dialog.getByText('La reserva vuelve a confirmarse y su código QR funciona por 15 minutos. La tarifa no se reembolsa.')).toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText('Minutos'), { target: { value: '10' } });
+    expect(dialog.getByText(/funciona por 10 minutos/)).toBeInTheDocument();
+    submit(dialog);
+
+    await waitFor(() => expect(fetchMock.mock.calls[1]![0]).toBe(`/api/admin/v1/reservations/${reopenable.id}/arrival-exceptions`));
+    expect(sentBody(fetchMock, 1)).toEqual({ reason: 'Fila en la entrada', reopen_minutes: 10 });
+  });
+
+  test('without reopenable_until there is no action', async () => {
+    stubFetch(jsonResponse(200, successBody({ ...reopenable, reopenable_until: null })));
+    renderWithProviders(<ReservationDetail id={reopenable.id} />);
+    await screen.findByRole('heading', { level: 1, name: /Reserva 0191a2b3/ });
+    expect(screen.queryByRole('button', { name: 'Registrar excepción de llegada' })).not.toBeInTheDocument();
+  });
+
+  test('after success the detail shows the exception section and hides the action', async () => {
+    stubFetch(jsonResponse(200, successBody(reopenable)), jsonResponse(200, successBody(reopened)));
+    const dialog = await openDialog();
+    submit(dialog);
+
+    const section = await screen.findByRole('region', { name: 'Excepción de llegada' });
+    expect(within(section).getByText('Fila en la entrada')).toBeInTheDocument();
+    expect(within(section).getByText('Ana Admin')).toBeInTheDocument();
+    expect(within(section).getByText(/Reabierta hasta las/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Registrar excepción de llegada' })).not.toBeInTheDocument();
+  });
+
+  test('not_eligible too_late shows the reason line', async () => {
+    stubFetch(jsonResponse(200, successBody(reopenable)), jsonResponse(409, errorBody('arrival_exception.not_eligible', { reason: 'too_late' })));
+    const dialog = await openDialog();
+    submit(dialog);
+    expect(await dialog.findByText('Pasaron más de 2 horas desde la llegada.')).toBeInTheDocument();
+  });
+
+  test.each([
+    [409, 'arrival_exception.exists', {}, 'Esta reserva ya tuvo una excepción de llegada.'],
+    [409, 'reservation.capacity_reached', {}, 'No quedan espacios en la ventana reabierta.'],
+    [409, 'reservation.active_exists', {}, 'El conductor ya tiene una reserva activa.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'too_late' }, 'Pasaron más de 2 horas desde la llegada.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'window_open' }, 'La ventana de llegada sigue abierta. Aún no hace falta una excepción.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'status' }, 'El estado de la reserva no permite reabrirla.'],
+    [409, 'arrival_exception.not_eligible', { reason: 'account' }, 'La cuenta del conductor no está activa.'],
+    [422, 'validation.failed', {}, 'Revisa los campos marcados.'],
+  ])('%i %s %j is shown in the dialog', async (status, code, details, text) => {
+    stubFetch(jsonResponse(200, successBody(reopenable)), jsonResponse(status, errorBody(code, details)));
+    const dialog = await openDialog();
+    submit(dialog);
+    expect(await dialog.findByText(text)).toBeInTheDocument();
+  });
+
+  test('the submit is disabled while the request is in flight', async () => {
+    let release: (r: Response) => void = () => {};
+    const fetchMock = stubFetch(
+      jsonResponse(200, successBody(reopenable)),
+      () => new Promise<Response>((resolve) => (release = resolve)),
+    );
+    const dialog = await openDialog();
+    submit(dialog);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(dialog.getAllByRole('button').filter((b) => b.getAttribute('aria-busy') === 'true')).toHaveLength(1);
+    fireEvent.click(dialog.getAllByRole('button').find((b) => b.getAttribute('aria-busy') === 'true')!);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    release(jsonResponse(200, successBody(reopened)));
+    await screen.findByRole('region', { name: 'Excepción de llegada' });
   });
 });

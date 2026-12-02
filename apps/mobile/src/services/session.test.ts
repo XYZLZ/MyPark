@@ -711,6 +711,17 @@ describe('races and failure handling', () => {
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', notice: 'admin_web_only' });
     expect(env.storage.set).not.toHaveBeenCalled();
   });
+  test('an attendant never becomes a driver session: restore and applyTokens sign it out, nothing is stored', async () => {
+    const env = setup({ signedIn: false });
+    env.api.on(REFRESH, () => json(200, successBody(tokens(1, { user: { ...userFixture, role: 'attendant' } }))));
+    await env.session.restore();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', accessToken: null, notice: 'admin_web_only' });
+
+    useAuthStore.getState().setStatus('signedOut');
+    await env.session.applyTokens(tokens(2, { user: { ...userFixture, role: 'attendant' } }));
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', accessToken: null });
+    expect(env.storage.set).not.toHaveBeenCalled();
+  });
 });
 
 test('the refresh error type used by the client is an ApiError', async () => {
