@@ -48,7 +48,7 @@ Exit criterion (design §5 slice 1, spec §8 M5): the final demo script runs fro
 
 Two questions, each with a recommendation. Everything else is decided below.
 
-- **Q1. How the live driver's QR reaches the console.**
+- **Q1. How the live driver's QR reaches the console — answered A by the user (2026-12-02): Task 7 runs.**
   - `DevCopyButton` (M3C-42, a user decision) renders only when `NEXT_PUBLIC_DEV_QR_COPY=true` **and** `NODE_ENV !== 'production'`. Vercel builds and the compose web image both run `next build`, which forces `production`. So neither venue can copy the token today, and the console cannot open the gate with the driver's QR.
   - **Recommended (A):** gate the button on the build flag alone. The flag is set only on the review Vercel build and the local demo build of the web image. The production build never sets it, and slice 5's VPS readiness checklist asserts that. Task 7.
   - **B:** no code change. A second phone reads the QR with any reader app and sends the text to the laptop (M3C-32). It is slow and fragile on stage. Task 7 is dropped and the script uses this path.
