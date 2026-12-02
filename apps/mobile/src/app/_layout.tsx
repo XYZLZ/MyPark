@@ -7,6 +7,7 @@ import {
   Barlow_700Bold,
 } from '@expo-google-fonts/barlow';
 import { BarlowSemiCondensed_600SemiBold } from '@expo-google-fonts/barlow-semi-condensed';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { getLocales } from 'expo-localization';
@@ -38,6 +39,8 @@ export default function RootLayout() {
     Barlow_600SemiBold,
     Barlow_700Bold,
     BarlowSemiCondensed_600SemiBold,
+    // The tab bar icons, so they do not pop in after the splash.
+    ...Ionicons.font,
   });
   const hydrated = useSettingsStore((s) => s.hydrated);
   const chosenLanguage = useSettingsStore((s) => s.language);
