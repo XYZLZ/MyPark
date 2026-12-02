@@ -705,6 +705,35 @@ test('an interrupted seed that times out logs that nothing was restored', async 
   assert.ok(!afterSeedUp(argvs(h)).some((l) => l.includes('variable') || isDeployTrigger(l)));
 });
 
+test('a signal during the baseline lookup stops before the seed upload', async () => {
+  const gate = makeGate((line) => line === LATEST);
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGINT');
+  gate.open();
+  await settled;
+  const lines = argvs(h);
+  assert.ok(!lines.includes(UP('simulator')), 'the seed was uploaded after the interrupt');
+  assert.ok(lines.indexOf(set('CMD'), lines.indexOf(LATEST)) > 0, 'CMD neutralized');
+  assert.ok(lines.includes(del('SEED_DEMO_RESET')));
+  assert.ok(lines.includes('railway redeploy --service api --yes'));
+  assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  assert.deepEqual(h.exits, [130]);
+});
+
+test('Railway refusing an empty value is not a problem when the key is deleted after the rebuild', async () => {
+  const responders = [(cmd, args, opts) => (args[1] === 'set' && opts?.input === '' ? { code: 1, stderr: 'empty' } : null), ...reviewResponders()];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await reset({ venue: 'review', env: {}, ...h.deps });
+  assert.match(h.logs.at(-1), /^prestage: reserved res-1/);
+  assert.ok(argvs(h).includes(del('MIGRATOR_DATABASE_URL')));
+
+  // The same refusal is reported when the delete cannot run (failed rebuild).
+  const failed = harness({ responders: [responders[0], ...reviewResponders({ upFails: [2] })], files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...failed.deps }), /neutralize MIGRATOR_DATABASE_URL/);
+});
+
 test('parseEnvFile skips comments and strips quotes', () => {
   assert.deepEqual(parseEnvFile('# c\n\nA=1\nB="two words"\nC=x=y\r\n'), { A: '1', B: 'two words', C: 'x=y' });
 });

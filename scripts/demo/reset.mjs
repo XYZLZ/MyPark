@@ -400,10 +400,18 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     const hadValue = (key) => key !== 'SEED_DEMO_RESET' && Object.hasOwn(snapshot, key) && snapshot[key] !== null;
     const ordered = [...ARMING_KEYS.filter((k) => touched.includes(k)), ...touched.filter((k) => !ARMING_KEYS.includes(k))];
     if (ordered.length) log('reset: neutralizing the simulator variables');
+    // A key the service did not have is deleted after the rebuild anyway, so a
+    // refused neutral value for it (Railway may refuse an empty one) only counts
+    // when that delete does not happen.
+    const unneutralized = new Map();
     for (const key of ordered) {
       const value = ARMING_KEYS.includes(key) ? NEUTRAL_VALUES[key] : hadValue(key) ? snapshot[key] : (NEUTRAL_VALUES[key] ?? '');
-      const ok = await attempt(`neutralize ${key}`, () => setVar(key, value));
-      if (!ok && ARMING_KEYS.includes(key)) return stayDown(`${key} still holds its seed value, so any simulator deploy could run the reset again`);
+      if (ARMING_KEYS.includes(key) || hadValue(key)) {
+        const ok = await attempt(`neutralize ${key}`, () => setVar(key, value));
+        if (!ok && ARMING_KEYS.includes(key)) return stayDown(`${key} still holds its seed value, so any simulator deploy could run the reset again`);
+      } else {
+        await setVar(key, value).catch((err) => unneutralized.set(key, err.message.replace(/^demo:reset: /, '')));
+      }
     }
 
     let imageBack = true;
@@ -419,8 +427,11 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
       if (toDelete.length) problems.push(`the temporary keys were left set to neutral values and not deleted (${toDelete.join(', ')}): a delete would deploy the seed image`);
     } else {
       if (toDelete.length) log('reset: deleting the temporary simulator variables');
-      for (const key of toDelete) await attempt(`delete ${key}`, () => deleteVar(key));
+      for (const key of toDelete) {
+        if (await attempt(`delete ${key}`, () => deleteVar(key))) unneutralized.delete(key);
+      }
     }
+    for (const [key, why] of unneutralized) problems.push(`neutralize ${key}: ${why}`);
 
     for (const name of stopped) {
       log(`reset: bringing ${name} back`);
@@ -475,6 +486,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     live();
     log('reset: building the seed image on the simulator service');
     baselineId = await latestId();
+    live(); // an interrupt during the lookup must not start the seed
     seedBuilt = true;
     await step('build the seed image', 'railway', upArgs('simulator'));
     // No live() before this: an accepted upload must be known by its id.
