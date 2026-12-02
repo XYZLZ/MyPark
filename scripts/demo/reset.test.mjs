@@ -219,7 +219,6 @@ test('review: the exact railway sequence, then readiness polls, then prestage', 
     // Restore: SEED_DEMO_RESET first, then the rest. The snapshot holds CMD only.
     del('SEED_DEMO_RESET'),
     ...TEMP_KEYS.filter((k) => k !== 'SEED_DEMO_RESET').map((k) => (k === 'CMD' ? set('CMD') : del(k))),
-    'railway logs dep-seed --service simulator --deployment --lines 300', // the seed deployment is final
     UP('simulator'),
     'railway redeploy --service api --yes',
     'railway redeploy --service worker --yes',
@@ -393,26 +392,51 @@ test('a signal during "down worker" does not redeploy worker before the down com
   assert.deepEqual(h.exits, [130]);
 });
 
-test('cleanup waits for an accepted seed deployment to finish before bringing api and worker back (Minor B)', async () => {
-  let reads = 0;
+test('cleanup waits on the seed deployment id, not "latest", before any delete, rebuild or redeploy', async () => {
+  let h;
+  let logReads = 0;
+  let deleted = false;
   const responders = [
     (cmd, args) => {
-      // The deployment stays BUILDING for a few reads, and its logs show no proof, until it crashes.
-      if (cmd === 'railway' && args.join(' ').startsWith('deployment list')) {
-        reads += 1;
-        return { stdout: JSON.stringify([{ id: 'dep-seed', status: reads < 5 ? 'BUILDING' : 'CRASHED' }]) };
+      const line = args.join(' ');
+      if (line.startsWith('variable delete')) deleted = true; // a delete starts a new simulator deployment
+      if (line.startsWith('deployment list --service simulator --limit 1')) {
+        return { stdout: JSON.stringify([{ id: deleted ? 'dep-new' : 'dep-seed', status: 'SUCCESS' }]) };
+      }
+      if (line.startsWith('deployment list --service simulator --limit 20')) {
+        return { stdout: JSON.stringify([{ id: 'dep-new', status: 'SUCCESS' }, { id: 'dep-seed', status: 'SUCCESS' }]) };
+      }
+      if (line.startsWith('logs dep-seed')) {
+        logReads += 1;
+        if (logReads === 2) for (let i = 0; i < 3; i += 1) h.signals.emit('SIGINT'); // the operator hammers Ctrl+C
+        // Only the Nth poll shows the whole proof set; before that, just the reset line.
+        return { stdout: logReads >= 5 ? SEED_OK : '{"msg":"demo reset applied"}' };
       }
       return null;
     },
-    ...reviewResponders({ seedLogs: '{"msg":"starting"}' }),
+    ...reviewResponders(),
   ];
-  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
-  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /ended CRASHED|timed out/);
+  h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /interrupted/);
+
   const lines = argvs(h);
-  assert.ok(h.logs.includes('reset: waiting for the seed deployment to finish'));
-  const rebuildAt = lines.lastIndexOf(UP('simulator'));
-  assert.ok(lines.lastIndexOf('railway deployment list --service simulator --limit 1 --json') < rebuildAt, 'the wait ends before the rebuild');
-  assert.ok(rebuildAt < lines.indexOf('railway redeploy --service api --yes'));
+  const fifthRead = lines.map((l, i) => [l, i]).filter(([l]) => l.startsWith('railway logs dep-seed')).at(4)[1];
+  assert.ok(!lines.slice(0, fifthRead).some((l) => l.includes('variable delete') || l.includes('redeploy')));
+  assert.equal(lines.filter((l) => l === UP('simulator')).length, 2);
+  assert.ok(lines.indexOf(del('SEED_DEMO_RESET')) > fifthRead);
+  assert.ok(lines.indexOf('railway redeploy --service api --yes') > lines.lastIndexOf(UP('simulator')));
+  assert.ok(!lines.some((l) => l.startsWith('railway logs dep-new')), 'never waits on the deployment a delete created');
+  assert.equal(h.logs.filter((l) => l === 'cleanup in progress, please wait').length, 1);
+  assert.equal(h.logs.filter((l) => l.startsWith('interrupt received')).length, 1);
+  assert.deepEqual(h.exits, [130]);
+});
+
+test('a seed deployment that crashed ends the wait, and the restore goes on', async () => {
+  const h = harness({ responders: reviewResponders({ seedLogs: '', deployStatus: 'CRASHED' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /ended CRASHED/);
+  const lines = argvs(h);
+  assert.ok(lines.includes('railway redeploy --service api --yes'));
+  assert.ok(lines.includes(del('SEED_DEMO_RESET')));
 });
 
 test('review refuses when any temporary seed key is left on the simulator; the recovery text deletes every key the reset sets', async () => {
@@ -470,13 +494,19 @@ test('review restores the variables and rebuilds when the seed build fails', asy
   assert.equal(h.fake.calls.length, 0, 'no prestage');
 });
 
-test('review restores the variables when the seed logs never show the proof (timeout)', async () => {
-  const h = harness({ responders: reviewResponders({ seedLogs: '{"msg":"starting"}' }), files: { [ENV_PATH]: ENV_DEMO } });
-  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /timed out waiting for the seed/);
+test('a seed that never reports the full proof times out: api and worker stay down and the recovery text is printed', async () => {
+  const h = harness({ responders: reviewResponders({ seedLogs: '{"msg":"demo reset applied"}' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+    assert.match(err.message, /timed out waiting for the seed/);
+    assert.ok(err.message.includes('NOT redeployed'));
+    assert.ok(err.message.includes('check the seed deployment logs first'));
+    assert.ok(err.message.includes('railway redeploy --service api --yes'), 'the recovery text is printed');
+    return true;
+  });
   const lines = argvs(h);
-  assert.ok(lines.indexOf(del('SEED_DEMO_RESET')) > lines.indexOf(UP('simulator')));
-  assert.equal(lines.filter((l) => l === UP('simulator')).length, 2, 'seed build then rebuild');
-  assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  assert.ok(!lines.some((l) => l.includes('redeploy')), 'no writer was redeployed');
+  assert.ok(!lines.some((l) => l.includes('variable delete')), 'no deploy-triggering change while the seed may run');
+  assert.equal(lines.filter((l) => l === UP('simulator')).length, 1, 'no rebuild');
   assert.equal(h.fake.calls.length, 0);
 });
 

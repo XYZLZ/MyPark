@@ -27,7 +27,9 @@ export const SEED_PROOF_LINES = ['demo reset applied', 'simulator fleet seeded']
 const STATES_PROOF_LINES = ['demo states seeded', 'demo states skipped'];
 
 const POLL_MS = 5_000;
-const FINAL_STATUSES = ['FAILED', 'CRASHED', 'REMOVED', 'SKIPPED', 'COMPLETED'];
+// Statuses at which a seed deployment will not finish by itself (checked against `deployment list --json`).
+const DEAD_STATUSES = ['FAILED', 'CRASHED'];
+const DEPLOYMENT_LOOKUP_LIMIT = 20;
 const WAIT_MS = 5 * 60_000;
 
 // Needed from deploy/review/.env.demo (private *.railway.internal URLs: only
@@ -277,6 +279,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   const stopped = [];
   let seedBuilt = false;
   let seedDeploymentId = null;
+  let seedDone = false;
   let primary = null;
   let interrupted = false;
   const live = () => {
@@ -286,6 +289,25 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   // Restore, whatever happened. SEED_DEMO_RESET goes first, and is always
   // deleted, so no deploy that a variable change triggers can run the reset
   // again. It runs once, from the main flow or from a signal.
+  const deploymentById = async (id) => {
+    const res = await step('list the simulator deployments', 'railway', ['deployment', 'list', '--service', 'simulator', '--limit', String(DEPLOYMENT_LOOKUP_LIMIT), '--json'], { sensitive: true });
+    return JSON.parse(res.stdout).find((d) => d.id === id);
+  };
+  // Done only when the seed's own logs show the whole proof set (the reset line alone is
+  // logged right after the truncate). A dead deployment or the bound ends the wait.
+  const waitForSeed = (id, { checkLive = false } = {}) =>
+    poll('the seed to report the reset', async () => {
+      if (checkLive) live();
+      const logs = await step('read the seed logs', 'railway', ['logs', id, ...svc('simulator'), '--deployment', '--lines', '300'], { sensitive: true });
+      if (seedOutputOk(logs.stdout)) return true;
+      if (checkLive) live();
+      const current = await deploymentById(id);
+      if (current && DEAD_STATUSES.includes(current.status)) {
+        if (!checkLive) return true; // cleanup: a dead seed is over, so the restore can go on
+        throw new Error(`demo:reset: the seed deployment ended ${current.status} without reporting the reset`);
+      }
+      return false;
+    });
   const doCleanup = async () => {
     const problems = [];
     const attempt = async (what, fn) => {
@@ -295,6 +317,21 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
         problems.push(`${what}: ${err.message.replace(/^demo:reset: /, '')}`);
       }
     };
+    // Killing the CLI does not cancel an accepted deployment. Wait on that
+    // deployment's own id, before any variable change or deploy: a delete starts
+    // a new simulator deployment, and a redeployed writer would race the seed.
+    if (seedDeploymentId && !seedDone) {
+      log('reset: waiting for the seed deployment to finish');
+      try {
+        await waitForSeed(seedDeploymentId);
+      } catch (err) {
+        problems.push(err.message.replace(/^demo:reset: /, ''));
+        problems.push(
+          'api and worker were NOT redeployed and the simulator was not touched, because the seed may still be running: check the seed deployment logs first (railway logs ' + seedDeploymentId + ' --service simulator --deployment), and do not deploy the simulator until it has finished',
+        );
+        return problems;
+      }
+    }
     if (touched.length) log('reset: restoring the simulator variables');
     const ordered = [...touched].sort((x, y) => Number(y === 'SEED_DEMO_RESET') - Number(x === 'SEED_DEMO_RESET'));
     for (const key of ordered) {
@@ -302,18 +339,6 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
       else await attempt(`delete ${key}`, () => deleteVar(key));
     }
     if (seedBuilt) {
-      // Killing the CLI does not cancel an accepted deployment: let the seed end
-      // before anything else starts writing.
-      await attempt('wait for the seed deployment', async () => {
-        const id = seedDeploymentId ?? (await latestDeployment(step)).id;
-        log(`reset: waiting for the seed deployment to finish`);
-        await poll('the seed deployment to finish', async () => {
-          const logs = await step('read the seed logs', 'railway', ['logs', id, ...svc('simulator'), '--deployment', '--lines', '300'], { sensitive: true });
-          if (seedOutputOk(logs.stdout)) return true;
-          const current = await latestDeployment(step);
-          return current.id !== id || FINAL_STATUSES.includes(current.status);
-        });
-      });
       log('reset: rebuilding the simulator service');
       await attempt('rebuild the simulator', () => step('rebuild the simulator', 'railway', upArgs('simulator')));
     }
@@ -337,8 +362,13 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   // Ctrl+C or a kill after the first change must not leave the seed settings behind.
   // The handler only raises a flag: the step in flight settles first, live()
   // then throws into the catch below, and the one cleanup runs after it.
+  let warned = false;
   const onSignal = () => {
-    if (interrupted) return;
+    if (interrupted) {
+      if (!warned) log('cleanup in progress, please wait');
+      warned = true;
+      return;
+    }
     interrupted = true;
     log('interrupt received; finishing the current step, then cleaning up');
   };
@@ -370,17 +400,8 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     const deployment = await latestDeployment(step);
     seedDeploymentId = deployment.id;
     log('reset: waiting for the seed to finish');
-    await poll('the seed to report the reset', async () => {
-      live();
-      const logs = await step('read the seed logs', 'railway', ['logs', deployment.id, ...svc('simulator'), '--deployment', '--lines', '300'], { sensitive: true });
-      if (seedOutputOk(logs.stdout)) return true;
-      live();
-      const current = await latestDeployment(step);
-      if (current.id === deployment.id && ['FAILED', 'CRASHED', 'REMOVED'].includes(current.status)) {
-        throw new Error(`demo:reset: the seed deployment ended ${current.status} without reporting the reset`);
-      }
-      return false;
-    });
+    await waitForSeed(deployment.id, { checkLive: true });
+    seedDone = true;
   } catch (err) {
     primary = err;
   }
