@@ -44,7 +44,17 @@ function harness({ responders = [], fetchOpts, files } = {}) {
     return { code: 0, stdout: '', stderr: '' };
   };
   const fake = fakeFetch(fetchOpts);
+  const handlers = new Map();
+  const exits = [];
+  const signals = {
+    on: (name, fn) => handlers.set(name, fn),
+    off: (name, fn) => handlers.get(name) === fn && handlers.delete(name),
+    emit: (name) => handlers.get(name)?.(),
+  };
   const deps = {
+    signals,
+    exit: (code) => exits.push(code),
+    allowBranch: false,
     exec,
     fetch: fake.fetch,
     log: (l) => logs.push(l),
@@ -57,7 +67,7 @@ function harness({ responders = [], fetchOpts, files } = {}) {
       return files[key];
     },
   };
-  return { deps, calls, logs, fake };
+  return { deps, calls, logs, fake, signals, handlers, exits };
 }
 
 const argvs = (h) => h.calls.map((c) => [c.cmd, ...c.args].join(' '));
@@ -155,10 +165,16 @@ const SNAPSHOT = {
 };
 const SECRETS = ['APPPW', 'MIGPW', 'ADMINPW-123456', 'SBKEY=', 'PEPPER=', 'DEMOPW-123456', 'CTRLTOKEN', 'FLEETSECRET'];
 
-function reviewResponders({ seedLogs = SEED_OK, failOn, deployStatus = 'SUCCESS', snapshot = SNAPSHOT, apiVars = { APP_ENV: 'development' } } = {}) {
+function reviewResponders({ seedLogs = SEED_OK, failOn, deployStatus = 'SUCCESS', snapshot = SNAPSHOT, apiVars = { APP_ENV: 'development' }, dirty = '', branch = 'main', onLogs } = {}) {
   return [
     (cmd, args) => {
       const line = args.join(' ');
+      if (cmd === 'git') {
+        if (line.startsWith('status')) return { stdout: dirty };
+        if (line.startsWith('rev-parse')) return { stdout: 'abc1234\n' };
+        return { stdout: `${branch}\n` };
+      }
+      if (line.startsWith('logs dep-seed')) onLogs?.();
       if (failOn && line.startsWith(failOn)) return { code: 1, stderr: 'nope' };
       if (line.startsWith('variable list --service simulator')) return { stdout: JSON.stringify({ ...snapshot, RAILWAY_ENVIRONMENT: 'production' }) };
       if (line.startsWith('variable list --service api')) return { stdout: JSON.stringify(apiVars) };
@@ -184,6 +200,9 @@ test('review: the exact railway sequence, then readiness polls, then prestage', 
 
   const expected = [
     'railway --version',
+    'git status --porcelain -- apps/server',
+    'git rev-parse --short HEAD',
+    'git branch --show-current',
     'railway variable list --service simulator --json',
     'railway variable list --service api --json',
     'railway down --service api --yes',
@@ -233,9 +252,106 @@ test('review refuses a file that lacks required keys, naming them', async () => 
 test('review refuses production on the simulator or the api service, before any change', async () => {
   for (const opts of [{ snapshot: { ...SNAPSHOT, APP_ENV: 'production' } }, { apiVars: { APP_ENV: 'production' } }]) {
     const h = harness({ responders: reviewResponders(opts), files: { [ENV_PATH]: ENV_DEMO } });
-    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /APP_ENV=production/);
+    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /must have APP_ENV=development \(it has "production"\)/);
     assert.ok(!argvs(h).some((a) => a.includes(' down ') || a.includes('variable set') || a.startsWith('railway up')));
   }
+});
+
+test('review refuses an APP_ENV that is not exactly development (M4)', async () => {
+  const h = harness({ responders: reviewResponders({ apiVars: { APP_ENV: 'staging' } }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /api service must have APP_ENV=development/);
+  const none = harness({ responders: reviewResponders({ snapshot: { ...SNAPSHOT, APP_ENV: undefined } }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...none.deps }), /simulator service must have APP_ENV=development/);
+});
+
+// ---- git guard (I2) ----------------------------------------------------
+
+const noMutation = (h) => !argvs(h).some((a) => / down | variable (set|delete) |^railway up |redeploy/.test(a));
+
+test('review refuses a dirty apps/server tree before any change', async () => {
+  const h = harness({ responders: reviewResponders({ dirty: ' M apps/server/cmd/seed/main.go\n' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /uncommitted changes/);
+  assert.ok(noMutation(h));
+  assert.ok(argvs(h).includes('git status --porcelain -- apps/server'));
+});
+
+test('review refuses a branch other than main, and --allow-branch overrides it', async () => {
+  const refused = harness({ responders: reviewResponders({ branch: 'feat/m5-demo-base' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...refused.deps }), /branch is "feat\/m5-demo-base", not main.*--allow-branch/);
+  assert.ok(noMutation(refused));
+
+  const allowed = harness({ responders: reviewResponders({ branch: 'feat/m5-demo-base' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await reset({ venue: 'review', env: {}, ...allowed.deps, allowBranch: true });
+  assert.ok(allowed.logs.includes('reset: building from abc1234 on branch feat/m5-demo-base'));
+});
+
+test('review logs the HEAD sha and branch it builds from', async () => {
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO } });
+  await reset({ venue: 'review', env: {}, ...h.deps });
+  assert.ok(h.logs.includes('reset: building from abc1234 on branch main'));
+});
+
+// ---- interruption and recovery (I1) ------------------------------------
+
+test('review refuses a service left in seed mode and prints the exact recovery commands', async () => {
+  for (const snapshot of [{ ...SNAPSHOT, CMD: 'seed' }, { ...SNAPSHOT, SEED_DEMO_RESET: 'true' }]) {
+    const h = harness({ responders: reviewResponders({ snapshot }), files: { [ENV_PATH]: ENV_DEMO } });
+    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+      for (const cmd of [
+        'railway variable delete SEED_DEMO_RESET --service simulator',
+        'railway variable set CMD=simulator --service simulator --skip-deploys',
+        'railway up apps/server --path-as-root --service simulator --ci',
+        'railway redeploy --service api --yes',
+        'railway redeploy --service worker --yes',
+      ]) {
+        assert.ok(err.message.includes(cmd), `missing ${cmd}`);
+      }
+      return true;
+    });
+    assert.ok(noMutation(h));
+  }
+});
+
+test('a SIGINT during the seed wait restores the services, exits non-zero and removes the handlers', async () => {
+  let h;
+  const responders = reviewResponders({ seedLogs: '{"msg":"starting"}', onLogs: () => h.signals.emit('SIGINT') });
+  h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /interrupted/);
+  await new Promise((r) => setImmediate(r));
+
+  const lines = argvs(h);
+  assert.equal(lines.filter((l) => l === del('SEED_DEMO_RESET')).length, 1, 'cleanup ran once');
+  assert.ok(lines.includes(set('CMD')));
+  assert.equal(lines.filter((l) => l === UP('simulator')).length, 2, 'seed build then rebuild');
+  assert.ok(lines.includes('railway redeploy --service api --yes'));
+  assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  assert.deepEqual(h.exits, [130]);
+  assert.equal(h.handlers.size, 0);
+  assert.equal(h.fake.calls.length, 0, 'no prestage');
+});
+
+test('handlers are installed only once the checks passed, and a SIGTERM is handled too', async () => {
+  const refused = harness({ responders: reviewResponders({ dirty: ' M x' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await reset({ venue: 'review', env: {}, ...refused.deps }).catch(() => {});
+  assert.equal(refused.handlers.size, 0);
+
+  let h;
+  const responders = reviewResponders({ seedLogs: '', onLogs: () => h.signals.emit('SIGTERM') });
+  h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /interrupted/);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(h.exits, [130]);
+});
+
+test('a failure after the down names the redeploy and up commands for api and worker (M2, M3)', async () => {
+  const h = harness({ responders: reviewResponders({ failOn: 'up apps/server' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+    assert.match(err.message, /cleanup problems: rebuild the simulator/);
+    assert.ok(err.message.includes('railway redeploy --service api --yes'));
+    assert.ok(err.message.includes('railway redeploy --service worker --yes'));
+    assert.ok(err.message.includes('railway up apps/server --path-as-root --service <api|worker> --ci'));
+    return true;
+  });
 });
 
 test('review restores the variables and rebuilds when the seed build fails', async () => {

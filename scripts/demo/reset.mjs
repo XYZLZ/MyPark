@@ -100,15 +100,27 @@ export function realExec(cmd, args, { cwd, env, input } = {}) {
   });
 }
 
+/** The recovery steps for an interrupted or half-finished review reset (CLI 5.75.0). */
+export const RECOVERY_COMMANDS = [
+  'railway variable delete SEED_DEMO_RESET --service simulator',
+  'railway variable set CMD=simulator --service simulator --skip-deploys',
+  'railway up apps/server --path-as-root --service simulator --ci',
+  'railway redeploy --service api --yes',
+  'railway redeploy --service worker --yes',
+];
+const recoveryText = () => `If the services are not back, run in order: ${RECOVERY_COMMANDS.join(' ; ')} (if a redeploy fails, use "railway up apps/server --path-as-root --service <api|worker> --ci")`;
+
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * @param {{ venue: 'local' | 'review', env: Record<string, string | undefined>,
  *   exec: typeof realExec, fetch: typeof fetch, log: (line: string) => void,
  *   readEnvFile?: (path: string) => Promise<string>, sleep?: (ms: number) => Promise<void>,
- *   now?: () => Date, root?: string }} deps
+ *   now?: () => Date, root?: string, allowBranch?: boolean,
+ *   signals?: { on(name: string, fn: () => void): unknown, off(name: string, fn: () => void): unknown },
+ *   exit?: (code: number) => void }} deps
  */
-export async function reset({ venue, env, exec, fetch, log, readEnvFile, sleep = realSleep, now = () => new Date(), root = ROOT }) {
+export async function reset({ venue, env, exec, fetch, log, readEnvFile, sleep = realSleep, now = () => new Date(), root = ROOT, allowBranch = false, signals = process, exit = (code) => process.exit(code) }) {
   if (venue !== 'local' && venue !== 'review') throw new Error(`demo:reset: unknown venue "${venue}" (use local or review)`);
   if (env.APP_ENV === 'production') throw new Error('demo:reset: refusing to run with APP_ENV=production');
 
@@ -140,7 +152,7 @@ export async function reset({ venue, env, exec, fetch, log, readEnvFile, sleep =
   if (venue === 'local') {
     await resetLocal({ env, step, fetch, log, root });
   } else {
-    await resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile, root });
+    await resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile, root, allowBranch, signals, exit });
   }
 }
 
@@ -186,7 +198,7 @@ function assertSeedProof(stdout) {
   }
 }
 
-async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile = (p) => readFile(p, 'utf8'), root }) {
+async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile = (p) => readFile(p, 'utf8'), root, allowBranch, signals, exit }) {
   // 1. The Railway CLI is required: refuse before touching anything.
   const cli = await step('check the Railway CLI', 'railway', ['--version'], { sensitive: true }).catch(() => null);
   if (!cli) throw new Error('demo:reset: the Railway CLI is required for review (install it, run `railway login` and `railway link`); nothing was changed');
@@ -202,6 +214,18 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   const missing = REQUIRED_REVIEW_KEYS.filter((k) => !file[k]);
   if (missing.length) throw new Error(`demo:reset: ${REVIEW_ENV_FILE} lacks ${missing.join(', ')}`);
 
+  // 2b. The build uploads this checkout to the shared review services: it must be
+  // a clean, known commit on main (or the operator says otherwise).
+  const git = async (label, args) => (await step(label, 'git', args, { sensitive: true })).stdout.trim();
+  const dirty = await git('check the working tree', ['status', '--porcelain', '--', SEED_BUILD_DIR]);
+  if (dirty) throw new Error(`demo:reset: ${SEED_BUILD_DIR} has uncommitted changes; the review build uploads this checkout, so commit or stash them first`);
+  const sha = await git('read HEAD', ['rev-parse', '--short', 'HEAD']);
+  const branch = await git('read the branch', ['branch', '--show-current']);
+  if (branch !== 'main' && !allowBranch) {
+    throw new Error(`demo:reset: the review build uploads this checkout and the branch is "${branch || 'detached HEAD'}", not main; switch to main or pass --allow-branch`);
+  }
+  log(`reset: building from ${sha} on branch ${branch || 'detached HEAD'}`);
+
   // 3. Snapshot and guards.
   const listVars = async (service) => {
     const res = await step(`read the ${service} variables`, 'railway', ['variable', 'list', '--service', service, '--json'], { sensitive: true });
@@ -213,8 +237,11 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   };
   const snapshot = await listVars('simulator');
   const apiVars = await listVars('api');
+  if (snapshot.CMD === 'seed' || Object.hasOwn(snapshot, 'SEED_DEMO_RESET')) {
+    throw new Error(`demo:reset: the simulator service still has seed settings from an interrupted run (CMD=seed or SEED_DEMO_RESET); refusing. ${recoveryText()}`);
+  }
   for (const [service, vars] of [['simulator', snapshot], ['api', apiVars]]) {
-    if (vars.APP_ENV === 'production') throw new Error(`demo:reset: the ${service} service has APP_ENV=production; refusing`);
+    if (vars.APP_ENV !== 'development') throw new Error(`demo:reset: the ${service} service must have APP_ENV=development (it has ${vars.APP_ENV ? `"${vars.APP_ENV}"` : 'none'}); refusing`);
   }
   if (snapshot.CMD !== 'simulator') throw new Error('demo:reset: the simulator service must have CMD=simulator before a reset; refusing');
   if (!snapshot.SIMULATOR_FLEET_SECRET) throw new Error('demo:reset: the simulator service has no SIMULATOR_FLEET_SECRET; refusing');
@@ -237,9 +264,66 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   const stopped = [];
   let seedBuilt = false;
   let primary = null;
+  let interrupted = false;
+  const live = () => {
+    if (interrupted) throw new Error('demo:reset: interrupted');
+  };
+
+  // Restore, whatever happened. SEED_DEMO_RESET goes first, and is always
+  // deleted, so no deploy that a variable change triggers can run the reset
+  // again. It runs once, from the main flow or from a signal.
+  const doCleanup = async () => {
+    const problems = [];
+    const attempt = async (what, fn) => {
+      try {
+        await fn();
+      } catch (err) {
+        problems.push(`${what}: ${err.message.replace(/^demo:reset: /, '')}`);
+      }
+    };
+    if (touched.length) log('reset: restoring the simulator variables');
+    const ordered = [...touched].sort((x, y) => Number(y === 'SEED_DEMO_RESET') - Number(x === 'SEED_DEMO_RESET'));
+    for (const key of ordered) {
+      if (key !== 'SEED_DEMO_RESET' && Object.hasOwn(snapshot, key) && snapshot[key] !== null) await attempt(`restore ${key}`, () => setVar(key, snapshot[key]));
+      else await attempt(`delete ${key}`, () => deleteVar(key));
+    }
+    if (seedBuilt) {
+      log('reset: rebuilding the simulator service');
+      await attempt('rebuild the simulator', () => step('rebuild the simulator', 'railway', upArgs('simulator')));
+    }
+    for (const name of stopped) {
+      log(`reset: bringing ${name} back`);
+      await attempt(`bring ${name} back`, async () => {
+        try {
+          await step(`redeploy ${name}`, 'railway', ['redeploy', ...svc(name), '--yes']);
+        } catch {
+          // A removed deployment may not be redeployable: rebuild from this checkout.
+          log(`reset: redeploy of ${name} failed, rebuilding it from this checkout`);
+          await step(`rebuild ${name}`, 'railway', upArgs(name));
+        }
+      });
+    }
+    return problems;
+  };
+  let cleaning;
+  const cleanupOnce = () => (cleaning ??= doCleanup());
+
+  // Ctrl+C or a kill after the first change must not leave the seed settings behind.
+  const onSignal = async () => {
+    interrupted = true;
+    log('reset: interrupted, restoring the services');
+    const problems = await cleanupOnce();
+    if (problems.length) log(`reset: cleanup problems: ${problems.join('; ')}. ${recoveryText()}`);
+    exit(130);
+  };
+  const handlers = [['SIGINT', onSignal], ['SIGTERM', onSignal]];
+  const uninstall = () => handlers.forEach(([name, fn]) => signals.off(name, fn));
+
   try {
+    handlers.forEach(([name, fn]) => signals.on(name, fn));
     // R1: api and worker must not write between the truncate and the seed.
     for (const name of ['api', 'worker']) {
+      live();
       log(`reset: taking ${name} down`);
       stopped.push(name);
       await step(`take ${name} down`, 'railway', ['down', ...svc(name), '--yes']);
@@ -247,18 +331,23 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
 
     log('reset: setting the temporary seed variables on the simulator service');
     for (const [key, value] of Object.entries(temp)) {
+      live();
       touched.push(key);
       await setVar(key, value);
     }
 
+    live();
     log('reset: building the seed image on the simulator service');
     seedBuilt = true;
     await step('build the seed image', 'railway', upArgs('simulator'));
+    live();
     const deployment = await latestDeployment(step);
     log('reset: waiting for the seed to finish');
     await poll('the seed to report the reset', async () => {
+      live();
       const logs = await step('read the seed logs', 'railway', ['logs', deployment.id, ...svc('simulator'), '--deployment', '--lines', '300'], { sensitive: true });
       if (seedOutputOk(logs.stdout)) return true;
+      live();
       const current = await latestDeployment(step);
       if (current.id === deployment.id && ['FAILED', 'CRASHED', 'REMOVED'].includes(current.status)) {
         throw new Error(`demo:reset: the seed deployment ended ${current.status} without reporting the reset`);
@@ -268,44 +357,14 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   } catch (err) {
     primary = err;
   }
-
-  // Restore, whatever happened above. SEED_DEMO_RESET goes first so no deploy
-  // that a variable change triggers can run the reset again.
-  const cleanup = [];
-  const attempt = async (what, fn) => {
-    try {
-      await fn();
-    } catch (err) {
-      cleanup.push(`${what}: ${err.message.replace(/^demo:reset: /, '')}`);
-    }
-  };
-  if (touched.length) log('reset: restoring the simulator variables');
-  const ordered = [...touched].sort((x, y) => Number(y === 'SEED_DEMO_RESET') - Number(x === 'SEED_DEMO_RESET'));
-  for (const key of ordered) {
-    if (Object.hasOwn(snapshot, key) && snapshot[key] !== null) await attempt(`restore ${key}`, () => setVar(key, snapshot[key]));
-    else await attempt(`delete ${key}`, () => deleteVar(key));
-  }
-  if (seedBuilt) {
-    log('reset: rebuilding the simulator service');
-    await attempt('rebuild the simulator', () => step('rebuild the simulator', 'railway', upArgs('simulator')));
-  }
-  for (const name of stopped) {
-    log(`reset: bringing ${name} back`);
-    await attempt(`bring ${name} back`, async () => {
-      try {
-        await step(`redeploy ${name}`, 'railway', ['redeploy', ...svc(name), '--yes']);
-      } catch {
-        // A removed deployment may not be redeployable: rebuild from this checkout.
-        log(`reset: redeploy of ${name} failed, rebuilding it from this checkout`);
-        await step(`rebuild ${name}`, 'railway', upArgs(name));
-      }
-    });
-  }
+  const cleanup = await cleanupOnce();
+  uninstall();
 
   if (primary || cleanup.length) {
     const parts = [];
     if (primary) parts.push(primary.message);
-    if (cleanup.length) parts.push(`cleanup problems: ${cleanup.join('; ')}. Check the simulator service variables (CMD=simulator, no SEED_DEMO_RESET) and that api, worker and simulator are running`);
+    if (cleanup.length) parts.push(`cleanup problems: ${cleanup.join('; ')}`);
+    if (stopped.length || touched.length) parts.push(recoveryText());
     throw new Error(parts.join(' | '));
   }
 
@@ -331,13 +390,14 @@ async function latestDeployment(step) {
 }
 
 async function main(argv) {
-  const venue = argv[0];
+  const allowBranch = argv.includes('--allow-branch');
+  const venue = argv.find((a) => !a.startsWith('--'));
   if (venue !== 'local' && venue !== 'review') {
     console.error('usage: npm run demo:reset -- local|review');
     return 2;
   }
   try {
-    await reset({ venue, env: process.env, exec: realExec, fetch, log: (l) => console.log(l) });
+    await reset({ venue, env: process.env, exec: realExec, fetch, log: (l) => console.log(l), allowBranch });
     return 0;
   } catch (err) {
     console.error(err.message);
