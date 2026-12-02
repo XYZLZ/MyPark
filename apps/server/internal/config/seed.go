@@ -431,15 +431,17 @@ func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
 // net/url disagrees with it (a ";" in a query value, an "@" after the
 // netloc), and a guard that parses differently from the connection fails
 // open. It fails closed (ok=false, so the reset is refused) when the parse
-// errors, when the URL lists several hosts, and when the host is empty or a
-// path: unix-socket URLs are refused since the demo target is TCP.
+// errors, when the URL lists several hosts, when the host is empty or a
+// path (unix-socket URLs are refused since the demo target is TCP), and when
+// the database name is empty: pgx then sends no database and PostgreSQL uses
+// the user name, so two such URLs can agree here yet reach different databases.
 //
 // It also refuses any URL whose query names host, hostaddr, port, dbname,
 // database or service, even when both URLs agree: those keys override the
 // netloc, so the identity would no longer be readable from the URL alone.
 func dbIdentity(raw string) (string, bool) {
 	cfg, err := pgconn.ParseConfig(raw)
-	if err != nil || cfg.Host == "" || strings.HasPrefix(cfg.Host, "/") {
+	if err != nil || cfg.Host == "" || strings.HasPrefix(cfg.Host, "/") || cfg.Database == "" {
 		return "", false
 	}
 	// With sslmode=prefer (the default) pgconn adds a plaintext fallback to

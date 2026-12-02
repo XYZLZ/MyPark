@@ -352,3 +352,27 @@ func TestLoadSeedDemo_ResetRefusesConnectionOverridesInTheQuery(t *testing.T) {
 		}
 	}
 }
+
+// With no database name pgx leaves the startup message without one and
+// PostgreSQL uses the user name instead, so the URL alone does not name the
+// database: the guard fails closed.
+func TestLoadSeedDemo_ResetRefusesAnEmptyDatabaseName(t *testing.T) {
+	for _, tc := range []struct{ name, appURL, ownerURL string }{
+		{"two users, no database", "postgres://mypark_app@db.internal:5432", "postgres://mypark_migrator@db.internal:5432"},
+		{"at-sign forms with other query strings", "postgres://db.internal?x=@evil.internal", "postgres://db.internal?y=@evil.internal"},
+		{"same user, no database on both sides", "postgres://mypark_app@db.internal:5432", "postgres://mypark_app@db.internal:5432/"},
+	} {
+		_, err := config.LoadSeedDemo(seedEnv(demoResetEnv(map[string]string{
+			"DATABASE_URL": tc.appURL, "MIGRATOR_DATABASE_URL": tc.ownerURL,
+		})))
+		if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") || !strings.Contains(err.Error(), "MIGRATOR_DATABASE_URL") {
+			t.Errorf("%s: error = %v, want one naming both variables", tc.name, err)
+			continue
+		}
+		for _, leak := range []string{"mypark_app", "mypark_migrator", "db.internal", "evil.internal"} {
+			if strings.Contains(err.Error(), leak) {
+				t.Errorf("%s: error echoes %q: %v", tc.name, leak, err)
+			}
+		}
+	}
+}
