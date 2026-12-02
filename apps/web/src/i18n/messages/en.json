@@ -1710,6 +1710,8 @@
       "dwellPlaceholder": "Random",
       "space": "Space (optional)",
       "spacePlaceholder": "Random free space",
+      "ticketCode": "Ticket code (optional)",
+      "ticketCodeHint": "With a code, the car is already inside and waits for Leave to pay and exit.",
       "submit": "Add car",
       "added": "Car {id} added."
     },
@@ -1980,6 +1982,7 @@
     "plate": "Use only letters and numbers, 2 to 10 characters.",
     "unknown_field": "This field is not allowed.",
     "excluded_unless": "This field does not apply to the chosen option.",
+    "excluded_with": "This field cannot be combined with the ticket code.",
     "known_space": "That space does not exist in the lot.",
     "pattern": "The format is not valid.",
     "integer": "Enter a whole number.",

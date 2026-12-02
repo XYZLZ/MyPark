@@ -125,3 +125,7 @@ test('InjectCarRequest and SensorFaultRequest use the design 13.3 enums', () => 
   >();
   expectTypeOf<Schemas['InjectCarResponse']['car_id']>().toEqualTypeOf<string>();
 });
+
+test('InjectCarRequest carries an optional ticket_code', () => {
+  expectTypeOf<Schemas['InjectCarRequest']['ticket_code']>().toEqualTypeOf<string | undefined>();
+});
