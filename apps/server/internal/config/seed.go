@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-playground/validator/v10"
 
@@ -290,4 +291,120 @@ func LoadSeedHistory(getenv func(string) string) (SeedHistory, error) {
 		return SeedHistory{}, fmt.Errorf("%s must not be above 0 in production", EnvSeedHistoryWeeks)
 	}
 	return SeedHistory{weeks: weeks}, nil
+}
+
+// Demo seed variable names (M5 demo-ready base, D1 to D5).
+const (
+	EnvSeedDemoReset    = "SEED_DEMO_RESET"
+	EnvSeedDemoStates   = "SEED_DEMO_STATES"
+	EnvSeedDemoPassword = "SEED_DEMO_PASSWORD"
+	// EnvMigratorDatabaseURL is the table owner's URL. cmd/migrate reads the
+	// same variable; the demo reset needs the owner because mypark_app cannot
+	// TRUNCATE.
+	EnvMigratorDatabaseURL = "MIGRATOR_DATABASE_URL"
+)
+
+// minDemoPasswordLen is the shortest accepted SEED_DEMO_PASSWORD (D5).
+const minDemoPasswordLen = 12
+
+// SeedDemo is the configuration of the demo reset and the pre-staged demo
+// states. The zero value is disabled. String, GoString and LogValue are
+// redacted: it holds the owner connection URL and the demo password.
+type SeedDemo struct {
+	reset, states bool
+	password      secret.String
+	migratorURL   string
+}
+
+// Reset reports whether SEED_DEMO_RESET is true: truncate everything first.
+func (s SeedDemo) Reset() bool { return s.reset }
+
+// States reports whether SEED_DEMO_STATES is true.
+func (s SeedDemo) States() bool { return s.states }
+
+// Password returns the demo accounts' password. It is a secret.String so it
+// cannot be printed by accident.
+func (s SeedDemo) Password() secret.String { return s.password }
+
+// MigratorURL returns the table owner's connection URL; empty unless Reset.
+// It carries credentials: never log it.
+func (s SeedDemo) MigratorURL() string { return s.migratorURL }
+
+// String renders a redacted value, so %v, %+v and %s never print credentials.
+func (SeedDemo) String() string { return "SeedDemo{" + redacted + "}" }
+
+// GoString renders the same redacted value for %#v.
+func (s SeedDemo) GoString() string { return s.String() }
+
+// LogValue implements slog.LogValuer.
+func (SeedDemo) LogValue() slog.Value { return slog.StringValue(redacted) }
+
+// parseBoolVar reads an optional boolean variable: unset or blank is false.
+func parseBoolVar(getenv func(string) string, name string) (bool, error) {
+	raw := strings.TrimSpace(getenv(name))
+	if raw == "" {
+		return false, nil
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", name)
+	}
+	return v, nil
+}
+
+// LoadSeedDemo reads the demo seed variables. With both flags unset or false
+// it returns a disabled value and ignores every other variable.
+//
+// SEED_DEMO_RESET=true deletes every row of the database, so it needs, all
+// checked here before any connection is opened: APP_ENV set explicitly to
+// "development" (the default is not trusted, and anything else, production
+// included, is refused), a valid MIGRATOR_DATABASE_URL, SEED_ADMIN_EMAIL (the
+// truncate deletes every admin) and SEED_SIMULATOR_FLEET=true (it deletes
+// the devices and cards the simulator needs). SEED_DEMO_STATES=true is
+// refused in production and needs SEED_DEMO_PASSWORD of at least 12
+// characters. Errors name variables and never include a value.
+func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
+	var errs []error
+	reset, err := parseBoolVar(getenv, EnvSeedDemoReset)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	states, err := parseBoolVar(getenv, EnvSeedDemoStates)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	if len(errs) > 0 {
+		return SeedDemo{}, fmt.Errorf("invalid seed configuration: %w", errors.Join(errs...))
+	}
+	out := SeedDemo{reset: reset, states: states}
+	if reset {
+		if strings.TrimSpace(getenv(EnvAppEnv)) != "development" {
+			errs = append(errs, fmt.Errorf("%s must be set to development explicitly to run %s", EnvAppEnv, EnvSeedDemoReset))
+		}
+		if url, err := DatabaseURLFrom(getenv, EnvMigratorDatabaseURL); err != nil {
+			errs = append(errs, err)
+		} else {
+			out.migratorURL = url
+		}
+		if strings.TrimSpace(getenv(EnvSeedAdminEmail)) == "" {
+			errs = append(errs, fmt.Errorf("%s is required with %s: the reset deletes every admin", EnvSeedAdminEmail, EnvSeedDemoReset))
+		}
+		if fleet, err := parseBoolVar(getenv, EnvSeedSimulatorFleet); err != nil || !fleet {
+			errs = append(errs, fmt.Errorf("%s must be true with %s: the reset deletes the simulator devices and cards", EnvSeedSimulatorFleet, EnvSeedDemoReset))
+		}
+	}
+	if states {
+		if valueOr(getenv(EnvAppEnv), DefaultEnv) == "production" {
+			errs = append(errs, fmt.Errorf("%s must not be true in production", EnvSeedDemoStates))
+		}
+		pw := getenv(EnvSeedDemoPassword)
+		if utf8.RuneCountInString(pw) < minDemoPasswordLen {
+			errs = append(errs, fmt.Errorf("%s must have at least %d characters with %s", EnvSeedDemoPassword, minDemoPasswordLen, EnvSeedDemoStates))
+		}
+		out.password = secret.String(pw)
+	}
+	if len(errs) > 0 {
+		return SeedDemo{}, fmt.Errorf("invalid seed configuration: %w", errors.Join(errs...))
+	}
+	return out, nil
 }
