@@ -115,14 +115,27 @@ export const TEMP_SERVICE_KEYS = [
 export const SEED_MODE_MARKERS = ['MIGRATOR_DATABASE_URL', 'SEED_DEMO_RESET', 'SEED_DEMO_STATES', 'SEED_DEMO_PASSWORD'];
 const deleteOrder = ['SEED_DEMO_RESET', ...TEMP_SERVICE_KEYS.filter((k) => k !== 'SEED_DEMO_RESET' && k !== 'CMD')];
 
+// What a temporary key holds between the seed and the simulator rebuild when the
+// service had no value for it. `variable delete` has no --skip-deploys (CLI
+// 5.75.0) and would deploy the still-seed image, so the cleanup first sets these
+// with --skip-deploys: the reset is off twice (SEED_DEMO_RESET and
+// SEED_SIMULATOR_FLEET false), and an empty DATABASE_URL, MIGRATOR_DATABASE_URL
+// or SEED_ADMIN_EMAIL makes any seed refuse at config. LoadSimulator reads none
+// of these keys. The deletes run only after the simulator image is back.
+const NEUTRAL_VALUES = { SEED_DEMO_RESET: 'false', CMD: 'simulator', SEED_DEMO_STATES: 'false', SEED_SIMULATOR_FLEET: 'false', SEED_HISTORY_WEEKS: '0' };
+// While these still hold the seed values, any simulator deploy reruns the reset.
+const ARMING_KEYS = ['SEED_DEMO_RESET', 'CMD'];
+
 export const RECOVERY_COMMANDS = [
-  ...deleteOrder.map((k) => `railway variable delete ${k} --service simulator`),
+  'railway variable set SEED_DEMO_RESET=false --service simulator --skip-deploys',
   'railway variable set CMD=simulator --service simulator --skip-deploys',
   'railway up apps/server --path-as-root --service simulator --ci',
+  ...deleteOrder.map((k) => `railway variable delete ${k} --service simulator`),
   'railway redeploy --service api --yes',
   'railway redeploy --service worker --yes',
 ];
-const recoveryText = () => `If the services are not back, run in order: ${RECOVERY_COMMANDS.join(' ; ')} (if a redeploy fails, use "railway up apps/server --path-as-root --service <api|worker> --ci")`;
+const recoveryText = () => `If the services are not back, first make sure no seed deployment is still running (railway deployment list --service simulator), then run in order: ${RECOVERY_COMMANDS.join(' ; ')} (if a redeploy fails, use "railway up apps/server --path-as-root --service <api|worker> --ci")`;
+const LOOKUP_TRIES = 3;
 
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -278,6 +291,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   const touched = [];
   const stopped = [];
   let seedBuilt = false;
+  let baselineId = null;
   let seedDeploymentId = null;
   let seedDone = false;
   let primary = null;
@@ -286,19 +300,36 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     if (interrupted) throw new Error('demo:reset: interrupted');
   };
 
-  // Restore, whatever happened. SEED_DEMO_RESET goes first, and is always
-  // deleted, so no deploy that a variable change triggers can run the reset
-  // again. It runs once, from the main flow or from a signal.
-  const deploymentById = async (id) => {
-    const res = await step('list the simulator deployments', 'railway', ['deployment', 'list', '--service', 'simulator', '--limit', String(DEPLOYMENT_LOOKUP_LIMIT), '--json'], { sensitive: true });
-    return JSON.parse(res.stdout).find((d) => d.id === id);
+  // Railway lookups: a failed call or non-JSON output is retried, up to LOOKUP_TRIES.
+  const lookup = async (fn) => {
+    let last;
+    for (let i = 0; i < LOOKUP_TRIES; i += 1) {
+      try {
+        return await fn();
+      } catch (err) {
+        last = err;
+      }
+    }
+    throw last;
   };
+  const listDeployments = async (limit) => {
+    const res = await step('list the simulator deployments', 'railway', ['deployment', 'list', ...svc('simulator'), '--limit', String(limit), '--json'], { sensitive: true });
+    try {
+      return JSON.parse(res.stdout);
+    } catch {
+      throw new Error('demo:reset: the simulator deployment list was not JSON');
+    }
+  };
+  // The newest simulator deployment id, or null when there is none.
+  const latestId = () => lookup(async () => (await listDeployments(1))?.[0]?.id ?? null);
+  const deploymentById = (id) => lookup(async () => (await listDeployments(DEPLOYMENT_LOOKUP_LIMIT)).find((d) => d.id === id));
+
   // Done only when the seed's own logs show the whole proof set (the reset line alone is
   // logged right after the truncate). A dead deployment or the bound ends the wait.
   const waitForSeed = (id, { checkLive = false } = {}) =>
     poll('the seed to report the reset', async () => {
       if (checkLive) live();
-      const logs = await step('read the seed logs', 'railway', ['logs', id, ...svc('simulator'), '--deployment', '--lines', '300'], { sensitive: true });
+      const logs = await lookup(() => step('read the seed logs', 'railway', ['logs', id, ...svc('simulator'), '--deployment', '--lines', '300'], { sensitive: true }));
       if (seedOutputOk(logs.stdout)) return true;
       if (checkLive) live();
       const current = await deploymentById(id);
@@ -308,40 +339,89 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
       }
       return false;
     });
+  // The rebuilt simulator, by its own id, until Railway reports it running.
+  const waitForSimulator = async (id) => {
+    if (!id || id === seedDeploymentId || id === baselineId) throw new Error('demo:reset: no new simulator deployment found');
+    await poll('the rebuilt simulator', async () => {
+      const current = await deploymentById(id);
+      if (current?.status === 'SUCCESS') return true;
+      if (current && DEAD_STATUSES.includes(current.status)) throw new Error(`demo:reset: the rebuilt simulator ended ${current.status}`);
+      return false;
+    });
+  };
+
+  // Restore, whatever happened. It runs once, after the main flow has settled:
+  //   1. wait for an accepted seed deployment (by its id);
+  //   2. neutralize every touched key with --skip-deploys (no deploy starts);
+  //   3. rebuild the simulator image and wait until it runs;
+  //   4. only then delete the keys the service did not have (a delete deploys);
+  //   5. bring api and worker back last.
+  // A step that cannot prove the seed is over, or that the service is disarmed,
+  // stops there: api and worker stay down rather than race a seed.
   const doCleanup = async () => {
     const problems = [];
     const attempt = async (what, fn) => {
       try {
         await fn();
+        return true;
       } catch (err) {
         problems.push(`${what}: ${err.message.replace(/^demo:reset: /, '')}`);
+        return false;
       }
     };
-    // Killing the CLI does not cancel an accepted deployment. Wait on that
-    // deployment's own id, before any variable change or deploy: a delete starts
-    // a new simulator deployment, and a redeployed writer would race the seed.
+    const stayDown = (why) => {
+      problems.push(why);
+      problems.push(
+        `api and worker were NOT redeployed and the simulator was not restored, because the seed may still be running or could run again: check the seed deployment logs first${seedDeploymentId ? ` (railway logs ${seedDeploymentId} --service simulator --deployment)` : ' (railway deployment list --service simulator)'}, and do not deploy the simulator until it has finished`,
+      );
+      return { problems, restored: false };
+    };
+
+    // Killing the CLI (Ctrl+C reaches the `railway up` child too) does not cancel an
+    // accepted upload. A deployment newer than the baseline is the seed's: every
+    // variable change so far used --skip-deploys.
+    if (seedBuilt && !seedDeploymentId) {
+      try {
+        const latest = await latestId();
+        if (latest && latest !== baselineId) seedDeploymentId = latest;
+      } catch (err) {
+        return stayDown(`could not tell whether the seed deployment started: ${err.message.replace(/^demo:reset: /, '')}`);
+      }
+    }
     if (seedDeploymentId && !seedDone) {
       log('reset: waiting for the seed deployment to finish');
       try {
         await waitForSeed(seedDeploymentId);
       } catch (err) {
-        problems.push(err.message.replace(/^demo:reset: /, ''));
-        problems.push(
-          'api and worker were NOT redeployed and the simulator was not touched, because the seed may still be running: check the seed deployment logs first (railway logs ' + seedDeploymentId + ' --service simulator --deployment), and do not deploy the simulator until it has finished',
-        );
-        return problems;
+        return stayDown(err.message.replace(/^demo:reset: /, ''));
       }
     }
-    if (touched.length) log('reset: restoring the simulator variables');
-    const ordered = [...touched].sort((x, y) => Number(y === 'SEED_DEMO_RESET') - Number(x === 'SEED_DEMO_RESET'));
+
+    const hadValue = (key) => key !== 'SEED_DEMO_RESET' && Object.hasOwn(snapshot, key) && snapshot[key] !== null;
+    const ordered = [...ARMING_KEYS.filter((k) => touched.includes(k)), ...touched.filter((k) => !ARMING_KEYS.includes(k))];
+    if (ordered.length) log('reset: neutralizing the simulator variables');
     for (const key of ordered) {
-      if (key !== 'SEED_DEMO_RESET' && Object.hasOwn(snapshot, key) && snapshot[key] !== null) await attempt(`restore ${key}`, () => setVar(key, snapshot[key]));
-      else await attempt(`delete ${key}`, () => deleteVar(key));
+      const value = ARMING_KEYS.includes(key) ? NEUTRAL_VALUES[key] : hadValue(key) ? snapshot[key] : (NEUTRAL_VALUES[key] ?? '');
+      const ok = await attempt(`neutralize ${key}`, () => setVar(key, value));
+      if (!ok && ARMING_KEYS.includes(key)) return stayDown(`${key} still holds its seed value, so any simulator deploy could run the reset again`);
     }
+
+    let imageBack = true;
     if (seedBuilt) {
       log('reset: rebuilding the simulator service');
-      await attempt('rebuild the simulator', () => step('rebuild the simulator', 'railway', upArgs('simulator')));
+      imageBack = await attempt('rebuild the simulator', async () => {
+        await step('rebuild the simulator', 'railway', upArgs('simulator'));
+        await waitForSimulator(await latestId());
+      });
     }
+    const toDelete = ordered.filter((k) => !hadValue(k)).sort((x, y) => Number(y === 'SEED_DEMO_RESET') - Number(x === 'SEED_DEMO_RESET'));
+    if (!imageBack) {
+      if (toDelete.length) problems.push(`the temporary keys were left set to neutral values and not deleted (${toDelete.join(', ')}): a delete would deploy the seed image`);
+    } else {
+      if (toDelete.length) log('reset: deleting the temporary simulator variables');
+      for (const key of toDelete) await attempt(`delete ${key}`, () => deleteVar(key));
+    }
+
     for (const name of stopped) {
       log(`reset: bringing ${name} back`);
       await attempt(`bring ${name} back`, async () => {
@@ -354,7 +434,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
         }
       });
     }
-    return problems;
+    return { problems, restored: true };
   };
   let cleaning;
   const cleanupOnce = () => (cleaning ??= doCleanup());
@@ -394,22 +474,25 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
 
     live();
     log('reset: building the seed image on the simulator service');
+    baselineId = await latestId();
     seedBuilt = true;
     await step('build the seed image', 'railway', upArgs('simulator'));
-    live();
-    const deployment = await latestDeployment(step);
-    seedDeploymentId = deployment.id;
+    // No live() before this: an accepted upload must be known by its id.
+    const id = await latestId();
+    if (!id || id === baselineId) throw new Error('demo:reset: no new simulator deployment found after the seed upload');
+    seedDeploymentId = id;
     log('reset: waiting for the seed to finish');
-    await waitForSeed(deployment.id, { checkLive: true });
+    await waitForSeed(id, { checkLive: true });
     seedDone = true;
   } catch (err) {
     primary = err;
   }
   if (interrupted && !primary) primary = new Error('demo:reset: interrupted');
-  const cleanup = await cleanupOnce();
+  const { problems: cleanup, restored } = await cleanupOnce();
   uninstall();
   if (interrupted) {
-    log(`reset: interrupted; services restored${cleanup.length ? ` with problems: ${cleanup.join('; ')}. ${recoveryText()}` : ''}`);
+    if (!restored) log(`reset: interrupted; nothing was restored and api and worker are still down: ${cleanup.join('; ')}. ${recoveryText()}`);
+    else log(`reset: interrupted; services restored${cleanup.length ? ` with problems: ${cleanup.join('; ')}. ${recoveryText()}` : ''}`);
     exit(130);
   }
 
@@ -433,13 +516,6 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     now: () => new Date(),
     log,
   });
-}
-
-async function latestDeployment(step) {
-  const res = await step('list the simulator deployments', 'railway', ['deployment', 'list', '--service', 'simulator', '--limit', '1', '--json'], { sensitive: true });
-  const first = JSON.parse(res.stdout)?.[0];
-  if (!first?.id) throw new Error('demo:reset: no simulator deployment found');
-  return { id: first.id, status: first.status };
 }
 
 async function main(argv) {

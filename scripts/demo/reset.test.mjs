@@ -43,7 +43,7 @@ function harness({ responders = [], fetchOpts, files, gate } = {}) {
       await gate.release;
     }
     for (const r of responders) {
-      const out = r(cmd, args);
+      const out = r(cmd, args, opts);
       if (out) return { code: 0, stdout: '', stderr: '', ...out };
     }
     return { code: 0, stdout: '', stderr: '' };
@@ -170,7 +170,13 @@ const SNAPSHOT = {
 };
 const SECRETS = ['APPPW', 'MIGPW', 'ADMINPW-123456', 'SBKEY=', 'PEPPER=', 'DEMOPW-123456', 'CTRLTOKEN', 'FLEETSECRET'];
 
-function reviewResponders({ seedLogs = SEED_OK, failOn, deployStatus = 'SUCCESS', snapshot = SNAPSHOT, apiVars = { APP_ENV: 'development' }, dirty = '', branch = 'main', onLogs } = {}) {
+/**
+ * Railway fake. `deployment list --limit 1` answers dep-old before the seed `up`,
+ * dep-seed after it (dep-old when `seedUpAccepted` is false) and dep-sim after the
+ * rebuild. `upFails` lists the simulator `up` calls (1 = seed, 2 = rebuild) that exit 1.
+ */
+function reviewResponders({ seedLogs = SEED_OK, failOn, deployStatus = 'SUCCESS', simStatus = 'SUCCESS', snapshot = SNAPSHOT, apiVars = { APP_ENV: 'development' }, dirty = '', branch = 'main', onLogs, upFails = [], seedUpAccepted = true } = {}) {
+  let ups = 0;
   return [
     (cmd, args) => {
       const line = args.join(' ');
@@ -179,11 +185,21 @@ function reviewResponders({ seedLogs = SEED_OK, failOn, deployStatus = 'SUCCESS'
         if (line.startsWith('rev-parse')) return { stdout: 'abc1234\n' };
         return { stdout: `${branch}\n` };
       }
+      if (line === 'up apps/server --path-as-root --service simulator --ci') {
+        ups += 1;
+        if (upFails.includes(ups)) return { code: 1, stderr: 'nope' };
+      }
       if (line.startsWith('logs dep-seed')) onLogs?.();
       if (failOn && line.startsWith(failOn)) return { code: 1, stderr: 'nope' };
       if (line.startsWith('variable list --service simulator')) return { stdout: JSON.stringify({ ...snapshot, RAILWAY_ENVIRONMENT: 'production' }) };
       if (line.startsWith('variable list --service api')) return { stdout: JSON.stringify(apiVars) };
-      if (line.startsWith('deployment list')) return { stdout: JSON.stringify([{ id: 'dep-seed', status: deployStatus }]) };
+      if (line.startsWith('deployment list --service simulator --limit 1 ')) {
+        const id = ups === 0 ? 'dep-old' : ups === 1 ? (seedUpAccepted ? 'dep-seed' : 'dep-old') : 'dep-sim';
+        return { stdout: JSON.stringify([{ id, status: 'SUCCESS' }]) };
+      }
+      if (line.startsWith('deployment list')) {
+        return { stdout: JSON.stringify([{ id: 'dep-sim', status: simStatus }, { id: 'dep-seed', status: deployStatus }, { id: 'dep-old', status: 'REMOVED' }]) };
+      }
       if (line.startsWith('logs dep-seed')) return { stdout: seedLogs };
       return null;
     },
@@ -198,6 +214,13 @@ const TEMP_KEYS = [
 const set = (key) => `railway variable set ${key} --stdin --service simulator --skip-deploys`;
 const del = (key) => `railway variable delete ${key} --service simulator`;
 const UP = (svc) => `railway up apps/server --path-as-root --service ${svc} --ci`;
+const LATEST = 'railway deployment list --service simulator --limit 1 --json';
+const BY_ID = 'railway deployment list --service simulator --limit 20 --json';
+const SEED_LOGS = 'railway logs dep-seed --service simulator --deployment --lines 300';
+// Restore order: SEED_DEMO_RESET and CMD first, then the rest in set order.
+const NEUTRAL_ORDER = ['SEED_DEMO_RESET', 'CMD', ...TEMP_KEYS.filter((k) => k !== 'SEED_DEMO_RESET' && k !== 'CMD')];
+const NEUTRAL_INPUT = { SEED_DEMO_RESET: 'false', CMD: 'simulator', SEED_DEMO_STATES: 'false', SEED_SIMULATOR_FLEET: 'false', SEED_HISTORY_WEEKS: '0' };
+const isDeployTrigger = (l) => l.includes('variable delete') || l.includes('redeploy');
 
 test('review: the exact railway sequence, then readiness polls, then prestage', async () => {
   const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO } });
@@ -213,19 +236,30 @@ test('review: the exact railway sequence, then readiness polls, then prestage', 
     'railway down --service api --yes',
     'railway down --service worker --yes',
     ...TEMP_KEYS.map(set),
+    LATEST, // baseline, before the seed upload
     UP('simulator'),
-    'railway deployment list --service simulator --limit 1 --json',
-    'railway logs dep-seed --service simulator --deployment --lines 300',
-    // Restore: SEED_DEMO_RESET first, then the rest. The snapshot holds CMD only.
-    del('SEED_DEMO_RESET'),
-    ...TEMP_KEYS.filter((k) => k !== 'SEED_DEMO_RESET').map((k) => (k === 'CMD' ? set('CMD') : del(k))),
+    LATEST, // the seed deployment id, captured right after the upload
+    SEED_LOGS,
+    // 1. neutralize with --skip-deploys only
+    ...NEUTRAL_ORDER.map(set),
+    // 2. rebuild the simulator and wait until it runs
     UP('simulator'),
+    LATEST,
+    BY_ID,
+    // 3. only now the deletes (the snapshot holds CMD only), then the writers
+    ...NEUTRAL_ORDER.filter((k) => k !== 'CMD').map(del),
     'railway redeploy --service api --yes',
     'railway redeploy --service worker --yes',
   ];
   assert.deepEqual(argvs(h), expected);
   const cmdSets = h.calls.filter((c) => c.args.join(' ') === 'variable set CMD --stdin --service simulator --skip-deploys');
   assert.deepEqual(cmdSets.map((c) => c.input), ['seed', 'simulator']);
+  const restoreSets = h.calls.filter((c) => c.args[1] === 'set').slice(TEMP_KEYS.length);
+  assert.deepEqual(
+    restoreSets.map((c) => [c.args[2], c.input]),
+    NEUTRAL_ORDER.map((k) => [k, NEUTRAL_INPUT[k] ?? '']),
+    'booleans false, weeks 0, every other key empty',
+  );
   assert.equal(h.calls.find((c) => c.args.join(' ').startsWith('variable set DATABASE_URL')).input, 'postgres://app:APPPW@postgres.railway.internal:5432/railway');
 
   assert.deepEqual(h.fake.calls.slice(0, 2), ['GET https://sim.example.test/healthz', 'GET https://api.example.test/readyz']);
@@ -302,15 +336,18 @@ test('review refuses a service left in seed mode and prints the exact recovery c
   for (const snapshot of [{ ...SNAPSHOT, CMD: 'seed' }, { ...SNAPSHOT, SEED_DEMO_RESET: 'true' }]) {
     const h = harness({ responders: reviewResponders({ snapshot }), files: { [ENV_PATH]: ENV_DEMO } });
     await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
-      for (const cmd of [
-        'railway variable delete SEED_DEMO_RESET --service simulator',
+      // Neutralize, rebuild, then delete, then the writers: the same order as the cleanup.
+      const ordered = [
+        'railway variable set SEED_DEMO_RESET=false --service simulator --skip-deploys',
         'railway variable set CMD=simulator --service simulator --skip-deploys',
         'railway up apps/server --path-as-root --service simulator --ci',
+        'railway variable delete SEED_DEMO_RESET --service simulator',
         'railway redeploy --service api --yes',
         'railway redeploy --service worker --yes',
-      ]) {
-        assert.ok(err.message.includes(cmd), `missing ${cmd}`);
-      }
+      ];
+      const at = ordered.map((cmd) => err.message.indexOf(cmd));
+      assert.ok(at.every((i) => i >= 0), `missing one of ${ordered}`);
+      assert.deepEqual([...at].sort((a, b) => a - b), at, 'recovery commands out of order');
       return true;
     });
     assert.ok(noMutation(h));
@@ -351,9 +388,11 @@ test('a signal mid-step only raises a flag: no cleanup starts until the step set
   assert.match(err.message, /interrupted/);
   const lines = argvs(h);
   const cleanupLines = lines.slice(lines.indexOf(UP('simulator')) + 1);
-  assert.equal(cleanupLines[0], del('SEED_DEMO_RESET'), 'the reset switch goes first');
+  // The id is captured right after the accepted upload, and the wait comes before anything else.
+  assert.deepEqual(cleanupLines.slice(0, 4), [LATEST, SEED_LOGS, set('SEED_DEMO_RESET'), set('CMD')]);
   const rebuildAt = cleanupLines.indexOf(UP('simulator'));
-  assert.ok(rebuildAt > cleanupLines.indexOf(set('CMD')));
+  assert.ok(!cleanupLines.slice(0, rebuildAt).some(isDeployTrigger), 'no delete or redeploy before the rebuild');
+  assert.ok(cleanupLines.indexOf(del('SEED_DEMO_RESET')) > rebuildAt);
   assert.ok(cleanupLines.indexOf('railway redeploy --service api --yes') > rebuildAt);
   assert.ok(cleanupLines.indexOf('railway redeploy --service worker --yes') > rebuildAt);
   assert.deepEqual(h.exits, [130]);
@@ -395,17 +434,9 @@ test('a signal during "down worker" does not redeploy worker before the down com
 test('cleanup waits on the seed deployment id, not "latest", before any delete, rebuild or redeploy', async () => {
   let h;
   let logReads = 0;
-  let deleted = false;
   const responders = [
     (cmd, args) => {
       const line = args.join(' ');
-      if (line.startsWith('variable delete')) deleted = true; // a delete starts a new simulator deployment
-      if (line.startsWith('deployment list --service simulator --limit 1')) {
-        return { stdout: JSON.stringify([{ id: deleted ? 'dep-new' : 'dep-seed', status: 'SUCCESS' }]) };
-      }
-      if (line.startsWith('deployment list --service simulator --limit 20')) {
-        return { stdout: JSON.stringify([{ id: 'dep-new', status: 'SUCCESS' }, { id: 'dep-seed', status: 'SUCCESS' }]) };
-      }
       if (line.startsWith('logs dep-seed')) {
         logReads += 1;
         if (logReads === 2) for (let i = 0; i < 3; i += 1) h.signals.emit('SIGINT'); // the operator hammers Ctrl+C
@@ -421,11 +452,12 @@ test('cleanup waits on the seed deployment id, not "latest", before any delete, 
 
   const lines = argvs(h);
   const fifthRead = lines.map((l, i) => [l, i]).filter(([l]) => l.startsWith('railway logs dep-seed')).at(4)[1];
-  assert.ok(!lines.slice(0, fifthRead).some((l) => l.includes('variable delete') || l.includes('redeploy')));
+  assert.ok(!lines.slice(0, fifthRead).some(isDeployTrigger));
+  assert.ok(lines.indexOf(set('SEED_DEMO_RESET'), lines.indexOf(UP('simulator'))) > fifthRead, 'no variable change before the wait ends');
   assert.equal(lines.filter((l) => l === UP('simulator')).length, 2);
-  assert.ok(lines.indexOf(del('SEED_DEMO_RESET')) > fifthRead);
+  assert.ok(lines.indexOf(del('SEED_DEMO_RESET')) > lines.lastIndexOf(UP('simulator')));
   assert.ok(lines.indexOf('railway redeploy --service api --yes') > lines.lastIndexOf(UP('simulator')));
-  assert.ok(!lines.some((l) => l.startsWith('railway logs dep-new')), 'never waits on the deployment a delete created');
+  assert.ok(!lines.some((l) => l.startsWith('railway logs dep-sim')), 'never waits on the rebuild');
   assert.equal(h.logs.filter((l) => l === 'cleanup in progress, please wait').length, 1);
   assert.equal(h.logs.filter((l) => l.startsWith('interrupt received')).length, 1);
   assert.deepEqual(h.exits, [130]);
@@ -482,12 +514,12 @@ test('a failure after the down names the redeploy and up commands for api and wo
   });
 });
 
-test('review restores the variables and rebuilds when the seed build fails', async () => {
-  const h = harness({ responders: reviewResponders({ failOn: 'up apps/server' }), files: { [ENV_PATH]: ENV_DEMO } });
-  // The same failing `up` serves the rebuild, so cleanup problems are reported too.
+test('review restores the variables and rebuilds when the seed build fails and Railway did not accept it', async () => {
+  const h = harness({ responders: reviewResponders({ upFails: [1], seedUpAccepted: false }), files: { [ENV_PATH]: ENV_DEMO } });
   await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /build the seed image failed/);
   const lines = argvs(h);
-  assert.ok(lines.includes(del('SEED_DEMO_RESET')));
+  assert.ok(!lines.some((l) => l.startsWith('railway logs')), 'the latest deployment is still the baseline: no wait');
+  assert.ok(lines.indexOf(del('SEED_DEMO_RESET')) > lines.lastIndexOf(UP('simulator')));
   assert.ok(lines.includes(set('CMD')));
   assert.ok(lines.includes('railway redeploy --service api --yes'));
   assert.ok(lines.includes('railway redeploy --service worker --yes'));
@@ -542,6 +574,135 @@ test('no log line, error or argv contains a secret value', async () => {
   }
   for (const secret of SECRETS) assert.ok(!message.includes(secret), `an error has ${secret}`);
   assert.ok(!local.logs.join('\n').includes('MIGPW'));
+});
+
+// ---- fix round 4: the restore order and the seed id -------------------
+
+const afterSeedUp = (lines) => lines.slice(lines.indexOf(UP('simulator')) + 1);
+
+test('Ctrl+C kills the seed upload (non-zero exit) after Railway accepted it: cleanup still waits on the new deployment first', async () => {
+  const gate = makeGate((line) => line === UP('simulator'));
+  const h = harness({ responders: reviewResponders({ upFails: [1] }), files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGINT');
+  gate.open();
+  await settled;
+  const rest = afterSeedUp(argvs(h));
+  assert.deepEqual(rest.slice(0, 3), [LATEST, SEED_LOGS, set('SEED_DEMO_RESET')], 'look the id up, wait, then neutralize');
+  assert.deepEqual(h.exits, [130]);
+});
+
+test('the seed id lookup fails right after the upload: cleanup looks it up again before anything else', async () => {
+  let latestCalls = 0;
+  const responders = [
+    (cmd, args) => {
+      if (args.join(' ') !== 'deployment list --service simulator --limit 1 --json') return null;
+      latestCalls += 1;
+      return latestCalls >= 2 && latestCalls <= 4 ? { code: 1, stderr: 'net' } : null; // 3 failed tries after the upload
+    },
+    ...reviewResponders(),
+  ];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /list the simulator deployments failed/);
+  const rest = afterSeedUp(argvs(h));
+  assert.deepEqual(rest.slice(0, 5), [LATEST, LATEST, LATEST, LATEST, SEED_LOGS]);
+  assert.equal(rest[5], set('SEED_DEMO_RESET'));
+});
+
+test('the seed id cannot be learnt at all: nothing is touched and api and worker stay down', async () => {
+  const responders = [
+    (cmd, args) => (args.join(' ') === 'deployment list --service simulator --limit 1 --json' && h.calls.some((c) => c.args[0] === 'up') ? { code: 1 } : null),
+    ...reviewResponders(),
+  ];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /NOT redeployed/);
+  const rest = afterSeedUp(argvs(h));
+  assert.ok(rest.every((l) => l === LATEST), `only lookups after the upload, got ${rest}`);
+});
+
+test('a rebuild that fails or crashes leaves the temporary keys in place (no delete) and still brings the writers back', async () => {
+  for (const opts of [{ upFails: [2] }, { simStatus: 'CRASHED' }]) {
+    const h = harness({ responders: reviewResponders(opts), files: { [ENV_PATH]: ENV_DEMO } });
+    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /rebuild the simulator/);
+    const lines = argvs(h);
+    assert.ok(!lines.some((l) => l.includes('variable delete')), `a delete ran (${JSON.stringify(opts)})`);
+    assert.ok(lines.includes('railway redeploy --service api --yes'));
+    assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  }
+});
+
+test('a failed neutralize of SEED_DEMO_RESET or CMD leaves the service armed: no rebuild, delete or redeploy', async () => {
+  for (const [key, value] of [['SEED_DEMO_RESET', 'false'], ['CMD', 'simulator']]) {
+    const responders = [(cmd, args, opts) => (args[1] === 'set' && args[2] === key && opts?.input === value ? { code: 1 } : null), ...reviewResponders()];
+    const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /NOT redeployed/);
+    const rest = afterSeedUp(argvs(h));
+    assert.ok(!rest.includes(UP('simulator')), `${key}: rebuilt`);
+    assert.ok(!rest.some(isDeployTrigger), `${key}: a delete or redeploy ran`);
+  }
+});
+
+test('the cleanup wait retries a failed log read and a non-JSON deployment list', async () => {
+  const gate = makeGate((line) => line === UP('simulator'));
+  let logReads = 0;
+  let byIdReads = 0;
+  const responders = [
+    (cmd, args) => {
+      const line = args.join(' ');
+      if (line.startsWith('logs dep-seed')) {
+        logReads += 1;
+        if (logReads === 1) return { code: 1, stderr: 'net' };
+        return { stdout: logReads >= 3 ? SEED_OK : '' };
+      }
+      if (line.startsWith('deployment list --service simulator --limit 20')) {
+        byIdReads += 1;
+        if (byIdReads === 1) return { stdout: 'Error: rate limited' };
+      }
+      return null;
+    },
+    ...reviewResponders(),
+  ];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGINT');
+  gate.open();
+  await settled;
+  const lines = argvs(h);
+  assert.ok(lines.includes('railway redeploy --service api --yes'), 'the restore finished');
+  assert.match(h.logs.find((l) => l.startsWith('reset: interrupted')), /^reset: interrupted; services restored$/);
+});
+
+test('three failed log reads in a row end the wait on the no-redeploy branch, and the log says nothing was restored', async () => {
+  const gate = makeGate((line) => line === UP('simulator'));
+  const responders = [(cmd, args) => (args.join(' ').startsWith('logs dep-seed') ? { code: 1, stderr: 'net' } : null), ...reviewResponders()];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGINT');
+  gate.open();
+  await settled;
+  const rest = afterSeedUp(argvs(h));
+  assert.deepEqual(rest, [LATEST, SEED_LOGS, SEED_LOGS, SEED_LOGS]);
+  const line = h.logs.find((l) => l.startsWith('reset: interrupted'));
+  assert.match(line, /nothing was restored/);
+  assert.match(line, /api and worker are still down/);
+  assert.ok(!line.includes('services restored'));
+});
+
+test('an interrupted seed that times out logs that nothing was restored', async () => {
+  const gate = makeGate((line) => line === UP('simulator'));
+  const h = harness({ responders: reviewResponders({ seedLogs: '{"msg":"demo reset applied"}' }), files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGINT');
+  gate.open();
+  await settled;
+  const line = h.logs.find((l) => l.startsWith('reset: interrupted'));
+  assert.match(line, /timed out waiting for the seed/);
+  assert.match(line, /nothing was restored/);
+  assert.ok(!afterSeedUp(argvs(h)).some((l) => l.includes('variable') || isDeployTrigger(l)));
 });
 
 test('parseEnvFile skips comments and strips quotes', () => {
