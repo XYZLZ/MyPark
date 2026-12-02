@@ -330,6 +330,13 @@ func TestLoadSeedDemo_ResetRefusesConnectionOverridesInTheQuery(t *testing.T) {
 		{"key case", app + "?HOST=prod.internal", owner},
 		{"after other params", app + "?sslmode=disable&Port=6543", owner},
 		{"unix socket", app, "postgres:///mypark?host=/var/run/postgresql"},
+		{"semicolon in a query value", "postgres://db.internal/mypark?dbname=prod;x", owner},
+		{"semicolon, owner side", app, "postgres://mypark_migrator@db.internal/mypark?dbname=prod;x"},
+		{"at sign after the query mark", "postgres://db.internal?x=@evil.internal", owner},
+		{"at sign after the fragment mark", "postgres://db.internal#@evil.internal", owner},
+		{"at sign, owner side", app, "postgres://db.internal?x=@evil.internal"},
+		{"multi-host", "postgres://mypark_app@db.internal:5432,other.internal:5432/mypark", owner},
+		{"multi-host, owner side", app, "postgres://mypark_migrator@db.internal:5432,other.internal:5432/mypark"},
 	} {
 		_, err := config.LoadSeedDemo(seedEnv(demoResetEnv(map[string]string{
 			"DATABASE_URL": tc.appURL, "MIGRATOR_DATABASE_URL": tc.ownerURL,
@@ -338,7 +345,7 @@ func TestLoadSeedDemo_ResetRefusesConnectionOverridesInTheQuery(t *testing.T) {
 			t.Errorf("%s: error = %v, want one naming both variables", tc.name, err)
 			continue
 		}
-		for _, leak := range []string{"4pp-s3cret", "m1grat0r", "prod.internal", "6543", "10.0.0.9", "/var/run"} {
+		for _, leak := range []string{"4pp-s3cret", "m1grat0r", "prod.internal", "6543", "10.0.0.9", "/var/run", "evil.internal", "other.internal", "prod;x"} {
 			if strings.Contains(err.Error(), leak) {
 				t.Errorf("%s: error echoes %q: %v", tc.name, leak, err)
 			}

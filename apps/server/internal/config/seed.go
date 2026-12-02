@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-playground/validator/v10"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/secret"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/secretbox"
@@ -423,27 +424,44 @@ func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
 }
 
 // dbIdentity is the part of a connection URL that names a database: host,
-// port and database name. Credentials are left out on purpose.
+// port and database name, as the connection itself reads them. Credentials
+// are left out on purpose.
 //
-// It fails closed (ok=false, so the reset is refused) whenever the netloc is
-// not the whole story: pgx applies query parameters after it, so host,
-// hostaddr, port, dbname, database or service in the query (any case) can
-// send the connection elsewhere. Unix-socket URLs, which have no TCP host,
-// are refused too, since the demo target is TCP.
+// It asks pgconn.ParseConfig, the parser the real connection uses, because
+// net/url disagrees with it (a ";" in a query value, an "@" after the
+// netloc), and a guard that parses differently from the connection fails
+// open. It fails closed (ok=false, so the reset is refused) when the parse
+// errors, when the URL lists several hosts, and when the host is empty or a
+// path: unix-socket URLs are refused since the demo target is TCP.
+//
+// It also refuses any URL whose query names host, hostaddr, port, dbname,
+// database or service, even when both URLs agree: those keys override the
+// netloc, so the identity would no longer be readable from the URL alone.
 func dbIdentity(raw string) (string, bool) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || strings.HasPrefix(u.Hostname(), "/") {
+	cfg, err := pgconn.ParseConfig(raw)
+	if err != nil || cfg.Host == "" || strings.HasPrefix(cfg.Host, "/") {
 		return "", false
 	}
-	for key := range u.Query() {
-		switch strings.ToLower(key) {
-		case "host", "hostaddr", "port", "dbname", "database", "service":
+	// With sslmode=prefer (the default) pgconn adds a plaintext fallback to
+	// the same host and port; only a fallback that names another one is a
+	// multi-host URL.
+	for _, fb := range cfg.Fallbacks {
+		if fb.Host != cfg.Host || fb.Port != cfg.Port {
 			return "", false
 		}
 	}
-	port := u.Port()
-	if port == "" {
-		port = "5432"
+	if _, query, found := strings.Cut(raw, "?"); found {
+		// Split on "&" only, like pgx: url.Query would drop a pair that holds ";".
+		for pair := range strings.SplitSeq(query, "&") {
+			key, _, _ := strings.Cut(pair, "=")
+			if k, err := url.QueryUnescape(key); err == nil {
+				key = k
+			}
+			switch strings.ToLower(key) {
+			case "host", "hostaddr", "port", "dbname", "database", "service":
+				return "", false
+			}
+		}
 	}
-	return strings.ToLower(u.Hostname()) + ":" + port + "/" + strings.TrimPrefix(u.Path, "/"), true
+	return fmt.Sprintf("%s:%d/%s", strings.ToLower(cfg.Host), cfg.Port, cfg.Database), true
 }
