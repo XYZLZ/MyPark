@@ -257,6 +257,8 @@ services:
       # package-lock.json.
       context: ../..
       dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_DEV_QR_COPY: ${NEXT_PUBLIC_DEV_QR_COPY:-false} # demo builds only
     image: mypark/web:${VERSION:-dev}
     environment:
       # Pinned to the compose network: a host-shell API_INTERNAL_URL (localhost) would point the container at itself.

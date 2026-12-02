@@ -18,6 +18,10 @@ RUN npm ci --no-audit --no-fund
 
 COPY packages/contracts packages/contracts
 COPY apps/web apps/web
+# Build-time flag (inlined into the client bundle): only a build made on purpose for the demo
+# sets it to true; the default must stay false.
+ARG NEXT_PUBLIC_DEV_QR_COPY=false
+ENV NEXT_PUBLIC_DEV_QR_COPY=$NEXT_PUBLIC_DEV_QR_COPY
 RUN npm run build -w apps/web
 
 FROM node:22-alpine AS runtime
