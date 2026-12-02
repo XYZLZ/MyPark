@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { REVIEW_ENV_FILE, parseEnvFile, reset } from './reset.mjs';
+import { REVIEW_ENV_FILE, TEMP_SERVICE_KEYS, parseEnvFile, reset } from './reset.mjs';
 
 const SEED_OK = [
   '{"msg":"demo reset applied","tables":30}',
@@ -31,12 +31,17 @@ function fakeFetch({ healthy = true } = {}) {
   return { fetch, calls };
 }
 
-function harness({ responders = [], fetchOpts, files } = {}) {
+function harness({ responders = [], fetchOpts, files, gate } = {}) {
   const calls = [];
   const logs = [];
   let clock = Date.parse('2026-12-10T15:00:00Z');
   const exec = async (cmd, args, opts = {}) => {
     calls.push({ cmd, args, input: opts.input, cwd: opts.cwd });
+    if (gate && !gate.done && gate.match([cmd, ...args].join(' '))) {
+      gate.done = true;
+      gate.reached();
+      await gate.release;
+    }
     for (const r of responders) {
       const out = r(cmd, args);
       if (out) return { code: 0, stdout: '', stderr: '', ...out };
@@ -214,6 +219,7 @@ test('review: the exact railway sequence, then readiness polls, then prestage', 
     // Restore: SEED_DEMO_RESET first, then the rest. The snapshot holds CMD only.
     del('SEED_DEMO_RESET'),
     ...TEMP_KEYS.filter((k) => k !== 'SEED_DEMO_RESET').map((k) => (k === 'CMD' ? set('CMD') : del(k))),
+    'railway logs dep-seed --service simulator --deployment --lines 300', // the seed deployment is final
     UP('simulator'),
     'railway redeploy --service api --yes',
     'railway redeploy --service worker --yes',
@@ -312,22 +318,120 @@ test('review refuses a service left in seed mode and prints the exact recovery c
   }
 });
 
-test('a SIGINT during the seed wait restores the services, exits non-zero and removes the handlers', async () => {
-  let h;
-  const responders = reviewResponders({ seedLogs: '{"msg":"starting"}', onLogs: () => h.signals.emit('SIGINT') });
-  h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
-  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /interrupted/);
-  await new Promise((r) => setImmediate(r));
+/** A gate that holds the first command matching `match` until released. */
+function makeGate(match) {
+  let release;
+  let reached;
+  return {
+    match,
+    done: false,
+    release: new Promise((r) => (release = r)),
+    arrived: new Promise((r) => (reached = r)),
+    reached: () => reached(),
+    open: () => release(),
+  };
+}
+const tick = () => new Promise((r) => setImmediate(r));
 
+test('a signal mid-step only raises a flag: no cleanup starts until the step settles, then cleanup order and exit 130', async () => {
+  const gate = makeGate((line) => line === UP('simulator'));
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  const before = h.calls.length;
+  h.signals.emit('SIGINT');
+  h.signals.emit('SIGTERM');
+  await tick();
+  await tick();
+  assert.equal(h.calls.length, before, 'nothing ran while the seed build was in flight');
+  assert.equal(h.logs.filter((l) => l.startsWith('interrupt received')).length, 1, 'logged once');
+  assert.deepEqual(h.exits, []);
+
+  gate.open();
+  const err = await settled;
+  assert.match(err.message, /interrupted/);
   const lines = argvs(h);
-  assert.equal(lines.filter((l) => l === del('SEED_DEMO_RESET')).length, 1, 'cleanup ran once');
-  assert.ok(lines.includes(set('CMD')));
-  assert.equal(lines.filter((l) => l === UP('simulator')).length, 2, 'seed build then rebuild');
-  assert.ok(lines.includes('railway redeploy --service api --yes'));
-  assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  const cleanupLines = lines.slice(lines.indexOf(UP('simulator')) + 1);
+  assert.equal(cleanupLines[0], del('SEED_DEMO_RESET'), 'the reset switch goes first');
+  const rebuildAt = cleanupLines.indexOf(UP('simulator'));
+  assert.ok(rebuildAt > cleanupLines.indexOf(set('CMD')));
+  assert.ok(cleanupLines.indexOf('railway redeploy --service api --yes') > rebuildAt);
+  assert.ok(cleanupLines.indexOf('railway redeploy --service worker --yes') > rebuildAt);
   assert.deepEqual(h.exits, [130]);
   assert.equal(h.handlers.size, 0);
   assert.equal(h.fake.calls.length, 0, 'no prestage');
+});
+
+test('a signal during "set SEED_DEMO_RESET": the delete comes after the set has finished', async () => {
+  const gate = makeGate((line) => line === set('SEED_DEMO_RESET'));
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGTERM');
+  await tick();
+  assert.equal(argvs(h).at(-1), set('SEED_DEMO_RESET'), 'the set is still the last command');
+  gate.open();
+  await settled;
+  const lines = argvs(h);
+  assert.ok(lines.lastIndexOf(del('SEED_DEMO_RESET')) > lines.indexOf(set('SEED_DEMO_RESET')));
+  assert.deepEqual(h.exits, [130]);
+});
+
+test('a signal during "down worker" does not redeploy worker before the down completes', async () => {
+  const gate = makeGate((line) => line === 'railway down --service worker --yes');
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGINT');
+  await tick();
+  assert.ok(!argvs(h).some((l) => l.includes('redeploy')));
+  gate.open();
+  await settled;
+  const lines = argvs(h);
+  assert.ok(lines.indexOf('railway redeploy --service worker --yes') > lines.indexOf('railway down --service worker --yes'));
+  assert.ok(!lines.includes(UP('simulator')), 'no seed build was started');
+  assert.deepEqual(h.exits, [130]);
+});
+
+test('cleanup waits for an accepted seed deployment to finish before bringing api and worker back (Minor B)', async () => {
+  let reads = 0;
+  const responders = [
+    (cmd, args) => {
+      // The deployment stays BUILDING for a few reads, and its logs show no proof, until it crashes.
+      if (cmd === 'railway' && args.join(' ').startsWith('deployment list')) {
+        reads += 1;
+        return { stdout: JSON.stringify([{ id: 'dep-seed', status: reads < 5 ? 'BUILDING' : 'CRASHED' }]) };
+      }
+      return null;
+    },
+    ...reviewResponders({ seedLogs: '{"msg":"starting"}' }),
+  ];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /ended CRASHED|timed out/);
+  const lines = argvs(h);
+  assert.ok(h.logs.includes('reset: waiting for the seed deployment to finish'));
+  const rebuildAt = lines.lastIndexOf(UP('simulator'));
+  assert.ok(lines.lastIndexOf('railway deployment list --service simulator --limit 1 --json') < rebuildAt, 'the wait ends before the rebuild');
+  assert.ok(rebuildAt < lines.indexOf('railway redeploy --service api --yes'));
+});
+
+test('review refuses when any temporary seed key is left on the simulator; the recovery text deletes every key the reset sets', async () => {
+  for (const key of ['MIGRATOR_DATABASE_URL', 'SEED_DEMO_STATES', 'SEED_DEMO_PASSWORD', 'SEED_DEMO_RESET']) {
+    const h = harness({ responders: reviewResponders({ snapshot: { ...SNAPSHOT, [key]: 'x' } }), files: { [ENV_PATH]: ENV_DEMO } });
+    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+      assert.ok(err.message.includes(key));
+      for (const k of TEMP_SERVICE_KEYS.filter((k) => k !== 'CMD')) {
+        assert.ok(err.message.includes(`railway variable delete ${k} --service simulator`), `recovery lacks delete ${k}`);
+      }
+      return true;
+    });
+    assert.ok(noMutation(h));
+  }
+  // Every key the reset really sets comes from the shared constant.
+  const h = harness({ responders: reviewResponders(), files: { [ENV_PATH]: ENV_DEMO } });
+  await reset({ venue: 'review', env: {}, ...h.deps });
+  const setKeys = h.calls.filter((c) => c.args[0] === 'variable' && c.args[1] === 'set').map((c) => c.args[2]);
+  for (const k of new Set(setKeys)) assert.ok(TEMP_SERVICE_KEYS.includes(k), `${k} missing from the shared constant`);
 });
 
 test('handlers are installed only once the checks passed, and a SIGTERM is handled too', async () => {

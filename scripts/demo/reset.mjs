@@ -27,6 +27,7 @@ export const SEED_PROOF_LINES = ['demo reset applied', 'simulator fleet seeded']
 const STATES_PROOF_LINES = ['demo states seeded', 'demo states skipped'];
 
 const POLL_MS = 5_000;
+const FINAL_STATUSES = ['FAILED', 'CRASHED', 'REMOVED', 'SKIPPED', 'COMPLETED'];
 const WAIT_MS = 5 * 60_000;
 
 // Needed from deploy/review/.env.demo (private *.railway.internal URLs: only
@@ -101,8 +102,19 @@ export function realExec(cmd, args, { cwd, env, input } = {}) {
 }
 
 /** The recovery steps for an interrupted or half-finished review reset (CLI 5.75.0). */
+/** Every variable the reset sets on the simulator service, in the order it sets them. */
+export const TEMP_SERVICE_KEYS = [
+  ...Object.keys(FIXED_SEED_VARS),
+  ...[...REQUIRED_REVIEW_KEYS, ...OPTIONAL_REVIEW_KEYS].filter((k) => !NOT_FOR_THE_SERVICE.has(k)),
+];
+// A normal simulator service has none of these; seeing one means a reset was
+// interrupted. The snapshot of the pre-reset state is not available to a later
+// run, so the guard refuses on the destructive switches and the owner URL only.
+export const SEED_MODE_MARKERS = ['MIGRATOR_DATABASE_URL', 'SEED_DEMO_RESET', 'SEED_DEMO_STATES', 'SEED_DEMO_PASSWORD'];
+const deleteOrder = ['SEED_DEMO_RESET', ...TEMP_SERVICE_KEYS.filter((k) => k !== 'SEED_DEMO_RESET' && k !== 'CMD')];
+
 export const RECOVERY_COMMANDS = [
-  'railway variable delete SEED_DEMO_RESET --service simulator',
+  ...deleteOrder.map((k) => `railway variable delete ${k} --service simulator`),
   'railway variable set CMD=simulator --service simulator --skip-deploys',
   'railway up apps/server --path-as-root --service simulator --ci',
   'railway redeploy --service api --yes',
@@ -237,8 +249,9 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   };
   const snapshot = await listVars('simulator');
   const apiVars = await listVars('api');
-  if (snapshot.CMD === 'seed' || Object.hasOwn(snapshot, 'SEED_DEMO_RESET')) {
-    throw new Error(`demo:reset: the simulator service still has seed settings from an interrupted run (CMD=seed or SEED_DEMO_RESET); refusing. ${recoveryText()}`);
+  const leftovers = SEED_MODE_MARKERS.filter((k) => Object.hasOwn(snapshot, k));
+  if (snapshot.CMD === 'seed' || leftovers.length) {
+    throw new Error(`demo:reset: the simulator service still has seed settings from an interrupted run (${[snapshot.CMD === 'seed' ? 'CMD=seed' : '', ...leftovers].filter(Boolean).join(', ')}); refusing. ${recoveryText()}`);
   }
   for (const [service, vars] of [['simulator', snapshot], ['api', apiVars]]) {
     if (vars.APP_ENV !== 'development') throw new Error(`demo:reset: the ${service} service must have APP_ENV=development (it has ${vars.APP_ENV ? `"${vars.APP_ENV}"` : 'none'}); refusing`);
@@ -263,6 +276,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   const touched = [];
   const stopped = [];
   let seedBuilt = false;
+  let seedDeploymentId = null;
   let primary = null;
   let interrupted = false;
   const live = () => {
@@ -288,6 +302,18 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
       else await attempt(`delete ${key}`, () => deleteVar(key));
     }
     if (seedBuilt) {
+      // Killing the CLI does not cancel an accepted deployment: let the seed end
+      // before anything else starts writing.
+      await attempt('wait for the seed deployment', async () => {
+        const id = seedDeploymentId ?? (await latestDeployment(step)).id;
+        log(`reset: waiting for the seed deployment to finish`);
+        await poll('the seed deployment to finish', async () => {
+          const logs = await step('read the seed logs', 'railway', ['logs', id, ...svc('simulator'), '--deployment', '--lines', '300'], { sensitive: true });
+          if (seedOutputOk(logs.stdout)) return true;
+          const current = await latestDeployment(step);
+          return current.id !== id || FINAL_STATUSES.includes(current.status);
+        });
+      });
       log('reset: rebuilding the simulator service');
       await attempt('rebuild the simulator', () => step('rebuild the simulator', 'railway', upArgs('simulator')));
     }
@@ -309,12 +335,12 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   const cleanupOnce = () => (cleaning ??= doCleanup());
 
   // Ctrl+C or a kill after the first change must not leave the seed settings behind.
-  const onSignal = async () => {
+  // The handler only raises a flag: the step in flight settles first, live()
+  // then throws into the catch below, and the one cleanup runs after it.
+  const onSignal = () => {
+    if (interrupted) return;
     interrupted = true;
-    log('reset: interrupted, restoring the services');
-    const problems = await cleanupOnce();
-    if (problems.length) log(`reset: cleanup problems: ${problems.join('; ')}. ${recoveryText()}`);
-    exit(130);
+    log('interrupt received; finishing the current step, then cleaning up');
   };
   const handlers = [['SIGINT', onSignal], ['SIGTERM', onSignal]];
   const uninstall = () => handlers.forEach(([name, fn]) => signals.off(name, fn));
@@ -342,6 +368,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     await step('build the seed image', 'railway', upArgs('simulator'));
     live();
     const deployment = await latestDeployment(step);
+    seedDeploymentId = deployment.id;
     log('reset: waiting for the seed to finish');
     await poll('the seed to report the reset', async () => {
       live();
@@ -357,8 +384,13 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   } catch (err) {
     primary = err;
   }
+  if (interrupted && !primary) primary = new Error('demo:reset: interrupted');
   const cleanup = await cleanupOnce();
   uninstall();
+  if (interrupted) {
+    log(`reset: interrupted; services restored${cleanup.length ? ` with problems: ${cleanup.join('; ')}. ${recoveryText()}` : ''}`);
+    exit(130);
+  }
 
   if (primary || cleanup.length) {
     const parts = [];
