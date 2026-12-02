@@ -734,6 +734,24 @@ test('Railway refusing an empty value is not a problem when the key is deleted a
   await assert.rejects(reset({ venue: 'review', env: {}, ...failed.deps }), /neutralize MIGRATOR_DATABASE_URL/);
 });
 
+test('an accepted seed upload whose id lookup still shows the baseline: api and worker stay down and nothing is touched', async () => {
+  // `up` exits 0, but `deployment list --limit 1` lags and keeps answering dep-old.
+  const responders = [
+    (cmd, args) => (args.join(' ') === 'deployment list --service simulator --limit 1 --json' ? { stdout: JSON.stringify([{ id: 'dep-old', status: 'SUCCESS' }]) } : null),
+    ...reviewResponders(),
+  ];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+    assert.match(err.message, /seed upload was accepted but its deployment could not be identified/);
+    assert.match(err.message, /dashboard/);
+    assert.match(err.message, /NOT redeployed/);
+    assert.ok(err.message.includes('railway redeploy --service api --yes'), 'the recovery text is printed');
+    return true;
+  });
+  const rest = afterSeedUp(argvs(h));
+  assert.ok(rest.every((l) => l === LATEST), `only lookups after the accepted upload, got ${rest}`);
+});
+
 test('parseEnvFile skips comments and strips quotes', () => {
   assert.deepEqual(parseEnvFile('# c\n\nA=1\nB="two words"\nC=x=y\r\n'), { A: '1', B: 'two words', C: 'x=y' });
 });

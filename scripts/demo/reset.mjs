@@ -291,6 +291,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   const touched = [];
   const stopped = [];
   let seedBuilt = false;
+  let seedAccepted = false; // the seed `up` exited 0: Railway has the deployment
   let baselineId = null;
   let seedDeploymentId = null;
   let seedDone = false;
@@ -384,7 +385,10 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
       try {
         const latest = await latestId();
         if (latest && latest !== baselineId) seedDeploymentId = latest;
+        // "Same id as the baseline" proves nothing was accepted only for a failed upload.
+        else if (seedAccepted) return stayDown('the seed upload was accepted but its deployment could not be identified (the deployment list still shows the one from before it): check the simulator deployments in the Railway dashboard first');
       } catch (err) {
+        if (seedAccepted) return stayDown(`the seed upload was accepted but its deployment could not be identified (${err.message.replace(/^demo:reset: /, '')}): check the simulator deployments in the Railway dashboard first`);
         return stayDown(`could not tell whether the seed deployment started: ${err.message.replace(/^demo:reset: /, '')}`);
       }
     }
@@ -489,6 +493,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     live(); // an interrupt during the lookup must not start the seed
     seedBuilt = true;
     await step('build the seed image', 'railway', upArgs('simulator'));
+    seedAccepted = true;
     // No live() before this: an accepted upload must be known by its id.
     const id = await latestId();
     if (!id || id === baselineId) throw new Error('demo:reset: no new simulator deployment found after the seed upload');
