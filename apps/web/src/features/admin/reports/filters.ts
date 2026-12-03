@@ -57,7 +57,7 @@ function dayNumber(day: string): number {
 }
 
 /** Inclusive number of days of the range. */
-function rangeDays(range: { from: string; to: string }): number {
+export function rangeDays(range: { from: string; to: string }): number {
   return dayNumber(range.to) - dayNumber(range.from) + 1;
 }
 

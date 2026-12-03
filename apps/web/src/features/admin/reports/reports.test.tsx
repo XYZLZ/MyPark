@@ -2,6 +2,7 @@ import {
   errorBody,
   heatmapFixture,
   occupancyHistoryFixture,
+  occupancyWeeklyFixture,
   peaksFixture,
   reservationPeriodsFixture,
   revenueSummaryFixture,
@@ -16,12 +17,19 @@ import { saveBlob } from './download';
 import { ReportsPage } from './ReportsPage';
 
 let search = '';
+/** Mirrors the browser URL in both places the code reads it: `useSearchParams` and `window.location`. */
+function setUrl(query: string) {
+  search = query;
+  window.history.replaceState(null, '', query ? `/?${query}` : '/');
+}
 vi.mock('./download', () => ({ saveBlob: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(search) }));
 
 beforeEach(() => {
-  search = '';
-  router.replace.mockClear();
+  setUrl('');
+  router.replace.mockReset();
+  // Like the real router: the URL changes, but a test decides when the page re-renders.
+  router.replace.mockImplementation((href: string) => setUrl(href.split('?')[1] ?? ''));
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-26T15:00:00Z') });
 });
 
@@ -75,15 +83,16 @@ describe('ReportsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '7 días' }));
     expect(router.replace).toHaveBeenCalledWith('/?range=7d');
-    search = 'range=7d';
+    setUrl('range=7d');
     view.rerender(<ReportsPage />);
     await waitFor(() => expect(callsTo(fetchMock, 'occupancy')).toHaveLength(2));
     expect(urlOf(fetchMock, 1).searchParams.get('from')).toBe('2026-11-20');
 
     router.replace.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Personalizado' }));
-    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-01' } });
-    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-11-10' } });
+    const custom = within(screen.getByRole('form', { name: 'Personalizado' }));
+    fireEvent.change(custom.getByLabelText('Desde'), { target: { value: '2026-11-01' } });
+    fireEvent.change(custom.getByLabelText('Hasta'), { target: { value: '2026-11-10' } });
     expect(router.replace).not.toHaveBeenCalled();
     expect(callsTo(fetchMock, 'occupancy')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
@@ -97,8 +106,9 @@ describe('ReportsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Personalizado' }));
 
     const apply = async (from: string, to: string, message: string) => {
-      fireEvent.change(screen.getByLabelText('Desde'), { target: { value: from } });
-      fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: to } });
+      const custom = within(screen.getByRole('form', { name: 'Personalizado' }));
+      fireEvent.change(custom.getByLabelText('Desde'), { target: { value: from } });
+      fireEvent.change(custom.getByLabelText('Hasta'), { target: { value: to } });
       fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
     };
@@ -143,11 +153,11 @@ describe('ReportsPage', () => {
     const peaks = await screen.findByRole('table', { name: 'Períodos pico' });
     const rows = within(peaks).getAllByRole('row').slice(1);
     expect(rows.map((r) => r.textContent)).toEqual([
-      '1Mié 11:00–12:0092 %',
-      '2Mar 12:00–13:0091 %',
-      '3Jue 10:00–11:0090 %',
-      '4Lun 13:00–14:0089 %',
-      '5Vie 11:00–12:0088 %',
+      '1Mié 11:00–12:0092 %96',
+      '2Mar 12:00–13:0091 %96',
+      '3Jue 10:00–11:0090 %96',
+      '4Lun 13:00–14:0089 %96',
+      '5Vie 11:00–12:0088 %96',
     ]);
     const help = screen.getByText('Cada vez que el parqueo llegó a 0 espacios libres.');
     const card = screen.getByText('Veces lleno').closest('[aria-describedby]')!;
@@ -308,5 +318,225 @@ describe('ReportsPage', () => {
     const revenue = (await screen.findByRole('heading', { name: 'Ingresos' })).closest('section')!;
     expect(within(revenue).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     expect(screen.queryByText('Estadías con ticket')).not.toBeInTheDocument();
+  });
+
+  describe('item filters', () => {
+    const startClock = () => {
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date('2026-11-26T15:00:00Z') });
+    };
+    const loadAll = async () => {
+      await screen.findByTestId('history-chart');
+      await screen.findByTestId('heatmap-chart');
+      await screen.findByText('Veces lleno');
+      await screen.findByText('Creadas');
+      await screen.findByText('Tarifas de reserva');
+    };
+    const OCC = 0;
+    const HM = 1;
+    const PK = 2;
+    const weekdayChips = (section: number) => within(screen.getAllByRole('group', { name: 'Días' })[section]!);
+    /** Lets the URL write happen, then re-renders as Next would and returns to real timers. */
+    const settle = (view: ReturnType<typeof renderWithProviders>, ms: number) => {
+      vi.advanceTimersByTime(ms);
+      vi.useRealTimers();
+      view.rerender(<ReportsPage />);
+    };
+    const csvAnswerFor = (name: string) =>
+      new Response('a,b\r\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` },
+      });
+    const withCsv = (url: string) => (url.includes('.csv') ? csvAnswerFor('x.csv') : ok()(url));
+    const csvUrls = (mock: ReturnType<typeof stubFetch>) =>
+      mock.mock.calls.map((c) => new URL(String(c[0]), 'http://x')).filter((u) => u.pathname.endsWith('.csv'));
+
+    test('five quick weekday toggles make one heatmap request', async () => {
+      const fetchMock = stubFetch(ok());
+      const view = renderWithProviders(<ReportsPage />);
+      await loadAll();
+      expect(callsTo(fetchMock, 'heatmap')).toHaveLength(1);
+
+      startClock();
+      for (const day of ['Lun', 'Mar', 'Mié', 'Jue', 'Vie']) fireEvent.click(weekdayChips(HM).getByRole('button', { name: day }));
+      vi.advanceTimersByTime(399);
+      expect(router.replace).not.toHaveBeenCalled();
+      settle(view, 1);
+      expect(router.replace).toHaveBeenCalledTimes(1);
+      expect(router.replace.mock.calls[0]![1]).toEqual({ scroll: false });
+      await waitFor(() => expect(callsTo(fetchMock, 'heatmap')).toHaveLength(2));
+      expect(callsTo(fetchMock, 'heatmap')[1]!.searchParams.get('weekdays')).toBe('1,2,3,4,5');
+    });
+
+    test('changing the heatmap filters does not refetch occupancy, peaks, reservations or revenue', async () => {
+      const fetchMock = stubFetch(ok());
+      const view = renderWithProviders(<ReportsPage />);
+      await loadAll();
+      startClock();
+      fireEvent.click(weekdayChips(HM).getByRole('button', { name: 'Sáb' }));
+      settle(view, 400);
+      await waitFor(() => expect(callsTo(fetchMock, 'heatmap')).toHaveLength(2));
+      for (const name of ['occupancy', 'peaks', 'reservations', 'revenue']) expect(callsTo(fetchMock, name)).toHaveLength(1);
+    });
+
+    test('the CSV request carries the same search as the view', async () => {
+      setUrl('occ_weekdays=6,7&occ_hour_from=8&hm_weekdays=1&hm_hour_to=18&pk_n=10&pk_weekdays=5');
+      const fetchMock = stubFetch(withCsv);
+      renderWithProviders(<ReportsPage />);
+      await loadAll();
+      const buttons = screen.getAllByRole('button', { name: 'Descargar CSV' });
+      expect(buttons).toHaveLength(5);
+      for (const button of buttons) fireEvent.click(button);
+      await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(5));
+      for (const name of ['occupancy', 'heatmap', 'peaks', 'reservations', 'revenue']) {
+        const view = callsTo(fetchMock, name).at(-1)!;
+        const csv = csvUrls(fetchMock).find((u) => u.pathname.endsWith(`${name}.csv`))!;
+        expect(csv.search).toBe(view.search);
+      }
+      expect(callsTo(fetchMock, 'heatmap')[0]!.searchParams.get('weekdays')).toBe('1');
+      expect(callsTo(fetchMock, 'heatmap')[0]!.searchParams.get('hour_to')).toBe('18');
+      expect(callsTo(fetchMock, 'occupancy')[0]!.searchParams.get('weekdays')).toBe('6,7');
+      expect(callsTo(fetchMock, 'peaks')[0]!.searchParams.get('n')).toBe('10');
+    });
+
+    test('changing the range keeps the item filters', async () => {
+      setUrl('hm_weekdays=1');
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      await loadAll();
+      fireEvent.click(screen.getByRole('button', { name: '7 días' }));
+      expect(router.replace).toHaveBeenCalledWith('/?range=7d&hm_weekdays=1');
+    });
+
+    test('two items changed within 400 ms both stay in the URL', async () => {
+      const fetchMock = stubFetch(ok());
+      const view = renderWithProviders(<ReportsPage />);
+      await loadAll();
+      startClock();
+      fireEvent.click(weekdayChips(HM).getByRole('button', { name: 'Lun' }));
+      vi.advanceTimersByTime(200);
+      fireEvent.change(screen.getByLabelText('Mostrar'), { target: { value: '10' } });
+      vi.advanceTimersByTime(200);
+      expect(router.replace).toHaveBeenCalledTimes(1);
+      settle(view, 200);
+      expect(router.replace).toHaveBeenCalledTimes(2);
+      expect(search).toContain('hm_weekdays=1');
+      expect(search).toContain('pk_n=10');
+      await waitFor(() => expect(callsTo(fetchMock, 'peaks')).toHaveLength(2));
+      expect(callsTo(fetchMock, 'heatmap')).toHaveLength(2);
+      expect(callsTo(fetchMock, 'occupancy')).toHaveLength(1);
+    });
+
+    test('a bucket too fine for the new range falls back to automatic without a request', async () => {
+      setUrl('range=7d&occ_bucket=5m');
+      const fetchMock = stubFetch(ok());
+      const view = renderWithProviders(<ReportsPage />);
+      await screen.findByTestId('history-chart');
+      expect(callsTo(fetchMock, 'occupancy')[0]!.searchParams.get('bucket')).toBe('5m');
+      expect(screen.getByLabelText('Agrupar por')).toHaveValue('5m');
+
+      setUrl('range=8w&occ_bucket=5m');
+      view.rerender(<ReportsPage />);
+      const select = screen.getByLabelText('Agrupar por');
+      await waitFor(() => expect(select).toHaveValue('auto'));
+      const fine = within(select).getByRole('option', { name: /5 minutos/ });
+      expect(fine).toBeDisabled();
+      expect(fine).toHaveAttribute('title', 'No disponible para este rango');
+      expect(fine).toHaveTextContent('No disponible para este rango');
+      await waitFor(() => expect(callsTo(fetchMock, 'occupancy')).toHaveLength(2));
+      expect(callsTo(fetchMock, 'occupancy')[1]!.searchParams.has('bucket')).toBe(false);
+    });
+
+    test('the hour selects cannot form an inverted range', async () => {
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      await loadAll();
+      const hours = within(screen.getAllByRole('group', { name: 'Horario' })[0]!);
+      fireEvent.change(hours.getByLabelText('Desde'), { target: { value: '10' } });
+      const disabled = (select: HTMLElement) =>
+        within(select)
+          .getAllByRole('option')
+          .filter((o) => (o as HTMLOptionElement).disabled)
+          .map((o) => o.textContent);
+      expect(disabled(hours.getByLabelText('Hasta'))).toEqual(['01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00', '08:00', '09:00', '10:00']);
+      fireEvent.change(hours.getByLabelText('Hasta'), { target: { value: '12' } });
+      expect(disabled(hours.getByLabelText('Desde'))).toEqual(['12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00']);
+    });
+
+    test('peaks offers 5, 10 and 20 and sends n', async () => {
+      const fetchMock = stubFetch(withCsv);
+      const view = renderWithProviders(<ReportsPage />);
+      await loadAll();
+      const select = screen.getByLabelText('Mostrar');
+      expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Los 5 principales', 'Los 10 principales', 'Los 20 principales']);
+      startClock();
+      fireEvent.change(select, { target: { value: '10' } });
+      settle(view, 400);
+      await waitFor(() => expect(callsTo(fetchMock, 'peaks')).toHaveLength(2));
+      expect(callsTo(fetchMock, 'peaks')[1]!.searchParams.get('n')).toBe('10');
+      const peaksPanel = screen.getByRole('heading', { name: 'Períodos pico' }).closest('section')!;
+      fireEvent.click(within(peaksPanel).getByRole('button', { name: 'Descargar CSV' }));
+      await waitFor(() => expect(saveBlob).toHaveBeenCalled());
+      expect(csvUrls(fetchMock).find((u) => u.pathname.endsWith('peaks.csv'))!.searchParams.get('n')).toBe('10');
+    });
+
+    test('weekly occupancy draws one point per week', async () => {
+      stubFetch((url: string) => (pathOf(url) === 'occupancy' ? jsonResponse(200, successBody(occupancyWeeklyFixture)) : ok()(url)));
+      renderWithProviders(<ReportsPage />);
+      await screen.findByTestId('history-chart');
+      fireEvent.click(screen.getAllByRole('button', { name: 'Tabla' })[0]!);
+      const table = await screen.findByRole('table', { name: 'Ocupación en el período' });
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    test('the history table shows every CSV column', async () => {
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      await screen.findByTestId('history-chart');
+      fireEvent.click(screen.getAllByRole('button', { name: 'Tabla' })[0]!);
+      const table = await screen.findByRole('table', { name: 'Ocupación en el período' });
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+        'Período',
+        'Ocupados (promedio)',
+        'Disponibles (promedio)',
+        'Capacidad efectiva (promedio)',
+        'Ocupación',
+        'Muestras',
+      ]);
+      const first = within(table).getAllByRole('row')[1]!;
+      expect(first).toHaveTextContent('61.5');
+      expect(within(first).getAllByRole('cell').at(-1)).toHaveTextContent('12');
+    });
+
+    test('the peaks table shows the samples column', async () => {
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      const table = await screen.findByRole('table', { name: 'Períodos pico' });
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['#', 'Día y hora', 'Ocupación', 'Muestras']);
+      expect(within(within(table).getAllByRole('row')[1]!).getAllByRole('cell').at(-1)).toHaveTextContent('96');
+    });
+
+    test('the heatmap table shows the samples under each percent', async () => {
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      await screen.findByTestId('heatmap-chart');
+      fireEvent.click(screen.getAllByRole('button', { name: 'Tabla' })[1]!);
+      const table = screen.getByRole('table', { name: 'Ocupación por día y hora' });
+      expect(within(table).getAllByText('96 muestras').length).toBeGreaterThan(100);
+    });
+
+    test('filter chips are toggle buttons in a labelled group', async () => {
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      await loadAll();
+      expect(screen.getAllByRole('group', { name: 'Días' })).toHaveLength(3);
+      const monday = weekdayChips(OCC).getByRole('button', { name: 'Lun' });
+      expect(monday).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(monday);
+      expect(monday).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(monday);
+      expect(monday).toHaveAttribute('aria-pressed', 'false');
+      expect(weekdayChips(PK).getByRole('button', { name: 'Lun' })).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 });

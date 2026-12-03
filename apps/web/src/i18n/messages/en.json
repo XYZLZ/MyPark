@@ -1556,7 +1556,9 @@
         "capacity": "Effective capacity (average)",
         "percent": "Occupancy",
         "empty": "There is no occupancy data in this period.",
-        "loading": "Loading the occupancy history…"
+        "loading": "Loading the occupancy history…",
+        "available": "Available (average)",
+        "samples": "Samples"
       },
       "percent": "{n}%",
       "weekday": {
@@ -1592,7 +1594,8 @@
         "timesFullHelp": "Each time the lot reached 0 free spaces.",
         "empty": "There are no peak periods in this range.",
         "emptyTable": "There are no peak periods with data in this range.",
-        "loading": "Loading the peak periods…"
+        "loading": "Loading the peak periods…",
+        "samples": "Samples"
       },
       "reservations": {
         "title": "Reservations",
@@ -1633,6 +1636,44 @@
           "peaks": "Peak periods",
           "reservations": "Reservations",
           "revenue": "Revenue"
+        }
+      },
+      "filters": {
+        "weekdays": "Days",
+        "weekdaysHint": "None selected: every day.",
+        "hours": "Hours",
+        "hourFrom": "From",
+        "hourTo": "Until",
+        "bucket": "Group by",
+        "bucketOption": {
+          "auto": "Automatic",
+          "5m": "5 minutes",
+          "1h": "Hour",
+          "1d": "Day",
+          "1w": "Week"
+        },
+        "bucketTooFine": "Not available for this range",
+        "count": "Show",
+        "countOption": "Top {n}",
+        "status": "Status",
+        "refundReason": "Refund reason",
+        "group": "Group by",
+        "groupOption": {
+          "none": "No grouping",
+          "day": "Day",
+          "week": "Week",
+          "month": "Month"
+        },
+        "source": "Source",
+        "sourceOption": {
+          "reservation": "Reservations",
+          "ticket": "Dispenser tickets",
+          "desk_ticket": "Desk tickets"
+        },
+        "method": "Method",
+        "methodOption": {
+          "gateway_sim": "Card",
+          "cash": "Cash"
         }
       }
     }

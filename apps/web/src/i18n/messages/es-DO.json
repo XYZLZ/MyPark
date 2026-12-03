@@ -1556,7 +1556,9 @@
         "capacity": "Capacidad efectiva (promedio)",
         "percent": "Ocupación",
         "empty": "No hay datos de ocupación en este período.",
-        "loading": "Cargando el historial de ocupación…"
+        "loading": "Cargando el historial de ocupación…",
+        "available": "Disponibles (promedio)",
+        "samples": "Muestras"
       },
       "percent": "{n} %",
       "weekday": {
@@ -1592,7 +1594,8 @@
         "timesFullHelp": "Cada vez que el parqueo llegó a 0 espacios libres.",
         "empty": "No hay períodos pico en este rango.",
         "emptyTable": "No hay períodos pico con datos en este rango.",
-        "loading": "Cargando los períodos pico…"
+        "loading": "Cargando los períodos pico…",
+        "samples": "Muestras"
       },
       "reservations": {
         "title": "Reservas",
@@ -1633,6 +1636,44 @@
           "peaks": "Períodos pico",
           "reservations": "Reservas",
           "revenue": "Ingresos"
+        }
+      },
+      "filters": {
+        "weekdays": "Días",
+        "weekdaysHint": "Sin selección: todos los días.",
+        "hours": "Horario",
+        "hourFrom": "Desde",
+        "hourTo": "Hasta",
+        "bucket": "Agrupar por",
+        "bucketOption": {
+          "auto": "Automático",
+          "5m": "5 minutos",
+          "1h": "Hora",
+          "1d": "Día",
+          "1w": "Semana"
+        },
+        "bucketTooFine": "No disponible para este rango",
+        "count": "Mostrar",
+        "countOption": "Los {n} principales",
+        "status": "Estado",
+        "refundReason": "Motivo del reembolso",
+        "group": "Agrupar por",
+        "groupOption": {
+          "none": "Sin agrupar",
+          "day": "Día",
+          "week": "Semana",
+          "month": "Mes"
+        },
+        "source": "Origen",
+        "sourceOption": {
+          "reservation": "Reservas",
+          "ticket": "Tickets del dispensador",
+          "desk_ticket": "Tickets del mostrador"
+        },
+        "method": "Método",
+        "methodOption": {
+          "gateway_sim": "Tarjeta",
+          "cash": "Efectivo"
         }
       }
     }

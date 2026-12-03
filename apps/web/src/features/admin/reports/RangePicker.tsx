@@ -7,6 +7,7 @@ import { inputClass } from '@/components/ui/Field';
 import { usePathname, useRouter } from '@/i18n/navigation';
 import { isDay, presetRange, rangeToSearch, validateCustom, type RangeProblem, type ReportPreset, type ReportRange } from './range';
 
+const RANGE_PARAMS = ['range', 'from', 'to'];
 const PRESETS = ['today', '7d', '8w', 'custom'] as const satisfies readonly ReportPreset[];
 
 /** Hoy / 7 días / 8 semanas / Personalizado. A preset writes the URL at once; a custom range only on Aplicar. */
@@ -22,7 +23,12 @@ export function RangePicker({ value, today }: { value: ReportRange; today: strin
   const showCustom = customOpen || value.preset === 'custom';
 
   function go(range: ReportRange) {
-    router.replace(`${pathname}?${rangeToSearch(range)}`);
+    // Merge into the latest URL: the item filters (and anything else) outlive a range change.
+    const next = new URLSearchParams(rangeToSearch(range));
+    for (const [name, value] of new URLSearchParams(window.location.search)) {
+      if (!RANGE_PARAMS.includes(name)) next.append(name, value);
+    }
+    router.replace(`${pathname}?${next.toString()}`);
   }
 
   function choose(preset: ReportPreset) {

@@ -7,12 +7,15 @@ import { useId, type ReactNode } from 'react';
 import { KpiCard } from '@/components/admin/KpiCard';
 import { Icon } from '@/features/lot/components/icons';
 import type { Locale } from '@/i18n/routing';
+import { PEAKS_N_OPTIONS } from '@mypark/contracts';
 import { getPeaks } from '../api';
 import { adminKeys } from '../keys';
 import { REPORT_QUERY } from './HistorySection';
 import { ReportError, ReportPanel } from './ReportParts';
-import { analyticsSearch, DEFAULT_FILTERS } from './filters';
+import { ChoiceSelect, FilterRow, WeekdayChips } from './FilterControls';
+import { analyticsSearch, type PeaksFilters } from './filters';
 import type { ReportRange } from './range';
+import { useItemFilters } from './useItemFilters';
 
 const hourText = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
@@ -38,6 +41,7 @@ function PeaksBody({ peaks }: { peaks: Peaks }) {
                 <th scope="col" className="px-2 py-1 text-left">{t('rank')}</th>
                 <th scope="col" className="px-2 py-1 text-left">{t('period')}</th>
                 <th scope="col" className="px-2 py-1 text-right">{t('percent')}</th>
+                <th scope="col" className="px-2 py-1 text-right">{t('samples')}</th>
               </tr>
             </thead>
             <tbody>
@@ -46,6 +50,7 @@ function PeaksBody({ peaks }: { peaks: Peaks }) {
                   <td className="px-2 py-1">{cell.rank}</td>
                   <td className="px-2 py-1">{`${tr(`weekday.${cell.weekday as 1}`)} ${hourText(cell.hour)}–${hourText((cell.hour + 1) % 24)}`}</td>
                   <td className="px-2 py-1 text-right">{tr('percent', { n: number.format(cell.occupancy_pct) })}</td>
+                  <td className="px-2 py-1 text-right">{number.format(cell.samples)}</td>
                 </tr>
               ))}
             </tbody>
@@ -61,9 +66,11 @@ function PeaksBody({ peaks }: { peaks: Peaks }) {
 }
 
 /** The busiest weekday-hours of the range and how often the lot filled up (§9.4). `csv` is the slot for the download button (Task 13). */
-export function PeaksSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
+export function PeaksSection({ range, filters, csv }: { range: ReportRange; filters: PeaksFilters; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.peaks');
-  const search = analyticsSearch('peaks', range, DEFAULT_FILTERS.peaks);
+  const tf = useTranslations('admin.reports.filters');
+  const [draft, setDraft] = useItemFilters('peaks', filters);
+  const search = analyticsSearch('peaks', range, filters);
   const query = useQuery({
     queryKey: adminKeys.analytics('peaks', search),
     queryFn: ({ signal }) => getPeaks(search, signal),
@@ -77,6 +84,15 @@ export function PeaksSection({ range, csv }: { range: ReportRange; csv?: ReactNo
 
   return (
     <ReportPanel title={t('title')} className="xl:col-span-2" action={csv}>
+      <FilterRow>
+        <WeekdayChips label={tf('weekdays')} value={draft.weekdays} onChange={(weekdays) => setDraft({ ...draft, weekdays })} />
+        <ChoiceSelect
+          label={tf('count')}
+          value={draft.n}
+          onChange={(n) => setDraft({ ...draft, n })}
+          options={PEAKS_N_OPTIONS.map((n) => ({ value: n, label: tf('countOption', { n }) }))}
+        />
+      </FilterRow>
       {body}
     </ReportPanel>
   );

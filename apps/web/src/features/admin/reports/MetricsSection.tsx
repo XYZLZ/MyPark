@@ -8,7 +8,7 @@ import type { Locale } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format/money';
 import { getReservationPeriods, getRevenue } from '../api';
 import { adminKeys } from '../keys';
-import { analyticsSearch, DEFAULT_FILTERS } from './filters';
+import { analyticsSearch, type ReservationFilters, type RevenueFilters } from './filters';
 import { REPORT_QUERY } from './HistorySection';
 import { ReportError, ReportPanel } from './ReportParts';
 import type { ReportRange } from './range';
@@ -106,9 +106,9 @@ function ReservationsBody({ metrics }: { metrics: ReservationPeriods }) {
 }
 
 /** Reservation counts and the fee revenue of the reservations created in the range (M4-24, U2). `csv` is the download slot. */
-export function ReservationsSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
+export function ReservationsSection({ range, filters, csv }: { range: ReportRange; filters: ReservationFilters; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.reservations');
-  const search = analyticsSearch('reservations', range, DEFAULT_FILTERS.reservations);
+  const search = analyticsSearch('reservations', range, filters);
   const query = useQuery({
     queryKey: adminKeys.analytics('reservations', search),
     queryFn: ({ signal }) => getReservationPeriods(search, signal),
@@ -161,9 +161,9 @@ function RevenueBody({ summary }: { summary: RevenueSummary | RevenueReport }) {
 }
 
 /** The cash-basis revenue summary: money in by its payment date, refunds out by theirs (M4-25, U2). `csv` is the download slot. */
-export function RevenueSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
+export function RevenueSection({ range, filters, csv }: { range: ReportRange; filters: RevenueFilters; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.revenue');
-  const search = analyticsSearch('revenue', range, DEFAULT_FILTERS.revenue);
+  const search = analyticsSearch('revenue', range, filters);
   const query = useQuery({
     queryKey: adminKeys.analytics('revenue', search),
     queryFn: ({ signal }) => getRevenue(search, signal),

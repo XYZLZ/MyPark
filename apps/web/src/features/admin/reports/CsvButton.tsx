@@ -9,14 +9,12 @@ import { downloadAnalyticsCsv } from '../api';
 import { saveBlob } from './download';
 import type { Translator } from '@/lib/i18n/translate-error';
 import { reportErrorMessage } from './ReportParts';
-import { analyticsSearch, DEFAULT_FILTERS } from './filters';
-import type { ReportRange } from './range';
 
 /**
- * Downloads one table as CSV (A16). The file goes straight to the browser: it is
+ * Downloads one table as CSV (A16). `search` is the exact query of the view beside it (D14). The file goes straight to the browser: it is
  * never put in the query cache. Failures show inline and the button stays usable.
  */
-export function CsvButton({ table, range }: { table: AnalyticsTable; range: ReportRange }) {
+export function CsvButton({ table, search }: { table: AnalyticsTable; search: string }) {
   const t = useTranslations('admin.reports.csv');
   const tr: Translator = useTranslations();
   const nameId = useId();
@@ -30,7 +28,7 @@ export function CsvButton({ table, range }: { table: AnalyticsTable; range: Repo
     setDownloading(true);
     setError(null);
     try {
-      const { blob, filename } = await downloadAnalyticsCsv(table, analyticsSearch(table, range, DEFAULT_FILTERS[table]));
+      const { blob, filename } = await downloadAnalyticsCsv(table, search);
       saveBlob(blob, filename);
     } catch (e) {
       setError(e ?? new Error('download failed'));
