@@ -252,7 +252,11 @@ describe('ReportsPage', () => {
     fireEvent.click(button);
     await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
     expect(vi.mocked(saveBlob).mock.calls[0]![1]).toBe('mypark-revenue-2026-10-02-2026-11-26.csv');
-    expect(vi.mocked(saveBlob).mock.calls[0]![0]).toBeInstanceOf(Blob);
+    // Assert the content, not `instanceof Blob`: under jsdom on Node 22 `Response.blob()`
+    // returns Node's Blob, a different class from jsdom's global Blob.
+    const blob = vi.mocked(saveBlob).mock.calls[0]![0];
+    expect(blob.type).toMatch(/^text\/csv/);
+    expect(await blob.text()).toBe('a,b\r\n');
     const csv = fetchMock.mock.calls.map((c) => new URL(String(c[0]), 'http://x')).find((u) => u.pathname.endsWith('revenue.csv'))!;
     expect(csv.searchParams.get('from')).toBe('2026-10-02');
     expect(csv.searchParams.get('to')).toBe('2026-11-26');
