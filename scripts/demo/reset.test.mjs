@@ -36,7 +36,7 @@ function harness({ responders = [], fetchOpts, files, gate } = {}) {
   const logs = [];
   let clock = Date.parse('2026-12-10T15:00:00Z');
   const exec = async (cmd, args, opts = {}) => {
-    calls.push({ cmd, args, input: opts.input, cwd: opts.cwd });
+    calls.push({ cmd, args, input: opts.input, cwd: opts.cwd, env: opts.env });
     if (gate && !gate.done && gate.match([cmd, ...args].join(' '))) {
       gate.done = true;
       gate.reached();
@@ -104,6 +104,18 @@ test('local runs stop, the seed with reset vars, up --wait, then prestage, in or
   assert.ok(h.fake.calls.some((c) => c.endsWith('/v1/auth/login')), 'prestage ran');
   assert.ok(h.fake.calls.includes('POST http://localhost:8090/control/cars'), 'ticket car placed');
   assert.match(h.logs.at(-1), /^prestage: reserved res-1/);
+});
+
+test('local rebuilds the web with the demo QR copy button unless the operator set the flag', async () => {
+  const on = harness({ responders: [localSeed()] });
+  await reset({ venue: 'local', env: { API_PORT: '8080' }, ...on.deps });
+  const up = on.calls.find((c) => c.args.includes('up'));
+  assert.equal(up.env.NEXT_PUBLIC_DEV_QR_COPY, 'true');
+  assert.equal(up.env.API_PORT, '8080', 'the rest of the env is kept');
+
+  const off = harness({ responders: [localSeed()] });
+  await reset({ venue: 'local', env: { NEXT_PUBLIC_DEV_QR_COPY: 'false' }, ...off.deps });
+  assert.equal(off.calls.find((c) => c.args.includes('up')).env.NEXT_PUBLIC_DEV_QR_COPY, 'false');
 });
 
 test('local migrator password defaults to dev_migrator', async () => {
@@ -248,6 +260,7 @@ test('review: the exact railway sequence, then readiness polls, then prestage', 
     BY_ID,
     // 3. only now the deletes (the snapshot holds CMD only), then the writers
     ...NEUTRAL_ORDER.filter((k) => k !== 'CMD').map(del),
+    LATEST, // 4. the deployment the deletes started runs before the writers and prestage
     'railway redeploy --service api --yes',
     'railway redeploy --service worker --yes',
   ];
@@ -621,15 +634,100 @@ test('the seed id cannot be learnt at all: nothing is touched and api and worker
   assert.ok(rest.every((l) => l === LATEST), `only lookups after the upload, got ${rest}`);
 });
 
-test('a rebuild that fails or crashes leaves the temporary keys in place (no delete) and still brings the writers back', async () => {
-  for (const opts of [{ upFails: [2] }, { simStatus: 'CRASHED' }]) {
+test('a rebuild that fails or crashes leaves the temporary keys in place and api and worker down (R1)', async () => {
+  const cases = [
+    { upFails: [2] },
+    { simStatus: 'CRASHED' },
+    { simStatus: 'FAILED' },
+    { seedLogs: '', deployStatus: 'CRASHED', upFails: [2] },
+    { seedLogs: '', deployStatus: 'CRASHED', simStatus: 'FAILED' },
+  ];
+  for (const opts of cases) {
     const h = harness({ responders: reviewResponders(opts), files: { [ENV_PATH]: ENV_DEMO } });
-    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), /rebuild the simulator/);
+    await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+      assert.match(err.message, /rebuild the simulator/);
+      assert.match(err.message, /api and worker were NOT redeployed: the simulator rebuild did not reach SUCCESS/);
+      assert.ok(err.message.includes('railway up apps/server --path-as-root --service simulator --ci'));
+      return true;
+    });
     const lines = argvs(h);
-    assert.ok(!lines.some((l) => l.includes('variable delete')), `a delete ran (${JSON.stringify(opts)})`);
-    assert.ok(lines.includes('railway redeploy --service api --yes'));
-    assert.ok(lines.includes('railway redeploy --service worker --yes'));
+    const tag = JSON.stringify(opts);
+    assert.ok(!lines.some((l) => l.includes('variable delete')), `a delete ran (${tag})`);
+    assert.ok(!lines.some((l) => l.includes('redeploy')), `a writer was redeployed (${tag})`);
+    assert.ok(!lines.includes(UP('api')) && !lines.includes(UP('worker')), `a writer was rebuilt (${tag})`);
+    assert.ok(lines.includes(set('SEED_DEMO_RESET')) && lines.includes(set('CMD')), `not neutralized (${tag})`);
+    assert.equal(h.fake.calls.length, 0, `prestage ran (${tag})`);
   }
+});
+
+test('an interrupted reset whose rebuild fails logs that api and worker are still down, not that nothing was restored', async () => {
+  const gate = makeGate((line) => line === UP('simulator'));
+  const h = harness({ responders: reviewResponders({ upFails: [2] }), files: { [ENV_PATH]: ENV_DEMO }, gate });
+  const settled = reset({ venue: 'review', env: {}, ...h.deps }).then(() => 'ok', (e) => e);
+  await gate.arrived;
+  h.signals.emit('SIGINT');
+  gate.open();
+  await settled;
+  const line = h.logs.find((l) => l.startsWith('reset: interrupted'));
+  assert.match(line, /api and worker are still down/);
+  assert.ok(!line.includes('nothing was restored'));
+  assert.ok(!line.includes('services restored'));
+  assert.ok(!argvs(h).some((l) => l.includes('redeploy')));
+  assert.deepEqual(h.exits, [130]);
+});
+
+test('a crashed seed with a good rebuild restores the writers and reports that the database may be empty', async () => {
+  const h = harness({ responders: reviewResponders({ seedLogs: '', deployStatus: 'CRASHED' }), files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...h.deps }), (err) => {
+    assert.match(err.message, /the seed deployment ended CRASHED before reporting the reset: the database may be empty; run the reset again/);
+    return true;
+  });
+  const lines = argvs(h);
+  assert.ok(lines.includes('railway redeploy --service api --yes'));
+  assert.ok(lines.includes('railway redeploy --service worker --yes'));
+  assert.equal(h.fake.calls.length, 0, 'no prestage');
+});
+
+test('prestage waits until the simulator deployment the deletes started is SUCCESS', async () => {
+  let deleted = false;
+  let polls = 0;
+  const responders = [
+    (cmd, args) => {
+      const line = args.join(' ');
+      if (line.startsWith('variable delete')) deleted = true;
+      if (deleted && line === 'deployment list --service simulator --limit 1 --json') {
+        polls += 1;
+        return { stdout: JSON.stringify([{ id: 'dep-del', status: polls < 3 ? 'BUILDING' : 'SUCCESS' }]) };
+      }
+      return null;
+    },
+    ...reviewResponders(),
+  ];
+  const h = harness({ responders, files: { [ENV_PATH]: ENV_DEMO } });
+  const seen = [];
+  const fetch = async (url, init) => {
+    seen.push(polls);
+    return h.fake.fetch(url, init);
+  };
+  await reset({ venue: 'review', env: {}, ...h.deps, fetch });
+  assert.equal(polls, 3);
+  const lines = argvs(h);
+  const lastPoll = lines.lastIndexOf(LATEST);
+  assert.ok(lastPoll > lines.lastIndexOf(del('SEED_DEMO_PASSWORD')), 'the wait follows the deletes');
+  assert.ok(lines.indexOf('railway redeploy --service api --yes') > lastPoll, 'api waits for SUCCESS');
+  assert.ok(lines.indexOf('railway redeploy --service worker --yes') > lastPoll, 'worker waits for SUCCESS');
+  assert.ok(seen.length > 0 && seen.every((n) => n === 3), 'no fetch before SUCCESS');
+
+  // A dead deployment after the deletes fails the run before prestage.
+  let deadDeleted = false;
+  const deadAfterDeletes = (cmd, args) => {
+    if (args[1] === 'delete') deadDeleted = true;
+    if (!deadDeleted || args.join(' ') !== 'deployment list --service simulator --limit 1 --json') return null;
+    return { stdout: JSON.stringify([{ id: 'dep-del', status: 'FAILED' }]) };
+  };
+  const dead = harness({ responders: [deadAfterDeletes, ...reviewResponders()], files: { [ENV_PATH]: ENV_DEMO } });
+  await assert.rejects(reset({ venue: 'review', env: {}, ...dead.deps }), /simulator deployment after the deletes ended FAILED/);
+  assert.equal(dead.fake.calls.length, 0, 'no prestage');
 });
 
 test('a failed neutralize of SEED_DEMO_RESET or CMD leaves the service armed: no rebuild, delete or redeploy', async () => {

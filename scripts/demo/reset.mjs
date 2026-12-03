@@ -201,8 +201,12 @@ async function resetLocal({ env, step, fetch, log }) {
   ], { sensitive: true });
   assertSeedProof(seed.stdout);
 
+  // The web image is rebuilt here, so it must carry the demo QR copy button
+  // (D15) unless the operator set the flag explicitly.
   log('reset: starting the stack');
-  await step('start the stack', 'docker', [...compose, 'up', '-d', '--build', '--wait']);
+  await step('start the stack', 'docker', [...compose, 'up', '-d', '--build', '--wait'], {
+    env: { ...env, NEXT_PUBLIC_DEV_QR_COPY: env.NEXT_PUBLIC_DEV_QR_COPY ?? 'true' },
+  });
 
   await prestage({
     api: `http://localhost:${env.API_PORT || 8080}`,
@@ -295,6 +299,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   let baselineId = null;
   let seedDeploymentId = null;
   let seedDone = false;
+  let seedEnded = null; // the dead status the seed deployment ended with, if any
   let primary = null;
   let interrupted = false;
   const live = () => {
@@ -335,6 +340,7 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
       if (checkLive) live();
       const current = await deploymentById(id);
       if (current && DEAD_STATUSES.includes(current.status)) {
+        seedEnded = current.status;
         if (!checkLive) return true; // cleanup: a dead seed is over, so the restore can go on
         throw new Error(`demo:reset: the seed deployment ended ${current.status} without reporting the reset`);
       }
@@ -355,10 +361,12 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
   //   1. wait for an accepted seed deployment (by its id);
   //   2. neutralize every touched key with --skip-deploys (no deploy starts);
   //   3. rebuild the simulator image and wait until it runs;
-  //   4. only then delete the keys the service did not have (a delete deploys);
+  //   4. only then delete the keys the service did not have (a delete deploys),
+  //      and wait until that deployment runs;
   //   5. bring api and worker back last.
-  // A step that cannot prove the seed is over, or that the service is disarmed,
-  // stops there: api and worker stay down rather than race a seed.
+  // A step that cannot prove the seed is over, that the service is disarmed, or
+  // that the simulator image is back, stops there: api and worker stay down
+  // rather than race a seed.
   const doCleanup = async () => {
     const problems = [];
     const attempt = async (what, fn) => {
@@ -428,14 +436,35 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     }
     const toDelete = ordered.filter((k) => !hadValue(k)).sort((x, y) => Number(y === 'SEED_DEMO_RESET') - Number(x === 'SEED_DEMO_RESET'));
     if (!imageBack) {
+      // R1: the seed deployment is still the active one, and Railway may restart
+      // it; the reset is off, but api and worker stay down until the operator
+      // has the simulator image back.
       if (toDelete.length) problems.push(`the temporary keys were left set to neutral values and not deleted (${toDelete.join(', ')}): a delete would deploy the seed image`);
-    } else {
-      if (toDelete.length) log('reset: deleting the temporary simulator variables');
+      for (const [key, why] of unneutralized) problems.push(`neutralize ${key}: ${why}`);
+      problems.push(
+        'api and worker were NOT redeployed: the simulator rebuild did not reach SUCCESS, so the old seed deployment is still active and Railway may restart it with the reset on; rebuild the simulator (railway up apps/server --path-as-root --service simulator --ci), wait for SUCCESS, then redeploy api and worker',
+      );
+      return { problems, restored: false, neutralized: true };
+    }
+    if (toDelete.length) {
+      log('reset: deleting the temporary simulator variables');
       for (const key of toDelete) {
         if (await attempt(`delete ${key}`, () => deleteVar(key))) unneutralized.delete(key);
       }
+      // A delete starts a simulator deployment: the ticket car prestage places
+      // would be lost to it, so wait until the latest one runs.
+      log('reset: waiting for the simulator deployment the deletes started');
+      await attempt('wait for the simulator after the deletes', () =>
+        poll('the simulator after the deletes', async () => {
+          const status = await lookup(async () => (await listDeployments(1))?.[0]?.status);
+          if (status === 'SUCCESS') return true;
+          if (DEAD_STATUSES.includes(status)) throw new Error(`demo:reset: the simulator deployment after the deletes ended ${status}`);
+          return false;
+        }),
+      );
     }
     for (const [key, why] of unneutralized) problems.push(`neutralize ${key}: ${why}`);
+    if (seedEnded) problems.push(`the seed deployment ended ${seedEnded} before reporting the reset: the database may be empty; run the reset again`);
 
     for (const name of stopped) {
       log(`reset: bringing ${name} back`);
@@ -505,10 +534,11 @@ async function resetReview({ env, step, poll, okStatus, fetch, log, readEnvFile 
     primary = err;
   }
   if (interrupted && !primary) primary = new Error('demo:reset: interrupted');
-  const { problems: cleanup, restored } = await cleanupOnce();
+  const { problems: cleanup, restored, neutralized = false } = await cleanupOnce();
   uninstall();
   if (interrupted) {
-    if (!restored) log(`reset: interrupted; nothing was restored and api and worker are still down: ${cleanup.join('; ')}. ${recoveryText()}`);
+    if (neutralized) log(`reset: interrupted; the simulator variables were neutralized, but api and worker are still down: ${cleanup.join('; ')}. ${recoveryText()}`);
+    else if (!restored) log(`reset: interrupted; nothing was restored and api and worker are still down: ${cleanup.join('; ')}. ${recoveryText()}`);
     else log(`reset: interrupted; services restored${cleanup.length ? ` with problems: ${cleanup.join('; ')}. ${recoveryText()}` : ''}`);
     exit(130);
   }
