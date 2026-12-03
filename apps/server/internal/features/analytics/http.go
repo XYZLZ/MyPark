@@ -97,7 +97,11 @@ func (h *Handler) view(t Table) http.HandlerFunc {
 				out, err = h.svc.ReservationPeriods(r.Context(), p, rng, f)
 			}
 		default:
-			out, err = h.svc.Revenue(r.Context(), p, rng, f)
+			if f.Group == "" {
+				out, err = h.svc.Revenue(r.Context(), p, rng, f)
+			} else {
+				out, err = h.svc.RevenueReport(r.Context(), p, rng, f)
+			}
 		}
 		if err != nil {
 			httpx.WriteError(w, r, h.log, err)

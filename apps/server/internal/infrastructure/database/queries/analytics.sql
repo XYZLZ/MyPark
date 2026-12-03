@@ -104,8 +104,12 @@ order by 1;
 -- Cash taken in the range by payment time (U2, A8): succeeded payments and
 -- those that were refunded since. Free exits are 0-cent method none payments
 -- and are not a sale (F13). credential_kind is '' for reservation fees. The
--- lot is the stay's or the reservation's (A9).
-select p.kind::text as kind,
+-- lot is the stay's or the reservation's (A9). period is the local date that
+-- starts the @unit (day, week or month) of the payment (D9). @sources and
+-- @methods are optional lists, empty means no filter (D5): source is the D9
+-- case, so an employee-card stay has none and never matches a source filter.
+select date_trunc(@unit::text, p.succeeded_at at time zone @tz::text)::date as period,
+       p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        count(*)::bigint as payments,
        coalesce(sum(p.amount_cents), 0)::bigint as gross_cents
@@ -117,12 +121,20 @@ where coalesce(s.lot_id, r.lot_id) = @lot_id
   and p.amount_cents > 0
   and p.succeeded_at >= @start_at
   and p.succeeded_at < @end_at
-group by 1, 2;
+  and (coalesce(cardinality(@methods::text[]), 0) = 0 or p.method::text = any(@methods::text[]))
+  and (coalesce(cardinality(@sources::text[]), 0) = 0 or (
+        case when p.kind = 'reservation_fee' or s.credential_kind = 'reservation' then 'reservation'
+             when s.credential_kind = 'ticket' and s.issued_channel = 'desk' then 'desk_ticket'
+             when s.credential_kind = 'ticket' then 'ticket' end) = any(@sources::text[]))
+group by 1, 2, 3;
 
 -- name: RevenueRefunds :many
--- Money returned in the range by refund time (U2, A8), grouped like RevenueGross.
+-- Money returned in the range by refund time (U2, A8), grouped like RevenueGross
+-- (period is the local date that starts the @unit of the refund). A refund
+-- follows the method and the source of the payment it returns (D9).
 -- A refunded late charge (payment still failed) never counted as gross, so it is not subtracted.
-select p.kind::text as kind,
+select date_trunc(@unit::text, rf.succeeded_at at time zone @tz::text)::date as period,
+       p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        coalesce(sum(rf.amount_cents), 0)::bigint as refunds_cents
 from refunds rf
@@ -134,4 +146,9 @@ where coalesce(s.lot_id, r.lot_id) = @lot_id
   and p.status <> 'failed'
   and rf.succeeded_at >= @start_at
   and rf.succeeded_at < @end_at
-group by 1, 2;
+  and (coalesce(cardinality(@methods::text[]), 0) = 0 or p.method::text = any(@methods::text[]))
+  and (coalesce(cardinality(@sources::text[]), 0) = 0 or (
+        case when p.kind = 'reservation_fee' or s.credential_kind = 'reservation' then 'reservation'
+             when s.credential_kind = 'ticket' and s.issued_channel = 'desk' then 'desk_ticket'
+             when s.credential_kind = 'ticket' then 'ticket' end) = any(@sources::text[]))
+group by 1, 2, 3;

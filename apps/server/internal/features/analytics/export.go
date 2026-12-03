@@ -94,7 +94,7 @@ func loadTable(ctx context.Context, q *dbgen.Queries, lot admin.Lot, t Table, r 
 		}
 		return reservationsTable(v), nil
 	case TableRevenue:
-		v, err := loadRevenue(ctx, q, lot, r, f)
+		v, err := loadRevenueReport(ctx, q, lot, r, f)
 		if err != nil {
 			return csvTable{}, err
 		}
@@ -165,19 +165,24 @@ func reservationsTable(v ReservationPeriods) csvTable {
 	return tbl
 }
 
-func revenueTable(v RevenueSummary) csvTable {
+// revenueTable has three rows per period, always (D9). Without a group there is
+// one period, the range.
+func revenueTable(v RevenueReport) csvTable {
 	tbl := csvTable{header: []string{
-		"kind", "credential_kind", "payments", "gross_cents", "refunds_cents", "net_cents", "net_dop",
+		"period_start", "period_end", "kind", "credential_kind", "payments", "gross_cents", "refunds_cents",
+		"net_cents", "net_dop",
 	}}
-	for _, l := range v.Lines {
-		cred := Cell{} // null is empty
-		if l.CredentialKind != nil {
-			cred = Text(*l.CredentialKind)
+	for _, p := range v.Periods {
+		for _, l := range p.Lines {
+			cred := Cell{} // null is empty
+			if l.CredentialKind != nil {
+				cred = Text(*l.CredentialKind)
+			}
+			tbl.rows = append(tbl.rows, []Cell{
+				Cell{s: p.PeriodStart}, Cell{s: p.PeriodEnd}, Text(l.Kind), cred, Int(l.Payments),
+				Int(l.GrossCents), Int(l.RefundsCents), Int(l.NetCents), DOP(l.NetCents),
+			})
 		}
-		tbl.rows = append(tbl.rows, []Cell{
-			Text(l.Kind), cred, Int(l.Payments), Int(l.GrossCents), Int(l.RefundsCents),
-			Int(l.NetCents), DOP(l.NetCents),
-		})
 	}
 	return tbl
 }

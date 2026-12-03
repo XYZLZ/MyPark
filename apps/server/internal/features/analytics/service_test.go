@@ -1209,3 +1209,252 @@ func TestAnalytics_ReservationsCSVStableHeader(t *testing.T) {
 		}
 	}
 }
+
+// insertDeskStay inserts an exited ticket stay admitted at the staff desk
+// (migration 00016: issued_channel desk needs issued_by and plate_display).
+func (f svcFixture) insertDeskStay(t *testing.T, lotID int64, at string) int64 {
+	t.Helper()
+	staff := testsupport.SeedDrivers(t, f.db, 1)[0].UserID
+	var id int64
+	err := f.db.App.QueryRow(t.Context(),
+		`insert into stays (lot_id, credential_kind, ticket_code_hash, status, tariff_version_id,
+		                    accepted_at, entered_at, exited_at, updated_at, issued_channel, issued_by, plate_display)
+		 values ($1, 'ticket', sha256(gen_random_uuid()::text::bytea), 'exited',
+		         (select id from tariff_versions where lot_id = $1 order by effective_from desc limit 1),
+		         $2, $2, $2, $2, 'desk', $3, 'A123456')
+		 returning id`, lotID, utc(at), staff).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert desk stay: %v", err)
+	}
+	return id
+}
+
+// revFilters is a revenue filter set with the group and lists given.
+func revFilters(group string, sources, methods []string) Filters {
+	f := noFilters()
+	f.Group, f.Sources, f.Methods = group, sources, methods
+	return f
+}
+
+// seedMixedRevenue inserts one payment per source on 2026-11-23: a card fee
+// 15000 (the only card payment: payments_gateway_check allows the gateway only
+// for fees), a cash reservation stay 20000, a cash dispenser ticket 10000, a
+// cash desk ticket 30000 and a cash employee-card stay 5000.
+func (f svcFixture) seedMixedRevenue(t *testing.T) {
+	t.Helper()
+	f.insertEmployeeCard(t, f.lotID)
+	r, u := f.insertReservation(t, f.lotID, resSpec{status: "confirmed", confirmed: true, created: "2026-11-23T15:00:00Z"})
+	f.insertFee(t, r, u, "succeeded", "2026-11-23T15:01:00Z", "")
+	f.insertParking(t, f.insertStay(t, f.lotID, "reservation", "2026-11-23T17:00:00Z"), "cash", 20000, "2026-11-23T17:30:00Z")
+	f.insertParking(t, f.insertStay(t, f.lotID, "ticket", "2026-11-23T17:00:00Z"), "cash", 10000, "2026-11-23T17:30:00Z")
+	f.insertParking(t, f.insertDeskStay(t, f.lotID, "2026-11-23T17:00:00Z"), "cash", 30000, "2026-11-23T17:30:00Z")
+	f.insertParking(t, f.insertStay(t, f.lotID, "employee_card", "2026-11-23T17:00:00Z"), "cash", 5000, "2026-11-23T17:30:00Z")
+}
+
+func lineGross(v RevenueSummary) [3]int64 {
+	var g [3]int64
+	for i, l := range v.Lines {
+		g[i] = l.GrossCents
+	}
+	return g
+}
+
+func TestAnalytics_RevenueSourceFilter(t *testing.T) {
+	f := newSvcFixture(t)
+	f.seedMixedRevenue(t)
+	r := f.rng(t, "2026-11-23", "2026-11-23")
+	cases := []struct {
+		name    string
+		sources []string
+		want    [3]int64
+	}{
+		{"desk ticket", []string{"desk_ticket"}, [3]int64{0, 30000, 0}},
+		{"device ticket", []string{"ticket"}, [3]int64{0, 10000, 0}},
+		{"reservation", []string{"reservation"}, [3]int64{15000, 0, 20000}},
+		{"both tickets", []string{"ticket", "desk_ticket"}, [3]int64{0, 40000, 0}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := f.svc.RevenueReport(t.Context(), adminP, r, revFilters("day", c.sources, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Lines) != 3 {
+				t.Fatalf("lines = %d, want 3", len(got.Lines))
+			}
+			if g := lineGross(got.RevenueSummary); g != c.want {
+				t.Errorf("gross = %v, want %v", g, c.want)
+			}
+		})
+	}
+}
+
+func TestAnalytics_RevenueMethodFilter(t *testing.T) {
+	f := newSvcFixture(t)
+	f.seedMixedRevenue(t)
+	// A refund of the gateway fee on the same day.
+	r, u := f.insertReservation(t, f.lotID, resSpec{status: "cancelled", confirmed: true, created: "2026-11-23T15:00:00Z"})
+	p := f.insertFee(t, r, u, "refunded", "2026-11-23T15:01:00Z", "2026-11-23T16:00:00Z")
+	f.insertRefund(t, p, "succeeded", "2026-11-23T16:00:00Z")
+	rng := f.rng(t, "2026-11-23", "2026-11-23")
+
+	cash, err := f.svc.RevenueReport(t.Context(), adminP, rng, revFilters("day", nil, []string{"cash"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := lineGross(cash.RevenueSummary); g != [3]int64{0, 40000, 20000} {
+		t.Errorf("cash gross = %v, want [0 40000 20000]", g)
+	}
+	if cash.Lines[0].RefundsCents != 0 || cash.TotalNetCents != 60000 {
+		t.Errorf("cash fee refunds = %d total = %d, want 0 and 60000 (a card refund is not subtracted)",
+			cash.Lines[0].RefundsCents, cash.TotalNetCents)
+	}
+	card, err := f.svc.RevenueReport(t.Context(), adminP, rng, revFilters("day", nil, []string{"gateway_sim"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if card.Lines[0].GrossCents != 30000 || card.Lines[0].RefundsCents != 15000 || card.Lines[1].GrossCents != 0 || card.Lines[2].GrossCents != 0 {
+		t.Errorf("card lines = %+v", card.Lines)
+	}
+}
+
+func TestAnalytics_RevenueExclusionsHold(t *testing.T) {
+	f := newSvcFixture(t)
+	f.seedMixedRevenue(t)
+	f.insertParking(t, f.insertStay(t, f.lotID, "ticket", "2026-11-23T17:00:00Z"), "none", 0, "2026-11-23T17:40:00Z")
+	r := f.rng(t, "2026-11-23", "2026-11-23")
+	for name, fl := range map[string]Filters{
+		"none":    revFilters("day", nil, nil),
+		"sources": revFilters("day", []string{"reservation", "ticket", "desk_ticket"}, nil),
+		"cash":    revFilters("day", nil, []string{"cash"}),
+		"card":    revFilters("day", nil, []string{"gateway_sim"}),
+	} {
+		got, err := f.svc.RevenueReport(t.Context(), adminP, r, fl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payments int64
+		for _, l := range got.Lines {
+			payments += l.Payments
+		}
+		want := map[string]int64{"none": 4, "sources": 4, "cash": 3, "card": 1}[name]
+		if payments != want {
+			t.Errorf("%s: %d payments, want %d (employee-card and 0-cent exits never count)", name, payments, want)
+		}
+	}
+}
+
+func TestAnalytics_RevenueDayPeriods(t *testing.T) {
+	f := newSvcFixture(t)
+	r, u := f.insertReservation(t, f.lotID, resSpec{status: "cancelled", confirmed: true, created: "2026-11-23T15:00:00Z"})
+	p := f.insertFee(t, r, u, "refunded", "2026-11-23T15:01:00Z", "2026-11-24T15:00:00Z")
+	f.insertRefund(t, p, "succeeded", "2026-11-24T15:00:00Z")
+
+	got, err := f.svc.RevenueReport(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"), revFilters("day", nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Group != "day" || len(got.Periods) != 2 {
+		t.Fatalf("group %q periods %d, want day and 2", got.Group, len(got.Periods))
+	}
+	d1, d2 := got.Periods[0], got.Periods[1]
+	if d1.PeriodStart != "2026-11-23" || d1.PeriodEnd != "2026-11-23" || d1.TotalNetCents != 15000 ||
+		d2.PeriodStart != "2026-11-24" || d2.PeriodEnd != "2026-11-24" || d2.TotalNetCents != -15000 {
+		t.Errorf("periods = %+v", got.Periods)
+	}
+	if len(d1.Lines) != 3 || len(d2.Lines) != 3 || d2.Lines[0].RefundsCents != 15000 {
+		t.Errorf("period lines = %+v / %+v", d1.Lines, d2.Lines)
+	}
+	if got.TotalNetCents != d1.TotalNetCents+d2.TotalNetCents || got.Lines[0].GrossCents != 15000 || got.Lines[0].RefundsCents != 15000 {
+		t.Errorf("range totals %d lines %+v do not equal the sum of the periods", got.TotalNetCents, got.Lines)
+	}
+}
+
+func TestAnalytics_RevenueWeekPeriodsClipToRange(t *testing.T) {
+	f := newSvcFixture(t)
+	// from is a Wednesday, so the first week starts Monday 11-16, before from.
+	f.insertParking(t, f.insertStay(t, f.lotID, "ticket", "2026-11-19T12:00:00Z"), "cash", 10000, "2026-11-19T12:30:00Z")
+	f.insertParking(t, f.insertStay(t, f.lotID, "ticket", "2026-11-24T12:00:00Z"), "cash", 7000, "2026-11-24T12:30:00Z")
+	got, err := f.svc.RevenueReport(t.Context(), adminP, f.rng(t, "2026-11-18", "2026-11-26"), revFilters("week", nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Periods) != 2 {
+		t.Fatalf("periods = %+v", got.Periods)
+	}
+	a, b := got.Periods[0], got.Periods[1]
+	if a.PeriodStart != "2026-11-18" || a.PeriodEnd != "2026-11-22" || a.TotalNetCents != 10000 ||
+		b.PeriodStart != "2026-11-23" || b.PeriodEnd != "2026-11-26" || b.TotalNetCents != 7000 {
+		t.Errorf("weeks = %+v", got.Periods)
+	}
+}
+
+func TestAnalytics_RevenueLegacyEqualsM4(t *testing.T) {
+	f := newSvcFixture(t)
+	f.seedMixedRevenue(t)
+	r := f.rng(t, "2026-11-23", "2026-11-23")
+	grouped, err := f.svc.RevenueReport(t.Context(), adminP, r, noFilters())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(grouped.Periods) != 1 || grouped.Periods[0].PeriodStart != "2026-11-23" || grouped.Periods[0].PeriodEnd != "2026-11-23" {
+		t.Errorf("no group must be one period = the range: %+v", grouped.Periods)
+	}
+	ticket, reservation := credTicket, credReservation
+	want := RevenueSummary{
+		From: "2026-11-23", To: "2026-11-23", TotalNetCents: 75000,
+		Lines: []RevenueLine{
+			{Kind: kindReservationFee, Payments: 1, GrossCents: 15000, NetCents: 15000},
+			{Kind: kindParkingFee, CredentialKind: &ticket, Payments: 2, GrossCents: 40000, NetCents: 40000},
+			{Kind: kindParkingFee, CredentialKind: &reservation, Payments: 1, GrossCents: 20000, NetCents: 20000},
+		},
+	}
+	if got := grouped.Legacy(); !reflect.DeepEqual(got, want) {
+		t.Errorf("legacy = %+v, want %+v", got, want)
+	}
+	view, err := f.svc.Revenue(t.Context(), adminP, r, noFilters())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(view, want) {
+		t.Errorf("view = %+v, want %+v", view, want)
+	}
+	raw, err := json.Marshal(grouped.Legacy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "periods") || strings.Contains(string(raw), "group") {
+		t.Errorf("legacy json carries a new key: %s", raw)
+	}
+}
+
+func TestAnalytics_RevenueCSVHasPeriods(t *testing.T) {
+	f := newSvcFixture(t)
+	f.svc.audit = nopAudit{}
+	f.seedMixedRevenue(t)
+	const header = "period_start,period_end,kind,credential_kind,payments,gross_cents,refunds_cents,net_cents,net_dop"
+	r := f.rng(t, "2026-11-23", "2026-11-24")
+	rows := func(fl Filters) []string {
+		body, _, err := f.svc.Export(t.Context(), adminP, TableRevenue, r, fl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(strings.TrimPrefix(string(body), bom)), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimSpace(lines[i])
+		}
+		return lines
+	}
+	plain := rows(noFilters())
+	if plain[0] != header || len(plain) != 4 {
+		t.Fatalf("no group: header %q, %d lines, want the D9 header and 3 rows", plain[0], len(plain))
+	}
+	for _, l := range plain[1:] {
+		if !strings.HasPrefix(l, "2026-11-23,2026-11-24,") {
+			t.Errorf("no-group row %q must span the range", l)
+		}
+	}
+	if grouped := rows(revFilters("day", nil, nil)); len(grouped) != 7 || grouped[0] != header {
+		t.Errorf("group day over 2 days = %d lines, want 1 header + 6 rows", len(grouped))
+	}
+}

@@ -166,6 +166,30 @@ func periodBounds(unit string, d time.Time) (first, last time.Time) {
 	}
 }
 
+// periodSpan is one period of a grouped report: key is the local date the
+// period starts on, as the queries return it, and start and end are that
+// period clipped to the range.
+type periodSpan struct{ key, start, end string }
+
+// walkPeriods lists every period of the range, ascending, clipped to it (D7).
+// It walks UTC calendar dates, as r.From is a local midnight and the queries
+// return the local date.
+func walkPeriods(unit string, r Range) []periodSpan {
+	from := time.Date(r.From.Year(), r.From.Month(), r.From.Day(), 0, 0, 0, 0, time.UTC)
+	to := time.Date(r.To.Year(), r.To.Month(), r.To.Day(), 0, 0, 0, 0, time.UTC)
+	var out []periodSpan
+	for d := from; !d.After(to); {
+		first, last := periodBounds(unit, d)
+		out = append(out, periodSpan{
+			key:   first.Format(time.DateOnly),
+			start: laterOf(first, from).Format(time.DateOnly),
+			end:   earlierOf(last, to).Format(time.DateOnly),
+		})
+		d = last.AddDate(0, 0, 1)
+	}
+	return out
+}
+
 // textArg keeps an empty filter nil: the query reads nil as "no filter" through
 // coalesce(cardinality(...), 0) (D5).
 func textArg(v []string) []string {
@@ -204,19 +228,14 @@ func loadReservationPeriods(ctx context.Context, q *dbgen.Queries, lot admin.Lot
 			},
 		}
 	}
-	from := time.Date(r.From.Year(), r.From.Month(), r.From.Day(), 0, 0, 0, 0, time.UTC)
-	to := time.Date(r.To.Year(), r.To.Month(), r.To.Day(), 0, 0, 0, 0, time.UTC)
 	var periods []ReservationPeriod
 	var totals ReservationPeriodTotals
-	for d := from; !d.After(to); {
-		first, last := periodBounds(unit, d)
-		p := byPeriod[first.Format(time.DateOnly)]
-		p.PeriodStart = laterOf(first, from).Format(time.DateOnly)
-		p.PeriodEnd = earlierOf(last, to).Format(time.DateOnly)
+	for _, sp := range walkPeriods(unit, r) {
+		p := byPeriod[sp.key]
+		p.PeriodStart, p.PeriodEnd = sp.start, sp.end
 		periods = append(periods, p)
 		totals.ReservationCounters.add(p.ReservationCounters)
 		totals.ReservationStatusCounts.add(p.ReservationStatusCounts)
-		d = last.AddDate(0, 0, 1)
 	}
 	totals.NoShowRate = noShowRate(totals.ReservationCounters)
 	return ReservationPeriods{
@@ -250,44 +269,127 @@ func lineIndex(kind, credential string) int {
 	}
 }
 
-func loadRevenue(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, _ Filters) (RevenueSummary, error) {
-	gross, err := q.RevenueGross(ctx, dbgen.RevenueGrossParams{
-		LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
-	})
-	if err != nil {
-		return RevenueSummary{}, fmt.Errorf("analytics: revenue gross: %w", err)
-	}
-	refunds, err := q.RevenueRefunds(ctx, dbgen.RevenueRefundsParams{
-		LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
-	})
-	if err != nil {
-		return RevenueSummary{}, fmt.Errorf("analytics: revenue refunds: %w", err)
-	}
+// RevenuePeriod is the revenue of one period of a grouped report: always the
+// three fixed lines, clipped to the range like the reservation periods.
+type RevenuePeriod struct {
+	PeriodStart   string        `json:"period_start"`
+	PeriodEnd     string        `json:"period_end"`
+	Lines         []RevenueLine `json:"lines"`
+	TotalNetCents int64         `json:"total_net_cents"`
+}
+
+// RevenueReport is the revenue of a range with its periods (D9). The embedded
+// summary holds the range totals. Without a group there is one period, which is
+// the range, and Group is empty.
+type RevenueReport struct {
+	RevenueSummary
+	Group   string          `json:"group"`
+	Periods []RevenuePeriod `json:"periods"`
+}
+
+// Legacy is the M4 view of the same rows: the range totals without the periods.
+func (v RevenueReport) Legacy() RevenueSummary { return v.RevenueSummary }
+
+// newRevenueLines returns the three fixed lines (A9), all zero.
+func newRevenueLines() []RevenueLine {
 	ticket, reservation := credTicket, credReservation
-	lines := []RevenueLine{
+	return []RevenueLine{
 		{Kind: kindReservationFee},
 		{Kind: kindParkingFee, CredentialKind: &ticket},
 		{Kind: kindParkingFee, CredentialKind: &reservation},
 	}
-	for _, g := range gross {
-		if i := lineIndex(g.Kind, g.CredentialKind); i >= 0 {
-			lines[i].Payments += g.Payments
-			lines[i].GrossCents += g.GrossCents
-		}
-	}
-	for _, rf := range refunds {
-		if i := lineIndex(rf.Kind, rf.CredentialKind); i >= 0 {
-			lines[i].RefundsCents += rf.RefundsCents
-		}
-	}
+}
+
+// netOf sets every line's net and returns their sum.
+func netOf(lines []RevenueLine) int64 {
 	var total int64
 	for i := range lines {
 		lines[i].NetCents = lines[i].GrossCents - lines[i].RefundsCents
 		total += lines[i].NetCents
 	}
-	return RevenueSummary{
-		From: r.From.Format(time.DateOnly), To: r.To.Format(time.DateOnly),
-		Lines: lines, TotalNetCents: total,
+	return total
+}
+
+// loadRevenueReport reads the cash-basis revenue (U2) with the source and
+// method filters, by period of f.Group (day when empty, where every row folds
+// into one period = the range). The three lines are fixed: a filtered-out line
+// stays at 0. Charges fall in their payment's period and refunds in the
+// refund's, both local.
+func loadRevenueReport(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, f Filters) (RevenueReport, error) {
+	unit := f.Group
+	if unit == "" {
+		unit = "day"
+	}
+	tz := lot.Timezone.String()
+	gross, err := q.RevenueGross(ctx, dbgen.RevenueGrossParams{
+		Unit: unit, Tz: tz, LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
+		Sources: textArg(f.Sources), Methods: textArg(f.Methods),
+	})
+	if err != nil {
+		return RevenueReport{}, fmt.Errorf("analytics: revenue gross: %w", err)
+	}
+	refunds, err := q.RevenueRefunds(ctx, dbgen.RevenueRefundsParams{
+		Unit: unit, Tz: tz, LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
+		Sources: textArg(f.Sources), Methods: textArg(f.Methods),
+	})
+	if err != nil {
+		return RevenueReport{}, fmt.Errorf("analytics: revenue refunds: %w", err)
+	}
+	spans := walkPeriods(unit, r)
+	if f.Group == "" {
+		spans = []periodSpan{{start: r.From.Format(time.DateOnly), end: r.To.Format(time.DateOnly)}}
+	}
+	byKey := make(map[string][]RevenueLine, len(spans))
+	for _, sp := range spans {
+		byKey[sp.key] = newRevenueLines()
+	}
+	total := newRevenueLines()
+	for _, g := range gross {
+		i := lineIndex(g.Kind, g.CredentialKind)
+		if i < 0 {
+			continue
+		}
+		key := g.Period.Time.Format(time.DateOnly)
+		if f.Group == "" {
+			key = ""
+		}
+		for _, ls := range [][]RevenueLine{total, byKey[key]} {
+			if ls == nil {
+				continue
+			}
+			ls[i].Payments += g.Payments
+			ls[i].GrossCents += g.GrossCents
+		}
+	}
+	for _, rf := range refunds {
+		i := lineIndex(rf.Kind, rf.CredentialKind)
+		if i < 0 {
+			continue
+		}
+		key := rf.Period.Time.Format(time.DateOnly)
+		if f.Group == "" {
+			key = ""
+		}
+		for _, ls := range [][]RevenueLine{total, byKey[key]} {
+			if ls == nil {
+				continue
+			}
+			ls[i].RefundsCents += rf.RefundsCents
+		}
+	}
+	periods := make([]RevenuePeriod, 0, len(spans))
+	for _, sp := range spans {
+		lines := byKey[sp.key]
+		periods = append(periods, RevenuePeriod{
+			PeriodStart: sp.start, PeriodEnd: sp.end, Lines: lines, TotalNetCents: netOf(lines),
+		})
+	}
+	return RevenueReport{
+		RevenueSummary: RevenueSummary{
+			From: r.From.Format(time.DateOnly), To: r.To.Format(time.DateOnly),
+			Lines: total, TotalNetCents: netOf(total),
+		},
+		Group: f.Group, Periods: periods,
 	}, nil
 }
 

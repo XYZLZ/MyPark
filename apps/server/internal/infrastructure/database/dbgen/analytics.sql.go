@@ -277,28 +277,39 @@ func (q *Queries) ReservationCohort(ctx context.Context, arg ReservationCohortPa
 }
 
 const revenueGross = `-- name: RevenueGross :many
-select p.kind::text as kind,
+select date_trunc($1::text, p.succeeded_at at time zone $2::text)::date as period,
+       p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        count(*)::bigint as payments,
        coalesce(sum(p.amount_cents), 0)::bigint as gross_cents
 from payments p
 left join stays s on s.id = p.stay_id
 left join reservations r on r.id = p.reservation_id
-where coalesce(s.lot_id, r.lot_id) = $1
+where coalesce(s.lot_id, r.lot_id) = $3
   and p.status in ('succeeded', 'refunded')
   and p.amount_cents > 0
-  and p.succeeded_at >= $2
-  and p.succeeded_at < $3
-group by 1, 2
+  and p.succeeded_at >= $4
+  and p.succeeded_at < $5
+  and (coalesce(cardinality($6::text[]), 0) = 0 or p.method::text = any($6::text[]))
+  and (coalesce(cardinality($7::text[]), 0) = 0 or (
+        case when p.kind = 'reservation_fee' or s.credential_kind = 'reservation' then 'reservation'
+             when s.credential_kind = 'ticket' and s.issued_channel = 'desk' then 'desk_ticket'
+             when s.credential_kind = 'ticket' then 'ticket' end) = any($7::text[]))
+group by 1, 2, 3
 `
 
 type RevenueGrossParams struct {
+	Unit    string
+	Tz      string
 	LotID   int64
 	StartAt pgtype.Timestamptz
 	EndAt   pgtype.Timestamptz
+	Methods []string
+	Sources []string
 }
 
 type RevenueGrossRow struct {
+	Period         pgtype.Date
 	Kind           string
 	CredentialKind string
 	Payments       int64
@@ -308,9 +319,20 @@ type RevenueGrossRow struct {
 // Cash taken in the range by payment time (U2, A8): succeeded payments and
 // those that were refunded since. Free exits are 0-cent method none payments
 // and are not a sale (F13). credential_kind is ” for reservation fees. The
-// lot is the stay's or the reservation's (A9).
+// lot is the stay's or the reservation's (A9). period is the local date that
+// starts the @unit (day, week or month) of the payment (D9). @sources and
+// @methods are optional lists, empty means no filter (D5): source is the D9
+// case, so an employee-card stay has none and never matches a source filter.
 func (q *Queries) RevenueGross(ctx context.Context, arg RevenueGrossParams) ([]RevenueGrossRow, error) {
-	rows, err := q.db.Query(ctx, revenueGross, arg.LotID, arg.StartAt, arg.EndAt)
+	rows, err := q.db.Query(ctx, revenueGross,
+		arg.Unit,
+		arg.Tz,
+		arg.LotID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Methods,
+		arg.Sources,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -319,6 +341,7 @@ func (q *Queries) RevenueGross(ctx context.Context, arg RevenueGrossParams) ([]R
 	for rows.Next() {
 		var i RevenueGrossRow
 		if err := rows.Scan(
+			&i.Period,
 			&i.Kind,
 			&i.CredentialKind,
 			&i.Payments,
@@ -335,37 +358,58 @@ func (q *Queries) RevenueGross(ctx context.Context, arg RevenueGrossParams) ([]R
 }
 
 const revenueRefunds = `-- name: RevenueRefunds :many
-select p.kind::text as kind,
+select date_trunc($1::text, rf.succeeded_at at time zone $2::text)::date as period,
+       p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        coalesce(sum(rf.amount_cents), 0)::bigint as refunds_cents
 from refunds rf
 join payments p on p.id = rf.payment_id
 left join stays s on s.id = p.stay_id
 left join reservations r on r.id = p.reservation_id
-where coalesce(s.lot_id, r.lot_id) = $1
+where coalesce(s.lot_id, r.lot_id) = $3
   and rf.status = 'succeeded'
   and p.status <> 'failed'
-  and rf.succeeded_at >= $2
-  and rf.succeeded_at < $3
-group by 1, 2
+  and rf.succeeded_at >= $4
+  and rf.succeeded_at < $5
+  and (coalesce(cardinality($6::text[]), 0) = 0 or p.method::text = any($6::text[]))
+  and (coalesce(cardinality($7::text[]), 0) = 0 or (
+        case when p.kind = 'reservation_fee' or s.credential_kind = 'reservation' then 'reservation'
+             when s.credential_kind = 'ticket' and s.issued_channel = 'desk' then 'desk_ticket'
+             when s.credential_kind = 'ticket' then 'ticket' end) = any($7::text[]))
+group by 1, 2, 3
 `
 
 type RevenueRefundsParams struct {
+	Unit    string
+	Tz      string
 	LotID   int64
 	StartAt pgtype.Timestamptz
 	EndAt   pgtype.Timestamptz
+	Methods []string
+	Sources []string
 }
 
 type RevenueRefundsRow struct {
+	Period         pgtype.Date
 	Kind           string
 	CredentialKind string
 	RefundsCents   int64
 }
 
-// Money returned in the range by refund time (U2, A8), grouped like RevenueGross.
+// Money returned in the range by refund time (U2, A8), grouped like RevenueGross
+// (period is the local date that starts the @unit of the refund). A refund
+// follows the method and the source of the payment it returns (D9).
 // A refunded late charge (payment still failed) never counted as gross, so it is not subtracted.
 func (q *Queries) RevenueRefunds(ctx context.Context, arg RevenueRefundsParams) ([]RevenueRefundsRow, error) {
-	rows, err := q.db.Query(ctx, revenueRefunds, arg.LotID, arg.StartAt, arg.EndAt)
+	rows, err := q.db.Query(ctx, revenueRefunds,
+		arg.Unit,
+		arg.Tz,
+		arg.LotID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Methods,
+		arg.Sources,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +417,12 @@ func (q *Queries) RevenueRefunds(ctx context.Context, arg RevenueRefundsParams) 
 	items := []RevenueRefundsRow{}
 	for rows.Next() {
 		var i RevenueRefundsRow
-		if err := rows.Scan(&i.Kind, &i.CredentialKind, &i.RefundsCents); err != nil {
+		if err := rows.Scan(
+			&i.Period,
+			&i.Kind,
+			&i.CredentialKind,
+			&i.RefundsCents,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

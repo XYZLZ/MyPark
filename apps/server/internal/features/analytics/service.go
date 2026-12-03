@@ -106,11 +106,19 @@ func (s *Service) ReservationPeriods(ctx context.Context, p authz.Principal, r R
 	return out, err
 }
 
-// Revenue returns the cash-basis revenue summary of the range (A8, A9, U2).
+// Revenue returns the cash-basis revenue summary of the range (A8, A9, U2): the
+// M4 shape, with the source and method filters applied.
 func (s *Service) Revenue(ctx context.Context, p authz.Principal, r Range, f Filters) (RevenueSummary, error) {
-	var out RevenueSummary
+	v, err := s.RevenueReport(ctx, p, r, f)
+	return v.Legacy(), err
+}
+
+// RevenueReport returns the revenue with its periods (D9). Without a group it
+// is one period, the range.
+func (s *Service) RevenueReport(ctx context.Context, p authz.Principal, r Range, f Filters) (RevenueReport, error) {
+	var out RevenueReport
 	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
-		out, err = loadRevenue(ctx, q, lot, r, f)
+		out, err = loadRevenueReport(ctx, q, lot, r, f)
 		return err
 	})
 	return out, err

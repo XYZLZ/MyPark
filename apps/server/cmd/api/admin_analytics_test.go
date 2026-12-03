@@ -267,7 +267,7 @@ func TestAdminAnalytics_CSVDownload(t *testing.T) {
 		t.Fatalf("revenue.csv = %d %s", rec.Code, rec.Body)
 	}
 	rows := strings.Split(strings.TrimPrefix(rec.Body.String(), "\xEF\xBB\xBF"), "\r\n")
-	if rows[0] != "kind,credential_kind,payments,gross_cents,refunds_cents,net_cents,net_dop" {
+	if rows[0] != "period_start,period_end,kind,credential_kind,payments,gross_cents,refunds_cents,net_cents,net_dop" {
 		t.Errorf("revenue header = %q", rows[0])
 	}
 	if !strings.HasSuffix(rows[1], "-15000,RD$-150.00") {
