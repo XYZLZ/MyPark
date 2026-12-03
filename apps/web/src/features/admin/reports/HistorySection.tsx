@@ -7,6 +7,7 @@ import { HistoryChart } from '@/components/admin/HistoryChart';
 import { getOccupancy } from '../api';
 import { adminKeys } from '../keys';
 import { ReportError, ReportPanel } from './ReportParts';
+import { analyticsSearch, DEFAULT_FILTERS } from './filters';
 import type { ReportRange } from './range';
 
 /** A 429 or a validation error will not heal by asking again at once; Reintentar asks when the person wants (A24). */
@@ -16,9 +17,10 @@ export const REPORT_QUERY = { staleTime: 5 * 60_000, refetchOnWindowFocus: false
 export function HistorySection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.history');
   const [view, setView] = useState<'chart' | 'table'>('chart');
+  const search = analyticsSearch('occupancy', range, DEFAULT_FILTERS.occupancy);
   const query = useQuery({
-    queryKey: adminKeys.analytics('occupancy', range),
-    queryFn: ({ signal }) => getOccupancy(range, signal),
+    queryKey: adminKeys.analytics('occupancy', search),
+    queryFn: ({ signal }) => getOccupancy(search, signal),
     ...REPORT_QUERY,
   });
 

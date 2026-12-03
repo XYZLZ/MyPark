@@ -7,7 +7,8 @@ import {
   heatmapSchema,
   occupancyHistorySchema,
   peaksSchema,
-  reservationMetricsSchema,
+  reservationPeriodsSchema,
+  revenueReportSchema,
   revenueSummarySchema,
   adminDashboardSchema,
   adminDeviceSchema,
@@ -59,7 +60,8 @@ import {
   type Heatmap,
   type OccupancyHistory,
   type Peaks,
-  type ReservationMetrics,
+  type ReservationPeriods,
+  type RevenueReport,
   type RevenueSummary,
   type AdminCancelRequest,
   type AdminDashboard,
@@ -489,28 +491,32 @@ export function inviteAdmin(body: InviteAdminRequest): Promise<InviteResult> {
 const parseOccupancy = parseEnvelope(occupancyHistorySchema);
 const parseHeatmap = parseEnvelope(heatmapSchema);
 const parsePeaks = parseEnvelope(peaksSchema);
-const parseReservationMetrics = parseEnvelope(reservationMetricsSchema);
-const parseRevenue = parseEnvelope(revenueSummarySchema);
+const parseReservationPeriods = parseEnvelope(reservationPeriodsSchema);
+const parseRevenueSummary = parseEnvelope(revenueSummarySchema);
+const parseRevenueReport = parseEnvelope(revenueReportSchema);
 const rejectEnvelope = parseEnvelope(z.never());
 
-export function getOccupancy(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<OccupancyHistory> {
-  return apiFetch(`${BASE}/analytics/occupancy${queryString({ from: r.from, to: r.to })}`, parseOccupancy, { signal });
+// Every analytics read takes the search that `analyticsSearch` built ("?from=…&to=…&…"): the only builder (D14).
+export function getOccupancy(search: string, signal?: AbortSignal): Promise<OccupancyHistory> {
+  return apiFetch(`${BASE}/analytics/occupancy${search}`, parseOccupancy, { signal });
 }
 
-export function getHeatmap(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<Heatmap> {
-  return apiFetch(`${BASE}/analytics/heatmap${queryString({ from: r.from, to: r.to })}`, parseHeatmap, { signal });
+export function getHeatmap(search: string, signal?: AbortSignal): Promise<Heatmap> {
+  return apiFetch(`${BASE}/analytics/heatmap${search}`, parseHeatmap, { signal });
 }
 
-export function getPeaks(r: AnalyticsRangeQuery, n?: number, signal?: AbortSignal): Promise<Peaks> {
-  return apiFetch(`${BASE}/analytics/peaks${queryString({ from: r.from, to: r.to, n: n?.toString() })}`, parsePeaks, { signal });
+export function getPeaks(search: string, signal?: AbortSignal): Promise<Peaks> {
+  return apiFetch(`${BASE}/analytics/peaks${search}`, parsePeaks, { signal });
 }
 
-export function getReservationMetrics(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<ReservationMetrics> {
-  return apiFetch(`${BASE}/analytics/reservations${queryString({ from: r.from, to: r.to })}`, parseReservationMetrics, { signal });
+export function getReservationPeriods(search: string, signal?: AbortSignal): Promise<ReservationPeriods> {
+  return apiFetch(`${BASE}/analytics/reservations${search}`, parseReservationPeriods, { signal });
 }
 
-export function getRevenue(r: AnalyticsRangeQuery, signal?: AbortSignal): Promise<RevenueSummary> {
-  return apiFetch(`${BASE}/analytics/revenue${queryString({ from: r.from, to: r.to })}`, parseRevenue, { signal });
+/** The grouped report when the search has `group`, else the M4 summary (D1). */
+export function getRevenue(search: string, signal?: AbortSignal): Promise<RevenueSummary | RevenueReport> {
+  const grouped = new URLSearchParams(search).has('group');
+  return apiFetch(`${BASE}/analytics/revenue${search}`, grouped ? parseRevenueReport : parseRevenueSummary, { signal });
 }
 
 const FILENAME = /filename="([^"\\\r\n]{1,200})"/;
@@ -518,15 +524,13 @@ const FILENAME = /filename="([^"\\\r\n]{1,200})"/;
 /**
  * Downloads one analytics table as CSV (A16). The server names the file; the
  * fallback is `mypark-<table>-<from>-<to>.csv`. A non-CSV answer, an error
- * envelope above all, throws the ApiError it carries. `n` applies to peaks only.
+ * envelope above all, throws the ApiError it carries. `search` is the view's, so the file has its filters.
  */
 export async function downloadAnalyticsCsv(
   table: AnalyticsTable,
-  r: AnalyticsRangeQuery,
-  n?: number,
+  search: string,
   signal?: AbortSignal,
 ): Promise<{ blob: Blob; filename: string }> {
-  const search = queryString({ from: r.from, to: r.to, n: table === 'peaks' ? n?.toString() : undefined });
   let response: Response;
   try {
     response = await fetch(`${BASE}/analytics/${table}.csv${search}`, {
@@ -538,6 +542,7 @@ export async function downloadAnalyticsCsv(
   } catch {
     throw new ApiError({ code: 'client.network', message: 'network failure' });
   }
+  const query = new URLSearchParams(search);
   const isCsv = (response.headers.get('content-type') ?? '').toLowerCase().startsWith('text/csv');
   if (!response.ok || !isCsv) {
     let parsed: unknown;
@@ -564,7 +569,7 @@ export async function downloadAnalyticsCsv(
     }
     throw new ApiError({ code: 'internal.unexpected', message: 'not a csv answer', status: response.status });
   }
-  const filename = FILENAME.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `mypark-${table}-${r.from}-${r.to}.csv`;
+  const filename = FILENAME.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `mypark-${table}-${query.get('from') ?? ''}-${query.get('to') ?? ''}.csv`;
   return { blob: await response.blob(), filename };
 }
 

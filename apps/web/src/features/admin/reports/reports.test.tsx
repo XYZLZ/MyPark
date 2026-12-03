@@ -3,7 +3,7 @@ import {
   heatmapFixture,
   occupancyHistoryFixture,
   peaksFixture,
-  reservationMetricsFixture,
+  reservationPeriodsFixture,
   revenueSummaryFixture,
   successBody,
 } from '@mypark/contracts/fixtures';
@@ -36,7 +36,7 @@ const BODIES: Record<string, unknown> = {
   occupancy: occupancyHistoryFixture,
   heatmap: heatmapFixture,
   peaks: peaksFixture,
-  reservations: reservationMetricsFixture,
+  reservations: reservationPeriodsFixture,
   revenue: revenueSummaryFixture,
 };
 const pathOf = (url: string) => new URL(url, 'http://x').pathname.split('/').pop()!;
@@ -198,7 +198,7 @@ describe('ReportsPage', () => {
 
     stubFetch((url: string) =>
       pathOf(url) === 'reservations'
-        ? jsonResponse(200, successBody({ ...reservationMetricsFixture, totals: { ...reservationMetricsFixture.totals, no_show_rate: null } }))
+        ? jsonResponse(200, successBody({ ...reservationPeriodsFixture, totals: { ...reservationPeriodsFixture.totals, no_show_rate: null } }))
         : ok()(url),
     );
     renderWithProviders(<ReportsPage />);

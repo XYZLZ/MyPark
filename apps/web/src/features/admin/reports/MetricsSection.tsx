@@ -1,13 +1,14 @@
 'use client';
 
-import type { ReservationMetrics, RevenueLine, RevenueSummary } from '@mypark/contracts';
+import type { ReservationPeriods, RevenueLine, RevenueReport, RevenueSummary } from '@mypark/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useId, useState, type ReactNode } from 'react';
 import type { Locale } from '@/i18n/routing';
 import { formatMoney } from '@/lib/format/money';
-import { getReservationMetrics, getRevenue } from '../api';
+import { getReservationPeriods, getRevenue } from '../api';
 import { adminKeys } from '../keys';
+import { analyticsSearch, DEFAULT_FILTERS } from './filters';
 import { REPORT_QUERY } from './HistorySection';
 import { ReportError, ReportPanel } from './ReportParts';
 import type { ReportRange } from './range';
@@ -33,7 +34,7 @@ function Loading({ label }: { label: string }) {
   return <div role="status" aria-label={label} className="h-40 animate-pulse rounded-panel bg-hairline motion-reduce:animate-none" />;
 }
 
-function ReservationsBody({ metrics }: { metrics: ReservationMetrics }) {
+function ReservationsBody({ metrics }: { metrics: ReservationPeriods }) {
   const t = useTranslations('admin.reports.reservations');
   const tr = useTranslations('admin.reports');
   const locale = useLocale() as Locale;
@@ -68,7 +69,7 @@ function ReservationsBody({ metrics }: { metrics: ReservationMetrics }) {
         </button>
         <div id={tableId} className="min-w-0 overflow-x-auto">
           {open ? (
-            metrics.days.length === 0 ? (
+            metrics.periods.length === 0 ? (
               <p className="text-sm text-ink-muted">{t('empty')}</p>
             ) : (
               <table className="w-full text-sm tabular-nums">
@@ -84,9 +85,9 @@ function ReservationsBody({ metrics }: { metrics: ReservationMetrics }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {metrics.days.map((day) => (
-                    <tr key={day.date} className="border-t border-hairline">
-                      <th scope="row" className="px-2 py-1 text-left font-normal">{day.date}</th>
+                  {metrics.periods.map((day) => (
+                    <tr key={day.period_start} className="border-t border-hairline">
+                      <th scope="row" className="px-2 py-1 text-left font-normal">{day.period_start}</th>
                       <td className="px-2 py-1 text-right">{day.created}</td>
                       <td className="px-2 py-1 text-right">{day.confirmed}</td>
                       <td className="px-2 py-1 text-right">{day.cancelled_with_refund}</td>
@@ -107,9 +108,10 @@ function ReservationsBody({ metrics }: { metrics: ReservationMetrics }) {
 /** Reservation counts and the fee revenue of the reservations created in the range (M4-24, U2). `csv` is the download slot. */
 export function ReservationsSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.reservations');
+  const search = analyticsSearch('reservations', range, DEFAULT_FILTERS.reservations);
   const query = useQuery({
-    queryKey: adminKeys.analytics('reservations', range),
-    queryFn: ({ signal }) => getReservationMetrics(range, signal),
+    queryKey: adminKeys.analytics('reservations', search),
+    queryFn: ({ signal }) => getReservationPeriods(search, signal),
     ...REPORT_QUERY,
   });
 
@@ -130,7 +132,7 @@ function lineLabelKey(line: RevenueLine): 'reservationFee' | 'ticketStays' | 're
   return line.credential_kind === 'ticket' ? 'ticketStays' : 'reservationStays';
 }
 
-function RevenueBody({ summary }: { summary: RevenueSummary }) {
+function RevenueBody({ summary }: { summary: RevenueSummary | RevenueReport }) {
   const t = useTranslations('admin.reports.revenue');
   const money = useMoney();
   return (
@@ -161,9 +163,10 @@ function RevenueBody({ summary }: { summary: RevenueSummary }) {
 /** The cash-basis revenue summary: money in by its payment date, refunds out by theirs (M4-25, U2). `csv` is the download slot. */
 export function RevenueSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.revenue');
+  const search = analyticsSearch('revenue', range, DEFAULT_FILTERS.revenue);
   const query = useQuery({
-    queryKey: adminKeys.analytics('revenue', range),
-    queryFn: ({ signal }) => getRevenue(range, signal),
+    queryKey: adminKeys.analytics('revenue', search),
+    queryFn: ({ signal }) => getRevenue(search, signal),
     ...REPORT_QUERY,
   });
 

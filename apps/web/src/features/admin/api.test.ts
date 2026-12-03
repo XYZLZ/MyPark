@@ -3,7 +3,8 @@ import {
   heatmapFixture,
   occupancyHistoryFixture,
   peaksFixture,
-  reservationMetricsFixture,
+  reservationPeriodsFixture,
+  revenueReportFixture,
   revenueSummaryFixture,
   adminSpacesFixture,
   adminLevelsFixture,
@@ -38,7 +39,7 @@ import {
   resolveAlert,
   getOccupancy,
   getPeaks,
-  getReservationMetrics,
+  getReservationPeriods,
   getRevenue,
   createDevice,
   getUser,
@@ -231,39 +232,36 @@ describe('admin api, config slice', () => {
 
 
 describe('analytics api', () => {
-  const R = { from: '2026-11-01', to: '2026-11-30' };
+  const S = '?from=2026-11-01&to=2026-11-30';
   const csv = (headers: Record<string, string> = {}) =>
     new Response('﻿a,b\r\n1,2\r\n', { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8', ...headers } });
 
   test.each([
-    ['getOccupancy', () => getOccupancy(R), 'occupancy', occupancyHistoryFixture],
-    ['getHeatmap', () => getHeatmap(R), 'heatmap', heatmapFixture],
-    ['getReservationMetrics', () => getReservationMetrics(R), 'reservations', reservationMetricsFixture],
-    ['getRevenue', () => getRevenue(R), 'revenue', revenueSummaryFixture],
-  ] as const)('%s builds the range query and parses the answer', async (_name, run, table, fixture) => {
+    ['getOccupancy', () => getOccupancy(S), 'occupancy', occupancyHistoryFixture],
+    ['getHeatmap', () => getHeatmap(S), 'heatmap', heatmapFixture],
+    ['getReservationPeriods', () => getReservationPeriods(`${S}&group=week`), 'reservations', reservationPeriodsFixture],
+    ['getRevenue', () => getRevenue(S), 'revenue', revenueSummaryFixture],
+    ['getRevenue (grouped)', () => getRevenue(`${S}&group=week`), 'revenue', revenueReportFixture],
+  ] as const)('%s sends the search as given and parses the answer', async (_name, run, table, fixture) => {
     const fetchMock = stubFetch(jsonResponse(200, successBody(fixture)));
     await expect(run()).resolves.toBeDefined();
-    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/admin/v1/analytics/${table}?from=2026-11-01&to=2026-11-30`);
+    expect(String(fetchMock.mock.calls[0]![0]).startsWith(`/api/admin/v1/analytics/${table}${S}`)).toBe(true);
   });
 
-  test('getPeaks sends n only when given', async () => {
+  test('getPeaks sends the search it is given', async () => {
     const fetchMock = stubFetch(jsonResponse(200, successBody(peaksFixture)));
-    await getPeaks(R, 8);
-    await getPeaks(R);
-    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
-      '/api/admin/v1/analytics/peaks?from=2026-11-01&to=2026-11-30&n=8',
-      '/api/admin/v1/analytics/peaks?from=2026-11-01&to=2026-11-30',
-    ]);
+    await getPeaks(`${S}&n=8&weekdays=6,7`);
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([`/api/admin/v1/analytics/peaks${S}&n=8&weekdays=6,7`]);
   });
 
   test('a getter throws the ApiError of a 422 analytics.range_invalid', async () => {
     stubFetch(jsonResponse(422, analyticsRangeInvalidErrorFixture));
-    await expect(getHeatmap(R)).rejects.toMatchObject({ code: 'analytics.range_invalid', details: { reason: 'too_long' } });
+    await expect(getHeatmap(S)).rejects.toMatchObject({ code: 'analytics.range_invalid', details: { reason: 'too_long' } });
   });
 
   test('downloadAnalyticsCsv returns the blob and the server filename', async () => {
     const fetchMock = stubFetch(csv({ 'Content-Disposition': 'attachment; filename="mypark-peaks-2026-11-01-2026-11-30-n8.csv"' }));
-    const { blob, filename } = await downloadAnalyticsCsv('peaks', R, 8);
+    const { blob, filename } = await downloadAnalyticsCsv('peaks', `${S}&n=8`);
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/analytics/peaks.csv?from=2026-11-01&to=2026-11-30&n=8');
     expect(new Headers(fetchMock.mock.calls[0]![1]!.headers).get('accept')).toBe('text/csv');
     expect(filename).toBe('mypark-peaks-2026-11-01-2026-11-30-n8.csv');
@@ -271,30 +269,30 @@ describe('analytics api', () => {
     expect(blob.type).toMatch(/^text\/csv/);
   });
 
-  test('downloadAnalyticsCsv falls back to mypark-<table>-<from>-<to>.csv and ignores n off peaks', async () => {
+  test('downloadAnalyticsCsv falls back to mypark-<table>-<from>-<to>.csv from the search', async () => {
     const fetchMock = stubFetch(csv());
-    const { filename } = await downloadAnalyticsCsv('heatmap', R, 5);
+    const { filename } = await downloadAnalyticsCsv('heatmap', S);
     expect(filename).toBe('mypark-heatmap-2026-11-01-2026-11-30.csv');
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/admin/v1/analytics/heatmap.csv?from=2026-11-01&to=2026-11-30');
   });
 
   test('downloadAnalyticsCsv throws ApiError analytics.range_invalid on a 422', async () => {
     stubFetch(jsonResponse(422, analyticsRangeInvalidErrorFixture));
-    const error = await downloadAnalyticsCsv('revenue', R).catch((e: unknown) => e);
+    const error = await downloadAnalyticsCsv('revenue', S).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: 'analytics.range_invalid', status: 422, details: { reason: 'too_long' } });
   });
 
   test('a 200 that is not CSV, and a network failure, are ApiErrors', async () => {
     stubFetch(jsonResponse(200, successBody(heatmapFixture)));
-    await expect(downloadAnalyticsCsv('heatmap', R)).rejects.toMatchObject({ code: 'internal.unexpected' });
+    await expect(downloadAnalyticsCsv('heatmap', S)).rejects.toMatchObject({ code: 'internal.unexpected' });
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('down'); }));
-    await expect(downloadAnalyticsCsv('heatmap', R)).rejects.toMatchObject({ code: 'client.network' });
+    await expect(downloadAnalyticsCsv('heatmap', S)).rejects.toMatchObject({ code: 'client.network' });
   });
 
-  test('adminKeys.analytics is stable per table, range and n', () => {
-    expect(adminKeys.analytics('peaks', R, 8)).toEqual(['admin', 'analytics', 'peaks', '2026-11-01', '2026-11-30', 8]);
-    expect(adminKeys.analytics('heatmap', R)).toEqual(['admin', 'analytics', 'heatmap', '2026-11-01', '2026-11-30', null]);
+  test('adminKeys.analytics keys each item by its table and whole search', () => {
+    expect(adminKeys.analytics('peaks', `${S}&n=8`)).toEqual(['admin', 'analytics', 'peaks', `${S}&n=8`]);
+    expect(adminKeys.analytics('heatmap', S)).toEqual(['admin', 'analytics', 'heatmap', S]);
   });
 });
 

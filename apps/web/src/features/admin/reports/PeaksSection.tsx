@@ -11,6 +11,7 @@ import { getPeaks } from '../api';
 import { adminKeys } from '../keys';
 import { REPORT_QUERY } from './HistorySection';
 import { ReportError, ReportPanel } from './ReportParts';
+import { analyticsSearch, DEFAULT_FILTERS } from './filters';
 import type { ReportRange } from './range';
 
 const hourText = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
@@ -62,9 +63,10 @@ function PeaksBody({ peaks }: { peaks: Peaks }) {
 /** The busiest weekday-hours of the range and how often the lot filled up (§9.4). `csv` is the slot for the download button (Task 13). */
 export function PeaksSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.peaks');
+  const search = analyticsSearch('peaks', range, DEFAULT_FILTERS.peaks);
   const query = useQuery({
-    queryKey: adminKeys.analytics('peaks', range),
-    queryFn: ({ signal }) => getPeaks(range, undefined, signal),
+    queryKey: adminKeys.analytics('peaks', search),
+    queryFn: ({ signal }) => getPeaks(search, signal),
     ...REPORT_QUERY,
   });
 

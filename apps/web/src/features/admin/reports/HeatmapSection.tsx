@@ -8,15 +8,17 @@ import { getHeatmap } from '../api';
 import { adminKeys } from '../keys';
 import { REPORT_QUERY } from './HistorySection';
 import { ReportError, ReportPanel } from './ReportParts';
+import { analyticsSearch, DEFAULT_FILTERS } from './filters';
 import type { ReportRange } from './range';
 
 /** Average occupancy by weekday and hour over the range (§9.4). `csv` is the slot for the download button (Task 13). */
 export function HeatmapSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.heatmap');
   const [view, setView] = useState<'chart' | 'table'>('chart');
+  const search = analyticsSearch('heatmap', range, DEFAULT_FILTERS.heatmap);
   const query = useQuery({
-    queryKey: adminKeys.analytics('heatmap', range),
-    queryFn: ({ signal }) => getHeatmap(range, signal),
+    queryKey: adminKeys.analytics('heatmap', search),
+    queryFn: ({ signal }) => getHeatmap(search, signal),
     ...REPORT_QUERY,
   });
 
