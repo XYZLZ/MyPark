@@ -1607,10 +1607,13 @@
         "noShowRate": "No-show rate",
         "feeRevenue": "Fee revenue",
         "feeRevenueBasis": "From reservations created in the period",
-        "showDays": "Show by day",
-        "hideDays": "Hide the daily detail",
-        "daysTitle": "Reservations by day",
-        "date": "Date",
+        "period": "Period",
+        "pendingPayment": "Awaiting payment",
+        "awaitingArrival": "Confirmed, not arrived",
+        "checkedIn": "In the lot",
+        "completed": "Completed",
+        "expiredUnpaid": "Expired unpaid",
+        "expiredNoShow": "No-show",
         "empty": "There are no reservations in this period."
       },
       "revenue": {
@@ -1624,7 +1627,9 @@
         "paymentsLabel": "Payments",
         "gross": "Gross",
         "refunds": "Refunds",
-        "total": "Net total"
+        "total": "Net total",
+        "periodsTitle": "Revenue by period",
+        "line": "Line"
       },
       "csv": {
         "label": "Download CSV",

@@ -241,6 +241,7 @@ describe('analytics api', () => {
     ['getHeatmap', () => getHeatmap(S), 'heatmap', heatmapFixture],
     ['getReservationPeriods', () => getReservationPeriods(`${S}&group=week`), 'reservations', reservationPeriodsFixture],
     ['getRevenue', () => getRevenue(S), 'revenue', revenueSummaryFixture],
+    ['getRevenue (group=none)', () => getRevenue(`${S}&group=none`), 'revenue', revenueSummaryFixture],
     ['getRevenue (grouped)', () => getRevenue(`${S}&group=week`), 'revenue', revenueReportFixture],
   ] as const)('%s sends the search as given and parses the answer', async (_name, run, table, fixture) => {
     const fetchMock = stubFetch(jsonResponse(200, successBody(fixture)));

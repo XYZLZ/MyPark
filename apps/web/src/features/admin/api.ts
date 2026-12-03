@@ -513,9 +513,10 @@ export function getReservationPeriods(search: string, signal?: AbortSignal): Pro
   return apiFetch(`${BASE}/analytics/reservations${search}`, parseReservationPeriods, { signal });
 }
 
-/** The grouped report when the search has `group`, else the M4 summary (D1). */
+/** The grouped report when the search has a `group` other than `none`, else the M4 summary (D1). */
 export function getRevenue(search: string, signal?: AbortSignal): Promise<RevenueSummary | RevenueReport> {
-  const grouped = new URLSearchParams(search).has('group');
+  const group = new URLSearchParams(search).get('group');
+  const grouped = group !== null && group !== 'none';
   return apiFetch(`${BASE}/analytics/revenue${search}`, grouped ? parseRevenueReport : parseRevenueSummary, { signal });
 }
 

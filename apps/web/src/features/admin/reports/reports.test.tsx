@@ -5,6 +5,7 @@ import {
   occupancyWeeklyFixture,
   peaksFixture,
   reservationPeriodsFixture,
+  revenueReportFixture,
   revenueSummaryFixture,
   successBody,
 } from '@mypark/contracts/fixtures';
@@ -195,8 +196,8 @@ describe('ReportsPage', () => {
   test('reservation cards show the fixture totals and — for a null no-show rate', async () => {
     stubFetch(ok());
     const view = renderWithProviders(<ReportsPage />);
-    const panel = (await screen.findByText('Creadas')).closest('section')!;
-    const card = (label: string) => within(panel).getByText(label).closest('div')!;
+    const panel = (await screen.findByRole('table', { name: 'Reservas' })).closest('section')!;
+    const card = (label: string) => within(panel).getAllByText(label).find((el) => el.tagName === 'P')!.closest('div')!;
     expect(card('Creadas')).toHaveTextContent('30');
     expect(card('Confirmadas')).toHaveTextContent('24');
     expect(card('Canceladas con reembolso')).toHaveTextContent('3');
@@ -212,18 +213,8 @@ describe('ReportsPage', () => {
         : ok()(url),
     );
     renderWithProviders(<ReportsPage />);
-    const again = (await screen.findByText('Creadas')).closest('section')!;
-    expect(within(again).getByText('Tasa de no-show').closest('div')).toHaveTextContent(/^Tasa de no-show—$/);
-  });
-
-  test('the per-day reservation table is collapsed until asked for', async () => {
-    stubFetch(ok());
-    renderWithProviders(<ReportsPage />);
-    await screen.findByText('Creadas');
-    expect(screen.queryByRole('table', { name: 'Reservas por día' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Ver por día' }));
-    const table = screen.getByRole('table', { name: 'Reservas por día' });
-    expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    const again = (await screen.findByRole('table', { name: 'Reservas' })).closest('section')!;
+    expect(within(again).getAllByText('Tasa de no-show').find((el) => el.tagName === 'P')!.closest('div')).toHaveTextContent(/^Tasa de no-show—$/);
   });
 
   test('revenue cards show three lines and a negative net in the danger color', async () => {
@@ -313,7 +304,7 @@ describe('ReportsPage', () => {
   test('each section shows its own error without hiding the others', async () => {
     stubFetch((url: string) => (pathOf(url) === 'revenue' ? jsonResponse(500, errorBody('internal.unexpected')) : ok()(url)));
     renderWithProviders(<ReportsPage />);
-    expect(await screen.findByText('Creadas')).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Reservas' })).toBeInTheDocument();
     expect(await screen.findByTestId('history-chart')).toBeInTheDocument();
     const revenue = (await screen.findByRole('heading', { name: 'Ingresos' })).closest('section')!;
     expect(within(revenue).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
@@ -329,7 +320,7 @@ describe('ReportsPage', () => {
       await screen.findByTestId('history-chart');
       await screen.findByTestId('heatmap-chart');
       await screen.findByText('Veces lleno');
-      await screen.findByText('Creadas');
+      await screen.findByRole('table', { name: 'Reservas' });
       await screen.findByText('Tarifas de reserva');
     };
     const OCC = 0;
@@ -427,17 +418,154 @@ describe('ReportsPage', () => {
       expect(callsTo(fetchMock, 'occupancy')).toHaveLength(1);
     });
 
+    const panelOf = async (name: string) => (await screen.findByRole('heading', { name })).closest('section')!;
+    const reservationsUrls = (mock: ReturnType<typeof stubFetch>) => callsTo(mock, 'reservations');
+
+    test('the reservations table is visible and has every CSV column', async () => {
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      const table = await screen.findByRole('table', { name: 'Reservas' });
+      const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
+      expect(headers).toEqual([
+        'Período',
+        'Creadas',
+        'Confirmadas',
+        'Pendientes de pago',
+        'Confirmadas, por llegar',
+        'En el parqueo',
+        'Completadas',
+        'Canceladas con reembolso',
+        'Canceladas sin reembolso',
+        'Vencidas sin pagar',
+        'No-show',
+        'Ingresos por tarifas',
+      ]);
+      const rows = table.querySelectorAll('tbody tr');
+      expect(rows).toHaveLength(reservationPeriodsFixture.periods.length);
+      const first = reservationPeriodsFixture.periods[0]!;
+      expect(rows[0]).toHaveTextContent(`${first.period_start} – ${first.period_end}`);
+      expect(rows[0]).toHaveTextContent('RD$1,200.00');
+    });
+
+    test('a single-day period shows one date', async () => {
+      stubFetch((url: string) =>
+        pathOf(url) === 'reservations'
+          ? jsonResponse(
+              200,
+              successBody({
+                ...reservationPeriodsFixture,
+                periods: [{ ...reservationPeriodsFixture.periods[0]!, period_start: '2026-11-18', period_end: '2026-11-18' }],
+              }),
+            )
+          : ok()(url),
+      );
+      renderWithProviders(<ReportsPage />);
+      const table = await screen.findByRole('table', { name: 'Reservas' });
+      const label = table.querySelector('tbody th')!;
+      expect(label.textContent).toBe('2026-11-18');
+    });
+
+    test('reservation status chips filter the request and the totals', async () => {
+      const fetchMock = stubFetch((url: string) =>
+        pathOf(url) === 'reservations' && url.includes('status=completed')
+          ? jsonResponse(200, successBody({ ...reservationPeriodsFixture, totals: { ...reservationPeriodsFixture.totals, created: 18 } }))
+          : ok()(url),
+      );
+      const view = renderWithProviders(<ReportsPage />);
+      await loadAll();
+      const panel = await panelOf('Reservas');
+      startClock();
+      fireEvent.click(within(panel).getByRole('button', { name: 'Completada' }));
+      settle(view, 400);
+      await waitFor(() => expect(reservationsUrls(fetchMock)).toHaveLength(2));
+      const url = reservationsUrls(fetchMock)[1]!;
+      expect(url.searchParams.get('status')).toBe('completed');
+      expect(url.searchParams.get('group')).toBe('day');
+      await waitFor(() =>
+        expect(within(panel).getAllByText('Creadas').find((el) => el.tagName === 'P')!.closest('div')).toHaveTextContent('18'),
+      );
+    });
+
+    test('the reservation group select sends group and the CSV search equals it', async () => {
+      const fetchMock = stubFetch(withCsv);
+      const view = renderWithProviders(<ReportsPage />);
+      await loadAll();
+      const panel = await panelOf('Reservas');
+      startClock();
+      fireEvent.change(within(panel).getByLabelText('Agrupar por'), { target: { value: 'week' } });
+      settle(view, 400);
+      await waitFor(() => expect(reservationsUrls(fetchMock)).toHaveLength(2));
+      const url = reservationsUrls(fetchMock)[1]!;
+      expect(url.searchParams.get('group')).toBe('week');
+      fireEvent.click(within(panel).getByRole('button', { name: 'Descargar CSV' }));
+      await waitFor(() => expect(saveBlob).toHaveBeenCalled());
+      const csv = csvUrls(fetchMock).find((u) => u.pathname.endsWith('reservations.csv'))!;
+      expect(csv.search).toBe(url.search);
+    });
+
+    test('the no-show rate card reads the filtered totals', async () => {
+      stubFetch((url: string) =>
+        pathOf(url) === 'reservations'
+          ? jsonResponse(200, successBody({ ...reservationPeriodsFixture, totals: { ...reservationPeriodsFixture.totals, no_show_rate: null } }))
+          : ok()(url),
+      );
+      renderWithProviders(<ReportsPage />);
+      const table = await screen.findByRole('table', { name: 'Reservas' });
+      const card = within(table.closest('section')!).getAllByText('Tasa de no-show').find((el) => el.tagName === 'P')!.closest('div')!;
+      expect(card).toHaveTextContent(/^Tasa de no-show—$/);
+    });
+
+    test('revenue source and method chips filter the request', async () => {
+      const fetchMock = stubFetch(ok());
+      const view = renderWithProviders(<ReportsPage />);
+      await loadAll();
+      const panel = await panelOf('Ingresos');
+      startClock();
+      fireEvent.click(within(panel).getByRole('button', { name: 'Tickets del mostrador' }));
+      fireEvent.click(within(panel).getByRole('button', { name: 'Efectivo' }));
+      settle(view, 400);
+      await waitFor(() => expect(callsTo(fetchMock, 'revenue')).toHaveLength(2));
+      const url = callsTo(fetchMock, 'revenue')[1]!;
+      expect(url.searchParams.get('source')).toBe('desk_ticket');
+      expect(url.searchParams.get('method')).toBe('cash');
+    });
+
+    test('revenue with a group shows the period table', async () => {
+      setUrl('rev_group=day');
+      stubFetch((url: string) => (pathOf(url) === 'revenue' ? jsonResponse(200, successBody(revenueReportFixture)) : ok()(url)));
+      renderWithProviders(<ReportsPage />);
+      const table = await screen.findByRole('table', { name: 'Ingresos por período' });
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+        'Período',
+        'Concepto',
+        'Pagos',
+        'Bruto',
+        'Reembolsos',
+        'Neto',
+      ]);
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(6);
+      expect(within(table).getByText('-RD$150.00')).toHaveClass('text-danger');
+    });
+
+    test('revenue without a group keeps the three cards and no period table', async () => {
+      stubFetch(ok());
+      renderWithProviders(<ReportsPage />);
+      await screen.findByText('Tarifas de reserva');
+      expect(screen.queryByRole('table', { name: 'Ingresos por período' })).not.toBeInTheDocument();
+      expect(screen.getByText('Estadías con ticket')).toBeInTheDocument();
+    });
+
     test('a bucket too fine for the new range falls back to automatic without a request', async () => {
       setUrl('range=7d&occ_bucket=5m');
       const fetchMock = stubFetch(ok());
       const view = renderWithProviders(<ReportsPage />);
       await screen.findByTestId('history-chart');
       expect(callsTo(fetchMock, 'occupancy')[0]!.searchParams.get('bucket')).toBe('5m');
-      expect(screen.getByLabelText('Agrupar por')).toHaveValue('5m');
+      expect(screen.getAllByLabelText('Agrupar por')[0]!).toHaveValue('5m');
 
       setUrl('range=8w&occ_bucket=5m');
       view.rerender(<ReportsPage />);
-      const select = screen.getByLabelText('Agrupar por');
+      const select = screen.getAllByLabelText('Agrupar por')[0]!;
       await waitFor(() => expect(select).toHaveValue('auto'));
       const fine = within(select).getByRole('option', { name: /5 minutos/ });
       expect(fine).toBeDisabled();
