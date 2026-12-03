@@ -1,14 +1,18 @@
 package analytics
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/apperr"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/authz"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/errcodes"
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/audit"
 	"github.com/XYZLZ/MyPark/apps/server/internal/infrastructure/database"
 	"github.com/XYZLZ/MyPark/apps/server/internal/testsupport"
 )
@@ -746,4 +750,238 @@ func (f svcFixture) insertFailedFee(t *testing.T, resID, userID int64, at string
 		t.Fatalf("insert failed fee payment: %v", err)
 	}
 	return payID
+}
+
+func hourFilters(from, to int) Filters {
+	f := noFilters()
+	f.HourFrom, f.HourTo = from, to
+	return f
+}
+
+func TestAnalytics_NoFilterMatchesM4(t *testing.T) {
+	f := newSvcFixture(t)
+	f.snap(t, f.lotID, "2026-11-24T14:00:00Z", 252, 280) // Tuesday 10:00 local
+	f.snap(t, f.lotID, "2026-11-23T15:00:00Z", 252, 280) // Monday 11:00 local
+	f.snap(t, f.lotID, "2026-11-23T16:00:00Z", 280, 280) // Monday 12:00 local, full
+	r := f.rng(t, "2026-11-23", "2026-11-24")
+	nf := Filters{HourTo: 24, N: 5}
+
+	occ, err := f.svc.Occupancy(t.Context(), adminP, r, nf)
+	if err != nil || len(occ.Points) != 3 || occ.Granularity != Gran5m {
+		t.Fatalf("occupancy = %+v, %v; want 3 points at 5m", occ, err)
+	}
+	hm, err := f.svc.Heatmap(t.Context(), adminP, r, nf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := hm.Cells[0*24+11]; c.Samples != 1 || ptrVal(t, c.OccupancyPct) != 90 {
+		t.Errorf("cell (1, 11) = %+v", c)
+	}
+	pk, err := f.svc.Peaks(t.Context(), adminP, r, nf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pk.Cells) != 3 || pk.TimesFull != 1 {
+		t.Errorf("peaks = %+v, want 3 cells and 1 full run", pk)
+	}
+}
+
+func TestAnalytics_HourWindowIsHalfOpen(t *testing.T) {
+	f := newSvcFixture(t)
+	// Monday 2026-11-23 local: 07:55, 08:00, 17:55, 18:00.
+	f.snap(t, f.lotID, "2026-11-23T11:55:00Z", 100, 280)
+	f.snap(t, f.lotID, "2026-11-23T12:00:00Z", 100, 280)
+	f.snap(t, f.lotID, "2026-11-23T21:55:00Z", 100, 280)
+	f.snap(t, f.lotID, "2026-11-23T22:00:00Z", 100, 280)
+	r := f.rng(t, "2026-11-17", "2026-11-26") // 1h buckets
+	hf := hourFilters(8, 18)
+
+	occ, err := f.svc.Occupancy(t.Context(), adminP, r, hf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if occ.Granularity != Gran1h || len(occ.Points) != 2 ||
+		occ.Points[0].BucketStart != "2026-11-23T12:00:00Z" || occ.Points[1].BucketStart != "2026-11-23T21:00:00Z" {
+		t.Fatalf("occupancy = %+v, want the 08:00 and 17:00 local buckets only", occ.Points)
+	}
+	hm, err := f.svc.Heatmap(t.Context(), adminP, r, hf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []int{7, 18} {
+		if c := hm.Cells[h]; c.OccupancyPct != nil || c.Samples != 0 {
+			t.Errorf("hour %d = %+v, want blank", h, c)
+		}
+	}
+	for _, h := range []int{8, 17} {
+		if c := hm.Cells[h]; c.Samples != 1 {
+			t.Errorf("hour %d = %+v, want 1 sample", h, c)
+		}
+	}
+}
+
+func TestAnalytics_WeekdaySevenIsSunday(t *testing.T) {
+	f := newSvcFixture(t)
+	f.snap(t, f.lotID, "2026-11-22T15:00:00Z", 100, 280) // Sunday 11:00 local
+	f.snap(t, f.lotID, "2026-11-23T15:00:00Z", 100, 280) // Monday 11:00 local
+	r := f.rng(t, "2026-11-22", "2026-11-23")
+	sun := noFilters()
+	sun.Weekdays = []int{7}
+
+	hm, err := f.svc.Heatmap(t.Context(), adminP, r, sun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := hm.Cells[6*24+11]; c.Samples != 1 {
+		t.Errorf("Sunday cell = %+v, want data", c)
+	}
+	if c := hm.Cells[0*24+11]; c.OccupancyPct != nil || c.Samples != 0 {
+		t.Errorf("Monday cell = %+v, want blank", c)
+	}
+	occ, err := f.svc.Occupancy(t.Context(), adminP, r, sun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if occ.Granularity != Gran5m || len(occ.Points) != 1 || occ.Points[0].BucketStart != "2026-11-22T15:00:00Z" {
+		t.Errorf("occupancy = %+v, want only the Sunday point", occ.Points)
+	}
+	day := sun
+	day.Bucket = Gran1d
+	occ, err = f.svc.Occupancy(t.Context(), adminP, r, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(occ.Points) != 1 || occ.Points[0].BucketStart != "2026-11-22T04:00:00Z" {
+		t.Errorf("1d occupancy = %+v, want only 2026-11-22", occ.Points)
+	}
+}
+
+func TestAnalytics_HeatmapFilteredCellsAreBlank(t *testing.T) {
+	f := newSvcFixture(t)
+	f.snap(t, f.lotID, "2026-11-23T15:00:00Z", 100, 280) // Monday 11:00
+	f.snap(t, f.lotID, "2026-11-24T15:00:00Z", 100, 280) // Tuesday 11:00
+	flt := hourFilters(10, 12)
+	flt.Weekdays = []int{1}
+	hm, err := f.svc.Heatmap(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"), flt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hm.Cells) != 168 {
+		t.Fatalf("cells = %d, want 168", len(hm.Cells))
+	}
+	for i, c := range hm.Cells {
+		if i == 11 {
+			if c.Samples != 1 || c.OccupancyPct == nil {
+				t.Errorf("cell (1, 11) = %+v, want data", c)
+			}
+			continue
+		}
+		if c.OccupancyPct != nil || c.Samples != 0 {
+			t.Fatalf("cell %d = %+v, want blank", i, c)
+		}
+	}
+}
+
+func TestAnalytics_OccupancyBucketOverride(t *testing.T) {
+	f := newSvcFixture(t)
+	f.snap(t, f.lotID, "2026-11-23T14:00:00Z", 100, 280)
+	f.snap(t, f.lotID, "2026-11-23T14:05:00Z", 100, 280)
+	f.snap(t, f.lotID, "2026-11-25T14:00:00Z", 100, 280) // Wednesday
+
+	short := noFilters()
+	short.Bucket = Gran5m
+	occ, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-25"), short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if occ.Granularity != Gran5m || len(occ.Points) != 3 {
+		t.Errorf("5m = %q with %d points, want 5m with 3", occ.Granularity, len(occ.Points))
+	}
+
+	wk := noFilters()
+	wk.Bucket = Gran1w
+	// 60 days ending 2026-11-26: the first week bucket starts on a Monday.
+	occ, err = f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-09-28", "2026-11-26"), wk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if occ.Granularity != Gran1w || len(occ.Points) != 1 {
+		t.Fatalf("1w = %q with %d points, want 1w with 1", occ.Granularity, len(occ.Points))
+	}
+	if p := occ.Points[0]; p.BucketStart != "2026-11-23T04:00:00Z" || p.Samples != 3 {
+		t.Errorf("week point = %+v, want Monday 2026-11-23 00:00 local with 3 samples", p)
+	}
+
+	// A range that starts mid-week: the first bucket may precede from.
+	occ, err = f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-25", "2026-11-26"), wk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(occ.Points) != 1 || occ.Points[0].BucketStart != "2026-11-23T04:00:00Z" || occ.Points[0].Samples != 1 {
+		t.Errorf("mid-week 1w = %+v, want the Monday bucket with only the in-range sample", occ.Points)
+	}
+}
+
+func TestAnalytics_PeaksWeekdaysFilterCellsAndFullRuns(t *testing.T) {
+	f := newSvcFixture(t)
+	f.snap(t, f.lotID, "2026-11-23T14:00:00Z", 280, 280) // Monday full
+	f.snap(t, f.lotID, "2026-11-24T14:00:00Z", 280, 280) // Tuesday full
+	r := f.rng(t, "2026-11-23", "2026-11-24")
+
+	all, err := f.svc.Peaks(t.Context(), adminP, r, peaksN(5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all.TimesFull != 2 || len(all.Cells) != 2 {
+		t.Fatalf("unfiltered = %+v, want 2 runs and 2 cells", all)
+	}
+	mon := peaksN(5)
+	mon.Weekdays = []int{1}
+	got, err := f.svc.Peaks(t.Context(), adminP, r, mon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.TimesFull != 1 || len(got.Cells) != 1 || got.Cells[0].Weekday != 1 {
+		t.Errorf("monday = %+v, want 1 run and one weekday-1 cell", got)
+	}
+}
+
+const bom = "\xEF\xBB\xBF"
+
+type nopAudit struct{}
+
+func (nopAudit) Record(context.Context, audit.Entry) error { return nil }
+
+func TestAnalytics_PeaksCSVTimesFull(t *testing.T) {
+	f := newSvcFixture(t)
+	f.svc.audit = nopAudit{}
+	f.snap(t, f.lotID, "2026-11-23T14:00:00Z", 280, 280)
+	f.snap(t, f.lotID, "2026-11-23T14:30:00Z", 280, 280)
+	r := f.rng(t, "2026-11-23", "2026-11-23")
+
+	body, _, err := f.svc.Export(t.Context(), adminP, TablePeaks, r, peaksN(5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(strings.TrimPrefix(string(body), bom)), "\n")
+	if strings.TrimSpace(lines[0]) != "rank,weekday,hour,occupancy_pct,samples,times_full" {
+		t.Errorf("header = %q", lines[0])
+	}
+	for _, l := range lines[1:] {
+		if !strings.HasSuffix(strings.TrimSpace(l), ",2") {
+			t.Errorf("row %q does not end with times_full 2", l)
+		}
+	}
+
+	// Zero ranked cells and 2 runs (a full snapshot always ranks its cell, so
+	// this shape is built directly): one row ",,,,,2".
+	tbl := peaksTable(Peaks{TimesFull: 2})
+	var buf bytes.Buffer
+	if err := WriteCSV(&buf, tbl.header, tbl.rows); err != nil {
+		t.Fatal(err)
+	}
+	lines = strings.Split(strings.TrimSpace(strings.TrimPrefix(buf.String(), bom)), "\n")
+	if len(lines) != 2 || strings.TrimSpace(lines[1]) != ",,,,,2" {
+		t.Errorf("empty-cells csv = %q, want header plus ,,,,,2", lines)
+	}
 }

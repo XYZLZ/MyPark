@@ -132,11 +132,16 @@ func heatmapTable(v Heatmap) csvTable {
 }
 
 func peaksTable(v Peaks) csvTable {
-	tbl := csvTable{header: []string{"rank", "weekday", "hour", "occupancy_pct", "samples"}}
+	tbl := csvTable{header: []string{"rank", "weekday", "hour", "occupancy_pct", "samples", "times_full"}}
+	full := Int(int64(v.TimesFull))
 	for _, c := range v.Cells {
 		tbl.rows = append(tbl.rows, []Cell{
-			Int(int64(c.Rank)), Int(int64(c.Weekday)), Int(int64(c.Hour)), Dec(c.OccupancyPct, 1), Int(c.Samples),
+			Int(int64(c.Rank)), Int(int64(c.Weekday)), Int(int64(c.Hour)), Dec(c.OccupancyPct, 1), Int(c.Samples), full,
 		})
+	}
+	// Without a ranked cell the figure still has a row (D6).
+	if len(v.Cells) == 0 {
+		tbl.rows = append(tbl.rows, []Cell{{}, {}, {}, {}, {}, full})
 	}
 	return tbl
 }

@@ -5,7 +5,7 @@
 -- spaces are out of service with cars in them.
 
 -- name: OccupancyBuckets :many
--- One row per non-empty bucket, ascending. @unit is minute, hour or day.
+-- One row per non-empty bucket, ascending. @unit is minute, hour, day or week.
 select (date_trunc(@unit::text, captured_at at time zone @tz::text) at time zone @tz::text)::timestamptz as bucket_start,
        avg(occupied)::float8 as occupied_avg,
        avg(available)::float8 as available_avg,
@@ -17,6 +17,10 @@ from occupancy_snapshots
 where lot_id = @lot_id
   and captured_at >= @start_at
   and captured_at < @end_at
+  and (coalesce(cardinality(@weekdays::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone @tz::text)::int = any(@weekdays::int[]))
+  and extract(hour from captured_at at time zone @tz::text)::int >= @hour_from::int
+  and extract(hour from captured_at at time zone @tz::text)::int < @hour_to::int
 group by 1
 order by 1;
 
@@ -31,6 +35,10 @@ from occupancy_snapshots
 where lot_id = @lot_id
   and captured_at >= @start_at
   and captured_at < @end_at
+  and (coalesce(cardinality(@weekdays::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone @tz::text)::int = any(@weekdays::int[]))
+  and extract(hour from captured_at at time zone @tz::text)::int >= @hour_from::int
+  and extract(hour from captured_at at time zone @tz::text)::int < @hour_to::int
 group by 1, 2
 order by 1, 2;
 
@@ -44,6 +52,10 @@ where lot_id = @lot_id
   and effective_capacity > 0
   and captured_at >= @start_at
   and captured_at < @end_at
+  and (coalesce(cardinality(@weekdays::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone @tz::text)::int = any(@weekdays::int[]))
+  and extract(hour from captured_at at time zone @tz::text)::int >= @hour_from::int
+  and extract(hour from captured_at at time zone @tz::text)::int < @hour_to::int
 order by captured_at;
 
 -- name: ReservationCohortByDay :many

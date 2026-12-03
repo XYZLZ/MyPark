@@ -21,15 +21,22 @@ from occupancy_snapshots
 where lot_id = $2
   and captured_at >= $3
   and captured_at < $4
+  and (coalesce(cardinality($5::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone $1::text)::int = any($5::int[]))
+  and extract(hour from captured_at at time zone $1::text)::int >= $6::int
+  and extract(hour from captured_at at time zone $1::text)::int < $7::int
 group by 1, 2
 order by 1, 2
 `
 
 type HeatmapCellsParams struct {
-	Tz      string
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+	Tz       string
+	LotID    int64
+	StartAt  pgtype.Timestamptz
+	EndAt    pgtype.Timestamptz
+	Weekdays []int32
+	HourFrom int32
+	HourTo   int32
 }
 
 type HeatmapCellsRow struct {
@@ -47,6 +54,9 @@ func (q *Queries) HeatmapCells(ctx context.Context, arg HeatmapCellsParams) ([]H
 		arg.LotID,
 		arg.StartAt,
 		arg.EndAt,
+		arg.Weekdays,
+		arg.HourFrom,
+		arg.HourTo,
 	)
 	if err != nil {
 		return nil, err
@@ -85,16 +95,23 @@ from occupancy_snapshots
 where lot_id = $3
   and captured_at >= $4
   and captured_at < $5
+  and (coalesce(cardinality($6::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone $1::text)::int = any($6::int[]))
+  and extract(hour from captured_at at time zone $1::text)::int >= $7::int
+  and extract(hour from captured_at at time zone $1::text)::int < $8::int
 group by 1
 order by 1
 `
 
 type OccupancyBucketsParams struct {
-	Tz      string
-	Unit    string
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+	Tz       string
+	Unit     string
+	LotID    int64
+	StartAt  pgtype.Timestamptz
+	EndAt    pgtype.Timestamptz
+	Weekdays []int32
+	HourFrom int32
+	HourTo   int32
 }
 
 type OccupancyBucketsRow struct {
@@ -112,7 +129,7 @@ type OccupancyBucketsRow struct {
 // null for them, so ratio_n counts the usable snapshots and 0 means no ratio.
 // Each ratio is clamped to 1 (least() ignores nulls, so the case guards zero): occupied can exceed the effective capacity when
 // spaces are out of service with cars in them.
-// One row per non-empty bucket, ascending. @unit is minute, hour or day.
+// One row per non-empty bucket, ascending. @unit is minute, hour, day or week.
 func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsParams) ([]OccupancyBucketsRow, error) {
 	rows, err := q.db.Query(ctx, occupancyBuckets,
 		arg.Tz,
@@ -120,6 +137,9 @@ func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsPara
 		arg.LotID,
 		arg.StartAt,
 		arg.EndAt,
+		arg.Weekdays,
+		arg.HourFrom,
+		arg.HourTo,
 	)
 	if err != nil {
 		return nil, err
@@ -350,19 +370,35 @@ where lot_id = $1
   and effective_capacity > 0
   and captured_at >= $2
   and captured_at < $3
+  and (coalesce(cardinality($4::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone $5::text)::int = any($4::int[]))
+  and extract(hour from captured_at at time zone $5::text)::int >= $6::int
+  and extract(hour from captured_at at time zone $5::text)::int < $7::int
 order by captured_at
 `
 
 type ZeroAvailableAtParams struct {
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+	LotID    int64
+	StartAt  pgtype.Timestamptz
+	EndAt    pgtype.Timestamptz
+	Weekdays []int32
+	Tz       string
+	HourFrom int32
+	HourTo   int32
 }
 
 // The instants with no free space, ascending, for the full-run count (A6). A
 // snapshot with every space out of service is not "full" (effective_capacity 0).
 func (q *Queries) ZeroAvailableAt(ctx context.Context, arg ZeroAvailableAtParams) ([]pgtype.Timestamptz, error) {
-	rows, err := q.db.Query(ctx, zeroAvailableAt, arg.LotID, arg.StartAt, arg.EndAt)
+	rows, err := q.db.Query(ctx, zeroAvailableAt,
+		arg.LotID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Weekdays,
+		arg.Tz,
+		arg.HourFrom,
+		arg.HourTo,
+	)
 	if err != nil {
 		return nil, err
 	}
