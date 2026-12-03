@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -395,6 +396,27 @@ func TestAdminAnalytics_SeededHistory(t *testing.T) {
 	if tf, _ := peaks["times_full"].(float64); tf < 8 {
 		t.Errorf("times_full = %v, want at least 8 (one per week)", peaks["times_full"])
 	}
+
+	// D18: every filter on a 366-day range still answers; the elapsed time goes
+	// into spec item 54.
+	yesterday := e.clk.Now().In(loc).AddDate(0, 0, -1)
+	wide := "from=" + yesterday.AddDate(0, 0, -365).Format(time.DateOnly) + "&to=" + yesterday.Format(time.DateOnly)
+	hours := "&weekdays=1,2,3,4,5&hour_from=8&hour_to=18"
+	started := time.Now()
+	for name, extra := range map[string]string{
+		"occupancy":    hours + "&bucket=1d",
+		"heatmap":      hours,
+		"peaks":        "&weekdays=1,2,3,4,5&n=20",
+		"reservations": "&status=completed,cancelled&refund_reason=cancelled_before_arrival&group=month",
+		"revenue":      "&source=reservation,ticket&method=gateway_sim&group=week",
+	} {
+		for _, suffix := range []string{"", ".csv"} {
+			if rec := e.read("/v1/admin/analytics/"+name+suffix+"?"+wide+extra, e.admin.token); rec.Code != http.StatusOK {
+				t.Fatalf("%s%s = %d %s", name, suffix, rec.Code, rec.Body)
+			}
+		}
+	}
+	t.Logf("D18: 10 filtered reads (5 views + 5 CSVs) on a 366-day range took %s", time.Since(started))
 }
 
 // The synthetic drivers have no password, so a login as one is the same 401 as
@@ -423,5 +445,221 @@ func TestAdminAnalytics_SeededDriversCannotLogIn(t *testing.T) {
 		if got := body["error"].(map[string]any)["message"]; got != wantMsg {
 			t.Errorf("message %q differs from the wrong-password message %q", got, wantMsg)
 		}
+	}
+}
+
+func wantKeys(t *testing.T, what string, m map[string]any, want ...string) {
+	t.Helper()
+	got := make([]string, 0, len(m))
+	for k := range m {
+		got = append(got, k)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("%s keys = %v, want %v", what, got, want)
+	}
+}
+
+func analyticsData(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d %s, want 200", rec.Code, rec.Body)
+	}
+	data, ok := decodeBody(t, rec)["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("data is not an object: %s", rec.Body)
+	}
+	return data
+}
+
+func firstOf(t *testing.T, data map[string]any, key string) map[string]any {
+	t.Helper()
+	list, _ := data[key].([]any)
+	if len(list) == 0 {
+		t.Fatalf("%s is empty", key)
+	}
+	return list[0].(map[string]any)
+}
+
+// D1: with no new parameter every view keeps exactly the M4 keys.
+func TestAdminAnalytics_DefaultsKeepTheM4Shape(t *testing.T) {
+	e := newAnalyticsEnv(t)
+	e.snapshot("2026-11-23T15:00:00Z", 9, 10)
+	q := "?from=2026-11-23&to=2026-11-24"
+
+	occ := analyticsData(t, e.read("/v1/admin/analytics/occupancy"+q, e.admin.token))
+	wantKeys(t, "occupancy", occ, "from", "to", "granularity", "points")
+	wantKeys(t, "occupancy point", firstOf(t, occ, "points"),
+		"bucket_start", "occupied_avg", "available_avg", "effective_capacity_avg", "occupancy_pct", "samples")
+
+	hm := analyticsData(t, e.read("/v1/admin/analytics/heatmap"+q, e.admin.token))
+	wantKeys(t, "heatmap", hm, "from", "to", "cells")
+	wantKeys(t, "heatmap cell", firstOf(t, hm, "cells"), "weekday", "hour", "occupancy_pct", "samples")
+
+	pk := analyticsData(t, e.read("/v1/admin/analytics/peaks"+q, e.admin.token))
+	wantKeys(t, "peaks", pk, "from", "to", "n", "cells", "times_full")
+	wantKeys(t, "peak cell", firstOf(t, pk, "cells"), "rank", "weekday", "hour", "occupancy_pct", "samples")
+
+	res := analyticsData(t, e.read("/v1/admin/analytics/reservations"+q, e.admin.token))
+	wantKeys(t, "reservations", res, "from", "to", "totals", "days")
+	counters := []string{"created", "confirmed", "cancelled_with_refund", "cancelled_without_refund",
+		"completed", "expired_no_show", "fee_revenue_cents"}
+	wantKeys(t, "reservations totals", res["totals"].(map[string]any), append([]string{"no_show_rate"}, counters...)...)
+	wantKeys(t, "reservations day", firstOf(t, res, "days"), append([]string{"date"}, counters...)...)
+
+	rev := analyticsData(t, e.read("/v1/admin/analytics/revenue"+q, e.admin.token))
+	wantKeys(t, "revenue", rev, "from", "to", "lines", "total_net_cents")
+	if lines, _ := rev["lines"].([]any); len(lines) != 3 {
+		t.Errorf("revenue lines = %d, want 3", len(lines))
+	}
+	wantKeys(t, "revenue line", firstOf(t, rev, "lines"),
+		"kind", "credential_kind", "payments", "gross_cents", "refunds_cents", "net_cents")
+}
+
+func TestAdminAnalytics_FiltersReachViewAndCSV(t *testing.T) {
+	e := newAnalyticsEnv(t)
+	e.snapshot("2026-11-23T15:00:00Z", 9, 10) // Monday 11:00 local
+	e.snapshot("2026-11-23T11:30:00Z", 5, 10) // Monday 07:30 local
+	q := "?from=2026-11-23&to=2026-11-24&hour_from=8&hour_to=18"
+
+	hm := analyticsData(t, e.read("/v1/admin/analytics/heatmap"+q, e.admin.token))
+	var seven, eleven map[string]any
+	for _, c := range hm["cells"].([]any) {
+		m := c.(map[string]any)
+		if m["weekday"].(float64) == 1 && m["hour"].(float64) == 7 {
+			seven = m
+		}
+		if m["weekday"].(float64) == 1 && m["hour"].(float64) == 11 {
+			eleven = m
+		}
+	}
+	if seven == nil || seven["occupancy_pct"] != nil || seven["samples"].(float64) != 0 {
+		t.Errorf("cell (1, 7) = %v, want null and 0 samples", seven)
+	}
+	if eleven == nil || eleven["samples"].(float64) != 1 {
+		t.Errorf("cell (1, 11) = %v, want 1 sample", eleven)
+	}
+	rec := e.read("/v1/admin/analytics/heatmap.csv"+q, e.admin.token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("heatmap.csv = %d %s", rec.Code, rec.Body)
+	}
+	lines := strings.Split(strings.TrimPrefix(rec.Body.String(), "\xEF\xBB\xBF"), "\r\n")
+	if !slices.Contains(lines, "1,7,,0") {
+		t.Errorf("csv lacks the row 1,7,,0")
+	}
+	if len(lines) != 170 { // header + 168 + the empty tail after the last CRLF
+		t.Errorf("csv lines = %d, want 170 (all 168 cells kept)", len(lines))
+	}
+
+	res := analyticsData(t, e.read("/v1/admin/analytics/reservations?from=2026-11-23&to=2026-11-24&status=completed&group=week", e.admin.token))
+	wantKeys(t, "grouped reservations", res, "from", "to", "group", "totals", "periods")
+	if res["group"] != "week" {
+		t.Errorf("group = %v, want week", res["group"])
+	}
+	if p := firstOf(t, res, "periods"); p["period_start"] != "2026-11-23" {
+		t.Errorf("first period = %v, want it to start on from", p)
+	}
+	rev := analyticsData(t, e.read("/v1/admin/analytics/revenue?from=2026-11-23&to=2026-11-24&group=day", e.admin.token))
+	wantKeys(t, "grouped revenue", rev, "from", "to", "group", "lines", "total_net_cents", "periods")
+	if ps, _ := rev["periods"].([]any); len(ps) != 2 {
+		t.Errorf("revenue periods = %d, want 2 days", len(ps))
+	}
+}
+
+func TestAdminAnalytics_FilterErrors(t *testing.T) {
+	e := newAnalyticsEnv(t)
+	tests := []struct {
+		name, path, query string
+		code              errcodes.Code
+		reason, field     string
+	}{
+		{"weekday zero", "heatmap", "weekdays=0", errcodes.ValidationFailed, "", "weekdays:oneof"},
+		{"inverted hours", "heatmap", "hour_from=18&hour_to=8", errcodes.ValidationFailed, "", "hour_to:after"},
+		{"bucket too fine", "occupancy", "from=2026-11-16&to=2026-11-23&bucket=5m", errcodes.AnalyticsRangeInvalid, "bucket_too_fine", ""},
+	}
+	for _, tt := range tests {
+		for _, suffix := range []string{"", ".csv"} {
+			t.Run(tt.name+suffix, func(t *testing.T) {
+				rec := e.read("/v1/admin/analytics/"+tt.path+suffix+"?"+tt.query, e.admin.token)
+				if rec.Code != http.StatusUnprocessableEntity {
+					t.Fatalf("status = %d %s, want 422", rec.Code, rec.Body)
+				}
+				body := decodeBody(t, rec)
+				details := assertZodErrorEnvelope(t, body)
+				if errCode(body) != string(tt.code) {
+					t.Errorf("code = %q, want %q", errCode(body), tt.code)
+				}
+				if tt.reason != "" && details["reason"] != tt.reason {
+					t.Errorf("details.reason = %v, want %q", details["reason"], tt.reason)
+				}
+				if tt.field != "" && !hasFieldError(body, tt.field) {
+					t.Errorf("details.fields %v lacks %s", details["fields"], tt.field)
+				}
+			})
+		}
+	}
+	if n := countAudit(t, e.lotEnv, "analytics.exported"); n != 0 {
+		t.Errorf("%d audit rows after rejected downloads, want 0", n)
+	}
+}
+
+func TestAdminAnalytics_ExportAuditsFilters(t *testing.T) {
+	e := newAnalyticsEnv(t)
+	q := "from=2026-11-23&to=2026-11-24"
+	if rec := e.read("/v1/admin/analytics/heatmap.csv?"+q+"&weekdays=3,1&hour_from=8&hour_to=18", e.admin.token); rec.Code != http.StatusOK {
+		t.Fatalf("filtered csv = %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.read("/v1/admin/analytics/heatmap.csv?"+q, e.admin.token); rec.Code != http.StatusOK {
+		t.Fatalf("plain csv = %d %s", rec.Code, rec.Body)
+	}
+	rows, err := e.db.Super.Query(t.Context(),
+		`select after->'filters', after->>'table', after->>'from', after->>'to', (after->>'rows')::int
+		 from audit_log where action = 'analytics.exported' order by id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var raw []byte
+		var table, from, to string
+		var n int
+		if err := rows.Scan(&raw, &table, &from, &to, &n); err != nil {
+			t.Fatal(err)
+		}
+		if table != "heatmap" || from != "2026-11-23" || to != "2026-11-24" || n != 168 {
+			t.Errorf("after = {%s %s %s %d}, want the unchanged table/from/to/rows", table, from, to, n)
+		}
+		var f map[string]any
+		if err := json.Unmarshal(raw, &f); err != nil || f == nil {
+			t.Fatalf("after.filters = %s, want an object (%v)", raw, err)
+		}
+		canon, _ := json.Marshal(f) // map keys marshal sorted
+		got = append(got, string(canon))
+	}
+	want := []string{`{"hour_from":8,"hour_to":18,"weekdays":[1,3]}`, `{}`}
+	if !slices.Equal(got, want) {
+		t.Errorf("after.filters = %v, want %v", got, want)
+	}
+}
+
+func TestAdminAnalytics_FilteredFileName(t *testing.T) {
+	e := newAnalyticsEnv(t)
+	q := "from=2026-11-23&to=2026-11-24"
+	disp := func(extra string) string {
+		rec := e.read("/v1/admin/analytics/heatmap.csv?"+q+extra, e.admin.token)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("csv = %d %s", rec.Code, rec.Body)
+		}
+		return rec.Header().Get("Content-Disposition")
+	}
+	re := regexp.MustCompile(`^attachment; filename="mypark-heatmap-2026-11-23-2026-11-24-f[0-9a-f]{8}\.csv"$`)
+	a := disp("&weekdays=1,3&hour_from=8&hour_to=18")
+	if !re.MatchString(a) {
+		t.Errorf("Content-Disposition = %q, want the -f<8 hex> suffix", a)
+	}
+	if b := disp("&hour_to=18&hour_from=8&weekdays=3,1"); a != b {
+		t.Errorf("same filters, another order: %q vs %q, want the same name", a, b)
 	}
 }

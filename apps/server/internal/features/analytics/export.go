@@ -33,8 +33,9 @@ type csvTable struct {
 
 // Export builds the CSV of table t for the range and audits the download in
 // the same transaction (A12, M4-34): the read, then one analytics.exported row.
-// It returns the buffered body and the file name. The filters are threaded in;
-// the loaders honour them in later tasks.
+// It returns the buffered body and the file name. The filters reach the loaders,
+// the audit row records the counting ones (D10) and the file name carries their
+// suffix (D11).
 func (s *Service) Export(ctx context.Context, p authz.Principal, t Table, r Range, f Filters) (body []byte, filename string, err error) {
 	err = s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) error {
 		tbl, err := loadTable(ctx, q, lot, t, r, f)
@@ -50,10 +51,11 @@ func (s *Service) Export(ctx context.Context, p authz.Principal, t Table, r Rang
 			Action: audit.AnalyticsExported, Actor: audit.ActorAdmin, ActorUserID: &uid,
 			EntityType: "analytics", EntityID: string(t),
 			After: map[string]any{
-				"table": string(t),
-				"from":  r.From.Format(time.DateOnly),
-				"to":    r.To.Format(time.DateOnly),
-				"rows":  len(tbl.rows),
+				"table":   string(t),
+				"from":    r.From.Format(time.DateOnly),
+				"to":      r.To.Format(time.DateOnly),
+				"rows":    len(tbl.rows),
+				"filters": f.Audit(t),
 			},
 		}); err != nil {
 			return err
@@ -64,7 +66,7 @@ func (s *Service) Export(ctx context.Context, p authz.Principal, t Table, r Rang
 	if err != nil {
 		return nil, "", err
 	}
-	return body, r.FileStem(string(t)) + ".csv", nil
+	return body, f.FileStem(t, r) + ".csv", nil
 }
 
 func loadTable(ctx context.Context, q *dbgen.Queries, lot admin.Lot, t Table, r Range, f Filters) (csvTable, error) {
