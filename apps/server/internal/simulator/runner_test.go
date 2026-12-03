@@ -911,3 +911,29 @@ func TestRunner_RefreshSpacesReaderError(t *testing.T) {
 		t.Errorf("free after a failed refresh = %v, want the two spaces unchanged", got)
 	}
 }
+
+func TestRunner_InjectSameTicketCodeTwiceReturnsTheCarInside(t *testing.T) {
+	rig := newRunnerRig(t, 100*time.Hour, nil)
+	if _, err := rig.run.Start(t.Context(), StartParams{Speed: 30, Scenario: ScenarioIdle, Seed: 1, StartAt: monday7}); err != nil {
+		t.Fatal(err)
+	}
+	p := InjectParams{Cred: CredTicket, Hold: true, TicketCode: "DEM0PA1DEX1T0001"}
+	first, err := rig.run.Inject(p)
+	if err != nil || first == "" {
+		t.Fatalf("first Inject = %q, %v", first, err)
+	}
+	second, err := rig.run.Inject(p)
+	if err != nil {
+		t.Fatalf("second Inject = %v", err)
+	}
+	if second != first {
+		t.Errorf("second Inject = %q, want the car inside %q", second, first)
+	}
+	if got := rig.run.current().fleet.Inside(); got != 1 {
+		t.Errorf("Inside = %d, want 1", got)
+	}
+	other, err := rig.run.Inject(InjectParams{Cred: CredTicket, Hold: true, TicketCode: "ABCDEFGH23456789"})
+	if err != nil || other == first {
+		t.Errorf("Inject of another code = %q, %v; want a new car", other, err)
+	}
+}

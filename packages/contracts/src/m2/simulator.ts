@@ -8,6 +8,8 @@ export const CONSOLE_SCENARIOS = ['idle', 'weekday', 'weekend_peak', 'fill_to_fu
 export type ConsoleScenario = (typeof CONSOLE_SCENARIOS)[number];
 
 export const CAR_ID_PATTERN = /^car-\d{6}$/;
+/** The normalized form: 16 upper-case characters, no separators (mirrors the server's TicketCodePattern). */
+const TICKET_CODE_PATTERN = /^[0-9A-Z]{16}$/;
 
 export const simulatorStatusSchema = z.strictObject({
   scenario: z.enum(['', ...SIMULATOR_SCENARIOS]),
@@ -60,6 +62,12 @@ export const injectCarSchema = z
     card: z.string().trim().max(32, { error: 'max:32' }).regex(/^EMP-\d{3}$/, { error: 'pattern' }).optional(),
     /** Park in this space (a code) instead of a server-picked one. */
     space: z.string().trim().toUpperCase().regex(SPACE_CODE_PATTERN, { error: 'pattern' }).optional(),
+    /** A ticket the server already issued: the car is already inside. Groups, spaces and case are normalized first. */
+    ticket_code: z
+      .string()
+      .transform((raw) => raw.replace(/[\s-]/g, '').toUpperCase())
+      .pipe(z.string().regex(TICKET_CODE_PATTERN, { error: 'pattern' }))
+      .optional(),
     hold: z.boolean().default(false),
     dwell_minutes: z.number().int({ error: 'integer' }).min(1, { error: 'min:1' }).max(600, { error: 'max:600' }).optional(),
   })
@@ -70,8 +78,13 @@ export const injectCarSchema = z
     if (value.credential === 'reservation_qr' && !value.qr) {
       ctx.addIssue({ code: 'custom', path: ['qr'], message: 'required' });
     }
+    if (value.ticket_code) {
+      if (value.credential !== 'ticket') ctx.addIssue({ code: 'custom', path: ['ticket_code'], message: 'excluded_unless' });
+      if (value.space) ctx.addIssue({ code: 'custom', path: ['space'], message: 'excluded_with' });
+      if (value.dwell_minutes !== undefined) ctx.addIssue({ code: 'custom', path: ['dwell_minutes'], message: 'excluded_with' });
+    }
   })
-  .transform((value): { credential: 'ticket' | 'employee_card' | 'reservation_qr'; card?: string; qr?: string; space?: string; hold: boolean; dwell_minutes?: number } => {
+  .transform((value): { credential: 'ticket' | 'employee_card' | 'reservation_qr'; card?: string; qr?: string; space?: string; ticket_code?: string; hold: boolean; dwell_minutes?: number } => {
     const { card, qr, ...rest } = value;
     if (value.credential === 'employee_card' && card) return { ...rest, card };
     if (value.credential === 'reservation_qr' && qr) return { ...rest, qr };

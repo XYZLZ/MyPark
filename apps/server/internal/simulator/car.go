@@ -67,8 +67,11 @@ type Car struct {
 	PayLate    bool
 	StayID     string
 	TicketCode string
-	Space      string
-	Inside     bool
+	// PreIssued marks a car injected with a ticket code: it is already inside,
+	// its stay id comes from the pay-station scan, and it cannot lose its ticket.
+	PreIssued bool
+	Space     string
+	Inside    bool
 	// WantSpace asks to park in this space code. park honors it when the space
 	// is free then, else it picks a random free space as for any car.
 	WantSpace string
@@ -264,6 +267,74 @@ func (f *FleetSim) Arrive(car *Car) {
 	f.after(0, func(ctx context.Context) { f.detect(ctx, r) })
 }
 
+// ArriveInside gives car an id and registers it as already inside the lot,
+// with a ticket the server issued earlier (the seed's pre-staged stay or a desk
+// walk-in). No entry events are sent. The car parks in a free space and reports
+// it as occupied through the normal sensor path, so the map agrees with the gate
+// count; it then waits for Leave to pay and exit, which frees the space. Set
+// car.TicketCode before the call.
+func (f *FleetSim) ArriveInside(car *Car) {
+	f.mu.Lock()
+	f.seq++
+	car.ID = fmt.Sprintf("car-%06d", f.seq)
+	car.Hold, car.Inside, car.PreIssued = true, true, true
+	r := &carRun{car: car}
+	f.cars[car.ID] = r
+	f.inside++
+	f.mu.Unlock()
+	f.after(0, func(ctx context.Context) { f.park(ctx, r) })
+}
+
+// insideWithTicket returns the id of a pre-issued car of this fleet that still
+// holds code, if there is one.
+func (f *FleetSim) insideWithTicket(code string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, r := range f.cars {
+		if r.car.PreIssued && r.car.TicketCode == code {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// Resync sends sensor.space_changed occupied:false for each code, pausing
+// between events, except for a space a car of this fleet holds (checked right
+// before each send). A failed send is logged in the event log and skipped.
+func (f *FleetSim) Resync(ctx context.Context, codes []string, pause time.Duration) {
+	for i, code := range codes {
+		if i > 0 {
+			t := time.NewTimer(pause)
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+				t.Stop()
+				return
+			}
+		}
+		if ctx.Err() != nil || f.holds(code) {
+			continue
+		}
+		rep, err := f.c.Send(ctx, f.sensors, Outgoing{
+			EventID: uuid.New(), Type: "sensor.space_changed",
+			Payload: map[string]any{"space_code": code, "occupied": false},
+		})
+		f.log.Append(outcome(LogEntry{At: f.e.Now(), Device: f.sensors.Name, Type: "sensor.space_changed"}, rep, err))
+	}
+}
+
+// holds reports whether a car of the fleet sits in the space.
+func (f *FleetSim) holds(code string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.cars {
+		if r.car.Space == code {
+			return true
+		}
+	}
+	return false
+}
+
 // Leave sends a parked car to the pay station (or tells a car still on its way
 // to go as soon as it parks). loseTicket makes it report the ticket lost. A
 // car the server halted inside the lot starts its departure again.
@@ -279,6 +350,11 @@ func (f *FleetSim) Leave(carID string, loseTicket bool) error {
 	}
 	if r.leaving && !r.stuck {
 		return nil
+	}
+	if loseTicket && r.car.PreIssued {
+		// The lost-ticket step posts the stay id, which this car learns only
+		// from the scan.
+		return fmt.Errorf("%w: a car injected with a ticket code cannot lose its ticket", ErrInvalidParams)
 	}
 	if loseTicket && r.car.Cred == CredTicket {
 		r.car.LoseTicket = true
@@ -331,8 +407,11 @@ func (f *FleetSim) send(ctx context.Context, r *carRun, dev devicefleet.Device, 
 		EventID: uuid.New(), Type: typ, Payload: payload,
 	})
 	entry := LogEntry{At: f.e.Now(), Device: dev.Name, Type: typ, CarID: r.car.ID}
-	if r.car.Cred == CredReservationQR {
+	switch {
+	case r.car.Cred == CredReservationQR:
 		entry.Credential, entry.CredentialRef = string(CredReservationQR), tokenRef(r.car.QR)
+	case r.car.PreIssued:
+		entry.Credential, entry.CredentialRef = string(CredTicket), tokenRef(secret.String(r.car.TicketCode))
 	}
 	f.log.Append(outcome(entry, rep, err))
 	return rep, err == nil
@@ -480,6 +559,11 @@ func (f *FleetSim) settle(ctx context.Context, r *carRun, lost bool) bool {
 	if !ok || rep.Result != "ack" {
 		return false
 	}
+	f.mu.Lock()
+	if r.car.StayID == "" { // an inside car learns its stay from the scan
+		r.car.StayID = rep.StayID
+	}
+	f.mu.Unlock()
 	if rep.AmountCents == 0 {
 		return true // the server rejects a RD$0 cash payment
 	}

@@ -1710,6 +1710,8 @@
       "dwellPlaceholder": "Al azar",
       "space": "Espacio (opcional)",
       "spacePlaceholder": "Espacio libre al azar",
+      "ticketCode": "Código del ticket (opcional)",
+      "ticketCodeHint": "Con un código, el carro ya está adentro y espera «Salir» para pagar y salir.",
       "submit": "Agregar carro",
       "added": "Carro {id} agregado."
     },
@@ -1980,6 +1982,7 @@
     "plate": "Usa solo letras y números, de 2 a 10 caracteres.",
     "unknown_field": "Este campo no está permitido.",
     "excluded_unless": "Este campo no aplica a la opción elegida.",
+    "excluded_with": "Este campo no se combina con el código del ticket.",
     "known_space": "Ese espacio no existe en el estacionamiento.",
     "pattern": "El formato no es válido.",
     "integer": "Escribe un número entero.",

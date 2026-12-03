@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/XYZLZ/MyPark/apps/server/internal/config"
+	"github.com/XYZLZ/MyPark/apps/server/internal/demo"
 	"github.com/XYZLZ/MyPark/apps/server/internal/devicefleet"
 	"github.com/XYZLZ/MyPark/apps/server/internal/domain/secret"
 	"github.com/XYZLZ/MyPark/apps/server/internal/features/analytics/seedhistory"
@@ -41,7 +42,7 @@ const seedMaxConns = 2
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Getenv, os.Stdout); err != nil {
+	if err := run(ctx, os.Getenv, os.Stdout, clock.System{}); err != nil {
 		fmt.Fprintln(os.Stderr, "seed:", err)
 		stop()
 		os.Exit(1)
@@ -51,10 +52,21 @@ func main() {
 // run seeds the pilot lot, the legal documents, the tariff, the simulator
 // fleet (SEED_SIMULATOR_FLEET), the simulated drivers (SEED_SIMULATOR_DRIVERS) and the first admin in one
 // transaction and logs the lot id. With SEED_HISTORY_WEEKS it then writes the analytics history in a second
-// transaction. The admin variables are validated before
+// transaction. With SEED_DEMO_STATES it then writes the pre-staged demo states
+// (demo.SeedStates) in a third one. With SEED_DEMO_RESET it first empties the database as the table
+// owner (demo.Reset), behind the guards of config.LoadSeedDemo. All time comes
+// from clk. The reset commits before the base seed starts, so a base seed
+// that then fails leaves an empty database until the reset is run again.
+// The admin variables are validated before
 // anything is written, and the password is never logged.
-func run(ctx context.Context, getenv func(string) string, stdout io.Writer) error {
+func run(ctx context.Context, getenv func(string) string, stdout io.Writer, clk clock.Clock) error {
 	url, err := config.DatabaseURLFrom(getenv, config.EnvDatabaseURL)
+	if err != nil {
+		return err
+	}
+	// The demo guards come first, so a refused reset reports its own reason and
+	// has opened no connection.
+	demoCfg, err := config.LoadSeedDemo(getenv)
 	if err != nil {
 		return err
 	}
@@ -88,6 +100,14 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 		log.Warn("admin seed skipped: " + config.EnvSeedAdminEmail + " is not set")
 	}
 
+	if demoCfg.Reset() {
+		tables, err := resetDemo(ctx, demoCfg.MigratorURL())
+		if err != nil {
+			return err
+		}
+		log.Info("demo reset applied", "tables", tables)
+	}
+
 	pool, err := database.NewPool(ctx, url, seedMaxConns)
 	if err != nil {
 		return err
@@ -97,7 +117,7 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	deps := auth.SeedDeps{
 		Hasher: hashing.NewArgon2id(hashing.DefaultParams, 1),
 		Audit:  auditpg.NewRecorder(),
-		Clock:  clock.System{},
+		Clock:  clk,
 	}
 	var lotID int64
 	adminCreated := false
@@ -152,7 +172,12 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 		log.Info("simulated drivers seeded", "created", driversSeeded)
 	}
 	if history.Enabled() {
-		if err := seedAnalyticsHistory(ctx, log, pool, lotID, history.Weeks()); err != nil {
+		if err := seedAnalyticsHistory(ctx, log, pool, clk, lotID, history.Weeks()); err != nil {
+			return err
+		}
+	}
+	if demoCfg.States() {
+		if err := seedDemoStates(ctx, log, pool, deps, lotID, clk.Now(), demoCfg.Password()); err != nil {
 			return err
 		}
 	}
@@ -166,10 +191,41 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 	return nil
 }
 
+// seedDemoStates writes the pre-staged demo states (SEED_DEMO_STATES) in their
+// own transaction, after the base seed and the history. The log carries the
+// public ids of the two rows and no account detail.
+func seedDemoStates(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, deps auth.SeedDeps, lotID int64, now time.Time, password secret.String) error {
+	res, err := demo.SeedStates(ctx, demo.StatesDeps{Tx: database.NewTxRunner(pool), Seed: deps}, lotID, now, password)
+	if err != nil {
+		return fmt.Errorf("seed: demo states: %w", err)
+	}
+	if res.Skipped {
+		log.Info("demo states skipped: the demo accounts already exist")
+		return nil
+	}
+	log.Info("demo states seeded", "no_show_id", res.NoShowID, "ticket_stay_id", res.TicketStayID)
+	return nil
+}
+
+// resetDemo empties the database as the table owner on a one-connection
+// pool that is closed before the base seed opens its own.
+func resetDemo(ctx context.Context, migratorURL string) (int, error) {
+	owner, err := database.NewPool(ctx, migratorURL, 1)
+	if err != nil {
+		return 0, err
+	}
+	defer owner.Close()
+	tables, err := demo.Reset(ctx, owner)
+	if err != nil {
+		return 0, fmt.Errorf("seed: demo reset: %w", err)
+	}
+	return tables, nil
+}
+
 // seedAnalyticsHistory writes the analytics history (SEED_HISTORY_WEEKS, A21)
 // in its own transaction, after the base seed has committed: a failure here
 // never rolls back the lot or the admin.
-func seedAnalyticsHistory(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, lotID int64, weeks int) error {
+func seedAnalyticsHistory(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, clk clock.Clock, lotID int64, weeks int) error {
 	lot, err := dbgen.New(pool).GetAdminLot(ctx, lotID)
 	if err != nil {
 		return fmt.Errorf("seed: read the lot for the history: %w", err)
@@ -178,7 +234,7 @@ func seedAnalyticsHistory(ctx context.Context, log *slog.Logger, pool *pgxpool.P
 	if err != nil {
 		return fmt.Errorf("seed: lot time zone %q: %w", lot.Timezone, err)
 	}
-	res, err := seedhistory.Seed(ctx, database.NewTxRunner(pool), lotID, weeks, clock.System{}.Now(), loc)
+	res, err := seedhistory.Seed(ctx, database.NewTxRunner(pool), lotID, weeks, clk.Now(), loc)
 	if err != nil {
 		return err
 	}

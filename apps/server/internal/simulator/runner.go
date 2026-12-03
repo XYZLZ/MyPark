@@ -53,6 +53,9 @@ var cardPattern = regexp.MustCompile(`^EMP-[0-9]{3}$`)
 // spacePattern is a space code as the contract publishes it.
 var spacePattern = regexp.MustCompile(`^[A-Z0-9-]{1,10}$`)
 
+// ticketCodePattern is a normalized ticket code: 16 upper-case alphanumerics.
+var ticketCodePattern = regexp.MustCompile(`^[0-9A-Z]{16}$`)
+
 // qrPattern is a reservation QR token: 64 bytes of base64url without padding.
 // Go's $ matches only at the end of the text, so a trailing newline fails.
 var qrPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{86}$`)
@@ -92,6 +95,10 @@ type InjectParams struct {
 	// listed code that is taken when the car parks falls back to a random free one.
 	Space        string
 	DwellMinutes int
+	// TicketCode (already normalized: 16 upper-case characters) injects a car
+	// that is already inside with that ticket. It parks, then waits for Leave to
+	// pay and exit. It is only for CredTicket and excludes Space and DwellMinutes.
+	TicketCode string
 }
 
 // RunnerDeps are the runner's collaborators.
@@ -111,6 +118,12 @@ type RunnerDeps struct {
 	// RefreshSpaces (see PublicSpaces); nil means none is read and none is
 	// simulated.
 	Spaces func(ctx context.Context) ([]string, error)
+	// SpaceStates reads the lot's live spaces with the state the API reports for
+	// each sensor (see PublicSpaceStates). A session start frees the sensors it
+	// reports occupied that no car of the session holds; nil skips the resync.
+	SpaceStates func(ctx context.Context) ([]SpaceState, error)
+	// ResyncPause spaces the resync's events; zero means defaultResyncPause.
+	ResyncPause time.Duration
 	// Drivers returns the driver API for reservation_arrivals and no_show; nil
 	// makes those scenarios unavailable.
 	Drivers func(ctx context.Context) (DriverAPI, error)
@@ -518,6 +531,15 @@ func (r *Runner) Inject(p InjectParams) (string, error) {
 	if p.Cred == CredEmployeeCard && p.QR != "" {
 		return "", fmt.Errorf("%w: an employee car has no qr", ErrInvalidParams)
 	}
+	if p.TicketCode != "" {
+		switch {
+		case p.Cred != CredTicket || p.Space != "" || p.DwellMinutes != 0:
+			return "", fmt.Errorf("%w: a ticket code goes with a ticket car and no space or dwell", ErrInvalidParams)
+		case !ticketCodePattern.MatchString(p.TicketCode):
+			return "", fmt.Errorf("%w: malformed ticket code", ErrInvalidParams)
+		}
+		car.TicketCode = p.TicketCode
+	}
 	if p.DwellMinutes < 0 || p.DwellMinutes > int(maxInjectDwell/time.Minute) {
 		return "", fmt.Errorf("%w: dwell_minutes %d, want 1-600", ErrInvalidParams, p.DwellMinutes)
 	}
@@ -533,6 +555,15 @@ func (r *Runner) Inject(p InjectParams) (string, error) {
 			return "", fmt.Errorf("%w: %q", ErrUnknownSpace, p.Space)
 		}
 		car.WantSpace = p.Space
+	}
+	if p.TicketCode != "" {
+		// A code already inside returns that car's id: the console's held list
+		// does not show a car prestage placed, so the operator may add it again.
+		id, ok := s.admitInside(car)
+		if !ok {
+			return "", ErrNotRunning
+		}
+		return id, nil
 	}
 	if !s.admit(car) {
 		return "", ErrNotRunning
@@ -664,6 +695,8 @@ func (s *session) loop(ctx context.Context) {
 		s.mu.Unlock()
 		close(s.done)
 	}()
+	// Before the engine runs, so before any car of this session moves.
+	s.resyncSensors(ctx)
 	for {
 		if err := s.eng.Run(ctx); err != nil {
 			return
@@ -679,6 +712,32 @@ func (s *session) loop(ctx context.Context) {
 		}
 		s.idle.Store(false)
 	}
+}
+
+// resyncSensors reports free the sensors the API still shows occupied while no
+// car of this session holds the space: the cars of a stopped run are forgotten
+// (design §13.4) and leave their sensors behind, and a new session assumes every
+// space is free. It is best effort, like a gateway reconnect: a failed read or
+// send is logged and the session goes on, and nothing is retried.
+func (s *session) resyncSensors(ctx context.Context) {
+	d := s.r.d
+	if d.SpaceStates == nil {
+		return
+	}
+	states, err := d.SpaceStates(ctx)
+	if err != nil {
+		if d.Logger != nil {
+			d.Logger.Warn("simulator: resync the space sensors: read the spaces", "error", err)
+		}
+		return
+	}
+	var stale []string
+	for _, sp := range states {
+		if sp.State == "occupied" {
+			stale = append(stale, sp.Code)
+		}
+	}
+	s.fleet.Resync(ctx, stale, cmp.Or(d.ResyncPause, defaultResyncPause))
 }
 
 func (s *session) afterStep() {
@@ -704,6 +763,24 @@ func (s *session) admit(car *Car) bool {
 	s.fleet.Arrive(car)
 	s.ids = append(s.ids, car.ID)
 	return true
+}
+
+// admitInside is admit for a car that is already inside with a ticket. When a
+// car of this session still holds the same ticket code, it returns that car's
+// id and admits nothing, so one stay never gets two cars inside. The session
+// lock makes the check and the admit one step for concurrent injects.
+func (s *session) admitInside(car *Car) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return "", false
+	}
+	if id, ok := s.fleet.insideWithTicket(car.TicketCode); ok {
+		return id, true
+	}
+	s.fleet.ArriveInside(car)
+	s.ids = append(s.ids, car.ID)
+	return car.ID, true
 }
 
 // schedule queues the scenario's first events at the start time.
@@ -870,24 +947,54 @@ func firstLotID(ctx context.Context, hc *http.Client, baseURL string) (string, e
 	return lots[0].ID, nil
 }
 
-// PublicSpaces returns a RunnerDeps.Spaces that reads the first lot's space
-// codes from the API's public endpoints (design §11.1).
-func PublicSpaces(hc *http.Client, baseURL string) func(context.Context) ([]string, error) {
-	return func(ctx context.Context) ([]string, error) {
+// defaultResyncPause spaces the resync's events: 50 per second, well under the
+// device limit (DEVICE_RATE_LIMIT_PER_S, default 100) that the simulator's
+// traffic shares, so a resync of the 280-space pilot lot takes about 6 s.
+const defaultResyncPause = 20 * time.Millisecond
+
+// SpaceState is a live space and the state its sensor reports: free, occupied
+// or out_of_service.
+type SpaceState struct {
+	Code  string
+	State string
+}
+
+// PublicSpaceStates returns a RunnerDeps.SpaceStates that reads the first lot's
+// live spaces from the API's public endpoints.
+func PublicSpaceStates(hc *http.Client, baseURL string) func(context.Context) ([]SpaceState, error) {
+	return func(ctx context.Context) ([]SpaceState, error) {
 		lot, err := firstLotID(ctx, hc, baseURL)
 		if err != nil {
 			return nil, err
 		}
 		var spaces struct {
 			Spaces []struct {
-				Code string `json:"code"`
+				Code  string `json:"code"`
+				State string `json:"state"`
 			} `json:"spaces"`
 		}
 		if err := getData(ctx, hc, baseURL+"/v1/lots/"+url.PathEscape(lot)+"/spaces", &spaces); err != nil {
 			return nil, err
 		}
-		codes := make([]string, len(spaces.Spaces))
+		out := make([]SpaceState, len(spaces.Spaces))
 		for i, sp := range spaces.Spaces {
+			out[i] = SpaceState{Code: sp.Code, State: sp.State}
+		}
+		return out, nil
+	}
+}
+
+// PublicSpaces returns a RunnerDeps.Spaces that reads the first lot's space
+// codes from the API's public endpoints (design §11.1).
+func PublicSpaces(hc *http.Client, baseURL string) func(context.Context) ([]string, error) {
+	read := PublicSpaceStates(hc, baseURL)
+	return func(ctx context.Context) ([]string, error) {
+		states, err := read(ctx)
+		if err != nil {
+			return nil, err
+		}
+		codes := make([]string, len(states))
+		for i, sp := range states {
 			codes[i] = sp.Code
 		}
 		return codes, nil

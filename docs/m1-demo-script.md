@@ -1,5 +1,7 @@
 # M1 demo script
 
+For the final presentation, use `docs/final-demo-script.md`. This file stays as the milestone record.
+
 Runs against the real backend. Web at `http://localhost:3000`, Mailpit at `http://localhost:8025`, the app in Expo Go on an Android phone on the same network.
 
 ## Setup

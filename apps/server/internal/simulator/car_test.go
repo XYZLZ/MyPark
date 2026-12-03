@@ -863,3 +863,111 @@ func TestFleetSim_KnowsSpace(t *testing.T) {
 		t.Error("KnowsSpace must be true for a listed code and false for another")
 	}
 }
+
+const insideTicket = "DEM0PA1DEX1T0001"
+
+// insideRig is a rig whose fake API already issued stay 1 with insideTicket,
+// as the seed's pre-staged stay or a desk walk-in ticket would.
+func insideRig(t *testing.T, seed uint64, script map[string][]string) *rig {
+	t.Helper()
+	r := newRig(t, seed, script)
+	r.api.stays = 1
+	r.api.creds[insideTicket] = 1
+	r.sim.SetSpaces([]string{"E001"})
+	return r
+}
+
+func TestFleet_ArriveInsideWaitsForLeave(t *testing.T) {
+	r := insideRig(t, 21, nil)
+	car := &Car{Cred: CredTicket, TicketCode: insideTicket}
+	r.sim.ArriveInside(car)
+	r.run(t)
+
+	// No podium, dispenser or entry events: the car is already in. It parks in
+	// a free space and reports it, so the map agrees with the gate count.
+	wantTrace(t, r.api.trace(), []string{"sensor_gateway:sensor.space_changed(true)"})
+	if got := r.api.payloads("sensor.space_changed")[0]["space_code"]; got != "E001" {
+		t.Errorf("parked in %v, want E001", got)
+	}
+	if r.sim.Inside() != 1 || r.sim.Active() != 1 {
+		t.Errorf("Inside = %d, Active = %d, want 1 and 1", r.sim.Inside(), r.sim.Active())
+	}
+	if !strings.HasPrefix(car.ID, "car-") {
+		t.Errorf("car id = %q", car.ID)
+	}
+}
+
+func TestFleet_InsideTicketPaysAndExitsOnLeave(t *testing.T) {
+	r := insideRig(t, 22, nil)
+	car := &Car{Cred: CredTicket, TicketCode: insideTicket}
+	r.sim.ArriveInside(car)
+	r.run(t)
+	if err := r.sim.Leave(car.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	r.run(t)
+
+	wantTrace(t, r.api.trace(), []string{
+		"sensor_gateway:sensor.space_changed(true)",
+		"pay_station:paystation.scan",
+		"pay_station:paystation.cash_paid",
+		"exit_barrier:exit.credential_presented",
+		"exit_barrier:barrier.passed(exit)",
+		"sensor_gateway:sensor.space_changed(false)",
+	})
+	scan := r.api.payloads("paystation.scan")[0]["credential"].(map[string]any)
+	if scan["kind"] != "ticket" || scan["value"] != insideTicket {
+		t.Errorf("scan credential = %v", scan)
+	}
+	if got := r.api.payloads("paystation.cash_paid")[0]; got["stay_id"] != stayID(1) || got["amount_cents"] != float64(5000) {
+		t.Errorf("cash_paid = %v, want the scanned stay and amount", got)
+	}
+	if got := r.api.payloads("barrier.passed")[0]["stay_id"]; got != stayID(1) {
+		t.Errorf("exit barrier stay_id = %v, want the scanned stay", got)
+	}
+	if r.sim.Inside() != 0 || r.sim.Active() != 0 {
+		t.Errorf("Inside = %d, Active = %d after the exit", r.sim.Inside(), r.sim.Active())
+	}
+}
+
+func TestFleet_InsideTicketFreeExitSkipsCash(t *testing.T) {
+	r := insideRig(t, 23, map[string][]string{"paystation.scan": {`{"result":"ack","stay_id":"` + stayID(1) + `","status":"active","amount_cents":0}`}})
+	car := &Car{Cred: CredTicket, TicketCode: insideTicket}
+	r.sim.ArriveInside(car)
+	r.run(t)
+	if err := r.sim.Leave(car.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	r.run(t)
+
+	if n := len(r.api.payloads("paystation.cash_paid")); n != 0 {
+		t.Errorf("%d cash_paid events for a free exit", n)
+	}
+	if got := r.api.payloads("barrier.passed")[0]["stay_id"]; got != stayID(1) {
+		t.Errorf("exit barrier stay_id = %v, want the scanned stay", got)
+	}
+	if r.sim.Inside() != 0 {
+		t.Errorf("Inside = %d, want 0", r.sim.Inside())
+	}
+}
+
+// F16: a lost ticket would post the stay id before the scan fills it in.
+func TestFleet_InsideTicketRefusesLoseTicket(t *testing.T) {
+	r := insideRig(t, 24, nil)
+	car := &Car{Cred: CredTicket, TicketCode: insideTicket}
+	r.sim.ArriveInside(car)
+	r.run(t)
+	if err := r.sim.Leave(car.ID, true); !errors.Is(err, ErrInvalidParams) {
+		t.Fatalf("Leave(lose_ticket) = %v, want ErrInvalidParams", err)
+	}
+	if n := len(r.api.payloads("paystation.lost_ticket")); n != 0 {
+		t.Errorf("%d lost_ticket events", n)
+	}
+	if err := r.sim.Leave(car.ID, false); err != nil { // the car is still there
+		t.Fatalf("Leave after a refused lose_ticket = %v", err)
+	}
+	r.run(t)
+	if r.sim.Inside() != 0 {
+		t.Errorf("Inside = %d, want 0", r.sim.Inside())
+	}
+}

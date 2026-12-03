@@ -167,9 +167,16 @@ describe('DevCopyButton', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  test('is absent in production even with the flag', () => {
-    vi.stubEnv('NEXT_PUBLIC_DEV_QR_COPY', 'true');
+  test('renders with the flag on in a production build', () => {
     vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_DEV_QR_COPY', 'true');
+    renderWithProviders(<DevCopyButton token={TOKEN} />);
+    expect(screen.getByRole('button', { name: /copiar código qr/i })).toBeVisible();
+  });
+
+  test.each([undefined, 'false', 'TRUE', '1', ''])('never renders when the flag is %j', (flag) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_DEV_QR_COPY', flag);
     const { container } = renderWithProviders(<DevCopyButton token={TOKEN} />);
     expect(container).toBeEmptyDOMElement();
   });

@@ -86,6 +86,18 @@ describe('request schemas', () => {
     expect(result.data).not.toHaveProperty('qr');
   });
 
+  test('injectCarSchema normalizes a grouped lower-case ticket code', () => {
+    const ok = injectCarSchema.safeParse({ credential: 'ticket', ticket_code: ' dem0-pa1d ex1t-0001 ' });
+    expect(ok.data).toEqual({ credential: 'ticket', ticket_code: 'DEM0PA1DEX1T0001', hold: false });
+  });
+
+  test('injectCarSchema refuses ticket_code with another credential, with space or dwell, or malformed', () => {
+    expect(messages(injectCarSchema.safeParse({ credential: 'employee_card', card: 'EMP-001', ticket_code: 'DEM0PA1DEX1T0001' }))).toEqual([['ticket_code', 'excluded_unless']]);
+    expect(messages(injectCarSchema.safeParse({ credential: 'ticket', ticket_code: 'DEM0PA1DEX1T0001', space: 'E001' }))).toEqual([['space', 'excluded_with']]);
+    expect(messages(injectCarSchema.safeParse({ credential: 'ticket', ticket_code: 'DEM0PA1DEX1T0001', dwell_minutes: 5 }))).toEqual([['dwell_minutes', 'excluded_with']]);
+    expect(messages(injectCarSchema.safeParse({ credential: 'ticket', ticket_code: 'ABC' }))).toEqual([['ticket_code', 'pattern']]);
+  });
+
   test('injectCarSchema requires a card for employee_card', () => {
     const result = injectCarSchema.safeParse({ credential: 'employee_card' });
     expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([[['card'], 'required']]);

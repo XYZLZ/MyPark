@@ -281,3 +281,13 @@ select id from users where email = @email and deleted_at is null;
 
 -- name: GetLiveDriverIDByEmail :one
 select id from users where email = @email and deleted_at is null and role = 'driver';
+
+-- name: InsertSeedAttendant :execrows
+-- A demo attendant that has already accepted (plan F9): active, verified,
+-- bound to one overflow place, no legal versions (attendants are exempt). A
+-- live account that already holds the email is left untouched.
+insert into users (email, password_hash, password_changed_at, first_name, last_name, role, status,
+                   email_verified_at, locale, attendant_place_id, created_at, updated_at)
+values (@email, @password_hash, @now, @first_name, @last_name, 'attendant', 'active', @now, 'es-DO',
+        @place_id, @now, @now)
+on conflict (email) where deleted_at is null do nothing;

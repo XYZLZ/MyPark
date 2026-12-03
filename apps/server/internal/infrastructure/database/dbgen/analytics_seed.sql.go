@@ -8,6 +8,7 @@ package dbgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -24,6 +25,18 @@ func (q *Queries) EarliestSnapshotAt(ctx context.Context, lotID int64) (pgtype.T
 	var earliest pgtype.Timestamptz
 	err := row.Scan(&earliest)
 	return earliest, err
+}
+
+const getSeedReservationPublicID = `-- name: GetSeedReservationPublicID :one
+select public_id from reservations where id = $1
+`
+
+// The public id of a reservation inserted by id (the demo states report it).
+func (q *Queries) GetSeedReservationPublicID(ctx context.Context, id int64) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getSeedReservationPublicID, id)
+	var public_id uuid.UUID
+	err := row.Scan(&public_id)
+	return public_id, err
 }
 
 const historyMarkerExists = `-- name: HistoryMarkerExists :one

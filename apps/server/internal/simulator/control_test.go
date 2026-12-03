@@ -409,3 +409,67 @@ func TestControl_InjectSpacePattern(t *testing.T) {
 		}
 	}
 }
+
+func TestControl_InjectTicketCodeNormalizes(t *testing.T) {
+	c := newControlRig(t)
+	c.api.stays, c.api.creds["DEM0PA1DEX1T0001"] = 1, 1
+	r := c.call(t, http.MethodPost, "/control/cars", `{"credential":"ticket","ticket_code":" dem0-pa1d-ex1t-0001 "}`)
+	if r.status != http.StatusAccepted || !strings.Contains(string(r.body.Data), `"car_id":"car-000001"`) {
+		t.Fatalf("inject = %d %s", r.status, r.raw)
+	}
+	if r := c.call(t, http.MethodPost, "/control/cars/car-000001/leave", `{}`); r.status != http.StatusAccepted {
+		t.Fatalf("leave = %d %s", r.status, r.raw)
+	}
+	eventually(t, "the pay station scan", func() bool { return len(c.api.payloads("paystation.scan")) == 1 })
+	cred := c.api.payloads("paystation.scan")[0]["credential"].(map[string]any)
+	if cred["value"] != "DEM0PA1DEX1T0001" {
+		t.Errorf("scanned %v, want the normalized code", cred["value"])
+	}
+}
+
+func TestControl_InjectTicketCodeRules(t *testing.T) {
+	c := newControlRig(t)
+	for _, tc := range []struct{ body, field, rule string }{
+		{`{"credential":"employee_card","ticket_code":"DEM0PA1DEX1T0001"}`, "ticket_code", "excluded_unless"},
+		{`{"credential":"reservation_qr","qr":"` + strings.Repeat("Ab0_-x", 14) + `Zz","ticket_code":"DEM0PA1DEX1T0001"}`, "ticket_code", "excluded_unless"},
+		{`{"credential":"ticket","ticket_code":"DEM0PA1DEX1T0001","space":"E001"}`, "space", "excluded_with"},
+		{`{"credential":"ticket","ticket_code":"DEM0PA1DEX1T0001","dwell_minutes":5}`, "dwell_minutes", "excluded_with"},
+		{`{"credential":"ticket","ticket_code":"DEM0PA1DEX1T000"}`, "ticket_code", "pattern"},
+		{`{"credential":"ticket","ticket_code":""}`, "ticket_code", "pattern"},
+	} {
+		r := c.call(t, http.MethodPost, "/control/cars", tc.body)
+		if r.status != 422 || r.code() != "validation.failed" || !strings.Contains(r.raw, `"rule":"`+tc.rule+`"`) || !strings.Contains(r.raw, `"field":"`+tc.field+`"`) {
+			t.Errorf("inject %s = %d %s, want 422 %s on %s", tc.body, r.status, r.raw, tc.rule, tc.field)
+		}
+		if strings.Contains(r.raw, "DEM0PA1DEX1T") {
+			t.Errorf("inject %s echoed the ticket code: %s", tc.body, r.raw)
+		}
+	}
+	// lose_ticket on a code-injected car is refused (F16).
+	c.api.stays, c.api.creds["DEM0PA1DEX1T0001"] = 1, 1
+	if r := c.call(t, http.MethodPost, "/control/cars", `{"credential":"ticket","ticket_code":"DEM0PA1DEX1T0001"}`); r.status != http.StatusAccepted {
+		t.Fatalf("inject = %d %s", r.status, r.raw)
+	}
+	if r := c.call(t, http.MethodPost, "/control/cars/car-000001/leave", `{"lose_ticket":true}`); r.status != 422 {
+		t.Errorf("lose_ticket on a code car = %d %s, want 422", r.status, r.raw)
+	}
+}
+
+func TestControl_InjectTicketCodeNeverLogged(t *testing.T) {
+	c := newControlRig(t)
+	const code = "DEM0PA1DEX1T0001"
+	c.api.stays, c.api.creds[code] = 1, 1
+	c.call(t, http.MethodPost, "/control/cars", `{"credential":"ticket","ticket_code":"`+code+`"}`)
+	c.call(t, http.MethodPost, "/control/cars", `{"credential":"ticket","ticket_code":"BADCODE"}`)
+	c.call(t, http.MethodPost, "/control/cars/car-000001/leave", `{}`)
+	eventually(t, "the exit", func() bool {
+		return strings.Contains(c.call(t, http.MethodGet, "/control/events", "").raw, "barrier.passed")
+	})
+	ev := c.call(t, http.MethodGet, "/control/events", "")
+	if strings.Contains(ev.raw, code) || strings.Contains(c.logs.String(), code) {
+		t.Error("the ticket code leaked into the events or the logs")
+	}
+	if !strings.Contains(ev.raw, `"credential":"ticket"`) || !strings.Contains(ev.raw, `"credential_ref":"sha256:`) {
+		t.Errorf("events lack the credential kind and ref: %s", ev.raw)
+	}
+}

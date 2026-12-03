@@ -1,5 +1,7 @@
 # M2 demo script
 
+For the final presentation, use `docs/final-demo-script.md`. This file stays as the milestone record.
+
 Shows live availability on the web, the phone and the Simulator console, against the real backend. Run it from the repository root. It takes about 20 minutes, most of it the 12-minute wait in step 6.
 
 **Status:** written, not yet run end to end. Run it once, record the date in `docs/spec.md` §8 M2, and tick the checklists at the bottom only for what you saw.

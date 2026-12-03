@@ -6,13 +6,14 @@ import { useEffect, useState } from 'react';
 const CONFIRM_MS = 3_000;
 
 /**
- * Demo-only (M3C-42): copies the QR token for the one-device console demo. It renders only
- * with the dev flag on AND a non-production build, so production never shows it.
+ * Demo-only (M3C-42, M5 D15): copies the QR token for the one-device console demo. It renders only
+ * when `NEXT_PUBLIC_DEV_QR_COPY` was exactly "true" at build time. Only a build made on purpose for
+ * the demo shows it; the flag defaults to false in the Dockerfile and compose.
  */
 export function DevCopyButton({ token }: { token: string }) {
   const t = useTranslations('qrDev');
   const [copied, setCopied] = useState(false);
-  const enabled = process.env.NEXT_PUBLIC_DEV_QR_COPY === 'true' && process.env.NODE_ENV !== 'production';
+  const enabled = process.env.NEXT_PUBLIC_DEV_QR_COPY === 'true';
 
   useEffect(() => {
     if (!copied) return;

@@ -576,6 +576,41 @@ func (q *Queries) InsertSeedAdmin(ctx context.Context, arg InsertSeedAdminParams
 	return i, err
 }
 
+const insertSeedAttendant = `-- name: InsertSeedAttendant :execrows
+insert into users (email, password_hash, password_changed_at, first_name, last_name, role, status,
+                   email_verified_at, locale, attendant_place_id, created_at, updated_at)
+values ($1, $2, $3, $4, $5, 'attendant', 'active', $3, 'es-DO',
+        $6, $3, $3)
+on conflict (email) where deleted_at is null do nothing
+`
+
+type InsertSeedAttendantParams struct {
+	Email        string
+	PasswordHash pgtype.Text
+	Now          pgtype.Timestamptz
+	FirstName    string
+	LastName     string
+	PlaceID      pgtype.Int8
+}
+
+// A demo attendant that has already accepted (plan F9): active, verified,
+// bound to one overflow place, no legal versions (attendants are exempt). A
+// live account that already holds the email is left untouched.
+func (q *Queries) InsertSeedAttendant(ctx context.Context, arg InsertSeedAttendantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedAttendant,
+		arg.Email,
+		arg.PasswordHash,
+		arg.Now,
+		arg.FirstName,
+		arg.LastName,
+		arg.PlaceID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertSeedDriver = `-- name: InsertSeedDriver :execrows
 insert into users (email, password_hash, password_changed_at, first_name, last_name, role, status,
                    email_verified_at, locale, terms_version, terms_accepted_at, privacy_version,

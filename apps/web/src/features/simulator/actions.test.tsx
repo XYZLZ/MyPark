@@ -138,6 +138,46 @@ describe('inject', () => {
     expect(posts(fetchMock, 'cars')).toHaveLength(0);
   });
 
+  test('a ticket code injects a held car and lists it under held cars', async () => {
+    const fetchMock = route({ status: [idle], posts: injected });
+    await renderConsole();
+    fireEvent.change(screen.getByLabelText(S.inject.ticketCode), { target: { value: 'dem0-pa1d ex1t-0001' } });
+    await submit(S.inject.submit);
+
+    expect(bodyOf(posts(fetchMock, 'cars')[0]!)).toEqual({ credential: 'ticket', ticket_code: 'DEM0PA1DEX1T0001', hold: false });
+    expect(heldIn()).toHaveTextContent('car-000012');
+    expect(screen.getByRole('button', { name: 'Leave car-000012' })).toBeInTheDocument();
+  });
+
+  test('clears the ticket code after the request, after a success', async () => {
+    route({ status: [idle], posts: injected });
+    await renderConsole();
+    const input = () => screen.getByLabelText(S.inject.ticketCode) as HTMLInputElement;
+    fireEvent.change(input(), { target: { value: 'DEM0PA1DEX1T0001' } });
+    await submit(S.inject.submit);
+    expect(input().value).toBe('');
+  });
+
+  test('clears the ticket code after a 422 answer', async () => {
+    route({ status: [idle], posts: { cars: () => jsonResponse(422, errorBody('validation.failed', { fields: [{ field: 'ticket_code', rule: 'excluded_with' }] })) } });
+    await renderConsole();
+    const input = () => screen.getByLabelText(S.inject.ticketCode) as HTMLInputElement;
+    fireEvent.change(input(), { target: { value: 'DEM0PA1DEX1T0001' } });
+    await submit(S.inject.submit);
+    expect(input().value).toBe('');
+  });
+
+  test('the ticket code field shows only for the ticket credential and is a password field', async () => {
+    route({ status: [idle], posts: injected });
+    await renderConsole();
+    expect(screen.getByLabelText(S.inject.ticketCode)).toHaveAttribute('type', 'password');
+    expect(screen.getByText(S.inject.ticketCodeHint)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(S.inject.employeeCard));
+    expect(screen.queryByLabelText(S.inject.ticketCode)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(S.inject.reservationQr));
+    expect(screen.queryByLabelText(S.inject.ticketCode)).not.toBeInTheDocument();
+  });
+
   test('inject 422 known_space shows on the space field', async () => {
     const body = errorBody('validation.failed', { fields: [{ field: 'space', rule: 'known_space' }] });
     route({ status: [idle], posts: { cars: () => jsonResponse(422, body) } });

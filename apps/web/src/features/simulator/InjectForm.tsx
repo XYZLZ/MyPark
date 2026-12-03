@@ -39,8 +39,11 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
       } finally {
         // The QR token is a gate credential: it never stays in the form after the request.
         form.setValue('qr', '');
+        // So is a ticket code: it is a gate credential too.
+        form.setValue('ticket_code', '');
       }
-      if (values.hold) addHeld(id);
+      // A car injected with a ticket code is already inside: it waits for Leave to pay and exit.
+      if (values.hold || values.ticket_code) addHeld(id);
       setAdded(id);
       await refresh();
       onDone?.();
@@ -51,7 +54,9 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
   const credential = watch('credential');
   const employee = credential === 'employee_card';
   const reservation = credential === 'reservation_qr';
+  const ticket = credential === 'ticket';
   const qrError = fieldMessage('qr');
+  const ticketCodeError = fieldMessage('ticket_code');
   const cardError = fieldMessage('card');
   const dwellError = fieldMessage('dwell_minutes');
   const spaceError = fieldMessage('space');
@@ -90,6 +95,22 @@ export function InjectForm({ disabled, reason, onDone, onNotConfigured }: { disa
             />
           </Field.Control>
           <Field.Error message={qrError} />
+        </Field.Root>
+      ) : null}
+      {ticket ? (
+        <Field.Root name="ticket_code" invalid={Boolean(ticketCodeError)}>
+          <Field.Label>{t('simulator.inject.ticketCode')}</Field.Label>
+          <Field.Control>
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              className={`${inputClass} font-mono`}
+              {...register('ticket_code', { setValueAs: blankToUndefined, shouldUnregister: true })}
+            />
+          </Field.Control>
+          <Field.Hint>{t('simulator.inject.ticketCodeHint')}</Field.Hint>
+          <Field.Error message={ticketCodeError} />
         </Field.Root>
       ) : null}
       <div className="grid grid-cols-2 gap-3">

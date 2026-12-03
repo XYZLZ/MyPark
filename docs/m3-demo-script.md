@@ -1,5 +1,7 @@
 # M3 demo script
 
+For the final presentation, use `docs/final-demo-script.md`. This file stays as the milestone record.
+
 Shows reserve, pay, QR and cancel on the phone and the web, against the real backend. Run it from the repository root. It takes about 20 minutes. The no-show wait (step 8 note) is optional and takes up to 25 real minutes.
 
 **Status:** written, not yet run end to end. Clients done; demo pending. Run it once, record the date in `docs/spec.md` §8 M3, tick the UI part of the decline/timeout criterion, and tick the checklists at the bottom only for what you saw.

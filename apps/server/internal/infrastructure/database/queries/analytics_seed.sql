@@ -147,3 +147,7 @@ join unnest(@sensor_occupied::int[]) with ordinality as c_sensor_occupied(v, ord
 join unnest(@capacities::int[]) with ordinality as c_capacity(v, ord) using (ord)
 join unnest(@effective_capacities::int[]) with ordinality as c_effective_capacity(v, ord) using (ord)
 on conflict (lot_id, captured_at) do nothing;
+
+-- name: GetSeedReservationPublicID :one
+-- The public id of a reservation inserted by id (the demo states report it).
+select public_id from reservations where id = @id;

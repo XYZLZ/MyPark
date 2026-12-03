@@ -73,6 +73,9 @@ type TestDB struct {
 	// AppURL is a connection URL that logs in as the superuser and switches
 	// to mypark_app through the role runtime parameter.
 	AppURL string
+	// MigratorURL is the same kind of URL for the table owner mypark_migrator
+	// (DDL, TRUNCATE). Only the demo reset needs it.
+	MigratorURL string
 }
 
 // NewTestDB returns a fresh database owned by mypark_migrator with every
@@ -89,11 +92,16 @@ func NewTestDB(t *testing.T) *TestDB {
 	if err != nil {
 		t.Fatalf("testsupport: %v", err)
 	}
+	migratorURL, err := withRole(superURL, roleMigrator)
+	if err != nil {
+		t.Fatalf("testsupport: %v", err)
+	}
 	return &TestDB{
-		App:      newRolePool(t, superURL, roleApp),
-		Migrator: migrator,
-		Super:    super,
-		AppURL:   appURL,
+		App:         newRolePool(t, superURL, roleApp),
+		Migrator:    migrator,
+		Super:       super,
+		AppURL:      appURL,
+		MigratorURL: migratorURL,
 	}
 }
 
