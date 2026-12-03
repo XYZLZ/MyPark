@@ -58,14 +58,16 @@ where lot_id = @lot_id
   and extract(hour from captured_at at time zone @tz::text)::int < @hour_to::int
 order by captured_at;
 
--- name: ReservationCohortByDay :many
--- The reservations created in the range, one row per local creation day (A7,
+-- name: ReservationCohort :many
+-- The reservations created in the range, one row per local creation period
+-- (@unit is day, week or month; status and refund_reason are optional lists,
+-- empty means no filter, D5; confirmed stays "ever confirmed", D7) (A7,
 -- M4-24). cancelled_with_refund is decided by whether a refund row exists on
 -- the fee payment, whatever the refund status (M4-37), but a refund on a failed
 -- attempt (a late charge) does not count (F11, F24). fee_revenue_cents is the
 -- cohort's fee payments that were charged (succeeded or since refunded) minus
 -- their succeeded refunds, so it can differ from the cash taken in the range.
-select (r.created_at at time zone @tz::text)::date as day,
+select date_trunc(@unit::text, r.created_at at time zone @tz::text)::date as period,
        count(*)::bigint as created,
        count(*) filter (where r.confirmed_at is not null)::bigint as confirmed,
        count(*) filter (where r.status = 'cancelled' and exists (
@@ -76,6 +78,10 @@ select (r.created_at at time zone @tz::text)::date as day,
            where p.reservation_id = r.id and p.status <> 'failed'))::bigint as cancelled_without_refund,
        count(*) filter (where r.status = 'completed')::bigint as completed,
        count(*) filter (where r.status = 'expired_no_show')::bigint as expired_no_show,
+       count(*) filter (where r.status = 'pending_payment')::bigint as pending_payment,
+       count(*) filter (where r.status = 'confirmed')::bigint as awaiting_arrival,
+       count(*) filter (where r.status = 'checked_in')::bigint as checked_in,
+       count(*) filter (where r.status = 'expired_unpaid')::bigint as expired_unpaid,
        coalesce(sum(f.charged - f.refunded), 0)::bigint as fee_revenue_cents
 from reservations r
 cross join lateral (
@@ -89,6 +95,8 @@ cross join lateral (
 where r.lot_id = @lot_id
   and r.created_at >= @start_at
   and r.created_at < @end_at
+  and (coalesce(cardinality(@statuses::text[]), 0) = 0 or r.status = any(@statuses::text[]))
+  and (coalesce(cardinality(@refund_reasons::text[]), 0) = 0 or r.refund_reason = any(@refund_reasons::text[]))
 group by 1
 order by 1;
 

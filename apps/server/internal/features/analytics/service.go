@@ -95,6 +95,17 @@ func (s *Service) Reservations(ctx context.Context, p authz.Principal, r Range, 
 	return out, err
 }
 
+// ReservationPeriods returns the grouped reservation report (D8). f.Group is
+// day, week or month; an empty group reads as day.
+func (s *Service) ReservationPeriods(ctx context.Context, p authz.Principal, r Range, f Filters) (ReservationPeriods, error) {
+	var out ReservationPeriods
+	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
+		out, err = loadReservationPeriods(ctx, q, lot, r, f)
+		return err
+	})
+	return out, err
+}
+
 // Revenue returns the cash-basis revenue summary of the range (A8, A9, U2).
 func (s *Service) Revenue(ctx context.Context, p authz.Principal, r Range, f Filters) (RevenueSummary, error) {
 	var out RevenueSummary

@@ -94,38 +94,145 @@ func (c *ReservationCounters) add(o ReservationCounters) {
 	c.FeeRevenueCents += o.FeeRevenueCents
 }
 
-func loadReservations(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, _ Filters) (ReservationMetrics, error) {
-	rows, err := q.ReservationCohortByDay(ctx, dbgen.ReservationCohortByDayParams{
-		Tz: lot.Timezone.String(), LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
-	})
-	if err != nil {
-		return ReservationMetrics{}, fmt.Errorf("analytics: reservation cohort: %w", err)
-	}
-	byDay := make(map[string]ReservationCounters, len(rows))
-	for _, row := range rows {
-		byDay[row.Day.Time.Format(time.DateOnly)] = ReservationCounters{
-			Created: row.Created, Confirmed: row.Confirmed,
-			CancelledWithRefund: row.CancelledWithRefund, CancelledWithoutRefund: row.CancelledWithoutRefund,
-			Completed: row.Completed, ExpiredNoShow: row.ExpiredNoShow, FeeRevenueCents: row.FeeRevenueCents,
-		}
-	}
-	days := make([]ReservationDay, 0, r.Days)
-	var totals ReservationCounters
-	// Calendar arithmetic on UTC dates: r.From is a local midnight, and the
-	// query's day is the local date.
-	d := time.Date(r.From.Year(), r.From.Month(), r.From.Day(), 0, 0, 0, 0, time.UTC)
-	for range r.Days {
-		key := d.Format(time.DateOnly)
-		c := byDay[key]
-		days = append(days, ReservationDay{Date: key, ReservationCounters: c})
-		totals.add(c)
-		d = d.AddDate(0, 0, 1)
+// ReservationStatusCounts are the Q1 counters of the reservations that are in
+// one status now. They sit beside the M4 counters, which keep their meaning.
+type ReservationStatusCounts struct {
+	PendingPayment  int64 `json:"pending_payment"`
+	AwaitingArrival int64 `json:"awaiting_arrival"` // status confirmed
+	CheckedIn       int64 `json:"checked_in"`
+	ExpiredUnpaid   int64 `json:"expired_unpaid"`
+}
+
+func (c *ReservationStatusCounts) add(o ReservationStatusCounts) {
+	c.PendingPayment += o.PendingPayment
+	c.AwaitingArrival += o.AwaitingArrival
+	c.CheckedIn += o.CheckedIn
+	c.ExpiredUnpaid += o.ExpiredUnpaid
+}
+
+// ReservationPeriod is the cohort created in one period of a grouped report.
+// The first and last period can be partial: the dates are clipped to the range.
+type ReservationPeriod struct {
+	PeriodStart string `json:"period_start"`
+	PeriodEnd   string `json:"period_end"`
+	ReservationCounters
+	ReservationStatusCounts
+}
+
+// ReservationPeriodTotals are the sums of the periods plus the no-show rate.
+type ReservationPeriodTotals struct {
+	ReservationCounters
+	ReservationStatusCounts
+	NoShowRate *float64 `json:"no_show_rate"`
+}
+
+// ReservationPeriods is the grouped reservation report (D8): every period of
+// the range appears, with zeros when empty.
+type ReservationPeriods struct {
+	From    string                  `json:"from"`
+	To      string                  `json:"to"`
+	Group   string                  `json:"group"`
+	Totals  ReservationPeriodTotals `json:"totals"`
+	Periods []ReservationPeriod     `json:"periods"`
+}
+
+// Legacy is the M4 view of the same rows: one day per period and the M4
+// counters only. It is meaningful when the periods are days.
+func (v ReservationPeriods) Legacy() ReservationMetrics {
+	days := make([]ReservationDay, 0, len(v.Periods))
+	for _, p := range v.Periods {
+		days = append(days, ReservationDay{Date: p.PeriodStart, ReservationCounters: p.ReservationCounters})
 	}
 	return ReservationMetrics{
-		From: r.From.Format(time.DateOnly), To: r.To.Format(time.DateOnly),
-		Totals: ReservationTotals{ReservationCounters: totals, NoShowRate: noShowRate(totals)},
+		From: v.From, To: v.To,
+		Totals: ReservationTotals{ReservationCounters: v.Totals.ReservationCounters, NoShowRate: v.Totals.NoShowRate},
 		Days:   days,
+	}
+}
+
+// periodBounds returns the first and last calendar day of the period that
+// starts on or contains d, for unit day, week (Monday start, as date_trunc) or
+// month.
+func periodBounds(unit string, d time.Time) (first, last time.Time) {
+	switch unit {
+	case "week":
+		first = d.AddDate(0, 0, -((int(d.Weekday()) + 6) % 7))
+		return first, first.AddDate(0, 0, 6)
+	case "month":
+		first = time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, time.UTC)
+		return first, first.AddDate(0, 1, -1)
+	default:
+		return d, d
+	}
+}
+
+// textArg keeps an empty filter nil: the query reads nil as "no filter" through
+// coalesce(cardinality(...), 0) (D5).
+func textArg(v []string) []string {
+	if len(v) == 0 {
+		return nil
+	}
+	return v
+}
+
+// loadReservationPeriods reads the cohort grouped by f.Group (day when empty).
+// The periods walk the range on UTC calendar dates, as r.From is a local
+// midnight and the query's period is the local date.
+func loadReservationPeriods(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, f Filters) (ReservationPeriods, error) {
+	unit := f.Group
+	if unit == "" {
+		unit = "day"
+	}
+	rows, err := q.ReservationCohort(ctx, dbgen.ReservationCohortParams{
+		Unit: unit, Tz: lot.Timezone.String(), LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
+		Statuses: textArg(f.Statuses), RefundReasons: textArg(f.RefundReasons),
+	})
+	if err != nil {
+		return ReservationPeriods{}, fmt.Errorf("analytics: reservation cohort: %w", err)
+	}
+	byPeriod := make(map[string]ReservationPeriod, len(rows))
+	for _, row := range rows {
+		byPeriod[row.Period.Time.Format(time.DateOnly)] = ReservationPeriod{
+			ReservationCounters: ReservationCounters{
+				Created: row.Created, Confirmed: row.Confirmed,
+				CancelledWithRefund: row.CancelledWithRefund, CancelledWithoutRefund: row.CancelledWithoutRefund,
+				Completed: row.Completed, ExpiredNoShow: row.ExpiredNoShow, FeeRevenueCents: row.FeeRevenueCents,
+			},
+			ReservationStatusCounts: ReservationStatusCounts{
+				PendingPayment: row.PendingPayment, AwaitingArrival: row.AwaitingArrival,
+				CheckedIn: row.CheckedIn, ExpiredUnpaid: row.ExpiredUnpaid,
+			},
+		}
+	}
+	from := time.Date(r.From.Year(), r.From.Month(), r.From.Day(), 0, 0, 0, 0, time.UTC)
+	to := time.Date(r.To.Year(), r.To.Month(), r.To.Day(), 0, 0, 0, 0, time.UTC)
+	var periods []ReservationPeriod
+	var totals ReservationPeriodTotals
+	for d := from; !d.After(to); {
+		first, last := periodBounds(unit, d)
+		p := byPeriod[first.Format(time.DateOnly)]
+		p.PeriodStart = laterOf(first, from).Format(time.DateOnly)
+		p.PeriodEnd = earlierOf(last, to).Format(time.DateOnly)
+		periods = append(periods, p)
+		totals.ReservationCounters.add(p.ReservationCounters)
+		totals.ReservationStatusCounts.add(p.ReservationStatusCounts)
+		d = last.AddDate(0, 0, 1)
+	}
+	totals.NoShowRate = noShowRate(totals.ReservationCounters)
+	return ReservationPeriods{
+		From: r.From.Format(time.DateOnly), To: r.To.Format(time.DateOnly), Group: unit,
+		Totals: totals, Periods: periods,
 	}, nil
+}
+
+// loadReservations is the no-group view: the M4 shape with the filters applied.
+func loadReservations(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, f Filters) (ReservationMetrics, error) {
+	f.Group = "day"
+	v, err := loadReservationPeriods(ctx, q, lot, r, f)
+	if err != nil {
+		return ReservationMetrics{}, err
+	}
+	return v.Legacy(), nil
 }
 
 // lineIndex maps a payment group to its fixed line (A9), or -1 for a group
@@ -182,4 +289,18 @@ func loadRevenue(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, 
 		From: r.From.Format(time.DateOnly), To: r.To.Format(time.DateOnly),
 		Lines: lines, TotalNetCents: total,
 	}, nil
+}
+
+func laterOf(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func earlierOf(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }

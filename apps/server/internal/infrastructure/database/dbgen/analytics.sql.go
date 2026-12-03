@@ -167,8 +167,8 @@ func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsPara
 	return items, nil
 }
 
-const reservationCohortByDay = `-- name: ReservationCohortByDay :many
-select (r.created_at at time zone $1::text)::date as day,
+const reservationCohort = `-- name: ReservationCohort :many
+select date_trunc($1::text, r.created_at at time zone $2::text)::date as period,
        count(*)::bigint as created,
        count(*) filter (where r.confirmed_at is not null)::bigint as confirmed,
        count(*) filter (where r.status = 'cancelled' and exists (
@@ -179,6 +179,10 @@ select (r.created_at at time zone $1::text)::date as day,
            where p.reservation_id = r.id and p.status <> 'failed'))::bigint as cancelled_without_refund,
        count(*) filter (where r.status = 'completed')::bigint as completed,
        count(*) filter (where r.status = 'expired_no_show')::bigint as expired_no_show,
+       count(*) filter (where r.status = 'pending_payment')::bigint as pending_payment,
+       count(*) filter (where r.status = 'confirmed')::bigint as awaiting_arrival,
+       count(*) filter (where r.status = 'checked_in')::bigint as checked_in,
+       count(*) filter (where r.status = 'expired_unpaid')::bigint as expired_unpaid,
        coalesce(sum(f.charged - f.refunded), 0)::bigint as fee_revenue_cents
 from reservations r
 cross join lateral (
@@ -189,59 +193,77 @@ cross join lateral (
     where p.reservation_id = r.id
       and p.status in ('succeeded', 'refunded')
 ) f
-where r.lot_id = $2
-  and r.created_at >= $3
-  and r.created_at < $4
+where r.lot_id = $3
+  and r.created_at >= $4
+  and r.created_at < $5
+  and (coalesce(cardinality($6::text[]), 0) = 0 or r.status = any($6::text[]))
+  and (coalesce(cardinality($7::text[]), 0) = 0 or r.refund_reason = any($7::text[]))
 group by 1
 order by 1
 `
 
-type ReservationCohortByDayParams struct {
-	Tz      string
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+type ReservationCohortParams struct {
+	Unit          string
+	Tz            string
+	LotID         int64
+	StartAt       pgtype.Timestamptz
+	EndAt         pgtype.Timestamptz
+	Statuses      []string
+	RefundReasons []string
 }
 
-type ReservationCohortByDayRow struct {
-	Day                    pgtype.Date
+type ReservationCohortRow struct {
+	Period                 pgtype.Date
 	Created                int64
 	Confirmed              int64
 	CancelledWithRefund    int64
 	CancelledWithoutRefund int64
 	Completed              int64
 	ExpiredNoShow          int64
+	PendingPayment         int64
+	AwaitingArrival        int64
+	CheckedIn              int64
+	ExpiredUnpaid          int64
 	FeeRevenueCents        int64
 }
 
-// The reservations created in the range, one row per local creation day (A7,
+// The reservations created in the range, one row per local creation period
+// (@unit is day, week or month; status and refund_reason are optional lists,
+// empty means no filter, D5; confirmed stays "ever confirmed", D7) (A7,
 // M4-24). cancelled_with_refund is decided by whether a refund row exists on
 // the fee payment, whatever the refund status (M4-37), but a refund on a failed
 // attempt (a late charge) does not count (F11, F24). fee_revenue_cents is the
 // cohort's fee payments that were charged (succeeded or since refunded) minus
 // their succeeded refunds, so it can differ from the cash taken in the range.
-func (q *Queries) ReservationCohortByDay(ctx context.Context, arg ReservationCohortByDayParams) ([]ReservationCohortByDayRow, error) {
-	rows, err := q.db.Query(ctx, reservationCohortByDay,
+func (q *Queries) ReservationCohort(ctx context.Context, arg ReservationCohortParams) ([]ReservationCohortRow, error) {
+	rows, err := q.db.Query(ctx, reservationCohort,
+		arg.Unit,
 		arg.Tz,
 		arg.LotID,
 		arg.StartAt,
 		arg.EndAt,
+		arg.Statuses,
+		arg.RefundReasons,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ReservationCohortByDayRow{}
+	items := []ReservationCohortRow{}
 	for rows.Next() {
-		var i ReservationCohortByDayRow
+		var i ReservationCohortRow
 		if err := rows.Scan(
-			&i.Day,
+			&i.Period,
 			&i.Created,
 			&i.Confirmed,
 			&i.CancelledWithRefund,
 			&i.CancelledWithoutRefund,
 			&i.Completed,
 			&i.ExpiredNoShow,
+			&i.PendingPayment,
+			&i.AwaitingArrival,
+			&i.CheckedIn,
+			&i.ExpiredUnpaid,
 			&i.FeeRevenueCents,
 		); err != nil {
 			return nil, err

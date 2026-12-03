@@ -3,8 +3,10 @@ package analytics
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -388,6 +390,8 @@ type resSpec struct {
 	status    string
 	confirmed bool
 	created   string
+	// RefundReason is the reservation refund_reason; empty is NULL.
+	RefundReason string
 }
 
 // insertReservation inserts one reservation of a fresh driver and returns its
@@ -408,6 +412,11 @@ func (f svcFixture) insertReservation(t *testing.T, lotID int64, s resSpec) (res
 		qr = make([]byte, 16)
 	}
 	completed := s.status == "completed"
+	checkedIn := completed || s.status == "checked_in"
+	var reason *string
+	if s.RefundReason != "" {
+		reason = &s.RefundReason
+	}
 	cancelled := s.status == "cancelled"
 	expired := s.status == "expired_no_show" || s.status == "expired_unpaid"
 	var cancelledBy *string
@@ -418,21 +427,22 @@ func (f svcFixture) insertReservation(t *testing.T, lotID int64, s resSpec) (res
 	err := f.db.App.QueryRow(t.Context(),
 		`insert into reservations (user_id, vehicle_id, lot_id, arrival_at, hold_window, status, fee_cents,
 		                           tariff_version_id, policy_version_id, payment_due_at, created_at, updated_at,
-		                           confirmed_at, qr_nonce, cancelled_at, cancelled_by, checked_in_at, completed_at, expired_at)
+		                           confirmed_at, qr_nonce, cancelled_at, cancelled_by, checked_in_at, completed_at, expired_at,
+		                           refund_reason)
 		 select $1, v.id, $2, $3::timestamptz,
 		        tstzrange($3::timestamptz - interval '30 minutes', $3::timestamptz + interval '30 minutes', '[)'),
 		        $4, 15000,
 		        (select id from tariff_versions where lot_id = $2 order by effective_from desc limit 1),
 		        (select id from policy_versions where lot_id = $2 order by effective_from desc limit 1),
 		        $5::timestamptz + interval '10 minutes', $5, $5,
-		        $6, $7, $8, $9, $10, $11, $12
+		        $6, $7, $8, $9, $10, $11, $12, $14
 		 from vehicles v where v.public_id = $13
 		 returning reservations.id`,
 		d.UserID, lotID, arrival, s.status, created,
 		at(s.confirmed, created.Add(time.Minute)), qr,
 		at(cancelled, created.Add(time.Hour)), cancelledBy,
-		at(completed, arrival), at(completed, arrival.Add(time.Hour)),
-		at(expired, arrival.Add(time.Hour)), d.VehicleID).Scan(&resID)
+		at(checkedIn, arrival), at(completed, arrival.Add(time.Hour)),
+		at(expired, arrival.Add(time.Hour)), d.VehicleID, reason).Scan(&resID)
 	if err != nil {
 		t.Fatalf("insert %s reservation: %v", s.status, err)
 	}
@@ -500,7 +510,7 @@ func (f svcFixture) insertStay(t *testing.T, lotID int64, kind, at string) int64
 	t.Helper()
 	var resID *int64
 	if kind == "reservation" {
-		id, _ := f.insertReservation(t, lotID, resSpec{"completed", true, at})
+		id, _ := f.insertReservation(t, lotID, resSpec{"completed", true, at, ""})
 		resID = &id
 	}
 	var id int64
@@ -534,16 +544,16 @@ func (f svcFixture) insertParking(t *testing.T, stayID int64, method string, cen
 func TestAnalytics_ReservationMetrics(t *testing.T) {
 	f := newSvcFixture(t)
 	const day = "2026-11-23T15:00:00Z" // 11:00 local on 2026-11-23
-	a, au := f.insertReservation(t, f.lotID, resSpec{"completed", true, day})
+	a, au := f.insertReservation(t, f.lotID, resSpec{"completed", true, day, ""})
 	f.insertFee(t, a, au, "succeeded", "2026-11-23T15:01:00Z", "")
-	b, bu := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, day})
+	b, bu := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, day, ""})
 	bp := f.insertFee(t, b, bu, "refunded", "2026-11-23T15:01:00Z", "2026-11-23T16:30:00Z")
 	f.insertRefund(t, bp, "succeeded", "2026-11-23T16:30:00Z")
-	c, cu := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, day})
+	c, cu := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, day, ""})
 	f.insertFee(t, c, cu, "succeeded", "2026-11-23T15:01:00Z", "")
-	d, du := f.insertReservation(t, f.lotID, resSpec{"expired_no_show", true, day})
+	d, du := f.insertReservation(t, f.lotID, resSpec{"expired_no_show", true, day, ""})
 	f.insertFee(t, d, du, "succeeded", "2026-11-23T15:01:00Z", "")
-	f.insertReservation(t, f.lotID, resSpec{"expired_unpaid", false, day})
+	f.insertReservation(t, f.lotID, resSpec{"expired_unpaid", false, day, ""})
 
 	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"), noFilters())
 	if err != nil {
@@ -575,7 +585,7 @@ func TestAnalytics_ReservationMetrics(t *testing.T) {
 
 func TestAnalytics_CancelledWithFailedRefundCountsAsRefunded(t *testing.T) {
 	f := newSvcFixture(t)
-	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z", ""})
 	p := f.insertFee(t, r, u, "succeeded", "2026-11-23T15:01:00Z", "")
 	f.insertRefund(t, p, "failed", "2026-11-23T16:00:00Z")
 
@@ -593,7 +603,7 @@ func TestAnalytics_CancelledWithFailedRefundCountsAsRefunded(t *testing.T) {
 
 func TestAnalytics_NoShowRateNullWithoutOutcomes(t *testing.T) {
 	f := newSvcFixture(t)
-	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-23T15:00:00Z"})
+	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-23T15:00:00Z", ""})
 
 	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
@@ -610,8 +620,8 @@ func TestAnalytics_NoShowRateNullWithoutOutcomes(t *testing.T) {
 func TestAnalytics_ReservationCohortIgnoresOtherLotAndDay(t *testing.T) {
 	f := newSvcFixture(t)
 	other := testsupport.SeedSecondLot(t, f.db)
-	f.insertReservation(t, other, resSpec{"cancelled", false, "2026-11-23T15:00:00Z"})
-	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-22T15:00:00Z"})
+	f.insertReservation(t, other, resSpec{"cancelled", false, "2026-11-23T15:00:00Z", ""})
+	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-22T15:00:00Z", ""})
 
 	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
@@ -626,7 +636,7 @@ func TestAnalytics_RevenueCashBasis(t *testing.T) {
 	f := newSvcFixture(t)
 	f.insertEmployeeCard(t, f.lotID)
 	for range 2 {
-		r, u := f.insertReservation(t, f.lotID, resSpec{"confirmed", true, "2026-11-23T15:00:00Z"})
+		r, u := f.insertReservation(t, f.lotID, resSpec{"confirmed", true, "2026-11-23T15:00:00Z", ""})
 		f.insertFee(t, r, u, "succeeded", "2026-11-23T15:01:00Z", "")
 	}
 	f.insertParking(t, f.insertStay(t, f.lotID, "ticket", "2026-11-23T17:00:00Z"), "cash", 7500, "2026-11-23T17:30:00Z")
@@ -672,7 +682,7 @@ func TestAnalytics_RevenueCashBasis(t *testing.T) {
 
 func TestAnalytics_RevenueRefundNotDoubleCounted(t *testing.T) {
 	f := newSvcFixture(t)
-	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z", ""})
 	p := f.insertFee(t, r, u, "refunded", "2026-11-23T15:01:00Z", "2026-11-24T15:00:00Z")
 	f.insertRefund(t, p, "succeeded", "2026-11-24T15:00:00Z")
 
@@ -701,9 +711,9 @@ func TestAnalytics_RevenueRefundNotDoubleCounted(t *testing.T) {
 // revenue nor a refund of revenue: net stays the other fee's 15000.
 func TestAnalytics_RevenueIgnoresLateChargeRefund(t *testing.T) {
 	f := newSvcFixture(t)
-	rA, uA := f.insertReservation(t, f.lotID, resSpec{"confirmed", true, "2026-11-23T15:00:00Z"})
+	rA, uA := f.insertReservation(t, f.lotID, resSpec{"confirmed", true, "2026-11-23T15:00:00Z", ""})
 	f.insertFee(t, rA, uA, "succeeded", "2026-11-23T15:01:00Z", "")
-	rB, uB := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	rB, uB := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z", ""})
 	payB := f.insertFailedFee(t, rB, uB, "2026-11-23T15:01:00Z")
 	f.insertRefund(t, payB, "succeeded", "2026-11-23T16:00:00Z")
 
@@ -724,7 +734,7 @@ func TestAnalytics_RevenueIgnoresLateChargeRefund(t *testing.T) {
 // reservation's fee, so the cancelled reservation counts as without refund (F11a).
 func TestAnalytics_CohortIgnoresLateChargeRefund(t *testing.T) {
 	f := newSvcFixture(t)
-	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z"})
+	r, u := f.insertReservation(t, f.lotID, resSpec{"cancelled", true, "2026-11-23T15:00:00Z", ""})
 	p := f.insertFailedFee(t, r, u, "2026-11-23T15:01:00Z")
 	f.insertRefund(t, p, "succeeded", "2026-11-23T16:00:00Z")
 
@@ -983,5 +993,219 @@ func TestAnalytics_PeaksCSVTimesFull(t *testing.T) {
 	lines = strings.Split(strings.TrimSpace(strings.TrimPrefix(buf.String(), bom)), "\n")
 	if len(lines) != 2 || strings.TrimSpace(lines[1]) != ",,,,,2" {
 		t.Errorf("empty-cells csv = %q, want header plus ,,,,,2", lines)
+	}
+}
+
+// resFilters is a reservation filter set with the group and lists given.
+func resFilters(group string, statuses, reasons []string) Filters {
+	f := noFilters()
+	f.Group, f.Statuses, f.RefundReasons = group, statuses, reasons
+	return f
+}
+
+func TestAnalytics_ReservationStatusFilter(t *testing.T) {
+	f := newSvcFixture(t)
+	const day = "2026-11-23T15:00:00Z"
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: day})
+	f.insertReservation(t, f.lotID, resSpec{status: "expired_no_show", confirmed: true, created: day})
+	f.insertReservation(t, f.lotID, resSpec{status: "cancelled", confirmed: true, created: day})
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"),
+		resFilters("", []string{"completed"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ReservationCounters{Created: 1, Confirmed: 1, Completed: 1}
+	if got.Totals.ReservationCounters != want {
+		t.Errorf("totals = %+v, want %+v", got.Totals.ReservationCounters, want)
+	}
+	if got.Totals.NoShowRate == nil || *got.Totals.NoShowRate != 0 {
+		t.Errorf("no_show_rate = %v, want 0", got.Totals.NoShowRate)
+	}
+}
+
+func TestAnalytics_ReservationRefundReasonFilter(t *testing.T) {
+	f := newSvcFixture(t)
+	const day = "2026-11-23T15:00:00Z"
+	f.insertReservation(t, f.lotID, resSpec{status: "cancelled", confirmed: true, created: day, RefundReason: "facility_closed"})
+	f.insertReservation(t, f.lotID, resSpec{status: "cancelled", confirmed: true, created: day, RefundReason: "admin_override"})
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: day})
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"),
+		resFilters("", nil, []string{"facility_closed"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Totals.Created != 1 || got.Totals.Completed != 0 {
+		t.Errorf("totals = %+v, want only the facility_closed cancellation (NULL reasons drop out)", got.Totals)
+	}
+}
+
+func TestAnalytics_ReservationConfirmedMeansEverConfirmed(t *testing.T) {
+	f := newSvcFixture(t)
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: "2026-11-23T15:00:00Z"})
+
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"),
+		resFilters("", []string{"completed"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Totals.Confirmed != 1 {
+		t.Errorf("confirmed = %d, want 1 under status completed", got.Totals.Confirmed)
+	}
+}
+
+func TestAnalytics_ReservationStatusCounters(t *testing.T) {
+	f := newSvcFixture(t)
+	const day = "2026-11-23T15:00:00Z"
+	f.insertReservation(t, f.lotID, resSpec{status: "pending_payment", created: day})
+	f.insertReservation(t, f.lotID, resSpec{status: "confirmed", confirmed: true, created: day})
+	f.insertReservation(t, f.lotID, resSpec{status: "checked_in", confirmed: true, created: day})
+	f.insertReservation(t, f.lotID, resSpec{status: "expired_unpaid", created: day})
+
+	got, err := f.svc.ReservationPeriods(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"),
+		resFilters("day", nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ReservationStatusCounts{PendingPayment: 1, AwaitingArrival: 1, CheckedIn: 1, ExpiredUnpaid: 1}
+	if got.Totals.ReservationStatusCounts != want {
+		t.Errorf("totals = %+v, want %+v", got.Totals.ReservationStatusCounts, want)
+	}
+	if len(got.Periods) != 1 || got.Periods[0].ReservationStatusCounts != want {
+		t.Errorf("periods = %+v, want one period with %+v", got.Periods, want)
+	}
+}
+
+func periodDates(v ReservationPeriods) []string {
+	out := make([]string, 0, len(v.Periods))
+	for _, p := range v.Periods {
+		out = append(out, p.PeriodStart+".."+p.PeriodEnd)
+	}
+	return out
+}
+
+func TestAnalytics_ReservationWeeksClipToRange(t *testing.T) {
+	f := newSvcFixture(t)
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: "2026-11-19T15:00:00Z"})
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: "2026-12-01T15:00:00Z"})
+	// The range ends after testNow, so it is parsed against a later clock.
+	rng, err := ParseRange("2026-11-18", "2026-12-01", utc("2026-12-02T15:00:00Z"), f.loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.ReservationPeriods(t.Context(), adminP, rng, resFilters("week", nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"2026-11-18..2026-11-22", "2026-11-23..2026-11-29", "2026-11-30..2026-12-01"}
+	if fmt.Sprint(periodDates(got)) != fmt.Sprint(want) {
+		t.Fatalf("periods = %v, want %v", periodDates(got), want)
+	}
+	if got.Group != "week" || got.From != "2026-11-18" || got.To != "2026-12-01" {
+		t.Errorf("header = %+v", got)
+	}
+	if c := []int64{got.Periods[0].Created, got.Periods[1].Created, got.Periods[2].Created}; fmt.Sprint(c) != "[1 0 1]" {
+		t.Errorf("created per period = %v, want [1 0 1] (empty weeks are zeros)", c)
+	}
+	if got.Totals.Created != 2 {
+		t.Errorf("totals.created = %d, want 2", got.Totals.Created)
+	}
+}
+
+func TestAnalytics_ReservationMonths(t *testing.T) {
+	f := newSvcFixture(t)
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: "2026-10-20T15:00:00Z"})
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: "2026-11-05T15:00:00Z"})
+
+	got, err := f.svc.ReservationPeriods(t.Context(), adminP, f.rng(t, "2026-10-15", "2026-11-10"),
+		resFilters("month", nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"2026-10-15..2026-10-31", "2026-11-01..2026-11-10"}
+	if fmt.Sprint(periodDates(got)) != fmt.Sprint(want) {
+		t.Fatalf("periods = %v, want %v", periodDates(got), want)
+	}
+	if got.Periods[0].Created != 1 || got.Periods[1].Created != 1 {
+		t.Errorf("periods = %+v", got.Periods)
+	}
+}
+
+func TestAnalytics_ReservationLegacyEqualsM4(t *testing.T) {
+	f := newSvcFixture(t)
+	const day = "2026-11-23T15:00:00Z"
+	a, au := f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: day})
+	f.insertFee(t, a, au, "succeeded", "2026-11-23T15:01:00Z", "")
+	d, du := f.insertReservation(t, f.lotID, resSpec{status: "expired_no_show", confirmed: true, created: day})
+	f.insertFee(t, d, du, "succeeded", "2026-11-23T15:01:00Z", "")
+	f.insertReservation(t, f.lotID, resSpec{status: "pending_payment", created: day})
+
+	r := f.rng(t, "2026-11-23", "2026-11-24")
+	grouped, err := f.svc.ReservationPeriods(t.Context(), adminP, r, resFilters("day", nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := grouped.Legacy()
+	rate := 0.5
+	wantDay := ReservationCounters{Created: 3, Confirmed: 2, Completed: 1, ExpiredNoShow: 1, FeeRevenueCents: 30000}
+	want := ReservationMetrics{
+		From: "2026-11-23", To: "2026-11-24",
+		Totals: ReservationTotals{ReservationCounters: wantDay, NoShowRate: &rate},
+		Days: []ReservationDay{
+			{Date: "2026-11-23", ReservationCounters: wantDay},
+			{Date: "2026-11-24"},
+		},
+	}
+	if !reflect.DeepEqual(legacy, want) {
+		t.Errorf("legacy = %+v, want %+v", legacy, want)
+	}
+	// The no-group read is the same value.
+	view, err := f.svc.Reservations(t.Context(), adminP, r, noFilters())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(view, want) {
+		t.Errorf("view = %+v, want %+v", view, want)
+	}
+	raw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "pending_payment") || strings.Contains(string(raw), "period_start") {
+		t.Errorf("legacy json carries a new key: %s", raw)
+	}
+}
+
+func TestAnalytics_ReservationsCSVStableHeader(t *testing.T) {
+	f := newSvcFixture(t)
+	f.svc.audit = nopAudit{}
+	f.insertReservation(t, f.lotID, resSpec{status: "completed", confirmed: true, created: "2026-11-23T15:00:00Z"})
+	f.insertReservation(t, f.lotID, resSpec{status: "confirmed", confirmed: true, created: "2026-11-23T15:00:00Z"})
+	const header = "period_start,period_end,created,confirmed,pending_payment,awaiting_arrival,checked_in," +
+		"completed,cancelled_with_refund,cancelled_without_refund,expired_unpaid,expired_no_show," +
+		"fee_revenue_cents,fee_revenue_dop"
+	r := f.rng(t, "2026-11-23", "2026-11-23")
+
+	for name, fl := range map[string]Filters{
+		"none":   noFilters(),
+		"status": resFilters("day", []string{"completed"}, nil),
+	} {
+		body, _, err := f.svc.Export(t.Context(), adminP, TableReservations, r, fl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(strings.TrimPrefix(string(body), bom)), "\n")
+		if strings.TrimSpace(lines[0]) != header {
+			t.Errorf("%s: header = %q", name, lines[0])
+		}
+		if name == "status" {
+			// completed is column 7; every other status column is 0.
+			cols := strings.Split(strings.TrimSpace(lines[1]), ",")
+			if cols[0] != "2026-11-23" || cols[1] != "2026-11-23" || cols[2] != "1" ||
+				cols[4] != "0" || cols[5] != "0" || cols[6] != "0" || cols[7] != "1" || cols[10] != "0" || cols[11] != "0" {
+				t.Errorf("status row = %q", lines[1])
+			}
+		}
 	}
 }

@@ -88,7 +88,7 @@ func loadTable(ctx context.Context, q *dbgen.Queries, lot admin.Lot, t Table, r 
 		}
 		return peaksTable(v), nil
 	case TableReservations:
-		v, err := loadReservations(ctx, q, lot, r, f)
+		v, err := loadReservationPeriods(ctx, q, lot, r, f)
 		if err != nil {
 			return csvTable{}, err
 		}
@@ -146,16 +146,20 @@ func peaksTable(v Peaks) csvTable {
 	return tbl
 }
 
-func reservationsTable(v ReservationMetrics) csvTable {
+// reservationsTable has a stable column set whatever the filters (D8): a
+// filtered-out status shows 0. Without a group the rows are days.
+func reservationsTable(v ReservationPeriods) csvTable {
 	tbl := csvTable{header: []string{
-		"date", "created", "confirmed", "cancelled_with_refund", "cancelled_without_refund",
-		"completed", "expired_no_show", "fee_revenue_cents", "fee_revenue_dop",
+		"period_start", "period_end", "created", "confirmed", "pending_payment", "awaiting_arrival",
+		"checked_in", "completed", "cancelled_with_refund", "cancelled_without_refund", "expired_unpaid",
+		"expired_no_show", "fee_revenue_cents", "fee_revenue_dop",
 	}}
-	for _, d := range v.Days {
+	for _, p := range v.Periods {
 		tbl.rows = append(tbl.rows, []Cell{
-			Cell{s: d.Date}, Int(d.Created), Int(d.Confirmed), Int(d.CancelledWithRefund),
-			Int(d.CancelledWithoutRefund), Int(d.Completed), Int(d.ExpiredNoShow),
-			Int(d.FeeRevenueCents), DOP(d.FeeRevenueCents),
+			Cell{s: p.PeriodStart}, Cell{s: p.PeriodEnd}, Int(p.Created), Int(p.Confirmed),
+			Int(p.PendingPayment), Int(p.AwaitingArrival), Int(p.CheckedIn), Int(p.Completed),
+			Int(p.CancelledWithRefund), Int(p.CancelledWithoutRefund), Int(p.ExpiredUnpaid),
+			Int(p.ExpiredNoShow), Int(p.FeeRevenueCents), DOP(p.FeeRevenueCents),
 		})
 	}
 	return tbl

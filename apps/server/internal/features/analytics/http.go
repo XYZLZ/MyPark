@@ -91,7 +91,11 @@ func (h *Handler) view(t Table) http.HandlerFunc {
 		case TablePeaks:
 			out, err = h.svc.Peaks(r.Context(), p, rng, f)
 		case TableReservations:
-			out, err = h.svc.Reservations(r.Context(), p, rng, f)
+			if f.Group == "" {
+				out, err = h.svc.Reservations(r.Context(), p, rng, f)
+			} else {
+				out, err = h.svc.ReservationPeriods(r.Context(), p, rng, f)
+			}
 		default:
 			out, err = h.svc.Revenue(r.Context(), p, rng, f)
 		}
