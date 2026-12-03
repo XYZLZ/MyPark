@@ -8,7 +8,7 @@ const CONFIRM_MS = 3_000;
 /**
  * Demo-only (M3C-42, M5 D15): copies the QR token for the one-device console demo. It renders only
  * when `NEXT_PUBLIC_DEV_QR_COPY` was exactly "true" at build time. Only a build made on purpose for
- * the demo shows it; the flag defaults to false in the Dockerfile, compose and env examples.
+ * the demo shows it; the flag defaults to false in the Dockerfile and compose.
  */
 export function DevCopyButton({ token }: { token: string }) {
   const t = useTranslations('qrDev');
