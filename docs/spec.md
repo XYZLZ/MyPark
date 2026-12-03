@@ -1243,6 +1243,55 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - Fill `deploy/review/.env.demo` with the private database URLs and the other keys.
         - Run the review dry-run checklist once (Task 11): (a) whether `railway variable set KEY --stdin` accepts an empty value from stdin; (b) whether `railway deployment list --limit 1` is newest-first and shows the `up --ci` deployment by the time the CLI returns; (c) whether `railway redeploy` works after `railway down` (otherwise the `up` fallback runs); (d) what the simulator service's restart policy does with a seed that exits 0 or crashes; (e) whether `railway variable delete` starts a simulator deployment; (f) that the simulator service's Railway healthcheck path is `/healthz` or none: the simulator's `/readyz` polls the API, which is down during the reset, so with `/readyz` the rebuild would never reach SUCCESS. Also confirm that adding the code `DEM0-PA1D-EX1T-0001` again after "Iniciar" lists the same car id the reset logged.
     8. Demo: `docs/final-demo-script.md` (written, not yet run). The first full run on the review environment (Task 11) is a human step, followed by the CI run, the final review and slice 2 (analytics filters).
+54. M5 slice 2 (Analytics filters), client feedback at the last review: "there should be more optional filters for each item being measured and downloaded, since for some items only a download option is visible—which implies downloading everything". Every Reportes item gets its own optional filters, applied on the server, and each CSV carries exactly the filters of its view. Design: `docs/superpowers/specs/2026-12-02-m5-hardening-demo-design.md` (§5 slice 2). Plan: `docs/superpowers/plans/2026-12-02-m5-analytics-filters.md` (D1 to D19, Q1). Branch `feat/m5-analytics-filters`, not merged (the user decides; no push). How to read this item: sub-item 1 holds the plan decisions, 2 the user ruling, 3 the decisions made during execution, 4 the contract additions, 5 the D18 timing, 6 the known limits, 7 the deploy notes, 8 the demo.
+    1. Plan decisions:
+        - D1: compatibility. A new response key appears only when a new parameter asks for it, so with no new parameter every JSON answer has exactly the M4 keys and an old web still parses it (the M4 schemas are strict).
+        - D2: list parameters (`weekdays`, `status`, `refund_reason`, `source`, `method`) are one comma-separated value. Duplicates drop and the list is sorted; a full set normalizes to "no filter", except `refund_reason`, whose full set still drops reservations without a reason.
+        - D3: validation answers `422 validation.failed` with the rules `oneof`, `integer`, `min`, `max` and `after` (`hour_to` after `hour_from`). The range is checked first. `VALIDATION_RULES` does not change.
+        - D4: `bucket` (occupancy only) is `5m`, `1h`, `1d` or `1w`; absent means the automatic choice. A bucket finer than the range allows is `422 analytics.range_invalid` with `details.reason = "bucket_too_fine"` (`5m` up to 7 days, `1h` up to 92 days). `1w` starts on Monday in the lot time zone.
+        - D5: weekday and hour predicates read `captured_at` in the lot time zone, with ISO weekdays (Sunday is 7) and the half-open window `[hour_from, hour_to)`. The nil-slice guard is `coalesce(cardinality(...), 0)`. On the heatmap an excluded cell has no data; the CSV keeps all 168 rows. Peaks takes `weekdays` only.
+        - D6: peaks `n` is 1..20 on the server (5, 10 or 20 on screen). The peaks CSV gains a last column `times_full`; with no ranked cell it has one row that holds only the count.
+        - D7: reservations filter `status` and `refund_reason` (both must match). `confirmed` keeps its M4 meaning, "ever confirmed". `group` is `day`, `week` or `month`; the first and last period are clipped to the range. The totals and `no_show_rate` come from the filtered rows.
+        - D8: reservations without `group` keep today's `ReservationMetrics`; with `group` the answer is `ReservationPeriods` with four more counters (Q1). The CSV always has one fixed header, per day without `group`.
+        - D9: revenue `source` is computed in SQL (`reservation`, `ticket`, `desk_ticket`); `method` filters the payment's method, and a refund follows its payment. The three lines stay fixed, and a filtered-out line shows 0. `group` is `none`, `day`, `week` or `month`, and the CSV always has one fixed header with three rows per period.
+        - D10: a parameter counts as a filter only when it changes the rows or the data. Reservations `group=day` does not count. `Narrowed`, the audit row and the file name use this one rule.
+        - D11: with at least one counting parameter, the CSV name becomes `mypark-<table>-<from>-<to>-f<8 hex>.csv`, where the hex is the start of the SHA-256 of the normalized query string. The audit row's `filters` maps a file back to its filters.
+        - D12: Go shape. One `Filters` value is parsed per request (`ParseFilters`), and the view and its CSV call the same loader.
+        - D13: web URL. The item parameters are prefixed per item (`occ_`, `hm_`, `pk_`, `res_`, `rev_`) and survive a range change. An invalid URL value, or a bucket too fine for the range, falls back to its default without a request.
+        - D14: `analyticsSearch` is the only query builder, so the CSV carries the view's filters. The controls update a draft at once and write the URL 400 ms after the last change, merged into the latest URL. Each item refetches alone.
+        - D15: every CSV column is on screen: the history table gains "Disponibles (promedio)" and "Muestras", the heatmap cells show their sample count, the peaks table gains "Muestras", the reservations table is always visible with every D8 column, and a grouped revenue shows a period table.
+        - D16: new copy only under `admin.reports.*` (web only). Statuses reuse `reservations.status.*` and refund reasons reuse `admin.reservations.refunds.reason.*`, both read-only, so the shared parity does not change.
+        - D17: the rate limit `AnalyticsReadUser` (30 per minute per admin, shared by the 10 routes) is unchanged.
+        - D18: no index and no migration (the timing is in sub-item 5).
+        - D19: deploy the API, then the web (sub-item 7).
+    2. User ruling: Q1 = A (the user, 2026-12-02). The reservations answer carries four more counters: `pending_payment`, `awaiting_arrival`, `checked_in` and `expired_unpaid`, so the table adds up to `created`.
+    3. Decisions made during execution:
+        - The revenue `method` filter: `payments_gateway_check` allows `gateway_sim` only on `reservation_fee` payments, so every parking payment (stays) is cash. `method=gateway_sim` can only match the fee line.
+        - A disabled bucket option shows its hint as visible text, "(No disponible para este rango)", plus a `title`, because a native `<option>` cannot hold sr-only markup.
+        - The completed status chip reads "Completada" (the shared `reservations.status.completed` key, read-only per D16); the reservations table column reads "Completadas".
+        - BFF: each list parameter is one comma-separated value. A repeated key or an empty item is a `pattern` 422 at the BFF. Go keeps only the first value of a repeated key.
+        - The web always sends peaks `n`.
+    4. Contract additions, **pending the second developer's approval**:
+        - New query parameters on the 10 analytics routes (the five views and their `.csv` twins), in `apps/server/api/openapi.yaml` and `packages/contracts/src/m4/analytics.ts`, with `packages/contracts/src/openapi.d.ts` regenerated: `bucket`, `weekdays`, `hour_from`, `hour_to`, `status`, `refund_reason`, `group`, `source` and `method`, each only on the routes where the design table lists it.
+        - `granularity` `1w` (only with `bucket=1w`).
+        - The `bucket_too_fine` reason on `analytics.range_invalid`.
+        - `ReservationPeriods` and `RevenueReport`, returned only when `group` asks for them (D1).
+        - `after.filters` in the `analytics.exported` audit row (D10).
+        - The file-name suffix `-f<8 hex>` (D11).
+        - CSV header changes, with the same header whatever the filters:
+            - reservations (D8): `period_start,period_end,created,confirmed,pending_payment,awaiting_arrival,checked_in,completed,cancelled_with_refund,cancelled_without_refund,expired_unpaid,expired_no_show,fee_revenue_cents,fee_revenue_dop`;
+            - revenue (D9): `period_start,period_end,kind,credential_kind,payments,gross_cents,refunds_cents,net_cents,net_dop`;
+            - peaks (D6): a last column `times_full`.
+    5. D18 timing: 10 filtered reads (5 views and 5 CSVs, every filter) on a 366-day range took 153.98 ms in `TestAdminAnalytics_SeededHistory`, on a Windows host with Docker `golang:1.27` and `postgres:18` in Docker. The seed holds only 8 weeks of history, so this is **not** a year-scale figure. No index was added.
+    6. Known limits:
+        - No split by level or block (design §2 non-goal).
+        - `1w` buckets can start before `from` (the first Monday), but their samples come only from the range.
+        - The filters do not narrow the 366-day range check.
+        - If the range changes within 400 ms of choosing a bucket that the new range forbids, the bucket select can keep showing the forbidden option while the view and the CSV use automatic. It is display only; no wrong data.
+        - The URL merge when the timer fires reads `window.location.search` and relies on `router.replace` having updated it (D14).
+        - The 30 per minute budget is shared by the 10 routes. A page load spends 5; the debounce keeps a burst of clicks to one request per item.
+    7. Deploy notes. No migration, and no worker, simulator or APK change. Order: the API, then the web (D19). An old web keeps working against the new API (D1); a new web against the old API gets a 422 only when it sends a new parameter.
+    8. Demo: `docs/final-demo-script.md` Part 2, step 3b (written, not yet run).
 
 ### 10.3 Open questions
 
