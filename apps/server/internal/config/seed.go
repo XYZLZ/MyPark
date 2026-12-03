@@ -412,7 +412,7 @@ func LoadSeedDemo(getenv func(string) string) (SeedDemo, error) {
 			errs = append(errs, fmt.Errorf("%s must not be true in production", EnvSeedDemoStates))
 		}
 		pw := getenv(EnvSeedDemoPassword)
-		if utf8.RuneCountInString(pw) < minDemoPasswordLen {
+		if utf8.RuneCountInString(strings.TrimSpace(pw)) < minDemoPasswordLen {
 			errs = append(errs, fmt.Errorf("%s must have at least %d characters with %s", EnvSeedDemoPassword, minDemoPasswordLen, EnvSeedDemoStates))
 		}
 		out.password = secret.String(pw)

@@ -543,7 +543,7 @@ func TestSeedRun_ResetRefusedWithUnsetAppEnv(t *testing.T) {
 	}
 }
 
-func TestSeedRun_ResetRequiresAdminEnv(t *testing.T) {
+func TestSeedRun_ResetRequiresItsVariables(t *testing.T) {
 	db := testsupport.NewTestDB(t)
 	insertSentinelUser(t, db)
 	for _, drop := range []string{"SEED_ADMIN_EMAIL", "MIGRATOR_DATABASE_URL", "SEED_SIMULATOR_FLEET"} {

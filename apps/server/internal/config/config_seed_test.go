@@ -256,7 +256,7 @@ func TestLoadSeedDemo_StatesNeedPasswordOf12(t *testing.T) {
 	env := func(pw string) map[string]string {
 		return map[string]string{"SEED_DEMO_STATES": "true", "SEED_DEMO_PASSWORD": pw}
 	}
-	for _, pw := range []string{"", "elevenchars"} {
+	for _, pw := range []string{"", "elevenchars", strings.Repeat(" ", 14), "  elevenchars  "} {
 		_, err := config.LoadSeedDemo(seedEnv(env(pw)))
 		if err == nil || !strings.Contains(err.Error(), "SEED_DEMO_PASSWORD") || (pw != "" && strings.Contains(err.Error(), pw)) {
 			t.Errorf("password %q: error = %v", pw, err)
