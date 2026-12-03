@@ -98,7 +98,7 @@ function ReservationsBody({ metrics }: { metrics: ReservationPeriods }) {
         <MetricCard label={t('noShowRate')} value={rate} />
         <MetricCard label={t('feeRevenue')} value={money(totals.fee_revenue_cents)} subtitle={t('feeRevenueBasis')} />
       </div>
-      <div className="min-w-0 overflow-x-auto">
+      <div className="min-w-0 max-h-96 overflow-auto">
         {metrics.periods.length === 0 ? (
           <p className="text-sm text-ink-muted">{t('empty')}</p>
         ) : (
@@ -188,7 +188,7 @@ function RevenuePeriods({ report }: { report: RevenueReport }) {
   const money = useMoney();
   const cell = (cents: number) => <td className={`px-2 py-1 text-right ${cents < 0 ? 'text-danger' : ''}`}>{money(cents)}</td>;
   return (
-    <div className="min-w-0 overflow-x-auto">
+    <div className="min-w-0 max-h-96 overflow-auto">
       <table className="w-full text-sm tabular-nums">
         <caption className="sr-only">{t('periodsTitle')}</caption>
         <thead>
