@@ -1,4 +1,15 @@
-import { ALERT_KINDS, DEVICE_KINDS, RESERVATION_STATUSES } from '@mypark/contracts';
+import {
+  ALERT_KINDS,
+  ANALYTICS_BUCKETS,
+  DEVICE_KINDS,
+  ISO_WEEKDAYS,
+  REFUND_REASONS,
+  RESERVATION_GROUPS,
+  RESERVATION_STATUSES,
+  REVENUE_GROUPS,
+  REVENUE_METHODS,
+  REVENUE_SOURCES,
+} from '@mypark/contracts';
 
 export type AdminRoute = { upstreamPath: string; query?: Readonly<Record<string, RegExp>>; csv?: true };
 
@@ -29,6 +40,28 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d
 
 const RANGE = { from: LOCAL_DATE, to: LOCAL_DATE } as const;
 const PEAKS = { ...RANGE, n: /^([1-9]|1[0-9]|20)$/ } as const;
+
+const oneOf = (values: readonly (string | number)[]) => new RegExp(`^(${values.join('|')})$`);
+/** One comma-separated value, never an empty item or an empty list: the server keeps only the first of a repeated key (D2). */
+const listOf = (values: readonly (string | number)[]) => {
+  const item = `(?:${values.join('|')})`;
+  return new RegExp(`^${item}(?:,${item}){0,${values.length - 1}}$`);
+};
+const WEEKDAYS = listOf(ISO_WEEKDAYS);
+const HOUR_FROM = /^([0-9]|1[0-9]|2[0-3])$/;
+const HOUR_TO = /^([1-9]|1[0-9]|2[0-4])$/;
+
+// The filters of each analytics table, the same for the view and its .csv twin so a download never carries fewer (D13).
+const OCCUPANCY = { ...RANGE, bucket: oneOf(ANALYTICS_BUCKETS), weekdays: WEEKDAYS, hour_from: HOUR_FROM, hour_to: HOUR_TO } as const;
+const HEATMAP = { ...RANGE, weekdays: WEEKDAYS, hour_from: HOUR_FROM, hour_to: HOUR_TO } as const;
+const PEAKS_FILTERED = { ...PEAKS, weekdays: WEEKDAYS } as const;
+const RESERVATIONS = {
+  ...RANGE,
+  status: listOf(RESERVATION_STATUSES),
+  refund_reason: listOf(REFUND_REASONS),
+  group: oneOf(RESERVATION_GROUPS),
+} as const;
+const REVENUE = { ...RANGE, source: listOf(REVENUE_SOURCES), method: listOf(REVENUE_METHODS), group: oneOf(REVENUE_GROUPS) } as const;
 
 // Design §9.2 "Admin BFF". Paths are relative to /api/admin/v1 and to /v1/admin upstream.
 // The stream has its own route (`./stream.ts`). Empty `q` and `plate` reach Go as "no filter".
@@ -126,16 +159,16 @@ export const ADMIN_BFF_ENTRIES: readonly AdminEntry[] = [
   { method: 'GET', path: 'admins', query: PAGE },
   { method: 'POST', path: 'admins' },
   // Slice 3 (analytics): the five reads and their CSV twins. The dotted segment matches literally.
-  { method: 'GET', path: 'analytics/occupancy', query: RANGE },
-  { method: 'GET', path: 'analytics/heatmap', query: RANGE },
-  { method: 'GET', path: 'analytics/peaks', query: PEAKS },
-  { method: 'GET', path: 'analytics/reservations', query: RANGE },
-  { method: 'GET', path: 'analytics/revenue', query: RANGE },
-  { method: 'GET', path: 'analytics/occupancy.csv', query: RANGE, csv: true },
-  { method: 'GET', path: 'analytics/heatmap.csv', query: RANGE, csv: true },
-  { method: 'GET', path: 'analytics/peaks.csv', query: PEAKS, csv: true },
-  { method: 'GET', path: 'analytics/reservations.csv', query: RANGE, csv: true },
-  { method: 'GET', path: 'analytics/revenue.csv', query: RANGE, csv: true },
+  { method: 'GET', path: 'analytics/occupancy', query: OCCUPANCY },
+  { method: 'GET', path: 'analytics/heatmap', query: HEATMAP },
+  { method: 'GET', path: 'analytics/peaks', query: PEAKS_FILTERED },
+  { method: 'GET', path: 'analytics/reservations', query: RESERVATIONS },
+  { method: 'GET', path: 'analytics/revenue', query: REVENUE },
+  { method: 'GET', path: 'analytics/occupancy.csv', query: OCCUPANCY, csv: true },
+  { method: 'GET', path: 'analytics/heatmap.csv', query: HEATMAP, csv: true },
+  { method: 'GET', path: 'analytics/peaks.csv', query: PEAKS_FILTERED, csv: true },
+  { method: 'GET', path: 'analytics/reservations.csv', query: RESERVATIONS, csv: true },
+  { method: 'GET', path: 'analytics/revenue.csv', query: REVENUE, csv: true },
   // Slice 4 (monitoring): alerts, the admin refund and the audit log. There is no `GET payments/:id`.
   { method: 'GET', path: 'reconciliation', query: { state: /^(open|resolved)$/, kind: new RegExp(`^(${ALERT_KINDS.join('|')})$`), ...PAGE } },
   { method: 'GET', path: `reconciliation/${ID}` },

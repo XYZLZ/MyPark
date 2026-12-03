@@ -1751,7 +1751,7 @@ export interface paths {
         };
         /**
          * Occupancy history
-         * @description Occupancy of the lot over the range, from the recorded availability snapshots. Resolution follows the inclusive day count: up to 2 days `5m` (the raw points), 3 to 31 days `1h`, 32 to 366 days `1d`; hourly and daily buckets are cut in the lot time zone. Occupancy is `100 x avg(occupied / effective_capacity)` over the snapshots of the bucket, rounded to one decimal; snapshots whose effective capacity is 0 are left out of the average but still counted in `samples`, and a bucket with only such snapshots has `occupancy_pct` null. Buckets with no snapshot are absent, so a client draws a break instead of a line across an outage. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description Occupancy of the lot over the range, from the recorded availability snapshots. Resolution follows the inclusive day count: up to 2 days `5m` (the raw points), 3 to 31 days `1h`, 32 to 366 days `1d`; hourly and daily buckets are cut in the lot time zone. Occupancy is `100 x avg(occupied / effective_capacity)` over the snapshots of the bucket, rounded to one decimal; snapshots whose effective capacity is 0 are left out of the average but still counted in `samples`, and a bucket with only such snapshots has `occupancy_pct` null. Buckets with no snapshot are absent, so a client draws a break instead of a line across an outage. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `bucket` (`5m`, `1h`, `1d` or `1w`) replaces the automatic resolution; one finer than the range allows (`5m` up to 7 days, `1h` up to 92 days) is 422 `analytics.range_invalid` with `details.reason` `bucket_too_fine`. `1w` buckets start on a Monday 00:00 in the lot time zone, so the first `bucket_start` can fall before `from`. `weekdays` and `hour_from`/`hour_to` keep only snapshots taken on those lot-local ISO weekdays and in the half-open hour window. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`.
          */
         get: operations["getAnalyticsOccupancy"];
         put?: never;
@@ -1771,7 +1771,7 @@ export interface paths {
         };
         /**
          * Occupancy history (CSV)
-         * @description The same table as `getAnalyticsOccupancy`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description The same table as `getAnalyticsOccupancy`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `bucket` (`5m`, `1h`, `1d` or `1w`) replaces the automatic resolution; one finer than the range allows (`5m` up to 7 days, `1h` up to 92 days) is 422 `analytics.range_invalid` with `details.reason` `bucket_too_fine`. `1w` buckets start on a Monday 00:00 in the lot time zone, so the first `bucket_start` can fall before `from`. `weekdays` and `hour_from`/`hour_to` keep only snapshots taken on those lot-local ISO weekdays and in the half-open hour window. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`. When a filter narrows the result the file is named `mypark-<table>-<from>-<to>-f<8 hex>.csv` (the hex is the first 8 of the SHA-256 of the normalized filters) and the audit row carries the filters.
          */
         get: operations["getAnalyticsOccupancyCsv"];
         put?: never;
@@ -1791,7 +1791,7 @@ export interface paths {
         };
         /**
          * Occupancy heatmap by weekday and hour
-         * @description Average occupancy for each weekday and hour of the range, always 168 cells ordered by ISO weekday 1 (Monday) to 7, then hour 0 to 23. Occupancy is `100 x avg(occupied / effective_capacity)` over the snapshots of the bucket, rounded to one decimal; snapshots whose effective capacity is 0 are left out of the average but still counted in `samples`, and a bucket with only such snapshots has `occupancy_pct` null. A cell with no snapshot is still present, with `occupancy_pct` null and `samples` 0. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description Average occupancy for each weekday and hour of the range, always 168 cells ordered by ISO weekday 1 (Monday) to 7, then hour 0 to 23. Occupancy is `100 x avg(occupied / effective_capacity)` over the snapshots of the bucket, rounded to one decimal; snapshots whose effective capacity is 0 are left out of the average but still counted in `samples`, and a bucket with only such snapshots has `occupancy_pct` null. A cell with no snapshot is still present, with `occupancy_pct` null and `samples` 0. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `weekdays` and `hour_from`/`hour_to` keep only snapshots on those lot-local ISO weekdays and in the half-open hour window; a cell outside the filter has `occupancy_pct` null and `samples` 0. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`.
          */
         get: operations["getAnalyticsHeatmap"];
         put?: never;
@@ -1811,7 +1811,7 @@ export interface paths {
         };
         /**
          * Occupancy heatmap by weekday and hour (CSV)
-         * @description The same table as `getAnalyticsHeatmap`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description The same table as `getAnalyticsHeatmap`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `weekdays` and `hour_from`/`hour_to` keep only snapshots on those lot-local ISO weekdays and in the half-open hour window; a cell outside the filter has `occupancy_pct` null and `samples` 0. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`. The CSV keeps all 168 rows. When a filter narrows the result the file is named `mypark-<table>-<from>-<to>-f<8 hex>.csv` (the hex is the first 8 of the SHA-256 of the normalized filters) and the audit row carries the filters.
          */
         get: operations["getAnalyticsHeatmapCsv"];
         put?: never;
@@ -1831,7 +1831,7 @@ export interface paths {
         };
         /**
          * Peak hours
-         * @description The busiest weekday and hour cells of the range, derived from the same cells as the heatmap: the cells with a value, sorted by `occupancy_pct` descending, then weekday and hour ascending, keep the top `n` (1 to 20, default 5; out of range is 422 `validation.failed` with rule `min` or `max`). `times_full` counts the runs of snapshots with no available space in which each snapshot is exactly 5 minutes after the previous one; a missing snapshot ends a run, so a worker outage during a full spell may count it twice. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description The busiest weekday and hour cells of the range, derived from the same cells as the heatmap: the cells with a value, sorted by `occupancy_pct` descending, then weekday and hour ascending, keep the top `n` (1 to 20, default 5; out of range is 422 `validation.failed` with rule `min` or `max`). `times_full` counts the runs of snapshots with no available space in which each snapshot is exactly 5 minutes after the previous one; a missing snapshot ends a run, so a worker outage during a full spell may count it twice. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `n` and `weekdays` (the hour parameters do not apply). List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`.
          */
         get: operations["getAnalyticsPeaks"];
         put?: never;
@@ -1851,7 +1851,7 @@ export interface paths {
         };
         /**
          * Peak hours (CSV)
-         * @description The same table as `getAnalyticsPeaks`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description The same table as `getAnalyticsPeaks`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `n` and `weekdays` (the hour parameters do not apply). List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`. The CSV has a last column `times_full`, the same on every row; with no ranked cell it has one row whose first five cells are empty. When a filter narrows the result the file is named `mypark-<table>-<from>-<to>-f<8 hex>.csv` (the hex is the first 8 of the SHA-256 of the normalized filters) and the audit row carries the filters.
          */
         get: operations["getAnalyticsPeaksCsv"];
         put?: never;
@@ -1871,7 +1871,7 @@ export interface paths {
         };
         /**
          * Reservation metrics
-         * @description Reservations created in the range (a cohort by `created_at`), as totals plus one row per lot-local day; days with no reservations appear with zeros. `confirmed` counts reservations that were ever confirmed. `cancelled_with_refund` is a cancelled reservation with any refund row on its fee payment, `cancelled_without_refund` the other cancelled ones. `no_show_rate` is `expired_no_show / (completed + expired_no_show)` from 0 to 1 rounded to 4 decimals, null when the denominator is 0. `fee_revenue_cents` is the cohort's fee payments (succeeded or refunded) minus their succeeded refunds, so it is the fee revenue of the reservations created in the period. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description Reservations created in the range (a cohort by `created_at`), as totals plus one row per lot-local day; days with no reservations appear with zeros. `confirmed` counts reservations that were ever confirmed. `cancelled_with_refund` is a cancelled reservation with any refund row on its fee payment, `cancelled_without_refund` the other cancelled ones. `no_show_rate` is `expired_no_show / (completed + expired_no_show)` from 0 to 1 rounded to 4 decimals, null when the denominator is 0. `fee_revenue_cents` is the cohort's fee payments (succeeded or refunded) minus their succeeded refunds, so it is the fee revenue of the reservations created in the period. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `status` and `refund_reason` narrow the reservations (both must match; a `refund_reason` filter drops reservations with no reason); totals and `no_show_rate` come from the filtered rows. Without `group` the answer is `ReservationMetrics` (one row per day, the M4 keys). With `group` (any value) the answer is `ReservationPeriods`, and only a request with `group` gets it. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`.
          */
         get: operations["getAnalyticsReservations"];
         put?: never;
@@ -1891,7 +1891,7 @@ export interface paths {
         };
         /**
          * Reservation metrics (CSV)
-         * @description The same table as `getAnalyticsReservations`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description The same table as `getAnalyticsReservations`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `status` and `refund_reason` narrow the reservations (both must match; a `refund_reason` filter drops reservations with no reason); totals and `no_show_rate` come from the filtered rows. Without `group` the answer is `ReservationMetrics` (one row per day, the M4 keys). With `group` (any value) the answer is `ReservationPeriods`, and only a request with `group` gets it. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`. The CSV columns are always `period_start,period_end,created,confirmed,pending_payment,awaiting_arrival,checked_in,completed,cancelled_with_refund,cancelled_without_refund,expired_unpaid,expired_no_show,fee_revenue_cents,fee_revenue_dop`, per day without `group`. When a filter narrows the result the file is named `mypark-<table>-<from>-<to>-f<8 hex>.csv` (the hex is the first 8 of the SHA-256 of the normalized filters) and the audit row carries the filters.
          */
         get: operations["getAnalyticsReservationsCsv"];
         put?: never;
@@ -1911,7 +1911,7 @@ export interface paths {
         };
         /**
          * Revenue summary
-         * @description Cash-basis revenue: money in counts payments with status `succeeded` or `refunded` by `payments.succeeded_at`, and money out counts succeeded refunds by `refunds.succeeded_at`, both inside the range. A range can therefore show a negative net, for example a refund of a charge made before it. There are always three lines in this order: `reservation_fee` (`credential_kind` null), `parking_fee` / `ticket` and `parking_fee` / `reservation`; employee-card stays are free and have no line. The lot comes from the stay, or from the reservation when there is no stay. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description Cash-basis revenue: money in counts payments with status `succeeded` or `refunded` by `payments.succeeded_at`, and money out counts succeeded refunds by `refunds.succeeded_at`, both inside the range. A range can therefore show a negative net, for example a refund of a charge made before it. There are always three lines in this order: `reservation_fee` (`credential_kind` null), `parking_fee` / `ticket` and `parking_fee` / `reservation`; employee-card stays are free and have no line. The lot comes from the stay, or from the reservation when there is no stay. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `source` and `method` narrow the payments (and the refunds that return them); the three lines stay and a filtered-out line shows 0. Without `group`, or with `group=none`, the answer is `RevenueSummary` (the M4 keys). With `group` `day`, `week` or `month` the answer is `RevenueReport`, and only such a request gets it. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`.
          */
         get: operations["getAnalyticsRevenue"];
         put?: never;
@@ -1931,7 +1931,7 @@ export interface paths {
         };
         /**
          * Revenue summary (CSV)
-         * @description The same table as `getAnalyticsRevenue`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`. Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`.
+         * @description The same table as `getAnalyticsRevenue`, as a CSV download. The file starts with the UTF-8 BOM, uses CRLF line ends and is quoted by `encoding/csv`. Text cells that start with `=`, `+`, `-`, `@`, TAB or CR get a leading `'`; numeric cells are never prefixed. Money has an integer centavos column and a formatted `RD$` column, times are ISO 8601 with the lot offset and null is empty. `Content-Disposition` names the file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to` are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults: `to` is today in the lot and `from` is `to` minus 55 days (8 weeks). A malformed date is 422 `validation.failed` (rule `pattern`). `from` after `to` is 422 `analytics.range_invalid` with `details.reason` `order`, more than 366 days is `too_long`, and a `to` after today is `future`. Filters (optional): `source` and `method` narrow the payments (and the refunds that return them); the three lines stay and a filtered-out line shows 0. Without `group`, or with `group=none`, the answer is `RevenueSummary` (the M4 keys). With `group` `day`, `week` or `month` the answer is `RevenueReport`, and only such a request gets it. List parameters are one comma-separated value; an empty value is absent, duplicates are dropped, and a full set means no filter (`refund_reason` never does). An unknown item is 422 `validation.failed` (rule `oneof`); `hour_from` not before `hour_to` is rule `after` on `hour_to`. The CSV columns are always `period_start,period_end,kind,credential_kind,payments,gross_cents,refunds_cents,net_cents,net_dop`, three rows per period; without a group there is one period, the range. When a filter narrows the result the file is named `mypark-<table>-<from>-<to>-f<8 hex>.csv` (the hex is the first 8 of the SHA-256 of the normalized filters) and the audit row carries the filters.
          */
         get: operations["getAnalyticsRevenueCsv"];
         put?: never;
@@ -4120,8 +4120,11 @@ export interface components {
             from: string;
             /** Format: date */
             to: string;
-            /** @enum {string} */
-            granularity: "5m" | "1h" | "1d";
+            /**
+             * @description `1w` only when the request asks `bucket=1w`.
+             * @enum {string}
+             */
+            granularity: "5m" | "1h" | "1d" | "1w";
             /** @description Ascending by `bucket_start`. A bucket with no snapshot is absent. */
             points: components["schemas"]["OccupancyBucket"][];
         };
@@ -4218,10 +4221,82 @@ export interface components {
             /** Format: int64 */
             total_net_cents: number;
         };
+        /** @description One period of a grouped reservation report. The first and last period can be partial; the dates say so. */
+        ReservationPeriod: {
+            /** Format: date */
+            period_start: string;
+            /** Format: date */
+            period_end: string;
+            created: number;
+            confirmed: number;
+            pending_payment: number;
+            awaiting_arrival: number;
+            checked_in: number;
+            completed: number;
+            cancelled_with_refund: number;
+            cancelled_without_refund: number;
+            expired_unpaid: number;
+            expired_no_show: number;
+            /** Format: int64 */
+            fee_revenue_cents: number;
+        };
+        ReservationPeriodTotals: {
+            created: number;
+            confirmed: number;
+            pending_payment: number;
+            awaiting_arrival: number;
+            checked_in: number;
+            completed: number;
+            cancelled_with_refund: number;
+            cancelled_without_refund: number;
+            expired_unpaid: number;
+            expired_no_show: number;
+            /** Format: int64 */
+            fee_revenue_cents: number;
+            /** @description `expired_no_show / (completed + expired_no_show)`, null when the denominator is 0. */
+            no_show_rate: number | null;
+        };
+        /** @description The grouped answer of the reservation report. Only a request with `group` gets it. */
+        ReservationPeriods: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @enum {string} */
+            group: "day" | "week" | "month";
+            totals: components["schemas"]["ReservationPeriodTotals"];
+            /** @description One row per period of the range */
+            periods: components["schemas"]["ReservationPeriod"][];
+        };
+        RevenuePeriod: {
+            /** Format: date */
+            period_start: string;
+            /** Format: date */
+            period_end: string;
+            /** @description Always three, in the order reservation_fee, parking_fee/ticket, parking_fee/reservation. */
+            lines: components["schemas"]["RevenueLine"][];
+            /** Format: int64 */
+            total_net_cents: number;
+        };
+        /** @description The grouped answer of the revenue report. Only a request with `group` `day`, `week` or `month` gets it. */
+        RevenueReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @enum {string} */
+            group: "day" | "week" | "month";
+            /** @description The lines of the whole range */
+            lines: components["schemas"]["RevenueLine"][];
+            /** Format: int64 */
+            total_net_cents: number;
+            /** @description One entry per period of the range */
+            periods: components["schemas"]["RevenuePeriod"][];
+        };
         /** @description The `details` of a 422 `analytics.range_invalid`. */
         AnalyticsRangeInvalidDetails: {
             /** @enum {string} */
-            reason: "order" | "too_long" | "future";
+            reason: "order" | "too_long" | "future" | "bucket_too_fine";
         };
         /** @enum {string} */
         AlertKind: "reservation_unadmitted" | "refund_failed" | "sensor_drift" | "stay_overrun" | "space_unassigned";
@@ -5058,6 +5133,26 @@ export interface components {
         AnalyticsTo: string;
         /** @description How many peak cells to return. */
         PeaksN: number;
+        /** @description Occupancy bucket size. Absent means the automatic resolution. A bucket finer than the range allows is 422 `analytics.range_invalid` (`bucket_too_fine`). */
+        AnalyticsBucket: string;
+        /** @description Comma-separated ISO weekdays (1 Monday to 7 Sunday), lot-local. Empty or all seven means no filter. */
+        AnalyticsWeekdays: string;
+        /** @description First lot-local hour of the window, inclusive (0 to 23). Must be before `hour_to`. */
+        AnalyticsHourFrom: number;
+        /** @description Lot-local hour where the window ends, exclusive (1 to 24). */
+        AnalyticsHourTo: number;
+        /** @description Comma-separated reservation statuses to keep. */
+        AnalyticsReservationStatus: string;
+        /** @description Comma-separated stored refund reasons to keep. Reservations with no reason drop out, even with all five listed. */
+        AnalyticsRefundReason: string;
+        /** @description Group the reservation report by period. Any value switches the answer to `ReservationPeriods`. */
+        AnalyticsReservationGroup: string;
+        /** @description Comma-separated payment sources to keep. */
+        AnalyticsRevenueSource: string;
+        /** @description Comma-separated payment methods to keep. */
+        AnalyticsRevenueMethod: string;
+        /** @description Group the revenue report by period. `none` or absent keeps `RevenueSummary`; `day`, `week` and `month` switch the answer to `RevenueReport`. */
+        AnalyticsRevenueGroup: string;
     };
     requestBodies: never;
     headers: {
@@ -9103,6 +9198,14 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Occupancy bucket size. Absent means the automatic resolution. A bucket finer than the range allows is 422 `analytics.range_invalid` (`bucket_too_fine`). */
+                bucket?: components["parameters"]["AnalyticsBucket"];
+                /** @description Comma-separated ISO weekdays (1 Monday to 7 Sunday), lot-local. Empty or all seven means no filter. */
+                weekdays?: components["parameters"]["AnalyticsWeekdays"];
+                /** @description First lot-local hour of the window, inclusive (0 to 23). Must be before `hour_to`. */
+                hour_from?: components["parameters"]["AnalyticsHourFrom"];
+                /** @description Lot-local hour where the window ends, exclusive (1 to 24). */
+                hour_to?: components["parameters"]["AnalyticsHourTo"];
             };
             header?: never;
             path?: never;
@@ -9136,6 +9239,14 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Occupancy bucket size. Absent means the automatic resolution. A bucket finer than the range allows is 422 `analytics.range_invalid` (`bucket_too_fine`). */
+                bucket?: components["parameters"]["AnalyticsBucket"];
+                /** @description Comma-separated ISO weekdays (1 Monday to 7 Sunday), lot-local. Empty or all seven means no filter. */
+                weekdays?: components["parameters"]["AnalyticsWeekdays"];
+                /** @description First lot-local hour of the window, inclusive (0 to 23). Must be before `hour_to`. */
+                hour_from?: components["parameters"]["AnalyticsHourFrom"];
+                /** @description Lot-local hour where the window ends, exclusive (1 to 24). */
+                hour_to?: components["parameters"]["AnalyticsHourTo"];
             };
             header?: never;
             path?: never;
@@ -9146,7 +9257,7 @@ export interface operations {
             /** @description The CSV file. */
             200: {
                 headers: {
-                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set. */
                     "Content-Disposition"?: string;
                     /** @description Always `no-store`. */
                     "Cache-Control"?: "no-store";
@@ -9170,6 +9281,12 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Comma-separated ISO weekdays (1 Monday to 7 Sunday), lot-local. Empty or all seven means no filter. */
+                weekdays?: components["parameters"]["AnalyticsWeekdays"];
+                /** @description First lot-local hour of the window, inclusive (0 to 23). Must be before `hour_to`. */
+                hour_from?: components["parameters"]["AnalyticsHourFrom"];
+                /** @description Lot-local hour where the window ends, exclusive (1 to 24). */
+                hour_to?: components["parameters"]["AnalyticsHourTo"];
             };
             header?: never;
             path?: never;
@@ -9203,6 +9320,12 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Comma-separated ISO weekdays (1 Monday to 7 Sunday), lot-local. Empty or all seven means no filter. */
+                weekdays?: components["parameters"]["AnalyticsWeekdays"];
+                /** @description First lot-local hour of the window, inclusive (0 to 23). Must be before `hour_to`. */
+                hour_from?: components["parameters"]["AnalyticsHourFrom"];
+                /** @description Lot-local hour where the window ends, exclusive (1 to 24). */
+                hour_to?: components["parameters"]["AnalyticsHourTo"];
             };
             header?: never;
             path?: never;
@@ -9213,7 +9336,7 @@ export interface operations {
             /** @description The CSV file. */
             200: {
                 headers: {
-                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set. */
                     "Content-Disposition"?: string;
                     /** @description Always `no-store`. */
                     "Cache-Control"?: "no-store";
@@ -9239,6 +9362,8 @@ export interface operations {
                 to?: components["parameters"]["AnalyticsTo"];
                 /** @description How many peak cells to return. */
                 n?: components["parameters"]["PeaksN"];
+                /** @description Comma-separated ISO weekdays (1 Monday to 7 Sunday), lot-local. Empty or all seven means no filter. */
+                weekdays?: components["parameters"]["AnalyticsWeekdays"];
             };
             header?: never;
             path?: never;
@@ -9274,6 +9399,8 @@ export interface operations {
                 to?: components["parameters"]["AnalyticsTo"];
                 /** @description How many peak cells to return. */
                 n?: components["parameters"]["PeaksN"];
+                /** @description Comma-separated ISO weekdays (1 Monday to 7 Sunday), lot-local. Empty or all seven means no filter. */
+                weekdays?: components["parameters"]["AnalyticsWeekdays"];
             };
             header?: never;
             path?: never;
@@ -9284,7 +9411,7 @@ export interface operations {
             /** @description The CSV file. */
             200: {
                 headers: {
-                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set. */
                     "Content-Disposition"?: string;
                     /** @description Always `no-store`. */
                     "Cache-Control"?: "no-store";
@@ -9308,6 +9435,12 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Comma-separated reservation statuses to keep. */
+                status?: components["parameters"]["AnalyticsReservationStatus"];
+                /** @description Comma-separated stored refund reasons to keep. Reservations with no reason drop out, even with all five listed. */
+                refund_reason?: components["parameters"]["AnalyticsRefundReason"];
+                /** @description Group the reservation report by period. Any value switches the answer to `ReservationPeriods`. */
+                group?: components["parameters"]["AnalyticsReservationGroup"];
             };
             header?: never;
             path?: never;
@@ -9322,7 +9455,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["ReservationMetrics"];
+                        data: components["schemas"]["ReservationMetrics"] | components["schemas"]["ReservationPeriods"];
                         meta: components["schemas"]["Meta"];
                     };
                 };
@@ -9341,6 +9474,12 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Comma-separated reservation statuses to keep. */
+                status?: components["parameters"]["AnalyticsReservationStatus"];
+                /** @description Comma-separated stored refund reasons to keep. Reservations with no reason drop out, even with all five listed. */
+                refund_reason?: components["parameters"]["AnalyticsRefundReason"];
+                /** @description Group the reservation report by period. Any value switches the answer to `ReservationPeriods`. */
+                group?: components["parameters"]["AnalyticsReservationGroup"];
             };
             header?: never;
             path?: never;
@@ -9351,7 +9490,7 @@ export interface operations {
             /** @description The CSV file. */
             200: {
                 headers: {
-                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set. */
                     "Content-Disposition"?: string;
                     /** @description Always `no-store`. */
                     "Cache-Control"?: "no-store";
@@ -9375,6 +9514,12 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Comma-separated payment sources to keep. */
+                source?: components["parameters"]["AnalyticsRevenueSource"];
+                /** @description Comma-separated payment methods to keep. */
+                method?: components["parameters"]["AnalyticsRevenueMethod"];
+                /** @description Group the revenue report by period. `none` or absent keeps `RevenueSummary`; `day`, `week` and `month` switch the answer to `RevenueReport`. */
+                group?: components["parameters"]["AnalyticsRevenueGroup"];
             };
             header?: never;
             path?: never;
@@ -9389,7 +9534,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["RevenueSummary"];
+                        data: components["schemas"]["RevenueSummary"] | components["schemas"]["RevenueReport"];
                         meta: components["schemas"]["Meta"];
                     };
                 };
@@ -9408,6 +9553,12 @@ export interface operations {
                 from?: components["parameters"]["AnalyticsFrom"];
                 /** @description Lot-local date, the last day of the range (inclusive). Default is today in the lot. A day after today is 422 `analytics.range_invalid` (`future`). */
                 to?: components["parameters"]["AnalyticsTo"];
+                /** @description Comma-separated payment sources to keep. */
+                source?: components["parameters"]["AnalyticsRevenueSource"];
+                /** @description Comma-separated payment methods to keep. */
+                method?: components["parameters"]["AnalyticsRevenueMethod"];
+                /** @description Group the revenue report by period. `none` or absent keeps `RevenueSummary`; `day`, `week` and `month` switch the answer to `RevenueReport`. */
+                group?: components["parameters"]["AnalyticsRevenueGroup"];
             };
             header?: never;
             path?: never;
@@ -9418,7 +9569,7 @@ export interface operations {
             /** @description The CSV file. */
             200: {
                 headers: {
-                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`. */
+                    /** @description An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set. */
                     "Content-Disposition"?: string;
                     /** @description Always `no-store`. */
                     "Cache-Control"?: "no-store";

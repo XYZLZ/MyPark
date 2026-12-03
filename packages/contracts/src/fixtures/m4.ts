@@ -388,6 +388,99 @@ export const revenueSummaryFixture = {
   total_net_cents: 245000,
 } satisfies Schemas['RevenueSummary'];
 
+/** A weekly occupancy history (`bucket=1w`). The first bucket starts on a Monday before `from`. */
+export const occupancyWeeklyFixture = {
+  ...ANALYTICS_RANGE,
+  granularity: '1w',
+  points: [
+    { bucket_start: '2026-09-28T00:00:00-04:00', occupied_avg: 52.4, available_avg: 47.6, effective_capacity_avg: 100, occupancy_pct: 52.4, samples: 2016 },
+    { bucket_start: '2026-10-05T00:00:00-04:00', occupied_avg: 58.1, available_avg: 41.9, effective_capacity_avg: 100, occupancy_pct: 58.1, samples: 2016 },
+  ],
+} satisfies Schemas['OccupancyHistory'];
+
+/** A reservation report grouped by week. The first week is clipped up to `from`. */
+export const reservationPeriodsFixture = {
+  from: '2026-11-04',
+  to: '2026-11-22',
+  group: 'week',
+  totals: {
+    created: 30,
+    confirmed: 24,
+    pending_payment: 1,
+    awaiting_arrival: 3,
+    checked_in: 2,
+    completed: 18,
+    cancelled_with_refund: 3,
+    cancelled_without_refund: 1,
+    expired_unpaid: 1,
+    expired_no_show: 2,
+    fee_revenue_cents: 270000,
+    no_show_rate: 0.1,
+  },
+  periods: [
+    {
+      period_start: '2026-11-04',
+      period_end: '2026-11-08',
+      created: 12,
+      confirmed: 10,
+      pending_payment: 0,
+      awaiting_arrival: 1,
+      checked_in: 1,
+      completed: 8,
+      cancelled_with_refund: 1,
+      cancelled_without_refund: 0,
+      expired_unpaid: 0,
+      expired_no_show: 1,
+      fee_revenue_cents: 120000,
+    },
+    {
+      period_start: '2026-11-09',
+      period_end: '2026-11-15',
+      created: 18,
+      confirmed: 14,
+      pending_payment: 1,
+      awaiting_arrival: 2,
+      checked_in: 1,
+      completed: 10,
+      cancelled_with_refund: 2,
+      cancelled_without_refund: 1,
+      expired_unpaid: 1,
+      expired_no_show: 1,
+      fee_revenue_cents: 150000,
+    },
+  ],
+} satisfies Schemas['ReservationPeriods'];
+
+/** A revenue report grouped by day: the whole-range lines plus one entry per period. */
+export const revenueReportFixture = {
+  ...ANALYTICS_RANGE,
+  group: 'day',
+  lines: revenueSummaryFixture.lines,
+  total_net_cents: revenueSummaryFixture.total_net_cents,
+  periods: [
+    {
+      period_start: '2026-11-21',
+      period_end: '2026-11-21',
+      lines: [
+        { kind: 'reservation_fee', credential_kind: null, payments: 0, gross_cents: 0, refunds_cents: 15000, net_cents: -15000 },
+        { kind: 'parking_fee', credential_kind: 'ticket', payments: 20, gross_cents: 100000, refunds_cents: 0, net_cents: 100000 },
+        { kind: 'parking_fee', credential_kind: 'reservation', payments: 5, gross_cents: 25000, refunds_cents: 0, net_cents: 25000 },
+      ],
+      total_net_cents: 110000,
+    },
+    {
+      period_start: '2026-11-22',
+      period_end: '2026-11-22',
+      lines: [
+        { kind: 'reservation_fee', credential_kind: null, payments: 0, gross_cents: 0, refunds_cents: 0, net_cents: 0 },
+        { kind: 'parking_fee', credential_kind: 'ticket', payments: 20, gross_cents: 100000, refunds_cents: 0, net_cents: 100000 },
+        { kind: 'parking_fee', credential_kind: 'reservation', payments: 7, gross_cents: 35000, refunds_cents: 0, net_cents: 35000 },
+      ],
+      total_net_cents: 135000,
+    },
+  ],
+} satisfies Schemas['RevenueReport'];
+
 /** The 422 answer of an analytics read whose range is longer than 366 days. */
 export const analyticsRangeInvalidErrorFixture = {
   error: {

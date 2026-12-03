@@ -91,6 +91,8 @@ func unitFor(g Granularity) string {
 	switch g {
 	case Gran1h:
 		return "hour"
+	case Gran1w:
+		return "week"
 	case Gran1d:
 		return "day"
 	default:
@@ -100,11 +102,25 @@ func unitFor(g Granularity) string {
 
 func tstz(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
-func loadOccupancy(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) (OccupancyHistory, error) {
-	gran := ResolutionFor(r.Days)
+// weekdayArg converts the filter to the SQL parameter. nil stays nil: the query
+// reads it as "every day" through coalesce(cardinality(...), 0) (D5).
+func weekdayArg(days []int) []int32 {
+	if len(days) == 0 {
+		return nil
+	}
+	out := make([]int32, len(days))
+	for i, d := range days {
+		out[i] = int32(d)
+	}
+	return out
+}
+
+func loadOccupancy(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, f Filters) (OccupancyHistory, error) {
+	gran := f.Granularity(r)
 	rows, err := q.OccupancyBuckets(ctx, dbgen.OccupancyBucketsParams{
 		Tz: lot.Timezone.String(), Unit: unitFor(gran), LotID: lot.ID,
 		StartAt: tstz(r.Start), EndAt: tstz(r.End),
+		Weekdays: weekdayArg(f.Weekdays), HourFrom: int32(f.HourFrom), HourTo: int32(f.HourTo),
 	})
 	if err != nil {
 		return OccupancyHistory{}, fmt.Errorf("analytics: occupancy buckets: %w", err)
@@ -126,10 +142,11 @@ func loadOccupancy(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range
 	}, nil
 }
 
-func loadHeatmap(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) (Heatmap, error) {
+func loadHeatmap(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, f Filters) (Heatmap, error) {
 	rows, err := q.HeatmapCells(ctx, dbgen.HeatmapCellsParams{
 		Tz: lot.Timezone.String(), LotID: lot.ID,
 		StartAt: tstz(r.Start), EndAt: tstz(r.End),
+		Weekdays: weekdayArg(f.Weekdays), HourFrom: int32(f.HourFrom), HourTo: int32(f.HourTo),
 	})
 	if err != nil {
 		return Heatmap{}, fmt.Errorf("analytics: heatmap cells: %w", err)
@@ -151,13 +168,17 @@ func loadHeatmap(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) 
 	return Heatmap{From: r.From.Format(time.DateOnly), To: r.To.Format(time.DateOnly), Cells: cells}, nil
 }
 
-func loadPeaks(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, n int) (Peaks, error) {
-	hm, err := loadHeatmap(ctx, q, lot, r)
+func loadPeaks(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, f Filters) (Peaks, error) {
+	// Peaks read the weekday filter only (D5): the hour window never applies.
+	pf := f
+	pf.HourFrom, pf.HourTo = 0, HourToMax
+	hm, err := loadHeatmap(ctx, q, lot, r, pf)
 	if err != nil {
 		return Peaks{}, err
 	}
 	zero, err := q.ZeroAvailableAt(ctx, dbgen.ZeroAvailableAtParams{
 		LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
+		Tz: lot.Timezone.String(), Weekdays: weekdayArg(f.Weekdays), HourFrom: 0, HourTo: HourToMax,
 	})
 	if err != nil {
 		return Peaks{}, fmt.Errorf("analytics: zero available: %w", err)
@@ -167,8 +188,8 @@ func loadPeaks(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, n 
 		instants[i] = z.Time
 	}
 	return Peaks{
-		From: hm.From, To: hm.To, N: n,
-		Cells: topCells(hm.Cells, n), TimesFull: CountFullRuns(instants),
+		From: hm.From, To: hm.To, N: f.N,
+		Cells: topCells(hm.Cells, f.N), TimesFull: CountFullRuns(instants),
 	}, nil
 }
 

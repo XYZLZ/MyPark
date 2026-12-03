@@ -8,15 +8,21 @@ import { getHeatmap } from '../api';
 import { adminKeys } from '../keys';
 import { REPORT_QUERY } from './HistorySection';
 import { ReportError, ReportPanel } from './ReportParts';
+import { FilterRow, HourRange, WeekdayChips } from './FilterControls';
+import { analyticsSearch, type HeatmapFilters } from './filters';
 import type { ReportRange } from './range';
+import { useItemFilters } from './useItemFilters';
 
 /** Average occupancy by weekday and hour over the range (§9.4). `csv` is the slot for the download button (Task 13). */
-export function HeatmapSection({ range, csv }: { range: ReportRange; csv?: ReactNode }) {
+export function HeatmapSection({ range, filters, csv }: { range: ReportRange; filters: HeatmapFilters; csv?: ReactNode }) {
   const t = useTranslations('admin.reports.heatmap');
+  const tf = useTranslations('admin.reports.filters');
+  const [draft, setDraft] = useItemFilters('heatmap', filters);
   const [view, setView] = useState<'chart' | 'table'>('chart');
+  const search = analyticsSearch('heatmap', range, filters);
   const query = useQuery({
-    queryKey: adminKeys.analytics('heatmap', range),
-    queryFn: ({ signal }) => getHeatmap(range, signal),
+    queryKey: adminKeys.analytics('heatmap', search),
+    queryFn: ({ signal }) => getHeatmap(search, signal),
     ...REPORT_QUERY,
   });
 
@@ -50,6 +56,10 @@ export function HeatmapSection({ range, csv }: { range: ReportRange; csv?: React
         </div>
       }
     >
+      <FilterRow>
+        <WeekdayChips label={tf('weekdays')} value={draft.weekdays} onChange={(weekdays) => setDraft({ ...draft, weekdays })} />
+        <HourRange from={draft.hourFrom} to={draft.hourTo} onChange={(hourFrom, hourTo) => setDraft({ ...draft, hourFrom, hourTo })} />
+      </FilterRow>
       {body}
     </ReportPanel>
   );

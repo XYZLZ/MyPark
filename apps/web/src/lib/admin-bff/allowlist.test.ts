@@ -188,6 +188,62 @@ describe('analytics routes', () => {
   });
 });
 
+describe('analytics filters', () => {
+  const query = (path: string, search: string) =>
+    buildUpstreamQuery(matchAdminRoute('GET', path.split('/'))!, new URLSearchParams(search));
+  const R = 'from=2026-11-01&to=2026-11-30';
+  // The BFF re-encodes the query, so a comma comes out as %2C; Go decodes it back.
+  const encoded = (search: string) => new URLSearchParams(search).toString();
+  const CASES: Record<string, string[]> = {
+    occupancy: ['bucket=1w', 'weekdays=1,3,7', 'hour_from=18', 'hour_to=24'],
+    heatmap: ['weekdays=1,2,3,4,5,6,7', 'hour_from=0', 'hour_to=1'],
+    peaks: ['n=10', 'weekdays=6,7'],
+    reservations: ['status=completed,expired_no_show', 'refund_reason=admin_override,facility_closed', 'group=month'],
+    revenue: ['source=reservation,desk_ticket', 'method=cash', 'group=week'],
+  };
+  const rows = Object.entries(CASES).flatMap(([table, params]) =>
+    ['', '.csv'].flatMap((ext) => params.map((p) => [`analytics/${table}${ext}`, p] as const)),
+  );
+
+  test.each(rows)('every analytics filter passes on the view and its csv twin: %s ? %s', (path, param) => {
+    expect(query(path, `${R}&${param}`)).toEqual({ ok: true, search: encoded(`${R}&${param}`) });
+  });
+
+  test.each([
+    ['analytics/occupancy', 'weekdays=8', 'weekdays'],
+    ['analytics/occupancy.csv', 'weekdays=1,,2', 'weekdays'],
+    ['analytics/occupancy', 'weekdays=', 'weekdays'],
+    ['analytics/occupancy', 'bucket=2h', 'bucket'],
+    ['analytics/occupancy.csv', 'hour_to=25', 'hour_to'],
+    ['analytics/heatmap', 'hour_from=24', 'hour_from'],
+    ['analytics/heatmap.csv', 'hour_to=0', 'hour_to'],
+    ['analytics/peaks', 'weekdays=0', 'weekdays'],
+    ['analytics/reservations', 'status=open', 'status'],
+    ['analytics/reservations.csv', 'refund_reason=none', 'refund_reason'],
+    ['analytics/reservations', 'group=year', 'group'],
+    ['analytics/reservations', 'group=none', 'group'],
+    ['analytics/revenue', 'source=card', 'source'],
+    ['analytics/revenue.csv', 'method=none', 'method'],
+    ['analytics/revenue', 'group=year', 'group'],
+  ])('bad analytics filter values are a pattern error at the BFF: %s ? %s', (path, param, field) => {
+    expect(query(path, `${R}&${param}`)).toEqual({ ok: false, field, rule: 'pattern' });
+  });
+
+  test('a repeated list key is rejected: the server keeps only the first value', () => {
+    expect(query('analytics/heatmap', `${R}&weekdays=1&weekdays=2`)).toEqual({ ok: false, field: 'weekdays', rule: 'pattern' });
+  });
+
+  test('revenue accepts group none', () => {
+    expect(query('analytics/revenue', `${R}&group=none`)).toEqual({ ok: true, search: encoded(`${R}&group=none`) });
+  });
+
+  test('filters of another item are dropped by the BFF', () => {
+    expect(query('analytics/heatmap', `${R}&status=completed`)).toEqual({ ok: true, search: R });
+    expect(query('analytics/peaks.csv', `${R}&hour_from=3&bucket=1h`)).toEqual({ ok: true, search: R });
+    expect(query('analytics/revenue', `${R}&weekdays=1`)).toEqual({ ok: true, search: R });
+  });
+});
+
 describe('monitoring routes', () => {
   const ALERT = '019a3f00-0000-7000-8000-0000000000a1';
   const query = (path: string, search: string) =>

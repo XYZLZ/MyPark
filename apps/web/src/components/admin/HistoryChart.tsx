@@ -10,7 +10,7 @@ type Props = { history: OccupancyHistory; view: 'chart' | 'table' };
 
 export type HistoryRow = { at: number; label: string; occupied: number | null; capacity: number | null };
 
-const STEP_MS = { '5m': 300_000, '1h': 3_600_000, '1d': 86_400_000 } as const;
+const STEP_MS = { '5m': 300_000, '1h': 3_600_000, '1d': 86_400_000, '1w': 604_800_000 } as const;
 
 // Colors come only from design tokens; the chart is decorative and the table is the accessible form.
 const INK = 'var(--color-brand-navy)';
@@ -19,7 +19,7 @@ const GRID = 'var(--color-status-closed-tint)';
 
 function labelFor(at: number, granularity: OccupancyHistory['granularity'], locale: Locale): string {
   if (granularity === '5m') return formatClock(at, locale);
-  if (granularity === '1d') return formatDayMonth(at, locale);
+  if (granularity === '1d' || granularity === '1w') return formatDayMonth(at, locale);
   return `${formatDayMonth(at, locale)} ${formatClock(at, locale)}`;
 }
 
@@ -72,8 +72,10 @@ export function HistoryChart({ history, view }: Props) {
             <tr>
               <th scope="col" className="text-left">{t('time')}</th>
               <th scope="col" className="text-right">{t('occupied')}</th>
+              <th scope="col" className="text-right">{t('available')}</th>
               <th scope="col" className="text-right">{t('capacity')}</th>
               <th scope="col" className="text-right">{t('percent')}</th>
+              <th scope="col" className="text-right">{t('samples')}</th>
             </tr>
           </thead>
           <tbody>
@@ -81,8 +83,10 @@ export function HistoryChart({ history, view }: Props) {
               <tr key={point.bucket_start}>
                 <th scope="row" className="text-left font-normal">{labelFor(Date.parse(point.bucket_start), history.granularity, locale)}</th>
                 <td className="text-right tabular-nums">{number.format(point.occupied_avg)}</td>
+                <td className="text-right tabular-nums">{number.format(point.available_avg)}</td>
                 <td className="text-right tabular-nums">{number.format(point.effective_capacity_avg)}</td>
                 <td className="text-right tabular-nums">{point.occupancy_pct === null ? '—' : `${number.format(point.occupancy_pct)} %`}</td>
+                <td className="text-right tabular-nums">{number.format(point.samples)}</td>
               </tr>
             ))}
           </tbody>

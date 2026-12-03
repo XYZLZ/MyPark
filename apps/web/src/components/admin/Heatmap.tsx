@@ -68,7 +68,8 @@ export function Heatmap({ cells, view }: Props) {
               <tr key={weekday} className="border-t border-hairline">
                 <th scope="row" className="px-2 py-1 text-left font-semibold">{day(weekday)}</th>
                 {HOURS.map((hour) => {
-                  const pct = cellAt(weekday, hour)?.occupancy_pct ?? null;
+                  const cell = cellAt(weekday, hour);
+                  const pct = cell?.occupancy_pct ?? null;
                   return (
                     <td key={hour} className="px-2 py-1 text-right">
                       {pct === null ? (
@@ -79,6 +80,7 @@ export function Heatmap({ cells, view }: Props) {
                       ) : (
                         tr('percent', { n: number.format(pct) })
                       )}
+                      <span className="block text-xs font-normal text-ink-muted">{t('samples', { count: cell?.samples ?? 0 })}</span>
                     </td>
                   );
                 })}

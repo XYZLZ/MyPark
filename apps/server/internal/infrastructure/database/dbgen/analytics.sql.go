@@ -21,15 +21,22 @@ from occupancy_snapshots
 where lot_id = $2
   and captured_at >= $3
   and captured_at < $4
+  and (coalesce(cardinality($5::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone $1::text)::int = any($5::int[]))
+  and extract(hour from captured_at at time zone $1::text)::int >= $6::int
+  and extract(hour from captured_at at time zone $1::text)::int < $7::int
 group by 1, 2
 order by 1, 2
 `
 
 type HeatmapCellsParams struct {
-	Tz      string
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+	Tz       string
+	LotID    int64
+	StartAt  pgtype.Timestamptz
+	EndAt    pgtype.Timestamptz
+	Weekdays []int32
+	HourFrom int32
+	HourTo   int32
 }
 
 type HeatmapCellsRow struct {
@@ -47,6 +54,9 @@ func (q *Queries) HeatmapCells(ctx context.Context, arg HeatmapCellsParams) ([]H
 		arg.LotID,
 		arg.StartAt,
 		arg.EndAt,
+		arg.Weekdays,
+		arg.HourFrom,
+		arg.HourTo,
 	)
 	if err != nil {
 		return nil, err
@@ -85,16 +95,23 @@ from occupancy_snapshots
 where lot_id = $3
   and captured_at >= $4
   and captured_at < $5
+  and (coalesce(cardinality($6::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone $1::text)::int = any($6::int[]))
+  and extract(hour from captured_at at time zone $1::text)::int >= $7::int
+  and extract(hour from captured_at at time zone $1::text)::int < $8::int
 group by 1
 order by 1
 `
 
 type OccupancyBucketsParams struct {
-	Tz      string
-	Unit    string
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+	Tz       string
+	Unit     string
+	LotID    int64
+	StartAt  pgtype.Timestamptz
+	EndAt    pgtype.Timestamptz
+	Weekdays []int32
+	HourFrom int32
+	HourTo   int32
 }
 
 type OccupancyBucketsRow struct {
@@ -112,7 +129,7 @@ type OccupancyBucketsRow struct {
 // null for them, so ratio_n counts the usable snapshots and 0 means no ratio.
 // Each ratio is clamped to 1 (least() ignores nulls, so the case guards zero): occupied can exceed the effective capacity when
 // spaces are out of service with cars in them.
-// One row per non-empty bucket, ascending. @unit is minute, hour or day.
+// One row per non-empty bucket, ascending. @unit is minute, hour, day or week.
 func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsParams) ([]OccupancyBucketsRow, error) {
 	rows, err := q.db.Query(ctx, occupancyBuckets,
 		arg.Tz,
@@ -120,6 +137,9 @@ func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsPara
 		arg.LotID,
 		arg.StartAt,
 		arg.EndAt,
+		arg.Weekdays,
+		arg.HourFrom,
+		arg.HourTo,
 	)
 	if err != nil {
 		return nil, err
@@ -147,8 +167,8 @@ func (q *Queries) OccupancyBuckets(ctx context.Context, arg OccupancyBucketsPara
 	return items, nil
 }
 
-const reservationCohortByDay = `-- name: ReservationCohortByDay :many
-select (r.created_at at time zone $1::text)::date as day,
+const reservationCohort = `-- name: ReservationCohort :many
+select date_trunc($1::text, r.created_at at time zone $2::text)::date as period,
        count(*)::bigint as created,
        count(*) filter (where r.confirmed_at is not null)::bigint as confirmed,
        count(*) filter (where r.status = 'cancelled' and exists (
@@ -159,6 +179,10 @@ select (r.created_at at time zone $1::text)::date as day,
            where p.reservation_id = r.id and p.status <> 'failed'))::bigint as cancelled_without_refund,
        count(*) filter (where r.status = 'completed')::bigint as completed,
        count(*) filter (where r.status = 'expired_no_show')::bigint as expired_no_show,
+       count(*) filter (where r.status = 'pending_payment')::bigint as pending_payment,
+       count(*) filter (where r.status = 'confirmed')::bigint as awaiting_arrival,
+       count(*) filter (where r.status = 'checked_in')::bigint as checked_in,
+       count(*) filter (where r.status = 'expired_unpaid')::bigint as expired_unpaid,
        coalesce(sum(f.charged - f.refunded), 0)::bigint as fee_revenue_cents
 from reservations r
 cross join lateral (
@@ -169,59 +193,77 @@ cross join lateral (
     where p.reservation_id = r.id
       and p.status in ('succeeded', 'refunded')
 ) f
-where r.lot_id = $2
-  and r.created_at >= $3
-  and r.created_at < $4
+where r.lot_id = $3
+  and r.created_at >= $4
+  and r.created_at < $5
+  and (coalesce(cardinality($6::text[]), 0) = 0 or r.status = any($6::text[]))
+  and (coalesce(cardinality($7::text[]), 0) = 0 or r.refund_reason = any($7::text[]))
 group by 1
 order by 1
 `
 
-type ReservationCohortByDayParams struct {
-	Tz      string
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+type ReservationCohortParams struct {
+	Unit          string
+	Tz            string
+	LotID         int64
+	StartAt       pgtype.Timestamptz
+	EndAt         pgtype.Timestamptz
+	Statuses      []string
+	RefundReasons []string
 }
 
-type ReservationCohortByDayRow struct {
-	Day                    pgtype.Date
+type ReservationCohortRow struct {
+	Period                 pgtype.Date
 	Created                int64
 	Confirmed              int64
 	CancelledWithRefund    int64
 	CancelledWithoutRefund int64
 	Completed              int64
 	ExpiredNoShow          int64
+	PendingPayment         int64
+	AwaitingArrival        int64
+	CheckedIn              int64
+	ExpiredUnpaid          int64
 	FeeRevenueCents        int64
 }
 
-// The reservations created in the range, one row per local creation day (A7,
+// The reservations created in the range, one row per local creation period
+// (@unit is day, week or month; status and refund_reason are optional lists,
+// empty means no filter, D5; confirmed stays "ever confirmed", D7) (A7,
 // M4-24). cancelled_with_refund is decided by whether a refund row exists on
 // the fee payment, whatever the refund status (M4-37), but a refund on a failed
 // attempt (a late charge) does not count (F11, F24). fee_revenue_cents is the
 // cohort's fee payments that were charged (succeeded or since refunded) minus
 // their succeeded refunds, so it can differ from the cash taken in the range.
-func (q *Queries) ReservationCohortByDay(ctx context.Context, arg ReservationCohortByDayParams) ([]ReservationCohortByDayRow, error) {
-	rows, err := q.db.Query(ctx, reservationCohortByDay,
+func (q *Queries) ReservationCohort(ctx context.Context, arg ReservationCohortParams) ([]ReservationCohortRow, error) {
+	rows, err := q.db.Query(ctx, reservationCohort,
+		arg.Unit,
 		arg.Tz,
 		arg.LotID,
 		arg.StartAt,
 		arg.EndAt,
+		arg.Statuses,
+		arg.RefundReasons,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ReservationCohortByDayRow{}
+	items := []ReservationCohortRow{}
 	for rows.Next() {
-		var i ReservationCohortByDayRow
+		var i ReservationCohortRow
 		if err := rows.Scan(
-			&i.Day,
+			&i.Period,
 			&i.Created,
 			&i.Confirmed,
 			&i.CancelledWithRefund,
 			&i.CancelledWithoutRefund,
 			&i.Completed,
 			&i.ExpiredNoShow,
+			&i.PendingPayment,
+			&i.AwaitingArrival,
+			&i.CheckedIn,
+			&i.ExpiredUnpaid,
 			&i.FeeRevenueCents,
 		); err != nil {
 			return nil, err
@@ -235,28 +277,39 @@ func (q *Queries) ReservationCohortByDay(ctx context.Context, arg ReservationCoh
 }
 
 const revenueGross = `-- name: RevenueGross :many
-select p.kind::text as kind,
+select date_trunc($1::text, p.succeeded_at at time zone $2::text)::date as period,
+       p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        count(*)::bigint as payments,
        coalesce(sum(p.amount_cents), 0)::bigint as gross_cents
 from payments p
 left join stays s on s.id = p.stay_id
 left join reservations r on r.id = p.reservation_id
-where coalesce(s.lot_id, r.lot_id) = $1
+where coalesce(s.lot_id, r.lot_id) = $3
   and p.status in ('succeeded', 'refunded')
   and p.amount_cents > 0
-  and p.succeeded_at >= $2
-  and p.succeeded_at < $3
-group by 1, 2
+  and p.succeeded_at >= $4
+  and p.succeeded_at < $5
+  and (coalesce(cardinality($6::text[]), 0) = 0 or p.method::text = any($6::text[]))
+  and (coalesce(cardinality($7::text[]), 0) = 0 or (
+        case when p.kind = 'reservation_fee' or s.credential_kind = 'reservation' then 'reservation'
+             when s.credential_kind = 'ticket' and s.issued_channel = 'desk' then 'desk_ticket'
+             when s.credential_kind = 'ticket' then 'ticket' end) = any($7::text[]))
+group by 1, 2, 3
 `
 
 type RevenueGrossParams struct {
+	Unit    string
+	Tz      string
 	LotID   int64
 	StartAt pgtype.Timestamptz
 	EndAt   pgtype.Timestamptz
+	Methods []string
+	Sources []string
 }
 
 type RevenueGrossRow struct {
+	Period         pgtype.Date
 	Kind           string
 	CredentialKind string
 	Payments       int64
@@ -266,9 +319,20 @@ type RevenueGrossRow struct {
 // Cash taken in the range by payment time (U2, A8): succeeded payments and
 // those that were refunded since. Free exits are 0-cent method none payments
 // and are not a sale (F13). credential_kind is ” for reservation fees. The
-// lot is the stay's or the reservation's (A9).
+// lot is the stay's or the reservation's (A9). period is the local date that
+// starts the @unit (day, week or month) of the payment (D9). @sources and
+// @methods are optional lists, empty means no filter (D5): source is the D9
+// case, so an employee-card stay has none and never matches a source filter.
 func (q *Queries) RevenueGross(ctx context.Context, arg RevenueGrossParams) ([]RevenueGrossRow, error) {
-	rows, err := q.db.Query(ctx, revenueGross, arg.LotID, arg.StartAt, arg.EndAt)
+	rows, err := q.db.Query(ctx, revenueGross,
+		arg.Unit,
+		arg.Tz,
+		arg.LotID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Methods,
+		arg.Sources,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +341,7 @@ func (q *Queries) RevenueGross(ctx context.Context, arg RevenueGrossParams) ([]R
 	for rows.Next() {
 		var i RevenueGrossRow
 		if err := rows.Scan(
+			&i.Period,
 			&i.Kind,
 			&i.CredentialKind,
 			&i.Payments,
@@ -293,37 +358,58 @@ func (q *Queries) RevenueGross(ctx context.Context, arg RevenueGrossParams) ([]R
 }
 
 const revenueRefunds = `-- name: RevenueRefunds :many
-select p.kind::text as kind,
+select date_trunc($1::text, rf.succeeded_at at time zone $2::text)::date as period,
+       p.kind::text as kind,
        coalesce(s.credential_kind, '')::text as credential_kind,
        coalesce(sum(rf.amount_cents), 0)::bigint as refunds_cents
 from refunds rf
 join payments p on p.id = rf.payment_id
 left join stays s on s.id = p.stay_id
 left join reservations r on r.id = p.reservation_id
-where coalesce(s.lot_id, r.lot_id) = $1
+where coalesce(s.lot_id, r.lot_id) = $3
   and rf.status = 'succeeded'
   and p.status <> 'failed'
-  and rf.succeeded_at >= $2
-  and rf.succeeded_at < $3
-group by 1, 2
+  and rf.succeeded_at >= $4
+  and rf.succeeded_at < $5
+  and (coalesce(cardinality($6::text[]), 0) = 0 or p.method::text = any($6::text[]))
+  and (coalesce(cardinality($7::text[]), 0) = 0 or (
+        case when p.kind = 'reservation_fee' or s.credential_kind = 'reservation' then 'reservation'
+             when s.credential_kind = 'ticket' and s.issued_channel = 'desk' then 'desk_ticket'
+             when s.credential_kind = 'ticket' then 'ticket' end) = any($7::text[]))
+group by 1, 2, 3
 `
 
 type RevenueRefundsParams struct {
+	Unit    string
+	Tz      string
 	LotID   int64
 	StartAt pgtype.Timestamptz
 	EndAt   pgtype.Timestamptz
+	Methods []string
+	Sources []string
 }
 
 type RevenueRefundsRow struct {
+	Period         pgtype.Date
 	Kind           string
 	CredentialKind string
 	RefundsCents   int64
 }
 
-// Money returned in the range by refund time (U2, A8), grouped like RevenueGross.
+// Money returned in the range by refund time (U2, A8), grouped like RevenueGross
+// (period is the local date that starts the @unit of the refund). A refund
+// follows the method and the source of the payment it returns (D9).
 // A refunded late charge (payment still failed) never counted as gross, so it is not subtracted.
 func (q *Queries) RevenueRefunds(ctx context.Context, arg RevenueRefundsParams) ([]RevenueRefundsRow, error) {
-	rows, err := q.db.Query(ctx, revenueRefunds, arg.LotID, arg.StartAt, arg.EndAt)
+	rows, err := q.db.Query(ctx, revenueRefunds,
+		arg.Unit,
+		arg.Tz,
+		arg.LotID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Methods,
+		arg.Sources,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +417,12 @@ func (q *Queries) RevenueRefunds(ctx context.Context, arg RevenueRefundsParams) 
 	items := []RevenueRefundsRow{}
 	for rows.Next() {
 		var i RevenueRefundsRow
-		if err := rows.Scan(&i.Kind, &i.CredentialKind, &i.RefundsCents); err != nil {
+		if err := rows.Scan(
+			&i.Period,
+			&i.Kind,
+			&i.CredentialKind,
+			&i.RefundsCents,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -350,19 +441,35 @@ where lot_id = $1
   and effective_capacity > 0
   and captured_at >= $2
   and captured_at < $3
+  and (coalesce(cardinality($4::int[]), 0) = 0
+       or extract(isodow from captured_at at time zone $5::text)::int = any($4::int[]))
+  and extract(hour from captured_at at time zone $5::text)::int >= $6::int
+  and extract(hour from captured_at at time zone $5::text)::int < $7::int
 order by captured_at
 `
 
 type ZeroAvailableAtParams struct {
-	LotID   int64
-	StartAt pgtype.Timestamptz
-	EndAt   pgtype.Timestamptz
+	LotID    int64
+	StartAt  pgtype.Timestamptz
+	EndAt    pgtype.Timestamptz
+	Weekdays []int32
+	Tz       string
+	HourFrom int32
+	HourTo   int32
 }
 
 // The instants with no free space, ascending, for the full-run count (A6). A
 // snapshot with every space out of service is not "full" (effective_capacity 0).
 func (q *Queries) ZeroAvailableAt(ctx context.Context, arg ZeroAvailableAtParams) ([]pgtype.Timestamptz, error) {
-	rows, err := q.db.Query(ctx, zeroAvailableAt, arg.LotID, arg.StartAt, arg.EndAt)
+	rows, err := q.db.Query(ctx, zeroAvailableAt,
+		arg.LotID,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Weekdays,
+		arg.Tz,
+		arg.HourFrom,
+		arg.HourTo,
+	)
 	if err != nil {
 		return nil, err
 	}
