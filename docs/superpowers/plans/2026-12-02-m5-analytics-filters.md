@@ -28,7 +28,7 @@
 
 One question, with a recommendation. Everything else is decided below.
 
-- **Q1. Reservation status columns.** Today the reservations table and CSV count `created`, `confirmed` (ever confirmed), `cancelled_with_refund`, `cancelled_without_refund`, `completed` and `expired_no_show`. Three of the seven statuses have no column: `pending_payment`, `checked_in` and `expired_unpaid`. Neither does `confirmed` as a current status (confirmed, not arrived yet).
+- **Q1. Reservation status columns — answered A by the user (2026-12-02): add the four counters.** Today the reservations table and CSV count `created`, `confirmed` (ever confirmed), `cancelled_with_refund`, `cancelled_without_refund`, `completed` and `expired_no_show`. Three of the seven statuses have no column: `pending_payment`, `checked_in` and `expired_unpaid`. Neither does `confirmed` as a current status (confirmed, not arrived yet).
   - **Recommended (A):** add four counters: `pending_payment`, `awaiting_arrival` (status `confirmed`), `checked_in` and `expired_unpaid`. Then every status has a column, and "statuses that are filtered out show 0" (design §5) holds literally. A filter on `expired_unpaid` shows its count in its own column. The CSV header changes once in this slice and is then stable (D8).
   - **B:** keep today's columns. A filter on one of the four statuses then shows only `created`, with every other status column at 0. Task 4 drops the four counters, and Task 9 drops their columns.
   - The plan is written for A. B is a strict subset of it.
