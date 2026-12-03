@@ -54,6 +54,10 @@ import type {
   OccupancyHistory,
   Peaks,
   ReservationMetrics,
+  ReservationPeriod,
+  ReservationPeriods,
+  RevenuePeriod,
+  RevenueReport,
   RevenueSummary,
 } from './index';
 
@@ -227,6 +231,35 @@ test('M4 analytics zod types are assignable to the OpenAPI types', () => {
   expectTypeOf<OccupancyHistory>().toEqualTypeOf<Schemas['OccupancyHistory']>();
   expectTypeOf<Peaks>().toEqualTypeOf<Schemas['Peaks']>();
   expectTypeOf<RevenueSummary>().toEqualTypeOf<Schemas['RevenueSummary']>();
+});
+
+test('M5 analytics key sets match the zod output', () => {
+  expectTypeOf<keyof ReservationPeriods>().toEqualTypeOf<keyof Schemas['ReservationPeriods']>();
+  expectTypeOf<keyof ReservationPeriod>().toEqualTypeOf<keyof Schemas['ReservationPeriod']>();
+  expectTypeOf<keyof RevenueReport>().toEqualTypeOf<keyof Schemas['RevenueReport']>();
+  expectTypeOf<keyof RevenuePeriod>().toEqualTypeOf<keyof Schemas['RevenuePeriod']>();
+});
+
+test('M5 analytics zod types are assignable to the OpenAPI types', () => {
+  expectTypeOf<ReservationPeriods>().toEqualTypeOf<Schemas['ReservationPeriods']>();
+  expectTypeOf<ReservationPeriod>().toEqualTypeOf<Schemas['ReservationPeriod']>();
+  expectTypeOf<RevenueReport>().toEqualTypeOf<Schemas['RevenueReport']>();
+  expectTypeOf<RevenuePeriod>().toEqualTypeOf<Schemas['RevenuePeriod']>();
+});
+
+test('every analytics route declares its filter parameters', () => {
+  type Query<Op> = Op extends { parameters: { query?: infer Q } } ? NonNullable<Q> : never;
+  type Keys<P extends keyof paths> = keyof Query<paths[P]['get']>;
+  expectTypeOf<Keys<'/v1/admin/analytics/occupancy'>>().toEqualTypeOf<'from' | 'to' | 'bucket' | 'weekdays' | 'hour_from' | 'hour_to'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/occupancy.csv'>>().toEqualTypeOf<'from' | 'to' | 'bucket' | 'weekdays' | 'hour_from' | 'hour_to'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/heatmap'>>().toEqualTypeOf<'from' | 'to' | 'weekdays' | 'hour_from' | 'hour_to'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/heatmap.csv'>>().toEqualTypeOf<'from' | 'to' | 'weekdays' | 'hour_from' | 'hour_to'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/peaks'>>().toEqualTypeOf<'from' | 'to' | 'n' | 'weekdays'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/peaks.csv'>>().toEqualTypeOf<'from' | 'to' | 'n' | 'weekdays'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/reservations'>>().toEqualTypeOf<'from' | 'to' | 'status' | 'refund_reason' | 'group'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/reservations.csv'>>().toEqualTypeOf<'from' | 'to' | 'status' | 'refund_reason' | 'group'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/revenue'>>().toEqualTypeOf<'from' | 'to' | 'source' | 'method' | 'group'>();
+  expectTypeOf<Keys<'/v1/admin/analytics/revenue.csv'>>().toEqualTypeOf<'from' | 'to' | 'source' | 'method' | 'group'>();
 });
 
 test('every M4 monitoring path exists', () => {
