@@ -4862,7 +4862,8 @@ components:
             `dwell_minutes`. Lower case, spaces and hyphens are accepted and
             normalized before the pattern is checked, so the pattern applies
             to the normalized form. A car injected with a code cannot be left
-            with `lose_ticket` (422).
+            with `lose_ticket` (422). A code already inside returns that
+            car's id and adds no car.
           type: string
           pattern: '^[0-9A-Z]{16}$'
     InjectCarResponse:

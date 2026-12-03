@@ -285,6 +285,19 @@ func (f *FleetSim) ArriveInside(car *Car) {
 	f.after(0, func(ctx context.Context) { f.park(ctx, r) })
 }
 
+// insideWithTicket returns the id of a pre-issued car of this fleet that still
+// holds code, if there is one.
+func (f *FleetSim) insideWithTicket(code string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, r := range f.cars {
+		if r.car.PreIssued && r.car.TicketCode == code {
+			return id, true
+		}
+	}
+	return "", false
+}
+
 // Resync sends sensor.space_changed occupied:false for each code, pausing
 // between events, except for a space a car of this fleet holds (checked right
 // before each send). A failed send is logged in the event log and skipped.

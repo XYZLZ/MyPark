@@ -53,10 +53,11 @@ var cardPattern = regexp.MustCompile(`^EMP-[0-9]{3}$`)
 // spacePattern is a space code as the contract publishes it.
 var spacePattern = regexp.MustCompile(`^[A-Z0-9-]{1,10}$`)
 
-// qrPattern is a reservation QR token: 64 bytes of base64url without padding.
-// Go's $ matches only at the end of the text, so a trailing newline fails.
+// ticketCodePattern is a normalized ticket code: 16 upper-case alphanumerics.
 var ticketCodePattern = regexp.MustCompile(`^[0-9A-Z]{16}$`)
 
+// qrPattern is a reservation QR token: 64 bytes of base64url without padding.
+// Go's $ matches only at the end of the text, so a trailing newline fails.
 var qrPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{86}$`)
 
 // StartParams starts a scenario. Speed is 1-120 and has no default here: the
@@ -555,11 +556,16 @@ func (r *Runner) Inject(p InjectParams) (string, error) {
 		}
 		car.WantSpace = p.Space
 	}
-	admit := s.admit
 	if p.TicketCode != "" {
-		admit = s.admitInside
+		// A code already inside returns that car's id: the console's held list
+		// does not show a car prestage placed, so the operator may add it again.
+		id, ok := s.admitInside(car)
+		if !ok {
+			return "", ErrNotRunning
+		}
+		return id, nil
 	}
-	if !admit(car) {
+	if !s.admit(car) {
 		return "", ErrNotRunning
 	}
 	return car.ID, nil
@@ -759,16 +765,22 @@ func (s *session) admit(car *Car) bool {
 	return true
 }
 
-// admitInside is admit for a car that is already inside with a ticket.
-func (s *session) admitInside(car *Car) bool {
+// admitInside is admit for a car that is already inside with a ticket. When a
+// car of this session still holds the same ticket code, it returns that car's
+// id and admits nothing, so one stay never gets two cars inside. The session
+// lock makes the check and the admit one step for concurrent injects.
+func (s *session) admitInside(car *Car) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return false
+		return "", false
+	}
+	if id, ok := s.fleet.insideWithTicket(car.TicketCode); ok {
+		return id, true
 	}
 	s.fleet.ArriveInside(car)
 	s.ids = append(s.ids, car.ID)
-	return true
+	return car.ID, true
 }
 
 // schedule queues the scenario's first events at the start time.

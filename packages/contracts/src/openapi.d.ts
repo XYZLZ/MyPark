@@ -2357,7 +2357,7 @@ export interface components {
             dwell_minutes?: number;
             /** @description The code of the space the car parks in. Without it, the simulator picks the space. */
             space?: string;
-            /** @description The code of a ticket the server already issued (the seed's pre-staged stay or a desk walk-in). The car is then already inside: it parks in a free space and waits for `leave` to pay and exit. Only with the `ticket` credential, and not with `space` or `dwell_minutes`. Lower case, spaces and hyphens are accepted and normalized before the pattern is checked, so the pattern applies to the normalized form. A car injected with a code cannot be left with `lose_ticket` (422). */
+            /** @description The code of a ticket the server already issued (the seed's pre-staged stay or a desk walk-in). The car is then already inside: it parks in a free space and waits for `leave` to pay and exit. Only with the `ticket` credential, and not with `space` or `dwell_minutes`. Lower case, spaces and hyphens are accepted and normalized before the pattern is checked, so the pattern applies to the normalized form. A car injected with a code cannot be left with `lose_ticket` (422). A code already inside returns that car's id and adds no car. */
             ticket_code?: string;
         };
         InjectCarResponse: {
