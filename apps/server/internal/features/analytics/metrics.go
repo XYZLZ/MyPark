@@ -94,7 +94,7 @@ func (c *ReservationCounters) add(o ReservationCounters) {
 	c.FeeRevenueCents += o.FeeRevenueCents
 }
 
-func loadReservations(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) (ReservationMetrics, error) {
+func loadReservations(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, _ Filters) (ReservationMetrics, error) {
 	rows, err := q.ReservationCohortByDay(ctx, dbgen.ReservationCohortByDayParams{
 		Tz: lot.Timezone.String(), LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
 	})
@@ -143,7 +143,7 @@ func lineIndex(kind, credential string) int {
 	}
 }
 
-func loadRevenue(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) (RevenueSummary, error) {
+func loadRevenue(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, _ Filters) (RevenueSummary, error) {
 	gross, err := q.RevenueGross(ctx, dbgen.RevenueGrossParams{
 		LotID: lot.ID, StartAt: tstz(r.Start), EndAt: tstz(r.End),
 	})

@@ -81,7 +81,7 @@ func TestAnalytics_OccupancyBuckets(t *testing.T) {
 	f.snap(t, f.lotID, "2026-11-23T16:00:00Z", 140, 280)
 
 	t.Run("2 days is 5m with one point per snapshot", func(t *testing.T) {
-		got, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"))
+		got, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"), noFilters())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +98,7 @@ func TestAnalytics_OccupancyBuckets(t *testing.T) {
 	})
 
 	t.Run("10 days is 1h, a missing hour is absent", func(t *testing.T) {
-		got, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-17", "2026-11-26"))
+		got, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-17", "2026-11-26"), noFilters())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +119,7 @@ func TestAnalytics_OccupancyBuckets(t *testing.T) {
 	})
 
 	t.Run("40 days is 1d from local midnight", func(t *testing.T) {
-		got, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-10-18", "2026-11-26"))
+		got, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-10-18", "2026-11-26"), noFilters())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func TestAnalytics_HeatmapLocalBuckets(t *testing.T) {
 	f.snap(t, f.lotID, "2026-11-23T03:55:00Z", 140, 280) // Sunday 23:55 local
 	f.snap(t, f.lotID, "2026-11-23T04:00:00Z", 280, 280) // Monday 00:00 local
 
-	got, err := f.svc.Heatmap(t.Context(), adminP, f.rng(t, "2026-11-22", "2026-11-23"))
+	got, err := f.svc.Heatmap(t.Context(), adminP, f.rng(t, "2026-11-22", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestAnalytics_HeatmapLocalBuckets(t *testing.T) {
 		}
 	}
 
-	only, err := f.svc.Heatmap(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	only, err := f.svc.Heatmap(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestAnalytics_HeatmapZeroCapacity(t *testing.T) {
 	f := newSvcFixture(t)
 	f.snapRaw(t, f.lotID, "2026-11-23T14:00:00Z", 0, 0, 0)
 
-	got, err := f.svc.Heatmap(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	got, err := f.svc.Heatmap(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatalf("zero capacity must not fail: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestAnalytics_HeatmapZeroCapacity(t *testing.T) {
 		t.Errorf("cell (1, 10) = %+v, want null pct and 1 sample", c)
 	}
 
-	occ, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	occ, err := f.svc.Occupancy(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestAnalytics_PeaksOrderAndFullRuns(t *testing.T) {
 		f.snap(t, f.lotID, "2026-11-23T16:00:00Z", 140, 280) // Monday 12:00 local, 50%
 		r := f.rng(t, "2026-11-23", "2026-11-24")
 
-		got, err := f.svc.Peaks(t.Context(), adminP, r, 5)
+		got, err := f.svc.Peaks(t.Context(), adminP, r, peaksN(5))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +228,7 @@ func TestAnalytics_PeaksOrderAndFullRuns(t *testing.T) {
 			t.Errorf("times_full = %d, want 0", got.TimesFull)
 		}
 
-		one, err := f.svc.Peaks(t.Context(), adminP, r, 1)
+		one, err := f.svc.Peaks(t.Context(), adminP, r, peaksN(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -244,7 +244,7 @@ func TestAnalytics_PeaksOrderAndFullRuns(t *testing.T) {
 		f.snap(t, f.lotID, "2026-11-23T14:15:00Z", 280, 280)
 		f.snap(t, f.lotID, "2026-11-23T14:20:00Z", 100, 280)
 
-		got, err := f.svc.Peaks(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), 5)
+		got, err := f.svc.Peaks(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), peaksN(5))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -258,14 +258,14 @@ func TestAnalytics_EmptyRange(t *testing.T) {
 	f := newSvcFixture(t)
 	r := f.rng(t, "2026-11-23", "2026-11-23")
 
-	occ, err := f.svc.Occupancy(t.Context(), adminP, r)
+	occ, err := f.svc.Occupancy(t.Context(), adminP, r, noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if occ.Points == nil || len(occ.Points) != 0 {
 		t.Errorf("points = %#v, want an empty non-nil slice", occ.Points)
 	}
-	hm, err := f.svc.Heatmap(t.Context(), adminP, r)
+	hm, err := f.svc.Heatmap(t.Context(), adminP, r, noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestAnalytics_EmptyRange(t *testing.T) {
 			t.Fatalf("cell %d = %+v, want null and 0 samples", i, c)
 		}
 	}
-	pk, err := f.svc.Peaks(t.Context(), adminP, r, 5)
+	pk, err := f.svc.Peaks(t.Context(), adminP, r, peaksN(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,15 +293,15 @@ func TestAnalytics_OtherLotIgnored(t *testing.T) {
 	f.snap(t, other, "2026-11-23T14:05:00Z", 10, 10)
 	r := f.rng(t, "2026-11-23", "2026-11-23")
 
-	occ, err := f.svc.Occupancy(t.Context(), adminP, r)
+	occ, err := f.svc.Occupancy(t.Context(), adminP, r, noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
-	hm, err := f.svc.Heatmap(t.Context(), adminP, r)
+	hm, err := f.svc.Heatmap(t.Context(), adminP, r, noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
-	pk, err := f.svc.Peaks(t.Context(), adminP, r, 5)
+	pk, err := f.svc.Peaks(t.Context(), adminP, r, peaksN(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,11 +317,11 @@ func TestAnalytics_DriverForbidden(t *testing.T) {
 	r := f.rng(t, "2026-11-23", "2026-11-23")
 
 	calls := map[string]func() error{
-		"Occupancy":    func() error { _, err := f.svc.Occupancy(t.Context(), driver, r); return err },
-		"Heatmap":      func() error { _, err := f.svc.Heatmap(t.Context(), driver, r); return err },
-		"Peaks":        func() error { _, err := f.svc.Peaks(t.Context(), driver, r, 5); return err },
-		"Reservations": func() error { _, err := f.svc.Reservations(t.Context(), driver, r); return err },
-		"Revenue":      func() error { _, err := f.svc.Revenue(t.Context(), driver, r); return err },
+		"Occupancy":    func() error { _, err := f.svc.Occupancy(t.Context(), driver, r, noFilters()); return err },
+		"Heatmap":      func() error { _, err := f.svc.Heatmap(t.Context(), driver, r, noFilters()); return err },
+		"Peaks":        func() error { _, err := f.svc.Peaks(t.Context(), driver, r, peaksN(5)); return err },
+		"Reservations": func() error { _, err := f.svc.Reservations(t.Context(), driver, r, noFilters()); return err },
+		"Revenue":      func() error { _, err := f.svc.Revenue(t.Context(), driver, r, noFilters()); return err },
 	}
 	for name, call := range calls {
 		var ae *apperr.Error
@@ -338,7 +338,7 @@ func TestAnalytics_OccupiedAboveCapacityIsClamped(t *testing.T) {
 	f.snapRaw(t, f.lotID, "2026-11-23T14:05:00Z", 125, 125, 250)
 	r := f.rng(t, "2026-11-23", "2026-11-23")
 
-	occ, err := f.svc.Occupancy(t.Context(), adminP, r)
+	occ, err := f.svc.Occupancy(t.Context(), adminP, r, noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,14 +348,14 @@ func TestAnalytics_OccupiedAboveCapacityIsClamped(t *testing.T) {
 	if v := ptrVal(t, occ.Points[1].OccupancyPct); v != 50 {
 		t.Errorf("5m point 2 pct = %v, want 50", v)
 	}
-	hm, err := f.svc.Heatmap(t.Context(), adminP, r)
+	hm, err := f.svc.Heatmap(t.Context(), adminP, r, noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v := ptrVal(t, hm.Cells[10].OccupancyPct); v != 75 {
 		t.Errorf("heatmap cell (1, 10) = %v, want 75 (mean of 100 and 50)", v)
 	}
-	pk, err := f.svc.Peaks(t.Context(), adminP, r, 5)
+	pk, err := f.svc.Peaks(t.Context(), adminP, r, peaksN(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +370,7 @@ func TestAnalytics_ZeroCapacitySpellIsNotFull(t *testing.T) {
 	f.snapRaw(t, f.lotID, "2026-11-23T14:05:00Z", 0, 0, 0)
 	f.snap(t, f.lotID, "2026-11-23T15:00:00Z", 280, 280)
 
-	pk, err := f.svc.Peaks(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), 5)
+	pk, err := f.svc.Peaks(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), peaksN(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +541,7 @@ func TestAnalytics_ReservationMetrics(t *testing.T) {
 	f.insertFee(t, d, du, "succeeded", "2026-11-23T15:01:00Z", "")
 	f.insertReservation(t, f.lotID, resSpec{"expired_unpaid", false, day})
 
-	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"))
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestAnalytics_CancelledWithFailedRefundCountsAsRefunded(t *testing.T) {
 	p := f.insertFee(t, r, u, "succeeded", "2026-11-23T15:01:00Z", "")
 	f.insertRefund(t, p, "failed", "2026-11-23T16:00:00Z")
 
-	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +591,7 @@ func TestAnalytics_NoShowRateNullWithoutOutcomes(t *testing.T) {
 	f := newSvcFixture(t)
 	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-23T15:00:00Z"})
 
-	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +609,7 @@ func TestAnalytics_ReservationCohortIgnoresOtherLotAndDay(t *testing.T) {
 	f.insertReservation(t, other, resSpec{"cancelled", false, "2026-11-23T15:00:00Z"})
 	f.insertReservation(t, f.lotID, resSpec{"cancelled", false, "2026-11-22T15:00:00Z"})
 
-	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,7 +631,7 @@ func TestAnalytics_RevenueCashBasis(t *testing.T) {
 	f.insertParking(t, f.insertStay(t, f.lotID, "reservation", "2026-11-24T17:00:00Z"), "cash", 2500, "2026-11-24T17:30:00Z")
 	f.insertParking(t, f.insertStay(t, f.lotID, "employee_card", "2026-11-24T17:00:00Z"), "none", 0, "2026-11-24T17:40:00Z")
 
-	got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"))
+	got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-24"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,7 +681,7 @@ func TestAnalytics_RevenueRefundNotDoubleCounted(t *testing.T) {
 		{"2026-11-23", "2026-11-24", 15000, 15000, 0},
 	}
 	for _, c := range cases {
-		got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, c.from, c.to))
+		got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, c.from, c.to), noFilters())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -703,7 +703,7 @@ func TestAnalytics_RevenueIgnoresLateChargeRefund(t *testing.T) {
 	payB := f.insertFailedFee(t, rB, uB, "2026-11-23T15:01:00Z")
 	f.insertRefund(t, payB, "succeeded", "2026-11-23T16:00:00Z")
 
-	got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	got, err := f.svc.Revenue(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -724,7 +724,7 @@ func TestAnalytics_CohortIgnoresLateChargeRefund(t *testing.T) {
 	p := f.insertFailedFee(t, r, u, "2026-11-23T15:01:00Z")
 	f.insertRefund(t, p, "succeeded", "2026-11-23T16:00:00Z")
 
-	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"))
+	got, err := f.svc.Reservations(t.Context(), adminP, f.rng(t, "2026-11-23", "2026-11-23"), noFilters())
 	if err != nil {
 		t.Fatal(err)
 	}

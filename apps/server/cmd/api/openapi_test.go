@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/XYZLZ/MyPark/apps/server/internal/features/analytics"
 )
 
 // operation is the part of an OpenAPI operation these tests look at.
@@ -230,5 +232,71 @@ func TestPendingSliceID_AcceptsM4Slices(t *testing.T) {
 		if pendingSliceID.MatchString(bad) {
 			t.Errorf("%q should not match", bad)
 		}
+	}
+}
+
+// The filter enums are written twice, in openapi.yaml and in the analytics
+// package. This pins them together (the bounds of the hours too).
+func TestOpenAPI_AnalyticsFilterEnumsMatchServer(t *testing.T) {
+	raw, err := os.ReadFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Components struct {
+			Parameters map[string]struct {
+				Name   string `yaml:"name"`
+				Schema struct {
+					Pattern string `yaml:"pattern"`
+					Min     *int   `yaml:"minimum"`
+					Max     *int   `yaml:"maximum"`
+				} `yaml:"schema"`
+			} `yaml:"parameters"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	group := regexp.MustCompile(`\(([^()]*)\)`)
+	enum := func(param string) []string {
+		p, ok := doc.Components.Parameters[param]
+		if !ok {
+			t.Fatalf("parameter %s missing", param)
+		}
+		m := group.FindStringSubmatch(p.Schema.Pattern)
+		if m == nil {
+			t.Fatalf("%s pattern %q has no alternation", param, p.Schema.Pattern)
+		}
+		return strings.Split(m[1], "|")
+	}
+	want := analytics.AllowedValues()
+	for key, param := range map[string]string{
+		"bucket":             "AnalyticsBucket",
+		"status":             "AnalyticsReservationStatus",
+		"refund_reason":      "AnalyticsRefundReason",
+		"reservations.group": "AnalyticsReservationGroup",
+		"revenue.group":      "AnalyticsRevenueGroup",
+		"source":             "AnalyticsRevenueSource",
+		"method":             "AnalyticsRevenueMethod",
+	} {
+		if got := enum(param); !slices.Equal(got, want[key]) {
+			t.Errorf("%s: openapi %v, server %v", key, got, want[key])
+		}
+	}
+	// Weekdays are a character class in the pattern.
+	if got := doc.Components.Parameters["AnalyticsWeekdays"].Schema.Pattern; got != `^[1-7](,[1-7]){0,6}$` {
+		t.Errorf("weekdays pattern = %q", got)
+	}
+	if !slices.Equal(want["weekdays"], []string{"1", "2", "3", "4", "5", "6", "7"}) {
+		t.Errorf("server weekdays = %v", want["weekdays"])
+	}
+	for param, bounds := range map[string][2]int{"AnalyticsHourFrom": {0, 23}, "AnalyticsHourTo": {1, 24}} {
+		s := doc.Components.Parameters[param].Schema
+		if s.Min == nil || s.Max == nil || *s.Min != bounds[0] || *s.Max != bounds[1] {
+			t.Errorf("%s bounds = %v..%v, want %v", param, s.Min, s.Max, bounds)
+		}
+	}
+	if analytics.HourFromMin != 0 || analytics.HourFromMax != 23 || analytics.HourToMin != 1 || analytics.HourToMax != 24 {
+		t.Error("server hour bounds differ from the contract")
 	}
 }

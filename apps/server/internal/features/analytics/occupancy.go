@@ -91,6 +91,8 @@ func unitFor(g Granularity) string {
 	switch g {
 	case Gran1h:
 		return "hour"
+	case Gran1w:
+		return "week"
 	case Gran1d:
 		return "day"
 	default:
@@ -100,7 +102,7 @@ func unitFor(g Granularity) string {
 
 func tstz(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
-func loadOccupancy(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) (OccupancyHistory, error) {
+func loadOccupancy(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, _ Filters) (OccupancyHistory, error) {
 	gran := ResolutionFor(r.Days)
 	rows, err := q.OccupancyBuckets(ctx, dbgen.OccupancyBucketsParams{
 		Tz: lot.Timezone.String(), Unit: unitFor(gran), LotID: lot.ID,
@@ -126,7 +128,7 @@ func loadOccupancy(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range
 	}, nil
 }
 
-func loadHeatmap(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) (Heatmap, error) {
+func loadHeatmap(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, _ Filters) (Heatmap, error) {
 	rows, err := q.HeatmapCells(ctx, dbgen.HeatmapCellsParams{
 		Tz: lot.Timezone.String(), LotID: lot.ID,
 		StartAt: tstz(r.Start), EndAt: tstz(r.End),
@@ -151,8 +153,8 @@ func loadHeatmap(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range) 
 	return Heatmap{From: r.From.Format(time.DateOnly), To: r.To.Format(time.DateOnly), Cells: cells}, nil
 }
 
-func loadPeaks(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, n int) (Peaks, error) {
-	hm, err := loadHeatmap(ctx, q, lot, r)
+func loadPeaks(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, f Filters) (Peaks, error) {
+	hm, err := loadHeatmap(ctx, q, lot, r, f)
 	if err != nil {
 		return Peaks{}, err
 	}
@@ -167,8 +169,8 @@ func loadPeaks(ctx context.Context, q *dbgen.Queries, lot admin.Lot, r Range, n 
 		instants[i] = z.Time
 	}
 	return Peaks{
-		From: hm.From, To: hm.To, N: n,
-		Cells: topCells(hm.Cells, n), TimesFull: CountFullRuns(instants),
+		From: hm.From, To: hm.To, N: f.N,
+		Cells: topCells(hm.Cells, f.N), TimesFull: CountFullRuns(instants),
 	}, nil
 }
 

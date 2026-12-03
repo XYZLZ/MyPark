@@ -44,25 +44,23 @@ func (h *Handler) Register(r *router.Router) {
 	}
 }
 
-// parsed reads and validates the query: the range first, then peaks `n`. Unknown
-// parameters are ignored, as in the other admin lists.
-func (h *Handler) parsed(r *http.Request, t Table) (Range, int, error) {
+// parsed reads and validates the query: the range first, then the filters the
+// table accepts (D3). Unknown parameters are ignored, as in the other admin lists.
+func (h *Handler) parsed(r *http.Request, t Table) (Range, Filters, error) {
 	lot, err := h.pilot(r.Context())
 	if err != nil {
-		return Range{}, 0, err
+		return Range{}, Filters{}, err
 	}
 	q := r.URL.Query()
 	rng, err := ParseRange(q.Get("from"), q.Get("to"), h.clk.Now(), lot.Timezone)
 	if err != nil {
-		return Range{}, 0, err
+		return Range{}, Filters{}, err
 	}
-	n := 0
-	if t == TablePeaks {
-		if n, err = ParsePeaksN(q.Get("n")); err != nil {
-			return Range{}, 0, err
-		}
+	f, err := ParseFilters(t, q, rng)
+	if err != nil {
+		return Range{}, Filters{}, err
 	}
-	return rng, n, nil
+	return rng, f, nil
 }
 
 func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (authz.Principal, bool) {
@@ -79,7 +77,7 @@ func (h *Handler) view(t Table) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		rng, n, err := h.parsed(r, t)
+		rng, f, err := h.parsed(r, t)
 		if err != nil {
 			httpx.WriteError(w, r, h.log, err)
 			return
@@ -87,15 +85,15 @@ func (h *Handler) view(t Table) http.HandlerFunc {
 		var out any
 		switch t {
 		case TableOccupancy:
-			out, err = h.svc.Occupancy(r.Context(), p, rng)
+			out, err = h.svc.Occupancy(r.Context(), p, rng, f)
 		case TableHeatmap:
-			out, err = h.svc.Heatmap(r.Context(), p, rng)
+			out, err = h.svc.Heatmap(r.Context(), p, rng, f)
 		case TablePeaks:
-			out, err = h.svc.Peaks(r.Context(), p, rng, n)
+			out, err = h.svc.Peaks(r.Context(), p, rng, f)
 		case TableReservations:
-			out, err = h.svc.Reservations(r.Context(), p, rng)
+			out, err = h.svc.Reservations(r.Context(), p, rng, f)
 		default:
-			out, err = h.svc.Revenue(r.Context(), p, rng)
+			out, err = h.svc.Revenue(r.Context(), p, rng, f)
 		}
 		if err != nil {
 			httpx.WriteError(w, r, h.log, err)
@@ -111,12 +109,12 @@ func (h *Handler) csv(t Table) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		rng, n, err := h.parsed(r, t)
+		rng, f, err := h.parsed(r, t)
 		if err != nil {
 			httpx.WriteError(w, r, h.log, err)
 			return
 		}
-		body, name, err := h.svc.Export(r.Context(), p, t, rng, n)
+		body, name, err := h.svc.Export(r.Context(), p, t, rng, f)
 		if err != nil {
 			httpx.WriteError(w, r, h.log, err)
 			return

@@ -55,20 +55,20 @@ func (s *Service) read(ctx context.Context, p authz.Principal, fn func(ctx conte
 
 // Occupancy returns the occupancy history of the range, bucketed by its
 // resolution (A3).
-func (s *Service) Occupancy(ctx context.Context, p authz.Principal, r Range) (OccupancyHistory, error) {
+func (s *Service) Occupancy(ctx context.Context, p authz.Principal, r Range, f Filters) (OccupancyHistory, error) {
 	var out OccupancyHistory
 	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
-		out, err = loadOccupancy(ctx, q, lot, r)
+		out, err = loadOccupancy(ctx, q, lot, r, f)
 		return err
 	})
 	return out, err
 }
 
 // Heatmap returns the 168 weekday-by-hour cells of the range (A5).
-func (s *Service) Heatmap(ctx context.Context, p authz.Principal, r Range) (Heatmap, error) {
+func (s *Service) Heatmap(ctx context.Context, p authz.Principal, r Range, f Filters) (Heatmap, error) {
 	var out Heatmap
 	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
-		out, err = loadHeatmap(ctx, q, lot, r)
+		out, err = loadHeatmap(ctx, q, lot, r, f)
 		return err
 	})
 	return out, err
@@ -76,30 +76,30 @@ func (s *Service) Heatmap(ctx context.Context, p authz.Principal, r Range) (Heat
 
 // Peaks returns the n busiest heatmap cells and how many times the lot filled
 // up in the range (A5, A6).
-func (s *Service) Peaks(ctx context.Context, p authz.Principal, r Range, n int) (Peaks, error) {
+func (s *Service) Peaks(ctx context.Context, p authz.Principal, r Range, f Filters) (Peaks, error) {
 	var out Peaks
 	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
-		out, err = loadPeaks(ctx, q, lot, r, n)
+		out, err = loadPeaks(ctx, q, lot, r, f)
 		return err
 	})
 	return out, err
 }
 
 // Reservations returns the reservation cohort metrics of the range (A7).
-func (s *Service) Reservations(ctx context.Context, p authz.Principal, r Range) (ReservationMetrics, error) {
+func (s *Service) Reservations(ctx context.Context, p authz.Principal, r Range, f Filters) (ReservationMetrics, error) {
 	var out ReservationMetrics
 	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
-		out, err = loadReservations(ctx, q, lot, r)
+		out, err = loadReservations(ctx, q, lot, r, f)
 		return err
 	})
 	return out, err
 }
 
 // Revenue returns the cash-basis revenue summary of the range (A8, A9, U2).
-func (s *Service) Revenue(ctx context.Context, p authz.Principal, r Range) (RevenueSummary, error) {
+func (s *Service) Revenue(ctx context.Context, p authz.Principal, r Range, f Filters) (RevenueSummary, error) {
 	var out RevenueSummary
 	err := s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) (err error) {
-		out, err = loadRevenue(ctx, q, lot, r)
+		out, err = loadRevenue(ctx, q, lot, r, f)
 		return err
 	})
 	return out, err

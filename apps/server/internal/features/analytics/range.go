@@ -24,11 +24,12 @@ const (
 // Granularity is the bucket size a time series is returned in.
 type Granularity string
 
-// The three bucket sizes (A3).
+// The bucket sizes: the three automatic ones (A3) and the explicit weekly one (D4).
 const (
 	Gran5m Granularity = "5m"
 	Gran1h Granularity = "1h"
 	Gran1d Granularity = "1d"
+	Gran1w Granularity = "1w"
 )
 
 // Range is a validated report range in the lot time zone.

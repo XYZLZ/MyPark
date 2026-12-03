@@ -33,11 +33,11 @@ type csvTable struct {
 
 // Export builds the CSV of table t for the range and audits the download in
 // the same transaction (A12, M4-34): the read, then one analytics.exported row.
-// It returns the buffered body and the file name. n is the peaks size and is
-// ignored for the other tables.
-func (s *Service) Export(ctx context.Context, p authz.Principal, t Table, r Range, n int) (body []byte, filename string, err error) {
+// It returns the buffered body and the file name. The filters are threaded in;
+// the loaders honour them in later tasks.
+func (s *Service) Export(ctx context.Context, p authz.Principal, t Table, r Range, f Filters) (body []byte, filename string, err error) {
 	err = s.read(ctx, p, func(ctx context.Context, q *dbgen.Queries, lot admin.Lot) error {
-		tbl, err := loadTable(ctx, q, lot, t, r, n)
+		tbl, err := loadTable(ctx, q, lot, t, r, f)
 		if err != nil {
 			return err
 		}
@@ -67,34 +67,34 @@ func (s *Service) Export(ctx context.Context, p authz.Principal, t Table, r Rang
 	return body, r.FileStem(string(t)) + ".csv", nil
 }
 
-func loadTable(ctx context.Context, q *dbgen.Queries, lot admin.Lot, t Table, r Range, n int) (csvTable, error) {
+func loadTable(ctx context.Context, q *dbgen.Queries, lot admin.Lot, t Table, r Range, f Filters) (csvTable, error) {
 	switch t {
 	case TableOccupancy:
-		v, err := loadOccupancy(ctx, q, lot, r)
+		v, err := loadOccupancy(ctx, q, lot, r, f)
 		if err != nil {
 			return csvTable{}, err
 		}
 		return occupancyTable(v, lot)
 	case TableHeatmap:
-		v, err := loadHeatmap(ctx, q, lot, r)
+		v, err := loadHeatmap(ctx, q, lot, r, f)
 		if err != nil {
 			return csvTable{}, err
 		}
 		return heatmapTable(v), nil
 	case TablePeaks:
-		v, err := loadPeaks(ctx, q, lot, r, n)
+		v, err := loadPeaks(ctx, q, lot, r, f)
 		if err != nil {
 			return csvTable{}, err
 		}
 		return peaksTable(v), nil
 	case TableReservations:
-		v, err := loadReservations(ctx, q, lot, r)
+		v, err := loadReservations(ctx, q, lot, r, f)
 		if err != nil {
 			return csvTable{}, err
 		}
 		return reservationsTable(v), nil
 	case TableRevenue:
-		v, err := loadRevenue(ctx, q, lot, r)
+		v, err := loadRevenue(ctx, q, lot, r, f)
 		if err != nil {
 			return csvTable{}, err
 		}
