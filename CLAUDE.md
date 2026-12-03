@@ -43,7 +43,7 @@ Dates and scope per milestone: `docs/spec.md` §8.
 
 ### Review environment and open branches (2026-11-22)
 
-**Local branches (2026-12-02):** only `main` and `feat/pooled-hold-visibility` remain; `main` is not pushed (the user decides). `origin/feat/client-staff-desk` exists on the remote at `4581802` (behind; the local branch was merged and deleted).
+**Local branches (2026-12-03):** only `main` and `feat/pooled-hold-visibility` remain; `main` is pushed (`17f6b7f`, 2026-12-03). `origin/feat/client-staff-desk` exists on the remote at `4581802` (behind; the local branch was merged and deleted).
 - `feat/email-https-transport` was merged to local `main` on 2026-11-27 (`c7f73d3`): `EMAIL_TRANSPORT=smtp|brevo` (default `smtp`), a Brevo HTTPS sender, the QR-attached confirmation copy in Brevo mode, and the bounded dead-outbox requeue SQL in `docs/architecture.md`. The Railway worker can now be deployed from `main` (`EMAIL_TRANSPORT=brevo` stays set there). SMTP stays the provider-neutral production path; Brevo is only for testing.
 - `fix/mobile-tabs-and-contrast` was merged to local `main` on 2026-12-02 (`26c8696`): the `AppText`/`TextField` default color and size no longer beat a caller's class (uniwind resolves conflicts by generated-CSS order, not className order), and the tab bar uses Ionicons (`@expo/vector-icons`) with single-line labels. Rebuild the review APK to ship it.
 - `feat/pooled-hold-visibility`: its plural fixes were cherry-picked to `main` on 2026-12-02 (`1c18d1b`, `e5b6672`; spec §10.2 #44.11). Its two remaining commits (`6ab1974` the held count under the map, `ff68438` "estaciona en cualquier espacio libre") are **not merged** because they contradict slice 2's assigned space; drop the branch unless that copy is reworked.
