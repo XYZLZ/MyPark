@@ -789,7 +789,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - A8: gross revenue counts payments in `succeeded` or `refunded` by `succeeded_at`, and refunds count by `refunds.succeeded_at`, so a refunded fee is never taken from a gross that no longer holds it.
         - A9: revenue has three fixed lines (reservation fee, ticket stays, reservation stays) and a total. Employee-card stays have no line.
         - A10: a CSV has the UTF-8 BOM, CRLF line ends and typed cells. Only text cells starting with `= + - @`, TAB or CR get a leading `'`. A number is never prefixed. Money is `RD$1,500.00` and a negative is `RD$-15.00`. Times carry the lot offset.
-        - A11: five CSV tables with English snake_case headers (`occupancy`, `heatmap`, `peaks`, `reservations`, `revenue`). "Times full" and the reservation totals are on screen only.
+        - A11: five CSV tables with English snake_case headers (`occupancy`, `heatmap`, `peaks`, `reservations`, `revenue`). "Times full" and the reservation totals are on screen only (changed by item 54: D6 adds `times_full` to the peaks CSV; D8 and D9 change the reservations and revenue headers).
         - A12: a CSV download reads and audits in one transaction (`analytics.exported`, `entity_type` `analytics`, `entity_id` the table name, `after {table, from, to, rows}`). A view is not audited. Every analytics query runs under the 2 s statement timeout.
         - A13: one rate limit, `analytics_read_user` (30 per minute, keyed by user), shared by the ten routes.
         - A14: `TestEveryRouteReturnsEnvelope` exempts the `*.csv` routes. Errors stay JSON envelopes.
@@ -1290,7 +1290,7 @@ Simulator instead of hardware (no C/C++); pool-based reservations; 20-min arriva
         - If the range changes within 400 ms of choosing a bucket that the new range forbids, the bucket select can keep showing the forbidden option while the view and the CSV use automatic. It is display only; no wrong data.
         - The URL merge when the timer fires reads `window.location.search` and relies on `router.replace` having updated it (D14).
         - The 30 per minute budget is shared by the 10 routes. A page load spends 5; the debounce keeps a burst of clicks to one request per item.
-    7. Deploy notes. No migration, and no worker, simulator or APK change. Order: the API, then the web (D19). An old web keeps working against the new API (D1); a new web against the old API gets a 422 only when it sends a new parameter.
+    7. Deploy notes. No migration, and no worker, simulator or APK change. Order: the API MUST be live before the web (D19). An old web keeps working against the new API (D1), but a new web against the old API does not: the M4 handler ignores unknown parameters, so Reservas always fails (the new web always sends `group=day`, the old API answers the M4 shape and the strict `reservationPeriodsSchema` rejects it), Revenue fails the same way whenever a group is set, and every other section silently ignores its filters (the chips look active, but the view and the CSV hold everything and the file name has no filter suffix). Rollback rule: roll the web back before the API, never the API alone.
     8. Demo: `docs/final-demo-script.md` Part 2, step 3b (written, not yet run).
 
 ### 10.3 Open questions
