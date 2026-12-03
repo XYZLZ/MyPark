@@ -3659,7 +3659,7 @@ paths:
         get a leading `'`; numeric cells are never prefixed. Money has an
         integer centavos column and a formatted `RD$` column, times are ISO 8601
         with the lot offset and null is empty. `Content-Disposition` names the
-        file `mypark-<table>-<from>-<to>.csv` (see the filters below). Every download is audited as
+        file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as
         `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
         are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
         instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
@@ -3695,7 +3695,7 @@ paths:
           description: The CSV file.
           headers:
             Content-Disposition:
-              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set.
               schema: { type: string }
             Cache-Control:
               description: Always `no-store`.
@@ -3770,7 +3770,7 @@ paths:
         get a leading `'`; numeric cells are never prefixed. Money has an
         integer centavos column and a formatted `RD$` column, times are ISO 8601
         with the lot offset and null is empty. `Content-Disposition` names the
-        file `mypark-<table>-<from>-<to>.csv` (see the filters below). Every download is audited as
+        file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as
         `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
         are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
         instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
@@ -3802,7 +3802,7 @@ paths:
           description: The CSV file.
           headers:
             Content-Disposition:
-              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set.
               schema: { type: string }
             Cache-Control:
               description: Always `no-store`.
@@ -3873,7 +3873,7 @@ paths:
         get a leading `'`; numeric cells are never prefixed. Money has an
         integer centavos column and a formatted `RD$` column, times are ISO 8601
         with the lot offset and null is empty. `Content-Disposition` names the
-        file `mypark-<table>-<from>-<to>.csv` (see the filters below). Every download is audited as
+        file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as
         `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
         are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
         instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
@@ -3903,7 +3903,7 @@ paths:
           description: The CSV file.
           headers:
             Content-Disposition:
-              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set.
               schema: { type: string }
             Cache-Control:
               description: Always `no-store`.
@@ -3985,7 +3985,7 @@ paths:
         get a leading `'`; numeric cells are never prefixed. Money has an
         integer centavos column and a formatted `RD$` column, times are ISO 8601
         with the lot offset and null is empty. `Content-Disposition` names the
-        file `mypark-<table>-<from>-<to>.csv` (see the filters below). Every download is audited as
+        file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as
         `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
         are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
         instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
@@ -4021,7 +4021,7 @@ paths:
           description: The CSV file.
           headers:
             Content-Disposition:
-              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set.
               schema: { type: string }
             Cache-Control:
               description: Always `no-store`.
@@ -4101,7 +4101,7 @@ paths:
         get a leading `'`; numeric cells are never prefixed. Money has an
         integer centavos column and a formatted `RD$` column, times are ISO 8601
         with the lot offset and null is empty. `Content-Disposition` names the
-        file `mypark-<table>-<from>-<to>.csv` (see the filters below). Every download is audited as
+        file `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set (see the filters below). Every download is audited as
         `analytics.exported`. Errors stay JSON envelopes. Range: `from` and `to`
         are lot-local dates (`YYYY-MM-DD`), both optional and inclusive; the
         instants are `[from 00:00, to+1 00:00)` in the lot time zone. Defaults:
@@ -4137,7 +4137,7 @@ paths:
           description: The CSV file.
           headers:
             Content-Disposition:
-              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`.
+              description: An attachment with the file name `mypark-<table>-<from>-<to>.csv`, or `mypark-<table>-<from>-<to>-f<8 hex>.csv` when filters are set.
               schema: { type: string }
             Cache-Control:
               description: Always `no-store`.
